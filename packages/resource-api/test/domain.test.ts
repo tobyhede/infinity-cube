@@ -125,6 +125,7 @@ describe('the view entry a plugin draws with', () => {
     const view = Object.keys(await import('@project/resource-api/view'));
     const host = Object.keys(await import('@project/resource-api/view/host'));
     expect(view.sort()).toEqual([
+      'BUSY_REFUSAL',
       'CloseIcon',
       'OpenIcon',
       'Own',
@@ -135,6 +136,7 @@ describe('the view entry a plugin draws with', () => {
       'Title',
       'URL_MEDIA_TYPE',
       'definePluginView',
+      'editorSizeWithTitle',
       'refusalOf',
       'useRailBand',
     ]);
