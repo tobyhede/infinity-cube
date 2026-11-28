@@ -11,6 +11,7 @@ import {
 import { Image as ImageGlyph, ImageUp, Pencil } from 'lucide-react';
 import { isAssetRef, titleName } from '@project/resource-api/domain';
 import {
+  BUSY_REFUSAL,
   definePluginView,
   Own,
   Rail,
@@ -37,7 +38,6 @@ import { admitAndStore, PICKED_IMAGE_TYPES } from './picture';
 
 const NOT_HERE = 'This image cannot be replaced here.';
 const ONE_AT_A_TIME = 'Use one image at a time.';
-const BUSY = 'Another change is still being made. Try again when it ends.';
 const NOT_REPLACED = 'This image was not replaced. Try again.';
 const NOT_RENAMED = 'This title was not changed. Try again.';
 
@@ -207,7 +207,7 @@ function ImageView({ surface }: PluginViewProps<ImageContent, ImageMapContent>) 
   /** Take the Claim a replacement runs under, or say why none was given. */
   const claimForReplace = useCallback((): OwnClaim<ImageContent, ImageMapContent> | undefined => {
     const claim = claimOf?.();
-    if (claim === undefined) setNotice(BUSY);
+    if (claim === undefined) setNotice(BUSY_REFUSAL);
     return claim;
   }, [claimOf]);
 
@@ -224,7 +224,7 @@ function ImageView({ surface }: PluginViewProps<ImageContent, ImageMapContent>) 
       setWorking(true);
       void claim
         .exclusively((own) => replacing(file, own))
-        .then((said) => setNotice(said === 'busy' ? BUSY : said))
+        .then((said) => setNotice(said === 'busy' ? BUSY_REFUSAL : said))
         .catch(() => setNotice(NOT_REPLACED))
         .finally(() => {
           claim.release();
@@ -316,7 +316,7 @@ function ImageView({ surface }: PluginViewProps<ImageContent, ImageMapContent>) 
       return;
     }
     if (commitTitle === undefined) {
-      setNotice(BUSY);
+      setNotice(BUSY_REFUSAL);
       return;
     }
     sendTitle(next);

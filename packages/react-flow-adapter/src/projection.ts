@@ -12,6 +12,7 @@ import {
   type Resource,
   type ResourceId,
   type ResourceShape,
+  type ResourceSize,
   type GraphHeadShape,
   type GraphId,
 } from '@project/core';
@@ -175,7 +176,7 @@ type ResourceNodeCommonData = {
    */
   mapContent: JsonValue;
   /** The Edit size the Map stores for the Resource (ADR 0178), which its plugin is offered. */
-  editSize?: { readonly width: number; readonly height: number } | undefined;
+  editSize?: ResourceSize | undefined;
   /**
    * The Resources this one's content references, as they stand, which the
    * plugin drawing it may draw inside its rect through the host's embedding
@@ -250,9 +251,7 @@ export interface ProjectResourceNodesOptions {
   /** The Map content each projected Resource's entry stores; absent, none stores any. */
   mapContent?: (resourceId: ResourceId) => JsonValue | undefined;
   /** The Edit size each Resource's entry stores, if any (ADR 0178). */
-  editSize?: (
-    resourceId: ResourceId,
-  ) => { readonly width: number; readonly height: number } | undefined;
+  editSize?: (resourceId: ResourceId) => ResourceSize | undefined;
   /** How each projected Resource is drawn for its Graphs; absent, every one is ink at full strength. */
   resourceEmphasis?: (resourceId: ResourceId) => ResourceEmphasis;
 }

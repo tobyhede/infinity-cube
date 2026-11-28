@@ -13,6 +13,7 @@ import {
   type GraphEdge,
   type GraphId,
   type MapPosition,
+  type ResourcePlacement,
   type ResourceSize,
   resourceSize,
 } from '@project/core';
@@ -59,6 +60,10 @@ export interface ResizeDraft {
 const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
   a?.width === b?.width && a?.height === b?.height;
 
+/** The size an editor asks for before any cap: its Edit size, else its suggestion, else its own size. */
+const uncappedEditorSize = (at: ResourcePlacement, editor: EditorSizing): ResourceSize =>
+  at.editSize ?? editor.suggestedSize ?? resourceSize(at);
+
 function cappedSize(size: ResourceSize, cap?: ResourceSize): ResourceSize {
   return cap === undefined
     ? size
@@ -92,8 +97,8 @@ export function editorPlacement(
     const at = drawn.get(resourceId);
     if (at === undefined) continue;
     const size = resourceSize(at);
-    const capped = cappedSize(at.editSize ?? editor.suggestedSize ?? size, cap);
-    if (capped.width === size.width && capped.height === size.height) continue;
+    const capped = cappedSize(uncappedEditorSize(at, editor), cap);
+    if (sameSize(capped, size)) continue;
     const displaced = Placement.displace(drawn, resourceId, size, capped, neighbours);
     drawn = Placement.place(displaced, resourceId, { ...at, size: capped });
   }
@@ -591,7 +596,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
             ? undefined
             : {
                 initial: resourceSize(at),
-                uncapped: original.editSize ?? sizing.suggestedSize ?? resourceSize(original),
+                uncapped: uncappedEditorSize(original, sizing),
               };
         set({ resizeDraft: { resourceId, placement, editor } });
       },

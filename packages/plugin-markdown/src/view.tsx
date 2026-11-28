@@ -18,8 +18,10 @@ import {
   type Size,
 } from '@project/resource-api/domain';
 import {
+  BUSY_REFUSAL,
   CloseIcon,
   definePluginView,
+  editorSizeWithTitle,
   OpenIcon,
   Own,
   Rail,
@@ -73,8 +75,6 @@ const UNSAVED = 'The text could not be saved. Your draft is kept; Save again to 
 
 /** The refusal when Edit cannot read the source of a Closed Resource. */
 const UNEDITABLE = 'This text cannot be read, so it cannot be edited.';
-
-const BUSY = 'Another change is still being made. Try again when it ends.';
 
 /** Read source for display while Open or for editing while Closed, reusing known text. */
 function useText(
@@ -153,26 +153,6 @@ const createKnownText = (): KnownText => {
 };
 
 /**
- * Size a source editor with a Title row above it. The plugin's root fills
- * the inside of the Resource frame. Measure its Title at the width the
- * source needs, before the canvas changes the Resource's rect.
- */
-function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
-  const inside = titleRow?.parentElement;
-  if (!titleRow || !inside) return source;
-  const width = inside.clientWidth;
-  const height = inside.clientHeight;
-  const previousWidth = titleRow.style.width;
-  titleRow.style.width = `${source.width}px`;
-  const titleHeight = titleRow.scrollHeight;
-  titleRow.style.width = previousWidth;
-  return {
-    width: source.width + (width > 0 ? rect.width - width : 0),
-    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
-  };
-}
-
-/**
  * A running edit: the draft, the text it is measured against, which is the
  * text the edit began from or last Saved, and whether a Save is under way.
  */
@@ -224,10 +204,14 @@ function MarkdownView({ surface }: PluginViewProps<MarkdownContent, MarkdownMapC
   const startEdit = useCallback(
     (source: string) => {
       if (!mayAuthor || editing !== null) return;
-      const held = surface.editSize === undefined ? undefined : takeClaim({ editor: {} });
-      if (surface.editSize !== undefined && held === undefined) {
-        setRefusal(BUSY);
-        return;
+      // Without an Edit size, the Claim waits for the editor to measure its suggestion.
+      let held: Claim | undefined;
+      if (surface.editSize !== undefined) {
+        held = takeClaim({ editor: {} });
+        if (held === undefined) {
+          setRefusal(BUSY_REFUSAL);
+          return;
+        }
       }
       setRefusal(null);
       // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
@@ -263,7 +247,7 @@ function MarkdownView({ surface }: PluginViewProps<MarkdownContent, MarkdownMapC
     const suggestedSize = editorSizeWithTitle(source, titleRow.current, surface.size);
     const held = takeClaim?.({ editor: { suggestedSize } });
     if (held === undefined) {
-      setRefusal(BUSY);
+      setRefusal(BUSY_REFUSAL);
       setEditing(null);
       return;
     }

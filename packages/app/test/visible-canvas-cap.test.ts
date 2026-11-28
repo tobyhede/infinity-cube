@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { leastPanToShow, visibleCanvasCap } from '../src/visible-canvas-cap';
 
-describe('keeping an editor in view (ADR 0178)', () => {
+describe('the visible canvas cap and the least pan (ADR 0178)', () => {
   const area = { width: 1000, height: 800 };
 
   it('caps at the visible canvas less a margin, at the zoom', () => {

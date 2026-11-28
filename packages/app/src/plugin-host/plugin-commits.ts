@@ -1,7 +1,7 @@
 import type { JsonValue, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
-import type { Assets, ClaimOptions } from '@project/resource-api/view';
+import { BUSY_REFUSAL, type Assets, type ClaimOptions } from '@project/resource-api/view';
 import type { ClaimHolder, PluginCommits, PluginHostClaim, PluginOperations } from '@project/ui';
 import { describeAuthoringRefusal } from '../authoring-refusal';
 import type { AuthoringResult, DrawnCompletion, Settle, SettledResult } from '../space-authoring';
@@ -41,7 +41,7 @@ export const offersCommits = (facts: PluginSurfaceFacts): boolean =>
 type Refusal = { readonly refused: string };
 
 const GONE: Refusal = { refused: 'This Resource has changed since it was drawn. Try again.' };
-const BUSY: Refusal = { refused: 'Another change is still being made. Try again when it ends.' };
+const BUSY: Refusal = { refused: BUSY_REFUSAL };
 const BROKE: Answer = { refused: 'This change could not be made.' };
 const NOT_FOUND: Refusal = { refused: 'This Resource is no longer available.' };
 

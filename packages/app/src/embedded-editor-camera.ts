@@ -41,15 +41,20 @@ export function useEmbeddedEditorCamera(
         : undefined,
     [width, height, windowWidth, windowHeight, zoom],
   );
-  const editing = editorToShow(rendering.drawnPlacement, rendering.editors);
-  const editor = editing && {
-    resourceId: editing.resourceId,
-    rect: {
-      ...editing.rect,
-      x: editing.rect.x * authored.zoom + authored.offset.x,
-      y: editing.rect.y * authored.zoom + authored.offset.y,
-    },
-  };
+  const { drawnPlacement, editors } = rendering;
+  const editor = useMemo(() => {
+    const editing = editorToShow(drawnPlacement, editors);
+    return (
+      editing && {
+        resourceId: editing.resourceId,
+        rect: {
+          ...editing.rect,
+          x: editing.rect.x * authored.zoom + authored.offset.x,
+          y: editing.rect.y * authored.zoom + authored.offset.y,
+        },
+      }
+    );
+  }, [drawnPlacement, editors, authored]);
   const [local, setLocal] = useState<{ shown: EditorShown | undefined; offset: MapPosition }>({
     shown: undefined,
     offset: ORIGIN,
@@ -78,17 +83,24 @@ export function useEmbeddedEditorCamera(
     }),
     [authored, local.offset],
   );
-  useKeepEditorInView({
-    editor: editor && {
-      resourceId: editor.resourceId,
-      rect: {
-        ...editor.rect,
-        x: absolute.x + local.offset.x + editor.rect.x,
-        y: absolute.y + local.offset.y + editor.rect.y,
+  const { x: absoluteX, y: absoluteY } = absolute;
+  const editorInFlow = useMemo(
+    () =>
+      editor && {
+        resourceId: editor.resourceId,
+        rect: {
+          ...editor.rect,
+          x: absoluteX + local.offset.x + editor.rect.x,
+          y: absoluteY + local.offset.y + editor.rect.y,
+        },
       },
-    },
+    [editor, absoluteX, absoluteY, local.offset],
+  );
+  const area = useMemo(() => ({ width, height }), [width, height]);
+  useKeepEditorInView({
+    editor: editorInFlow,
     cap: rendering.editorCap,
-    area: { width, height },
+    area,
     getViewport,
     setViewport,
   });

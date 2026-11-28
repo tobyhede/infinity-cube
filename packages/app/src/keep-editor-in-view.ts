@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { Viewport } from '@xyflow/react';
 import { resourceSize, type ResourceId, type ResourceSize } from '@project/core';
 import type { Placement } from '@project/graph';
 import { leastPanToShow } from './visible-canvas-cap';
@@ -14,12 +15,6 @@ interface Rect {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-}
-
-interface Viewport {
-  readonly x: number;
-  readonly y: number;
-  readonly zoom: number;
 }
 
 export interface EditorToShow {
@@ -93,10 +88,10 @@ export function useKeepEditorInView({
 }): void {
   const shown = useRef<EditorShown | undefined>(undefined);
   useEffect(() => {
-    const decided = panToEditor(shown.current, editor, cap, getViewport(), area);
+    const viewport = getViewport();
+    const decided = panToEditor(shown.current, editor, cap, viewport, area);
     shown.current = decided.shown;
     if (decided.pan === undefined) return;
-    const viewport = getViewport();
     void setViewport({
       x: viewport.x + decided.pan.x,
       y: viewport.y + decided.pan.y,

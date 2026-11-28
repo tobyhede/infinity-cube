@@ -28,8 +28,6 @@ const closed: MermaidMapContent = { open: false };
  * begins `bad` refused as Mermaid refuses one it cannot parse.
  */
 const drawn: string[] = [];
-/** The size the stand-in's SVG declares. */
-const DRAWN = { width: 1232, height: 616 };
 const themes: DiagramTheme[] = [];
 const containers: HTMLElement[] = [];
 const drawText: RenderDiagram = (id, source, theme, container) => {
@@ -40,9 +38,7 @@ const drawText: RenderDiagram = (id, source, theme, container) => {
     return Promise.reject(new Error('Parse error on line 1: expecting a diagram type.'));
   }
   const text = source.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  return Promise.resolve(
-    `<svg id="${id}" width="100%" style="max-width: ${DRAWN.width}px;" viewBox="0 0 ${DRAWN.width} ${DRAWN.height}" role="img"><text>${text}</text></svg>`,
-  );
+  return Promise.resolve(`<svg id="${id}" role="img"><text>${text}</text></svg>`);
 };
 const mermaidPluginView = mermaidPluginViewWith(drawText);
 
