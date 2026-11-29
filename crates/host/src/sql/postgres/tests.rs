@@ -18,7 +18,7 @@ use std::io;
 use sqlx::error::{DatabaseError, ErrorKind};
 use sqlx::postgres::PgSslMode;
 
-use super::{PostgresUrlError, classify, connect_options, sqlx_url};
+use super::{PostgresUrlError, classify, connect_options, sqlx_url_and_mode};
 use crate::repository::RepositoryError;
 
 /// A database error: its SQLSTATE, if it carries one, and its words.
@@ -753,7 +753,7 @@ mod hand_sqlx_what_it_reads {
     #[test]
     fn leaves_out_an_sslpassword_and_keeps_every_other_parameter() {
         let url = "postgresql://cube@127.0.0.1:55432/cube?sslpassword=passphrase&application_name=cube&sslmode=disable&options=-c%20search_path%3Dpublic";
-        let (handed, mode) = sqlx_url(url, None).unwrap();
+        let (handed, mode) = sqlx_url_and_mode(url, None).unwrap();
         let pairs: Vec<(String, String)> = handed
             .query_pairs()
             .map(|(key, value)| (key.into_owned(), value.into_owned()))

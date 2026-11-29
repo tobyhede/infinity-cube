@@ -177,7 +177,7 @@ pub fn connect_options(
     url: &str,
     pgsslmode: Option<&str>,
 ) -> Result<PgConnectOptions, PostgresUrlError> {
-    let (handed, mode) = sqlx_url(url, pgsslmode)?;
+    let (handed, mode) = sqlx_url_and_mode(url, pgsslmode)?;
     let options = PgConnectOptions::from_str(handed.as_str())
         .map_err(|error| PostgresUrlError::Invalid(error.to_string()))?;
     // `sqlx` takes `PGSSLROOTCERT` as a CA file and has no way to unset
@@ -187,7 +187,10 @@ pub fn connect_options(
 
 /// The URL [`connect_options`] hands `sqlx` for `url`, and the `sslmode` it
 /// then sets, as [`connect_options`] says.
-fn sqlx_url(url: &str, pgsslmode: Option<&str>) -> Result<(url::Url, PgSslMode), PostgresUrlError> {
+fn sqlx_url_and_mode(
+    url: &str,
+    pgsslmode: Option<&str>,
+) -> Result<(url::Url, PgSslMode), PostgresUrlError> {
     let invalid = |reason: String| PostgresUrlError::Invalid(reason);
     let mut parsed = url::Url::parse(url).map_err(|error| invalid(error.to_string()))?;
     if !matches!(parsed.scheme(), "postgres" | "postgresql") {
