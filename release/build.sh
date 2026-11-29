@@ -32,6 +32,9 @@
 # `INFINITY_CUBE_COMMIT` names the commit `--version` reports (default: the
 # checkout's HEAD), and `GITHUB_REPOSITORY` the repository the packed README
 # installs from (default: tobyhede/infinity-cube).
+# `INFINITY_CUBE_MAIN_BUILD=1` makes a build for testing from main, not for
+# publication. It disables the desktop updater and gives the CLI archive
+# instructions for using the binary already in the archive.
 
 set -eu
 # A set CDPATH makes `cd` print the directory it moves to, which the
@@ -147,6 +150,7 @@ version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Ca
 [ -n "$version" ] || fail "no version in Cargo.toml's [workspace.package]"
 commit="${INFINITY_CUBE_COMMIT:-$(git rev-parse HEAD 2>/dev/null || say unknown)}"
 repository="${GITHUB_REPOSITORY:-tobyhede/infinity-cube}"
+main_build="${INFINITY_CUBE_MAIN_BUILD:-0}"
 if [ "$desktop" = 1 ]; then
 	name="InfinityCube-$version-$target"
 else
@@ -214,10 +218,14 @@ write_sums() {
 
 if [ "$desktop" = 1 ]; then
 	step "Building the desktop application for $target"
-	# The updater's files are made only where the key that signs them is set:
-	# a build without it installs and runs, and offers no update.
 	set -- --target "$target" --bundles app,dmg
-	if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+	sign_update=0
+	if [ "$main_build" = 1 ]; then
+		# A build from main can share its version with a published preview.
+		# Leave updates to the published app so equality cannot hide it.
+		set -- "$@" --config '{"plugins":{"updater":null}}'
+	elif [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+		sign_update=1
 		set -- "$@" --config '{"bundle":{"createUpdaterArtifacts":true}}'
 	else
 		say "TAURI_SIGNING_PRIVATE_KEY is not set, so no signed update is made"
@@ -302,7 +310,8 @@ if [ "$desktop" = 1 ]; then
 
 	step "Packing $name"
 	cp "$dmg" "$out/$name.dmg"
-	if [ -e "$bundle/macos/InfinityCube.app.tar.gz.sig" ]; then
+	if [ "$sign_update" = 1 ]; then
+		[ -f "$bundle/macos/InfinityCube.app.tar.gz.sig" ] || fail "Tauri did not make a signed desktop update"
 		cp "$bundle/macos/InfinityCube.app.tar.gz" "$out/$name.app.tar.gz"
 		cp "$bundle/macos/InfinityCube.app.tar.gz.sig" "$out/$name.app.tar.gz.sig"
 		case "$target" in
@@ -355,22 +364,45 @@ else
 	say "$target is not this machine's target (${native:-none}), so the binary is not smoke-tested"
 fi
 
-# The packed README installs this build, not the newest one, so a tester
-# following it gets the build that wrote their directory (ADR 0166);
-# release/README.md, read on GitHub, installs the newest.
 step "Packing $name.tar.gz"
 stage="$(mktemp -d "${TMPDIR:-/tmp}/infinity-cube-stage.XXXXXX")"
 mkdir "$stage/$name"
 cp "$binary" LICENSE-MIT LICENSE-APACHE "$stage/$name/"
-sed \
-	-e "s#from the newest published preview build#from this preview build, v$version#" \
-	-e "s#https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh#https://github.com/$repository/releases/download/v$version/install.sh | INFINITY_CUBE_VERSION=v$version sh#" \
-	-e 's#^Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a particular build, and#Change `INFINITY_CUBE_VERSION` to install another build (leave it out for the newest), and set#' \
-	release/README.md >"$stage/$name/README.md"
-for expected in "from this preview build, v$version" "INFINITY_CUBE_VERSION=v$version sh" 'Change `INFINITY_CUBE_VERSION` to install another build'; do
-	grep -qF "$expected" "$stage/$name/README.md" ||
-		fail "the packed README does not say '$expected'; release/README.md no longer holds the text this script rewrites"
-done
+if [ "$main_build" = 1 ]; then
+	# The workspace version does not identify a release for this commit.
+	cat >"$stage/$name/README.md" <<'EOF'
+# InfinityCube build from main
+
+This archive is for testing. It is not a published preview.
+Run the binary included in the archive. It makes no compatibility promise.
+Use the same build to reopen a Space it writes.
+`./infinity-cube --version` shows its version and commit.
+
+On macOS, if the system quarantines the downloaded binary, run
+`xattr -d com.apple.quarantine infinity-cube` from the extracted folder.
+
+From that folder, make a new Space and run it:
+
+```sh
+./infinity-cube init my-space
+./infinity-cube run my-space
+```
+
+Your browser opens the Space. Stop the run with Ctrl-C to write any pending edits.
+EOF
+else
+	# A published preview's packed README installs that build, not the
+	# newest one (ADR 0166). The README on GitHub installs the newest.
+	sed \
+		-e "s#from the newest published preview build#from this preview build, v$version#" \
+		-e "s#https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh#https://github.com/$repository/releases/download/v$version/install.sh | INFINITY_CUBE_VERSION=v$version sh#" \
+		-e 's#^Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a particular build, and#Change `INFINITY_CUBE_VERSION` to install another build (leave it out for the newest), and set#' \
+		release/README.md >"$stage/$name/README.md"
+	for expected in "from this preview build, v$version" "INFINITY_CUBE_VERSION=v$version sh" 'Change `INFINITY_CUBE_VERSION` to install another build'; do
+		grep -qF "$expected" "$stage/$name/README.md" ||
+			fail "the packed README does not say '$expected'; release/README.md no longer holds the text this script rewrites"
+	done
+fi
 archive="$out/$name.tar.gz"
 tar -C "$stage" -czf "$archive" "$name"
 write_sums "$out"

@@ -131,7 +131,7 @@ Run every `pnpm cube` verb from the InfinityCube clone, pointing at whichever di
 
 ### Downloading a build from main
 
-After CI passes on `main`, the Release workflow builds that commit. Open its **Preview build for main** run and download the Apple silicon DMG or the CLI archive for your platform from **Artifacts**. These downloads expire after three days. The install script and desktop updater still use published previews. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
+After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform. These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
 
 ### Building a preview build yourself
 
