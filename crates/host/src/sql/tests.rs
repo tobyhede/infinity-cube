@@ -277,19 +277,10 @@ struct File {
 async fn migrated() -> File {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("cube.db");
-    let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
-        .filename(&file)
-        .create_if_missing(true)
-        .connect()
-        .await
-        .unwrap();
-    crate::sql::migrations::SQLITE
-        .run(&mut connection)
-        .await
-        .unwrap();
-    sqlx::Connection::close(connection).await.unwrap();
+    let path = SqlitePath::from_variable(file.to_str()).unwrap();
+    crate::sql::migrations::migrate_sqlite(&path).await.unwrap();
     File {
-        path: SqlitePath::from_variable(file.to_str()).unwrap(),
+        path,
         _directory: directory,
     }
 }

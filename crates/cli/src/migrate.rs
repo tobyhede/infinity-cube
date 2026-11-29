@@ -45,36 +45,44 @@ pub(crate) async fn migrate(store: Store) -> ExitCode {
     }
 }
 
+/// How a store's messages describe connecting to it, and resetting a
+/// database of it holding tables but no record.
+struct Wording {
+    connect: &'static str,
+    reset: &'static str,
+}
+
+const SQLITE: Wording = Wording {
+    connect: "open",
+    reset: "deleting the file",
+};
+
+const POSTGRES: Wording = Wording {
+    connect: "connect to",
+    reset: "dropping and recreating the database or every table in it",
+};
+
 /// Migrate the file `SQLITE_PATH` names.
 async fn sqlite() -> Result<String, String> {
     let path = sqlite_path(std::env::var_os("SQLITE_PATH").as_deref())?;
     let named = format!("the SQLite file {}", path.as_path().display());
-    let outcome = migrate_sqlite(&path).await;
-    said(outcome, &named, "open", "deleting the file")
+    said(migrate_sqlite(&path).await, &named, &SQLITE)
 }
 
 /// Migrate the database `DATABASE_URL` names.
 async fn postgres() -> Result<String, String> {
     let url = database_url()?;
     let named = format!("the PostgreSQL database {DATABASE_URL} names");
-    let outcome = migrate_postgres(&url).await;
-    said(
-        outcome,
-        &named,
-        "connect to",
-        "dropping and recreating the database or every table in it",
-    )
+    said(migrate_postgres(&url).await, &named, &POSTGRES)
 }
 
-/// What a migration of `named` says: `connect` is how its connection is
-/// described, and `reset` how a database holding tables but no record is
-/// emptied.
+/// What a migration of `named`, worded as `wording` says, says.
 fn said(
     outcome: Result<Migrated, MigrationError>,
     named: &str,
-    connect: &str,
-    reset: &str,
+    wording: &Wording,
 ) -> Result<String, String> {
+    let Wording { connect, reset } = wording;
     match outcome {
         Ok(Migrated { applied: 0, .. }) => Ok(format!(
             "Every migration is already applied to {named}; applied nothing."
@@ -82,7 +90,7 @@ fn said(
         Ok(Migrated { applied, total }) => Ok(format!(
             "Applied {applied} migrations to {named}; all {total} are applied."
         )),
-        Err(MigrationError::Url(error)) => Err(error.to_string()),
+        Err(error @ MigrationError::Url(_)) => Err(error.to_string()),
         Err(MigrationError::Connect(error)) => Err(format!("Could not {connect} {named}: {error}")),
         Err(MigrationError::Unrecorded) => Err(unrecorded(named, reset)),
         Err(MigrationError::Read(error)) => Err(format!("Could not read {named}: {error}")),

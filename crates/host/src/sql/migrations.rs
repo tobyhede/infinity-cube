@@ -30,7 +30,7 @@ pub static POSTGRES: Migrator = sqlx::migrate!("../../migrations-sql/postgres");
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Migrated {
     /// How many migrations this run applied.
-    pub applied: i64,
+    pub applied: usize,
     /// How many migrations the history holds.
     pub total: usize,
 }
@@ -68,6 +68,23 @@ struct History {
     tables: &'static str,
 }
 
+static SQLITE_HISTORY: History = History {
+    migrator: &SQLITE,
+    recorded: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
+               AND name = '_sqlx_migrations')",
+    tables: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
+             AND name NOT LIKE 'sqlite_%')",
+};
+
+static POSTGRES_HISTORY: History = History {
+    migrator: &POSTGRES,
+    // `sqlx` makes its record unqualified, so it is found as it would be:
+    // through the search path.
+    recorded: "SELECT to_regclass('_sqlx_migrations') IS NOT NULL",
+    tables: "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables \
+             WHERE schemaname NOT IN ('pg_catalog', 'information_schema'))",
+};
+
 /// How many migrations the record says are applied, in either database.
 const APPLIED: &str = "SELECT count(*) FROM _sqlx_migrations WHERE success";
 
@@ -84,17 +101,7 @@ pub async fn migrate_sqlite(path: &SqlitePath) -> Result<Migrated, MigrationErro
         .connect()
         .await
         .map_err(MigrationError::Connect)?;
-    migrate_closing::<sqlx::Sqlite>(
-        connection,
-        &History {
-            migrator: &SQLITE,
-            recorded: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
-                       AND name = '_sqlx_migrations')",
-            tables: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
-                     AND name NOT LIKE 'sqlite_%')",
-        },
-    )
-    .await
+    migrate_closing::<sqlx::Sqlite>(connection, &SQLITE_HISTORY).await
 }
 
 /// Migrate the PostgreSQL database `url` names, connecting as
@@ -110,18 +117,7 @@ pub async fn migrate_postgres(url: &DatabaseUrl) -> Result<Migrated, MigrationEr
         .connect()
         .await
         .map_err(MigrationError::Connect)?;
-    migrate_closing::<sqlx::Postgres>(
-        connection,
-        &History {
-            migrator: &POSTGRES,
-            // `sqlx` makes its record unqualified, so it is found as it
-            // would be: through the search path.
-            recorded: "SELECT to_regclass('_sqlx_migrations') IS NOT NULL",
-            tables: "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables \
-                     WHERE schemaname NOT IN ('pg_catalog', 'information_schema'))",
-        },
-    )
-    .await
+    migrate_closing::<sqlx::Postgres>(connection, &POSTGRES_HISTORY).await
 }
 
 /// Migrate over `connection` by `history`, then close it: refuse a database
@@ -169,7 +165,8 @@ where
             .await
             .map_err(MigrationError::Read)?;
         Ok(Migrated {
-            applied: after - before,
+            // The record only grows, so `after` is never below `before`.
+            applied: usize::try_from(after - before).unwrap_or_default(),
             total: history.migrator.iter().count(),
         })
     }
