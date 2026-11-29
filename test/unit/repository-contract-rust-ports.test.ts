@@ -873,7 +873,7 @@ describe('the Rust SQLite repository', () => {
 });
 
 describe('the repository cases the Rust PostgreSQL repository is held to', () => {
-  it('give the adapter 152 names: 129 of the first case map (one, a check of the deleted Prisma Next migration packages, gone with them), the 20 the cold audit found and the 3 of the rows across runtimes', () => {
+  it('give the adapter 152 names: 129 of the first case map, the 20 the cold audit found and the 3 of the rows across runtimes', () => {
     expect(POSTGRES_NAMES).toHaveLength(152);
     expect(POSTGRES_NAMES.filter((name) => name.startsWith('<'))).toEqual([]);
   });
