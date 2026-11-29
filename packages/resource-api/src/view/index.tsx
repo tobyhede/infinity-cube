@@ -57,19 +57,14 @@ export interface Claim {
   release(): void;
 }
 
-/**
- * A Claim taken to edit in place (ADR 0178): while it is held, the canvas
- * draws the Resource at its Edit size, and a resize writes that size rather
- * than the Resource's own. A `sizeHint` is what the editor is drawn at, at
- * least, while no Edit size is stored; it stores nothing.
- */
-export interface InPlaceEdit {
-  readonly sizeHint?: Size | undefined;
+/** Geometry requested for the lifetime of a Resource's editor. */
+export interface EditorSizing {
+  readonly suggestedSize?: Size | undefined;
 }
 
-/** How a plugin takes its Claim. `inPlace` opts in to editing in place. */
+/** A plugin with an editor opts in to the canvas's Edit size when taking its Claim. */
 export interface ClaimOptions {
-  readonly inPlace?: InPlaceEdit | undefined;
+  readonly editor?: EditorSizing | undefined;
 }
 
 /**
@@ -136,6 +131,8 @@ export interface Surface<C, M> {
   readonly content: Kept<C>;
   readonly map: KeptMap<M>;
   readonly size: Size;
+  /** The Edit size stored on this Map entry. An editor suggests a size when this is absent. */
+  readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly claim?: ((options?: ClaimOptions) => OwnClaim<C, M> | undefined) | undefined;
   readonly assets: Assets;
@@ -355,6 +352,8 @@ export interface RenderedMarkdownProps {
 
 /** What the host draws a source editor with. */
 export interface SourceEditorProps {
+  /** Measure the mounted source editor before revealing it for this edit. */
+  readonly onSuggestedSize?: ((size: Size) => void) | undefined;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   /** Names the writing surface for a screen reader. */
@@ -415,6 +414,29 @@ function ResourceLines({ middle }: { readonly middle: boolean }) {
       <path d="M3 19h18" />
     </svg>
   );
+}
+
+/** The refusal a plugin shows where its Claim is refused because another change is running. */
+export const BUSY_REFUSAL = 'Another change is still being made. Try again when it ends.';
+
+/**
+ * Size a source editor with a Title row above it. The plugin's root fills
+ * the inside of the Resource frame. Measure its Title at the width the
+ * source needs, before the canvas changes the Resource's rect.
+ */
+export function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
+  const inside = titleRow?.parentElement;
+  if (!titleRow || !inside) return source;
+  const width = inside.clientWidth;
+  const height = inside.clientHeight;
+  const previousWidth = titleRow.style.width;
+  titleRow.style.width = `${source.width}px`;
+  const titleHeight = titleRow.scrollHeight;
+  titleRow.style.width = previousWidth;
+  return {
+    width: source.width + (width > 0 ? rect.width - width : 0),
+    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
+  };
 }
 
 /** The words of a settled commit's refusal, or `null` where it completed or changed nothing. */

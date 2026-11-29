@@ -579,6 +579,96 @@ describe('render adapter', () => {
     );
   });
 
+  it('keeps a neighbour at its drop across the editor boundary until the next edit', () => {
+    const { authoring, store } = sparsePositionedAdapter();
+    const resize = store.getState().resourceResize;
+    const editors = new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]);
+    resize.drawEditors(editors);
+    resize.beginResize(RESOURCE_B);
+    const drawn = store.getState().resizeDraft?.placement.get(RESOURCE_B);
+    if (!drawn) throw new Error('The resize must start on the drawn neighbour');
+    resize.finishResize(RESOURCE_B);
+    store
+      .getState()
+      .syncProjection([node(RESOURCE_A, 10, 20), node(RESOURCE_B, drawn.x, drawn.y)], []);
+    completeDrag(store, RESOURCE_B, 350, 20);
+    expect(authoring.mapPlacement().get(RESOURCE_B)).toMatchObject({ x: 350, y: 20 });
+    resize.beginResize(RESOURCE_B);
+    expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)).toMatchObject({
+      x: 350,
+      y: 20,
+    });
+    resize.finishResize(RESOURCE_B);
+    resize.drawEditors(new Map());
+    expect(authoring.mapPlacement().get(RESOURCE_B)).toMatchObject({ x: 350, y: 20 });
+    resize.drawEditors(editors);
+    resize.beginResize(RESOURCE_B);
+    expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)?.x).toBeGreaterThan(350);
+  });
+
+  it('keeps an untouched neighbour displaced after a drag returns to its start', () => {
+    const { authoring, store } = sparsePositionedAdapter();
+    const resize = store.getState().resourceResize;
+    resize.drawEditors(new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]));
+    resize.beginResize(RESOURCE_B);
+    const drawn = store.getState().resizeDraft?.placement.get(RESOURCE_B);
+    if (!drawn) throw new Error('The resize must start on the drawn neighbour');
+    resize.finishResize(RESOURCE_B);
+    store.getState().syncProjection([node(RESOURCE_B, drawn.x, drawn.y)], []);
+    store.getState().changeNodes(moving(RESOURCE_B, drawn.x + 5, drawn.y));
+    store.getState().changeNodes(settled(RESOURCE_B, drawn.x, drawn.y));
+    expect(authoring.mapPlacement().get(RESOURCE_B)).toMatchObject({ x: 300, y: 20 });
+    resize.beginResize(RESOURCE_B);
+    expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)).toEqual(drawn);
+  });
+
+  it('authors every deliberate drop in a group while an editor is drawn', () => {
+    const { authoring, store } = sparsePositionedAdapter();
+    const resize = store.getState().resourceResize;
+    resize.drawEditors(new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]));
+    const drawn = editorPlacement(authoring.mapPlacement(), store.getState().editors);
+    store.getState().syncProjection(
+      [...drawn].map(([id, at]) => node(id, at.x, at.y)),
+      [],
+    );
+    store.getState().changeNodes([...moving(RESOURCE_A, 30, 40), ...moving(RESOURCE_B, 700, 40)]);
+    store.getState().changeNodes([...settled(RESOURCE_A, 30, 40), ...settled(RESOURCE_B, 700, 40)]);
+    expect(authoring.mapPlacement().get(RESOURCE_A)).toMatchObject({ x: 30, y: 40 });
+    expect(authoring.mapPlacement().get(RESOURCE_B)).toMatchObject({ x: 700, y: 40 });
+    resize.beginResize(RESOURCE_B);
+    expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)).toMatchObject({
+      x: 700,
+      y: 40,
+    });
+  });
+
+  it('keeps a newly connected Resource at the pointer while editing', () => {
+    const { store, authoring } = sparsePositionedAdapter(mintingIds(CREATED_RESOURCE_ID));
+    store.getState().syncProjection(PROJECTED, []);
+    const resize = store.getState().resourceResize;
+    resize.drawEditors(new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]));
+    const point = { x: 700, y: 20 };
+    expect(connections(store, authoring).createAndConnect(RESOURCE_B, point, null)).toEqual({
+      kind: 'completed',
+      resourceId: CREATED_RESOURCE_ID,
+    });
+    expect(authoring.mapPlacement().get(CREATED_RESOURCE_ID)).toMatchObject(point);
+    resize.beginResize(CREATED_RESOURCE_ID);
+    expect(store.getState().resizeDraft?.placement.get(CREATED_RESOURCE_ID)).toMatchObject(point);
+  });
+
+  it('authors the exact drop when another Edit moves the dragged Resource', () => {
+    const { store, authoring } = sparsePositionedAdapter();
+    store.getState().syncProjection(PROJECTED, []);
+    store.getState().changeNodes(moving(RESOURCE_B, 340, 20));
+    authoring.complete({
+      kind: 'settled-resource-movement',
+      moved: new Map([[RESOURCE_B, { x: 320, y: 20 }]]),
+    });
+    store.getState().changeNodes(settled(RESOURCE_B, 350, 20));
+    expect(authoring.mapPlacement().get(RESOURCE_B)).toMatchObject({ x: 350, y: 20 });
+  });
+
   it('adds a newly created Resource without placing other omitted Resources', () => {
     const { session, store, authoring } = sparsePositionedAdapter(mintingIds(CREATED_RESOURCE_ID));
     store.getState().syncProjection(PROJECTED, []);
@@ -712,7 +802,7 @@ describe('render adapter', () => {
 
     expect(store.getState().resizeDraft).toEqual({
       resourceId: RESOURCE_A,
-      size: { width: 620, height: 440 },
+      requestedSize: { width: 620, height: 440 },
       placement: Placement.fromEntries([
         [RESOURCE_A, { x: 10, y: 20, size: { width: 620, height: 440 } }],
         [RESOURCE_B, { x: 300, y: 200 }],
@@ -728,7 +818,7 @@ describe('render adapter', () => {
     expect(store.getState().resizeDraft).toBeNull();
   });
 
-  describe('a Resource edited in place (ADR 0178)', () => {
+  describe('a Resource edited (ADR 0178)', () => {
     const authored = Placement.fromEntries([
       [
         RESOURCE_A,
@@ -763,6 +853,76 @@ describe('render adapter', () => {
       expect(editorPlacement(authored, new Map())).toBe(authored);
     });
 
+    it('uses the suggested width and height when no Edit size is stored', () => {
+      const drawn = editorPlacement(
+        authored,
+        new Map([[RESOURCE_B, { suggestedSize: { width: 640, height: 120 } }]]),
+      );
+      expect(drawn.get(RESOURCE_B)?.size).toEqual({ width: 640, height: 120 });
+      // A stored Edit size wins over a hint.
+      expect(
+        editorPlacement(
+          authored,
+          new Map([[RESOURCE_A, { suggestedSize: { width: 900, height: 900 } }]]),
+        ).get(RESOURCE_A)?.size,
+      ).toEqual({ width: 640, height: 360 });
+    });
+
+    it('draws the Resources it passes aside, by the Resize rule, and stores none of it', () => {
+      const withNeighbours = Placement.fromEntries([...authored, [RESOURCE_C, { x: 400, y: 20 }]]);
+      const drawn = editorPlacement(withNeighbours, new Map([[RESOURCE_A, {}]]));
+      // The same displacement a Resize from the size to the Edit size makes.
+      const resized = Placement.displace(
+        withNeighbours,
+        RESOURCE_A,
+        { width: 300, height: 200 },
+        { width: 640, height: 360 },
+      );
+      expect(drawn.get(RESOURCE_C)).toEqual(resized.get(RESOURCE_C));
+      expect(drawn.get(RESOURCE_C)).toMatchObject({ x: 740, y: 20 });
+      // A capped editor passes only as far as it is drawn.
+      expect(
+        editorPlacement(withNeighbours, new Map([[RESOURCE_A, {}]]), {
+          width: 500,
+          height: 300,
+        }).get(RESOURCE_C),
+      ).toMatchObject({ x: 600, y: 20 });
+      // The Map's own placement is untouched, and with no editor it is drawn.
+      expect(withNeighbours.get(RESOURCE_C)).toMatchObject({ x: 400, y: 20 });
+      expect(editorPlacement(withNeighbours, new Map())).toBe(withNeighbours);
+    });
+
+    it('applies the signed Resize displacement on each axis', () => {
+      const placement = Placement.fromEntries([
+        [
+          RESOURCE_A,
+          {
+            x: 0,
+            y: 0,
+            size: { width: 640, height: 200 },
+            editSize: { width: 300, height: 360 },
+          },
+        ],
+        [RESOURCE_B, { x: 700, y: 0 }],
+        [RESOURCE_C, { x: 0, y: 400 }],
+      ]);
+      const drawn = editorPlacement(placement, new Map([[RESOURCE_A, {}]]));
+      expect(drawn.get(RESOURCE_A)?.size).toEqual({ width: 300, height: 360 });
+      expect(drawn.get(RESOURCE_B)).toMatchObject({ x: 360, y: 0 });
+      expect(drawn.get(RESOURCE_C)).toMatchObject({ x: 0, y: 560 });
+    });
+
+    it('is drawn capped at the visible canvas, which stores nothing', () => {
+      const drawn = editorPlacement(authored, new Map([[RESOURCE_A, {}]]), {
+        width: 500,
+        height: 300,
+      });
+      expect(drawn.get(RESOURCE_A)).toMatchObject({
+        size: { width: 500, height: 300 },
+        editSize: { width: 640, height: 360 },
+      });
+    });
+
     it('resizes from its Edit size and writes it, never its size', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
@@ -770,7 +930,10 @@ describe('render adapter', () => {
       expect(store.getState().editors).toEqual(new Map([[RESOURCE_A, {}]]));
 
       store.getState().resourceResize.beginResize(RESOURCE_A);
-      expect(store.getState().resizeDraft?.size).toEqual({ width: 640, height: 360 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 640,
+        height: 360,
+      });
       store.getState().resourceResize.previewResize(RESOURCE_A, { width: 700, height: 400 });
       expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
         width: 700,
@@ -783,13 +946,16 @@ describe('render adapter', () => {
       ]);
     });
 
-    it('writes its size again once it is no longer edited in place', () => {
+    it('writes its size again once it is no longer edited', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
       store.getState().resourceResize.drawEditors(new Map());
       store.getState().resourceResize.beginResize(RESOURCE_A);
-      expect(store.getState().resizeDraft?.size).toEqual({ width: 300, height: 200 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 300,
+        height: 200,
+      });
       store.getState().resourceResize.previewResize(RESOURCE_A, { width: 320, height: 220 });
       store.getState().resourceResize.finishResize(RESOURCE_A);
       expect(spy.completions).toEqual([
@@ -797,7 +963,7 @@ describe('render adapter', () => {
       ]);
     });
 
-    it('drops a resize under way when its Resource stops being edited in place', () => {
+    it('drops a resize under way when its Resource stops being edited', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
@@ -809,7 +975,7 @@ describe('render adapter', () => {
       expect(spy.completions).toEqual([]);
     });
 
-    it('drops a resize under way when its Resource starts being edited in place', () => {
+    it('drops a resize under way when its Resource starts being edited', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       store.getState().resourceResize.beginResize(RESOURCE_A);
@@ -820,21 +986,7 @@ describe('render adapter', () => {
       expect(spy.completions).toEqual([]);
     });
 
-    it('writes nothing on release when the editors it holds no longer match the draft', () => {
-      const spy = authoringSpy({ mapPlacement: authored });
-      const store = createRenderAdapter(spy.authoring);
-      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
-      store.getState().resourceResize.beginResize(RESOURCE_A);
-      store.getState().resourceResize.previewResize(RESOURCE_A, { width: 700, height: 400 });
-      // The editors change without `drawEditors`, which would end the draft
-      // itself, so the release alone decides what is written.
-      store.setState({ editors: new Map() });
-      store.getState().resourceResize.finishResize(RESOURCE_A);
-      expect(spy.completions).toEqual([]);
-      expect(store.getState().resizeDraft).toBeNull();
-    });
-
-    it('keeps a resize under way when another Resource starts being edited in place', () => {
+    it('keeps a resize under way when another Resource starts being edited', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       store.getState().resourceResize.beginResize(RESOURCE_A);
@@ -846,12 +998,180 @@ describe('render adapter', () => {
       ]);
     });
 
+    it('redraws a resize under way of another Resource when an editor ends', () => {
+      const withNeighbour = Placement.fromEntries([...authored, [RESOURCE_C, { x: 400, y: 20 }]]);
+      const spy = authoringSpy({ mapPlacement: withNeighbour });
+      const store = createRenderAdapter(spy.authoring);
+      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
+      store.getState().resourceResize.beginResize(RESOURCE_C);
+      store.getState().resourceResize.previewResize(RESOURCE_C, { width: 120, height: 80 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_C)).toMatchObject({ x: 740 });
+
+      store.getState().resourceResize.drawEditors(new Map());
+
+      const placement = store.getState().resizeDraft?.placement;
+      expect(placement?.get(RESOURCE_C)).toMatchObject({
+        x: 400,
+        y: 20,
+        size: { width: 120, height: 80 },
+      });
+      expect(placement?.get(RESOURCE_A)?.size).toEqual({ width: 300, height: 200 });
+      store.getState().resourceResize.finishResize(RESOURCE_C);
+      expect(spy.completions).toEqual([
+        { kind: 'resized-resource', resourceId: RESOURCE_C, size: { width: 120, height: 80 } },
+      ]);
+    });
+
+    it('redraws a resize under way of another Resource when an editor begins', () => {
+      const withNeighbour = Placement.fromEntries([...authored, [RESOURCE_C, { x: 400, y: 20 }]]);
+      const store = createRenderAdapter(authoringSpy({ mapPlacement: withNeighbour }).authoring);
+      store.getState().resourceResize.beginResize(RESOURCE_C);
+
+      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
+
+      const placement = store.getState().resizeDraft?.placement;
+      expect(placement?.get(RESOURCE_C)).toMatchObject({ x: 740, y: 20 });
+      expect(placement?.get(RESOURCE_A)?.size).toEqual({ width: 640, height: 360 });
+    });
+
     it('keeps the editors it holds when told the same ones again', () => {
       const store = createRenderAdapter(authoringSpy({ mapPlacement: authored }).authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
       const held = store.getState().editors;
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
       expect(store.getState().editors).toBe(held);
+    });
+
+    it('holds the cap the canvas tells it, and keeps it while it is the same', () => {
+      const store = createRenderAdapter(authoringSpy({ mapPlacement: authored }).authoring);
+      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
+        width: 500,
+        height: 300,
+      });
+      const cap = store.getState().editorCap;
+      expect(cap).toEqual({ width: 500, height: 300 });
+      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
+        width: 500,
+        height: 300,
+      });
+      expect(store.getState().editorCap).toBe(cap);
+      store.getState().resourceResize.beginResize(RESOURCE_A);
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 500,
+        height: 300,
+      });
+    });
+
+    it('drops a resize under way when the cap changes', () => {
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter(spy.authoring);
+      const editors = new Map([[RESOURCE_A, {}]]);
+      store.getState().resourceResize.drawEditors(editors, { width: 500, height: 300 });
+      store.getState().resourceResize.beginResize(RESOURCE_A);
+      store.getState().resourceResize.previewResize(RESOURCE_A, { width: 520, height: 320 });
+      store.getState().resourceResize.drawEditors(editors, { width: 400, height: 250 });
+      expect(store.getState().resizeDraft).toBeNull();
+      store.getState().resourceResize.finishResize(RESOURCE_A);
+      expect(spy.completions).toEqual([]);
+    });
+
+    it('keeps a resize of a Resource not edited when the cap changes', () => {
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter(spy.authoring);
+      const editors = new Map([[RESOURCE_A, {}]]);
+      store.getState().resourceResize.drawEditors(editors, { width: 500, height: 300 });
+      store.getState().resourceResize.beginResize(RESOURCE_B);
+      store.getState().resourceResize.previewResize(RESOURCE_B, { width: 320, height: 220 });
+      store.getState().resourceResize.drawEditors(editors, { width: 400, height: 250 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 400,
+        height: 250,
+      });
+      store.getState().resourceResize.finishResize(RESOURCE_B);
+      expect(spy.completions).toEqual([
+        { kind: 'resized-resource', resourceId: RESOURCE_B, size: { width: 320, height: 220 } },
+      ]);
+    });
+
+    it('releases a capped editor without storing a size when the handle was only pressed', () => {
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter(spy.authoring);
+      const resize = store.getState().resourceResize;
+      resize.drawEditors(new Map([[RESOURCE_A, {}]]), { width: 200, height: 120 });
+      resize.beginResize(RESOURCE_A);
+      resize.finishResize(RESOURCE_A);
+      expect(store.getState().resizeDraft).toBeNull();
+      expect(spy.completions).toEqual([]);
+    });
+
+    it.each([
+      { resource: RESOURCE_A, suggestedSize: undefined, height: 360 },
+      { resource: RESOURCE_B, suggestedSize: { width: 500, height: 600 }, height: 600 },
+      { resource: RESOURCE_B, suggestedSize: undefined, height: 200 },
+    ])(
+      'retains the uncapped height $height when only the drawn width changes',
+      ({ resource, suggestedSize, height }) => {
+        const spy = authoringSpy({ mapPlacement: authored });
+        const resize = createRenderAdapter(spy.authoring).getState().resourceResize;
+        resize.drawEditors(new Map([[resource, suggestedSize ? { suggestedSize } : {}]]), {
+          width: 280,
+          height: 160,
+        });
+        resize.beginResize(resource);
+        resize.previewResize(resource, { width: 265, height: 170 });
+        resize.finishResize(resource);
+        expect(spy.completions).toEqual([
+          { kind: 'resized-editor', resourceId: resource, editSize: { width: 265, height } },
+        ]);
+      },
+    );
+
+    it.each([400, 200])(
+      'retains the suggested width on a first height-only resize in a %i-wide viewport',
+      (width) => {
+        const spy = authoringSpy({ mapPlacement: authored });
+        const resize = createRenderAdapter(spy.authoring).getState().resourceResize;
+        const suggestedSize = { width: 600, height: 300 };
+        resize.drawEditors(new Map([[RESOURCE_B, { suggestedSize }]]), { width, height: 500 });
+        resize.beginResize(RESOURCE_B);
+        resize.previewResize(RESOURCE_B, { width: Math.max(width, 260), height: 350 });
+        resize.finishResize(RESOURCE_B);
+        expect(spy.completions).toEqual([
+          { kind: 'resized-editor', resourceId: RESOURCE_B, editSize: { width: 600, height: 350 } },
+        ]);
+      },
+    );
+
+    it('stores nothing when an outward resize cannot change the drawn editor', () => {
+      const large = Placement.fromEntries([
+        [
+          RESOURCE_A,
+          {
+            x: 10,
+            y: 20,
+            size: { width: 300, height: 200 },
+            editSize: { width: 6000, height: 4000 },
+          },
+        ],
+      ]);
+      const spy = authoringSpy({ mapPlacement: large });
+      const store = createRenderAdapter(spy.authoring);
+      store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
+        width: 900,
+        height: 700,
+      });
+      store.getState().resourceResize.beginResize(RESOURCE_A);
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 900,
+        height: 700,
+      });
+      store.getState().resourceResize.previewResize(RESOURCE_A, { width: 905, height: 705 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
+        width: 900,
+        height: 700,
+      });
+      store.getState().resourceResize.finishResize(RESOURCE_A);
+      expect(spy.completions).toEqual([]);
     });
   });
 
@@ -861,7 +1181,7 @@ describe('render adapter', () => {
     const store = createRenderAdapter(spy.authoring);
 
     store.getState().resourceResize.beginResize(RESOURCE_A);
-    expect(store.getState().resizeDraft?.size).toEqual({ width: 260, height: 146 });
+    expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)).toMatchObject({ x: 10, y: 20 });
     store.getState().resourceResize.previewResize(RESOURCE_A, { width: 280, height: 166 });
 
     expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)).toEqual({

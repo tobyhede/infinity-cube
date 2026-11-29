@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { PRIMARY_MODIFIER } from './markdown-source';
 import {
@@ -8,6 +9,22 @@ import {
   selectResource,
   settled,
 } from './graph';
+
+/**
+ * Save the source being edited in `resource` on Mod-Enter, then Open it to
+ * draw it: an edit begun from Closed leaves it Closed (ADR 0178).
+ */
+async function saveThenOpen(resource: Locator, title: string): Promise<void> {
+  const page = resource.page();
+  const source = page.getByRole('textbox', { name: `Mermaid source of ${title}` });
+  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await expect(source).toHaveCount(0);
+  await (
+    await resourceControls(page, resource)
+  )
+    .getByRole('button', { name: `Open Resource ${title}` })
+    .click();
+}
 
 /**
  * A Mermaid Resource drawn by the Mermaid library itself (ADR 0158), which no
@@ -26,7 +43,8 @@ test('a Mermaid Resource draws its saved source with Mermaid, in the canvas’s 
   await title.press('Enter');
 
   const flow = nodeByTitle(page, 'Flow').first();
-  // Edit from Closed Opens it and then begins editing (ADR 0064).
+  // Edit from Closed begins editing without Opening it (ADR 0178), so the
+  // diagram is drawn once the saved Resource is Opened.
   await (
     await resourceControls(page, flow)
   )
@@ -35,7 +53,7 @@ test('a Mermaid Resource draws its saved source with Mermaid, in the canvas’s 
   const source = page.getByRole('textbox', { name: 'Mermaid source of Flow' });
   await expect(source).toBeFocused();
   await source.fill('flowchart LR\n  Edit --> Save');
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await saveThenOpen(flow, 'Flow');
 
   const nodes = flow.locator('svg[aria-roledescription] .node');
   await expect(nodes).toHaveCount(2, { timeout: 20_000 });
@@ -79,7 +97,7 @@ test('a Mermaid source that chooses its own theme keeps it in either colour sche
   const source = page.getByRole('textbox', { name: 'Mermaid source of Themed' });
   await expect(source).toBeFocused();
   await source.fill('---\nconfig:\n  theme: forest\n---\nflowchart LR\n  A --> B');
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await saveThenOpen(themed, 'Themed');
 
   const nodes = themed.locator('svg[aria-roledescription] .node');
   await expect(nodes).toHaveCount(2, { timeout: 20_000 });
@@ -117,7 +135,7 @@ test('a Mermaid source that cannot be drawn is refused in Mermaid’s words, nam
   await expect(source).toBeFocused();
   // Three lines, the third of them the one Mermaid cannot read.
   await source.fill('flowchart LR\n  A --> B\n  B --> --> C');
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await saveThenOpen(broken, 'Broken');
 
   // The source is drawn as written, so the line Mermaid names is the author's.
   await expect(broken.getByRole('note')).toContainText('Parse error on line 3', {
@@ -138,10 +156,13 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
 
   const sized = nodeByTitle(page, 'Sized').first();
   const rect = async () =>
-    sized.evaluate((element) => ({
-      width: Number.parseFloat(getComputedStyle(element).width),
-      height: Number.parseFloat(getComputedStyle(element).height),
-    }));
+    sized.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      return {
+        width: Number.parseFloat(getComputedStyle(element).width),
+        height: Number.parseFloat(getComputedStyle(element).height),
+      };
+    });
   const source = page.getByRole('textbox', { name: 'Mermaid source of Sized' });
   const edit = async () => {
     await (
@@ -161,9 +182,30 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
   };
   const size = await rect();
 
-  // With no Edit size stored, the editor is drawn at the Resource's size.
+  // The empty source takes the plugin's suggestion. A longer draft keeps
+  // that size until a later edit measures the saved source again.
   await edit();
-  await expect.poll(rect).toEqual(size);
+  await expect.poll(rect).not.toEqual(size);
+  const initial = await rect();
+  await source.fill(
+    [
+      'flowchart LR',
+      '  Short --> A_longer_destination',
+      '  A --> B',
+      '  B --> C',
+      '  C --> D',
+      '  D --> E',
+      '  E --> F',
+      '  F --> G',
+    ].join('\n'),
+  );
+  expect(await rect()).toEqual(initial);
+  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await expect(source).toHaveCount(0);
+  await edit();
+  await expect.poll(async () => (await rect()).width).toBeGreaterThan(initial.width);
+  await expect.poll(async () => (await rect()).height).toBeGreaterThan(initial.height);
+  const measured = await rect();
 
   // A resize while editing writes the Edit size, and leaves the size alone.
   await selectResource(sized);
@@ -182,8 +224,8 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
   });
   const edited = await rect();
-  expect(edited.width).toBeGreaterThan(size.width);
-  expect(edited.height).toBeGreaterThan(size.height);
+  expect(edited.width).toBeGreaterThan(measured.width);
+  expect(edited.height).toBeGreaterThan(measured.height);
   await expect(source).toBeVisible();
 
   // Cancel draws it at its size again; the next edit draws it at the Edit size.
