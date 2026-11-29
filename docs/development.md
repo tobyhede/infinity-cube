@@ -1,0 +1,88 @@
+# Developing InfinityCube
+
+From the InfinityCube clone, use Node 26.8.1 or later and pnpm 9. Install dependencies with `pnpm install`.
+
+Read [`AGENTS.md`](../AGENTS.md) before changing code. It routes coding agents to the relevant requirements and engineering guides and defines what "done" means here. The `shadcn-first-ui` and `shadcn` skills are for developing InfinityCube's own UI. The requirements in [`docs/requirements/`](requirements/) say what each area does and name the tests for each requirement.
+
+## Development servers
+
+Local PostgreSQL also needs Docker Engine or Docker Desktop with Compose v2.
+
+```sh
+pnpm dev             # PostgreSQL-backed, http://localhost:5173 (database must be up); edits outlive a restart
+pnpm dev:new         # one-resource memory Space, http://localhost:5174; edits survive a reload, not a restart
+pnpm dev:fixture     # tracked fixture in memory, http://localhost:5175; edits survive a reload, not a restart
+```
+
+## Verify
+
+```sh
+pnpm verify         # the whole static bar and the unit and property tests, as package.json lists them
+pnpm e2e            # Playwright flows, each test on its own isolated server
+pnpm e2e:fixture    # only the scenarios backed by the tracked fixture
+```
+
+The Playwright commands need the Chromium browser once: `pnpm exec playwright install chromium`. See [the CI workflow](../.github/workflows/ci.yml) for the full set of checks.
+
+## Local PostgreSQL
+
+Local PostgreSQL is optional. `pnpm verify` and `pnpm e2e` do not need it.
+
+1. Copy the credential-free template: `cp .env.example .env`. In `.env`, choose a URL-safe password and use it in both blank values:
+
+   ```dotenv
+   POSTGRES_PASSWORD=<your-local-password>
+   DATABASE_URL=postgresql://infinity_cube:<your-local-password>@127.0.0.1:55432/infinity_cube
+   ```
+
+2. Start PostgreSQL 17.5, run the real database test, and stop the container:
+
+   ```sh
+   pnpm postgres:up
+   pnpm test:integration:postgres
+   pnpm postgres:down
+   ```
+
+   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations, and writes and reads a Space. For the schema steps alone: `pnpm contract:emit` and `pnpm db:migrate`.
+
+   The role `DATABASE_URL` names must be allowed to create databases, as the one Compose creates from `POSTGRES_USER` is: `test/integration/postgres-rows-across-runtimes.test.ts` creates a database of its own beside the one `DATABASE_URL` names, replays rows into it and drops it.
+
+`pnpm postgres:down` keeps the named data volume. `docker compose down --volumes` deletes local database state.
+
+## Local SQLite
+
+SQLite is an opt-in, file-backed development host beside PostgreSQL, not a replacement for it.
+
+```sh
+pnpm dev:sqlite                                                            # app at http://localhost:5177, file at .scratch/sqlite/infinity-cube.db
+SQLITE_PATH=/absolute/path/infinity-cube.db pnpm test:integration:sqlite   # migrates that file, then tests against temp files of its own
+```
+
+- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default). Run `pnpm db:migrate:sqlite` on it before `cube import` or `cube export`.
+- **One InfinityCube process per file.** Stop `pnpm dev:sqlite` before running `cube import --store sqlite` or `cube export --store sqlite` on the same file.
+- **To back up**, stop the host and copy the file, or use `sqlite3 infinity-cube.db ".backup copy.db"`.
+
+The [Storage requirements' SQLite host rules](requirements/storage.md#the-sqlite-host) say what each refusal answers and what happens when two processes meet.
+
+## Importing and Exporting a database
+
+The `cube` CLI moves a complete [Aggregate directory](aggregate-directory.md) in and out of a database, always the whole aggregate.
+
+```sh
+pnpm cube export ./my-aggregate                       # write the complete stored aggregate
+pnpm cube import ./my-aggregate                       # initialize an empty repository from it
+pnpm cube import ./my-aggregate --dangerous-replace   # replace the stored aggregate outright
+```
+
+Both verbs reach PostgreSQL unless `--store sqlite` names SQLite. A host initializes an empty database when it starts, so importing into a database a host has run needs `--dangerous-replace`. The [Storage requirements' Import rules](requirements/storage.md#import) say when `import` refuses and what replacing does.
+
+An exported directory is the only way to move an aggregate between the two databases:
+
+```sh
+pnpm cube export ./my-aggregate                                                              # from PostgreSQL
+SQLITE_PATH=/absolute/path/infinity-cube.db pnpm cube import ./my-aggregate --store sqlite   # into an empty, migrated SQLite file
+```
+
+## Architecture
+
+A pnpm workspace of `@project/*` packages and a Cargo workspace of Rust crates, with strict TypeScript and enforced package boundaries. Domain logic stays out of React, React Flow stays in its adapter, and app wiring stays in `@project/app`. [Package boundaries](agents/architecture.md) describes ownership and import enforcement.
