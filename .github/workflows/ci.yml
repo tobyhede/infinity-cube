@@ -454,7 +454,7 @@ jobs:
     # tags. A guard step here would catch that a minute earlier at the cost of a
     # third place to edit, which is why there isn't one.
     #
-    # **There are now two copies of this pin.** The `browser-proofs` job below carries
+    # **There are two copies of this pin.** The `ladle-mount` job below carries
     # the same tag and digest. A bump moves both, or that job silently keeps
     # running the old image: the `.node-version` check will not catch it, since
     # it compares the Node major and that is identical across Playwright image
@@ -497,10 +497,11 @@ jobs:
       - name: Resolve the pnpm store
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      # All three shards use the same image, store path and lockfile, so
-      # they share one cache key. On a cold run, only one shard saves the
-      # cache. Keep this key separate from non-container jobs because
-      # their store lives under a different home directory.
+      # The shards share a cache key because their image, store path and
+      # lockfile match. Separate keys would upload the same store three times.
+      # The cache service reserves the key before upload, so the other shards
+      # can skip saving when the key is taken. Non-container jobs use a
+      # different home directory and need their own key.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
@@ -526,12 +527,13 @@ jobs:
             test-results/
           retention-days: 7
 
-  browser-proofs:
+  ladle-mount:
     name: Ladle and Mount
     needs: reuse-pr-ci
     if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Leave five minutes beyond the two step timeouts for setup and reports.
+    timeout-minutes: 35
     # Share setup for the Ladle behaviour suite (ADR 0052) and the static
     # Mount build proof (ADR 0130). Use the same Playwright image and Node
     # setup as the E2E shards above.
@@ -548,8 +550,8 @@ jobs:
       - name: Resolve the pnpm store
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      # Reuse the former Ladle cache. Keep it separate from the E2E shards
-      # so the two jobs do not compete to save the same key on a cold run.
+      # Keep the Ladle key so matching cache entries remain usable. The E2E
+      # shards use a separate key so the jobs do not compete to save it on a miss.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
@@ -561,6 +563,7 @@ jobs:
 
       - name: Run Ladle browser tests
         id: ladle
+        timeout-minutes: 15
         run: pnpm e2e:ladle --output=test-results/ladle
 
       - name: Upload Ladle failure report
@@ -574,6 +577,7 @@ jobs:
       # Mount needs the shared install, not a successful Ladle run.
       - name: Run Mount browser tests
         id: mount
+        timeout-minutes: 15
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm e2e:mount --output=test-results/mount
 
@@ -859,7 +863,7 @@ jobs:
   ci:
     name: CI passed
     needs:
-      [reuse-pr-ci, static-checks, coverage, postgres, sqlite, e2e, browser-proofs, rust, crap-rust]
+      [reuse-pr-ci, static-checks, coverage, postgres, sqlite, e2e, ladle-mount, rust, crap-rust]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -886,7 +890,7 @@ jobs:
           POSTGRES: ${{ needs.postgres.result }}
           SQLITE: ${{ needs.sqlite.result }}
           E2E: ${{ needs.e2e.result }}
-          BROWSER_PROOFS: ${{ needs.browser-proofs.result }}
+          LADLE_MOUNT: ${{ needs.ladle-mount.result }}
           RUST: ${{ needs.rust.result }}
           CRAP_RUST: ${{ needs.crap-rust.result }}
         run: |
@@ -895,7 +899,7 @@ jobs:
             exit 0
           fi
 
-          for result in "$STATIC_CHECKS" "$COVERAGE" "$POSTGRES" "$SQLITE" "$E2E" "$BROWSER_PROOFS" "$RUST" "$CRAP_RUST"; do
+          for result in "$STATIC_CHECKS" "$COVERAGE" "$POSTGRES" "$SQLITE" "$E2E" "$LADLE_MOUNT" "$RUST" "$CRAP_RUST"; do
             if [ "$result" != "success" ]; then
               echo "A required CI job did not succeed: $result"
               exit 1
