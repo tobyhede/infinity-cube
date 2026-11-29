@@ -582,3 +582,7 @@ Each document's snapshot marker became one line linking [snapshot.lock.json](../
 ## Builds from main (29 November 2026)
 
 PR #582 adds CI artifacts from the first successful attempt of each push run on `main` (ST-129 and ST-130). These builds keep the workspace version. They are not published previews under ADR 0166, and they leave the tag, signing and publishing path in ADR 0169 unchanged.
+
+## The desktop shell keeps no `sslpassword` (29 November 2026)
+
+PR #583 drops the `sslpassword` parameter, the passphrase of an encrypted client key, from the URL the desktop shell shows, keeps and connects with (ST-121). [ADR 0181](../../adr/0181-the-desktop-application-opens-a-space-window-on-a-sqlite-file-or-a-postgresql-database.md) decides that the shell stores no secret and names the user-info password and the `password` parameter; `sslpassword` is detail it does not name, so ST-121 records it. No ADR changes.
