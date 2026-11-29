@@ -1,59 +1,18 @@
+import { Workflow } from 'lucide-react';
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react';
-import { z } from 'zod';
-import { Check, Pencil, Workflow, X } from 'lucide-react';
-import {
-  isStoredAsset,
-  lineFeedText,
-  titleName,
-  type AssetRef,
-  type ResourceId,
-  type Size,
-} from '@project/resource-api/domain';
-import {
-  BUSY_REFUSAL,
-  CloseIcon,
-  definePluginView,
-  editorSizeWithTitle,
-  OpenIcon,
-  Own,
-  Rail,
-  refusalOf,
-  SourceEditor,
-  Title,
-  useRailBand,
-  type Assets,
-  type Claim,
-  type Creation,
-  type PluginViewProps,
-  type RailCommand,
+  defineSourceEditedView,
+  type SourceDrawAt,
+  type SourceDrawing,
+  type SourceDrawnProps,
 } from '@project/resource-api/view';
-import {
-  MERMAID_MEDIA_TYPE,
-  mermaidPlugin,
-  type MermaidContent,
-  type MermaidMapContent,
-} from './domain';
-import { renderWithMermaid, type DiagramTheme, type RenderDiagram } from './mermaid';
+import { MERMAID_MEDIA_TYPE, mermaidPlugin } from './domain';
+import { renderWithMermaid, type RenderDiagram } from './mermaid';
 
 /**
- * The Mermaid plugin's view (ADR 0142, ADR 0158). It draws its Title, and its
- * diagram once the
- * source asset is read and Mermaid has drawn it, where its Map content says
- * it is Open. Open and Close are its rail commands, each one Map content
- * commit that changes no size (ADR 0178). Editing is its own mode: a
- * Claim, the source editor, a draft, and four ways out (Save, `Mod-Enter`,
- * Cancel, `Escape`), Save storing the source and committing its URL. A click
- * elsewhere leaves the draft up.
+ * The Mermaid plugin's view (ADR 0142, ADR 0158): a source-edited view whose
+ * Open content is the diagram Mermaid draws from the source asset, in the
+ * rect's colour scheme. Reading, editing, saving, Open and Close, and keeping
+ * a drawn diagram across an edit are `defineSourceEditedView`'s.
  */
 
 /** The width Mermaid lays a diagram out at, unseen; the drawn diagram is scaled to the rect's width. */
@@ -62,598 +21,69 @@ const DIAGRAM_WIDTH = 640;
 /** The inset the diagram and its notes are drawn at inside the rect. */
 const INSET = 12;
 
-/** The room a Closed Title keeps below it, which an Open one does not. */
-const CLOSED_FOOT = 8;
-
-/** The text of the asset at a URL, as far as it has been read. */
-type TextAnswer =
-  | { readonly state: 'read'; readonly text: string }
-  | { readonly state: 'refused'; readonly refused: string };
-
-type Text = TextAnswer | { readonly state: 'reading' };
-
-const READING: Text = { state: 'reading' };
-
-/** What a note says where reading the text failed rather than being refused. */
-const UNREAD = 'Reading it failed.';
-
-/** What the status says where a Save failed rather than being refused. */
-const UNSAVED = 'The source could not be saved. Your draft is kept; Save again to retry.';
-
-/** The refusal when Edit cannot read the source of a Closed Resource. */
-const UNEDITABLE = 'This source cannot be read, so it cannot be edited.';
-
 /** What is drawn in place of the diagram where its source is empty. */
 const EMPTY_DIAGRAM = 'This diagram is empty.';
 
 /** What is drawn in place of the diagram where its source is empty and Edit is offered. */
 const EMPTY_TO_EDIT = `${EMPTY_DIAGRAM} Edit it to write its Mermaid source.`;
 
-/** Read source for display while Open or for editing while Closed, reusing known text. */
-function useText(
-  url: AssetRef,
-  assets: Assets,
-  known: KnownText,
-  open: boolean,
-  answerEdit?: (answer: TextAnswer) => void,
-): Text {
-  const wanted = open || answerEdit !== undefined;
-  const currentEdit = useRef(answerEdit);
-  useLayoutEffect(() => {
-    currentEdit.current = answerEdit;
-  }, [answerEdit]);
-  const [read, setRead] = useState<{ readonly url: string; readonly text: Text }>(() => ({
-    url,
-    text: READING,
-  }));
-  const readAsset = assets.read;
-  // A refusal answers the read that was wanted: once the text is not wanted,
-  // the next time it is reads again rather than answering with that refusal.
-  if (!wanted && read.text.state === 'refused') setRead({ url, text: READING });
-  useLayoutEffect(() => {
-    if (!wanted || known.text(url) !== undefined) return undefined;
-    let live = true;
-    const finish = (text: TextAnswer): void => {
-      if (!live) return;
-      if (text.state === 'read') known.remember(url, text.text);
-      setRead({ url, text });
-      currentEdit.current?.(text);
-    };
-    void readAsset(url)
-      .then(async (answer): Promise<TextAnswer> =>
-        answer instanceof Blob
-          ? { state: 'read', text: await textOf(answer) }
-          : { state: 'refused', refused: answer.refused },
-      )
-      .then(finish, () => finish({ state: 'refused', refused: UNREAD }));
-    return () => {
-      live = false;
-    };
-  }, [url, readAsset, known, wanted]);
-  const already = known.text(url);
-  if (already !== undefined) return { state: 'read', text: already };
-  return read.url === url ? read.text : READING;
-}
-
-/** What a reader asked for text answers. */
-const readText = z.string();
-
-/** A Blob's bytes as UTF-8 text. */
-const textOf = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(readText.parse(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error('The text could not be read.'));
-    reader.readAsText(blob);
-  });
-
-/** A diagram drawn from source, as far as Mermaid has drawn it. */
-type Diagram =
-  | { readonly state: 'drawing' }
-  | { readonly state: 'drawn'; readonly svg: string }
-  | { readonly state: 'empty' }
-  | { readonly state: 'failed'; readonly failed: string };
-
-const DRAWING: Diagram = { state: 'drawing' };
-
 /** What a note says where Mermaid failed without saying why. */
 const UNDRAWN = 'Mermaid could not draw it.';
 
-/**
- * The colour scheme `element` is drawn in: its computed `color-scheme`, and
- * where that offers both, the one the browser prefers.
- */
-const schemeOf = (element: Element): DiagramTheme => {
-  const offered = getComputedStyle(element).colorScheme.split(/\s+/u);
-  if (!offered.includes('dark')) return 'light';
-  if (!offered.includes('light')) return 'dark';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-};
+/** What is drawn: the SVG Mermaid drew, or `empty` for a blank source, which is not drawn. */
+type Diagram = 'empty' | { readonly svg: string };
+
+/** A blank source's answer, drawn at once, so `draw` is never asked to draw one. */
+const blankDiagram = (source: string) => (source.trim() === '' ? 'empty' : undefined);
+
+/** How many diagrams this page has drawn, so each is drawn under an id of its own. */
+let drawings = 0;
 
 /**
- * The colour scheme the element `at` holds is drawn in, read again whenever
- * the document root's attributes change or the browser's preference does. A
- * `color-scheme` changed on any other element is not seen until one of those
- * changes.
+ * Draw `source` with `render` in the rect's scheme, laid out at its fixed
+ * width in an element of its own inside `scratch`, removed once drawn. A
+ * source Mermaid cannot draw rejects with Mermaid's own error.
  */
-function useScheme(at: RefObject<Element | null>): DiagramTheme {
-  // The document's scheme until the element itself is read, so the first
-  // diagram is not drawn in a scheme about to change.
-  const [scheme, setScheme] = useState(() => schemeOf(document.documentElement));
-  useEffect(() => {
-    const read = (): void => {
-      if (at.current !== null) setScheme(schemeOf(at.current));
-    };
-    read();
-    const observer = new MutationObserver(read);
-    observer.observe(document.documentElement, { attributes: true });
-    const preference = window.matchMedia('(prefers-color-scheme: dark)');
-    preference.addEventListener('change', read);
-    return () => {
-      observer.disconnect();
-      preference.removeEventListener('change', read);
-    };
-  }, [at]);
-  return scheme;
-}
-
-/** The diagram last drawn, and the source and theme it was drawn from. */
-interface Drawn {
-  readonly source: string;
-  readonly theme: DiagramTheme;
-  readonly diagram: Diagram;
-}
-
-/**
- * Draw `source` in `theme` with `render`, laid out in the element `scratch`
- * holds, under an id unique to this view. The diagram last drawn is kept, so
- * a source and theme it was drawn from are not drawn again, unless that draw
- * failed. Nothing is drawn
- * while there is no source to draw (`null`), and an empty or blank source is
- * no diagram rather than a failed one.
- */
-function useDiagram(
-  source: string | null,
-  theme: DiagramTheme,
-  render: RenderDiagram,
-  scratch: RefObject<HTMLElement | null>,
-): Diagram {
-  const id = `mermaid-${useId().replace(/[^a-zA-Z0-9-]/gu, '')}`;
-  const [drawn, setDrawn] = useState<Drawn>({ source: '', theme, diagram: DRAWING });
-  const kept = useRef(drawn);
-  const blank = source === null || source.trim() === '';
-  useEffect(() => {
-    if (source === null || blank) return undefined;
-    if (kept.current.source === source && kept.current.theme === theme) return undefined;
-    const container = scratch.current;
-    if (container === null) return undefined;
-    let live = true;
-    const draw = async (): Promise<Diagram> => {
-      try {
-        return { state: 'drawn', svg: await render(id, source, theme, container) };
-      } catch (error) {
-        // Mermaid's own message where it gave one, which names the line its
-        // parser stopped at.
-        const failed =
-          error instanceof Error && error.message.trim() !== '' ? error.message : UNDRAWN;
-        return { state: 'failed', failed };
-      }
-    };
-    void draw().then((diagram) => {
-      if (!live) return;
-      const next = { source, theme, diagram };
-      // A failure is shown but not kept, so the next time the source is
-      // wanted draws again, and fetches Mermaid again after a failed fetch.
-      if (diagram.state !== 'failed') kept.current = next;
-      setDrawn(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, [id, source, theme, blank, render, scratch]);
-  if (source === null) return DRAWING;
-  if (blank) return { state: 'empty' };
-  return drawn.source === source && drawn.theme === theme ? drawn.diagram : DRAWING;
-}
-
-/** The one text a view knows, so a view that Saves many times holds one. */
-interface KnownText {
-  /** The text known at `url`, if it is the one known. */
-  readonly text: (url: string) => string | undefined;
-  /** Know `text` at `url`, in place of the text known before. */
-  readonly remember: (url: string, text: string) => void;
-}
-
-const createKnownText = (): KnownText => {
-  let known: { readonly url: string; readonly text: string } | null = null;
-  return {
-    text: (url) => (known?.url === url ? known.text : undefined),
-    remember: (url, text) => {
-      known = { url, text };
-    },
-  };
-};
-
-/**
- * A running edit: the draft, the text it is measured against, which is the
- * text the edit began from or last Saved, and whether a Save is under way.
- */
-interface Editing {
-  readonly claim: Claim | undefined;
-  readonly draft: string;
-  readonly base: string;
-  readonly saving: boolean;
-}
-
-/**
- * The view fills its rect at least, in flow, so text longer than the rect
- * grows past it, for the surface to clip or scroll. A running edit keeps to
- * the rect, where the source editor scrolls.
- */
-const fill: CSSProperties = {
-  position: 'relative',
-  display: 'flex',
-  flexDirection: 'column',
-  minHeight: '100%',
-};
-
-/**
- * A Mermaid Resource: its Title, its diagram where Open, and the source editor
- * while it is being edited, its diagram drawn by `render`.
- */
-function MermaidView({
-  surface,
-  render,
-}: PluginViewProps<MermaidContent, MermaidMapContent> & { readonly render: RenderDiagram }) {
-  const name = titleName(surface.title.value);
-  const url = surface.content.value.url;
-  const [known] = useState(createKnownText);
-  const open = surface.map.value.open;
-  const [editRead, setEditRead] = useState<{
-    readonly resourceId: ResourceId;
-    readonly url: AssetRef;
-  } | null>(null);
-  const mapCommit = surface.map.commit;
-  const contentCommit = surface.content.commit;
-  const store = surface.assets.store;
-  const takeClaim = surface.claim;
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const titleRow = useRef<HTMLDivElement>(null);
-  const root = useRef<HTMLDivElement | null>(null);
-  const scratch = useRef<HTMLDivElement | null>(null);
-  const scheme = useScheme(root);
-  const railBand = useRailBand();
-
-  const claim = editing?.claim;
-  useEffect(() => () => claim?.release(), [claim]);
-
-  const mayAuthor = contentCommit !== undefined && store !== undefined && takeClaim !== undefined;
-  const startEdit = useCallback(
-    (source: string) => {
-      if (!mayAuthor || editing !== null) return;
-      // Without an Edit size, the Claim waits for the editor to measure its suggestion.
-      let held: Claim | undefined;
-      if (surface.editSize !== undefined) {
-        held = takeClaim({ editor: {} });
-        if (held === undefined) {
-          setRefusal(BUSY_REFUSAL);
-          return;
-        }
-      }
-      setRefusal(null);
-      // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
-      setEditing({ draft: source, base: lineFeedText(source), saving: false, claim: held });
-    },
-    [mayAuthor, editing, takeClaim, surface.editSize],
-  );
-
-  const answerEdit = useCallback(
-    (answer: TextAnswer) => {
-      setEditRead(null);
-      if (answer.state === 'refused') setRefusal(UNEDITABLE);
-      else startEdit(answer.text);
-    },
-    [startEdit],
-  );
-  const resourceId = surface.resource.id;
-  const readingForEdit = editRead?.url === url && editRead.resourceId === resourceId && mayAuthor;
-  if (editRead !== null && !readingForEdit) setEditRead(null);
-  const text = useText(url, surface.assets, known, open, readingForEdit ? answerEdit : undefined);
-  const readable = text.state === 'read' ? text.text : null;
-  // The diagram is drawn while it is Open, and not while the draft replaces it.
-  const drawable = editing === null && open ? readable : null;
-  const diagram = useDiagram(drawable, scheme, render, scratch);
-  const mayEdit = readable !== null && mayAuthor;
-  const mayEditClosed = !open && mayAuthor;
-  const beginEdit = useCallback(() => {
-    if (readable !== null) startEdit(readable);
-    else {
-      setRefusal(null);
-      setEditRead({ resourceId, url });
+export const drawWith =
+  (render: RenderDiagram) =>
+  async (source: string, { scheme, scratch }: SourceDrawAt): Promise<{ readonly svg: string }> => {
+    drawings += 1;
+    const container = document.createElement('div');
+    container.style.width = `${DIAGRAM_WIDTH}px`;
+    scratch.append(container);
+    try {
+      return { svg: await render(`ic-mermaid-${drawings}`, source, scheme, container) };
+    } finally {
+      container.remove();
     }
-  }, [readable, startEdit, resourceId, url]);
-
-  const suggestEditorSize = (source: Size) => {
-    const suggestedSize = editorSizeWithTitle(source, titleRow.current, surface.size);
-    const held = takeClaim?.({ editor: { suggestedSize } });
-    if (held === undefined) {
-      setRefusal(BUSY_REFUSAL);
-      setEditing(null);
-      return;
-    }
-    setEditing((now) => (now === null ? null : { ...now, claim: held }));
   };
 
-  const end = useCallback(() => setEditing(null), []);
-
-  const save = useCallback(() => {
-    if (editing?.claim === undefined || editing.saving) return;
-    if (contentCommit === undefined || store === undefined) return;
-    const next = lineFeedText(editing.draft);
-    if (next === editing.base) {
-      end();
-      return;
-    }
-    const saved = editing.draft;
-    setEditing({ ...editing, saving: true });
-    // The editor stays live while a Save runs: text typed meanwhile is a new
-    // draft, which a Save that lands leaves up rather than discarding.
-    const settle = (refused: string | null): void => {
-      setRefusal(refused);
-      setEditing((now) =>
-        now === null || (refused === null && now.draft === saved)
-          ? null
-          : { ...now, base: refused === null ? next : now.base, saving: false },
-      );
-    };
-    void store(new Blob([next], { type: MERMAID_MEDIA_TYPE }))
-      .then((answer) => {
-        if (!isStoredAsset(answer)) return answer;
-        known.remember(answer, next);
-        return contentCommit({ url: answer });
-      })
-      .then(
-        (answer) => settle(refusalOf(answer)),
-        // A store or commit that fails outright, as a network failure, a
-        // server error or a timeout does, keeps the draft and Save, to retry.
-        () => settle(UNSAVED),
-      );
-  }, [editing, contentCommit, store, known, end]);
-
-  const cancel = useCallback(() => {
-    setRefusal(null);
-    end();
-  }, [end]);
-
-  const commitMap = useCallback(
-    (next: MermaidMapContent) => {
-      if (mapCommit === undefined) return;
-      void mapCommit(next).then(
-        (answer) => {
-          const refused = refusalOf(answer);
-          if (refused !== null) setRefusal(refused);
-        },
-        () => undefined,
-      );
-    },
-    [mapCommit],
-  );
-
-  const commands = useMemo((): readonly RailCommand[] => {
-    // Open and Close are one command whose name swaps, so a keyboard author's
-    // focus stays on it across both.
-    const openClose = (opens: boolean) =>
-      ({
-        kind: 'action',
-        id: 'open-close',
-        label: `${opens ? 'Open' : 'Close'} Resource ${name}`,
-        icon: opens ? <OpenIcon /> : <CloseIcon />,
-      }) as const;
-    if (editing !== null) {
-      return [
-        ...(contentCommit === undefined || store === undefined
-          ? []
-          : [
-              {
-                kind: 'action' as const,
-                id: 'save',
-                label: `Save Resource ${name}`,
-                icon: <Check size={14} />,
-                run: save,
-                disabled: editing.claim === undefined || editing.saving,
-                keyshortcuts: 'Meta+Enter Control+Enter',
-              },
-            ]),
-        {
-          kind: 'action',
-          id: 'cancel',
-          label: `Cancel editing Resource ${name}`,
-          icon: <X size={14} strokeWidth={3} />,
-          run: cancel,
-          disabled: editing.saving,
-          keyshortcuts: 'Escape',
-        },
-        // Keep the current Open or Close control in its place while editing.
-        ...(mapCommit === undefined
-          ? []
-          : [{ ...openClose(!open), run: () => undefined, disabled: true }]),
-      ];
-    }
-    const edit: RailCommand[] =
-      mayEdit || mayEditClosed
-        ? [
-            {
-              kind: 'action',
-              id: 'edit',
-              label: `Edit Resource ${name}`,
-              icon: <Pencil size={14} />,
-              run: beginEdit,
-            },
-          ]
-        : [];
-    if (mapCommit === undefined) return edit;
-    return [
-      ...edit,
-      open
-        ? {
-            ...openClose(false),
-            run: () => {
-              setRefusal(null);
-              commitMap({ open: false });
-            },
-          }
-        : {
-            ...openClose(true),
-            run: () => {
-              setRefusal(null);
-              commitMap({ open: true });
-            },
-          },
-    ];
-  }, [
-    editing,
-    contentCommit,
-    store,
-    name,
-    save,
-    cancel,
-    mapCommit,
-    mayEdit,
-    mayEditClosed,
-    beginEdit,
-    open,
-    commitMap,
-  ]);
-
-  const drawnOpen = open || editing !== null;
-
-  // Like the disabled Cancel, Escape waits for a Save under way: a Save that
-  // is refused leaves its draft up.
-  const escape = (): void => {
-    if (editing?.saving !== true) cancel();
-  };
-
-  return (
-    <div
-      // Closed, the Title sits at the foot of the rect, as every Closed
-      // Resource's does.
-      style={
-        !drawnOpen
-          ? { ...fill, height: '100%', justifyContent: 'flex-end' }
-          : editing !== null
-            ? { ...fill, height: '100%' }
-            : fill
-      }
-      ref={root}
-      data-open={open}
-      data-editing={editing !== null}
-    >
-      <div
-        // Where Mermaid lays a diagram out while drawing it: unseen, in the
-        // rect's own fonts, and never the document body, which it would grow.
-        ref={scratch}
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          width: DIAGRAM_WIDTH,
-          height: 0,
-          overflow: 'hidden',
-          visibility: 'hidden',
-          pointerEvents: 'none',
-        }}
-      />
-      <div
-        ref={titleRow}
-        style={{
-          padding: `${railBand}px ${INSET}px ${drawnOpen ? 0 : CLOSED_FOOT}px`,
-          minHeight: 0,
-        }}
-      >
-        <Title />
-      </div>
-      {!drawnOpen && (
-        // The kind glyph sits in the band along the top, at its right, as
-        // every Closed Resource's does; an Open one draws none.
-        <span
-          role="img"
-          aria-label={mermaidPlugin.name}
-          style={{ position: 'absolute', top: 8, right: 8, display: 'flex' }}
-        >
-          <MermaidGlyph />
-        </span>
-      )}
-      {drawnOpen && (
-        <div
-          style={{
-            position: 'relative',
-            flex: 1,
-            minHeight: editing === null ? undefined : 0,
-            overflow: editing === null ? undefined : 'hidden',
-          }}
-        >
-          {editing !== null ? (
-            <Own>
-              <SourceEditor
-                value={editing.draft}
-                onValueChange={(draft) =>
-                  setEditing((now) => (now === null ? now : { ...now, draft }))
-                }
-                ariaLabel={`Mermaid source of ${name}`}
-                autoFocus={editing.claim !== undefined}
-                onSuggestedSize={editing.claim === undefined ? suggestEditorSize : undefined}
-                onSave={save}
-                onCancel={escape}
-              />
-            </Own>
-          ) : text.state === 'refused' ? (
-            <p role="note" style={{ margin: 0, padding: INSET, fontSize: 12 }}>
-              {`This source cannot be read. ${text.refused}`}
-            </p>
-          ) : text.state === 'read' ? (
-            <DrawnDiagram
-              diagram={diagram}
-              mayEdit={mayEdit}
-              edit={
-                mayEdit && surface.selected
-                  ? { label: `Edit Mermaid source of ${name}`, begin: beginEdit }
-                  : undefined
-              }
-            />
-          ) : null}
-        </div>
-      )}
-      {refusal !== null && (
-        <p role="alert" style={{ margin: 0, padding: `0 ${INSET}px`, fontSize: 12 }}>
-          {refusal}
+function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean) {
+  switch (drawing.state) {
+    case 'drawing':
+      return <div role="status" aria-label="Drawing diagram" style={{ minHeight: 24 }} />;
+    case 'failed': {
+      const reason =
+        drawing.error instanceof Error && drawing.error.message.trim() !== ''
+          ? drawing.error.message
+          : UNDRAWN;
+      // Keep Mermaid's source line and caret on separate lines.
+      return (
+        <p role="note" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
+          {'This diagram cannot be drawn. '}
+          <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace' }}>{reason}</span>
         </p>
-      )}
-      <Rail commands={commands} />
-    </div>
-  );
-}
-
-/**
- * A diagram as Mermaid drew it, or a note saying why there is none, with the
- * press that begins an edit where one is offered: a transparent button over
- * the whole diagram, out of the tab order since the rail's Edit is the
- * keyboard's way in. An empty diagram's note names Edit only where Edit is
- * offered (`mayEdit`).
- */
-function DrawnDiagram({
-  diagram,
-  mayEdit,
-  edit,
-}: {
-  readonly diagram: Diagram;
-  readonly mayEdit: boolean;
-  readonly edit?: { readonly label: string; readonly begin: () => void } | undefined;
-}) {
-  return (
-    <div style={{ position: 'relative', padding: INSET }}>
-      {diagram.state === 'drawn' ? (
+      );
+    }
+    case 'drawn':
+      if (drawing.drawn === 'empty') {
+        return (
+          <p role="note" style={{ margin: 0, fontSize: 12 }}>
+            {mayEdit ? EMPTY_TO_EDIT : EMPTY_DIAGRAM}
+          </p>
+        );
+      }
+      return (
         <div
           data-testid="mermaid-diagram"
           // Mermaid passes the SVG it answers through its DOMPurify sanitiser,
@@ -662,24 +92,20 @@ function DrawnDiagram({
           // flex item the SVG sits on no text baseline, and Mermaid's HTML
           // labels keep the line height they were measured at.
           style={{ display: 'flex' }}
-          dangerouslySetInnerHTML={{ __html: diagram.svg }}
+          dangerouslySetInnerHTML={{ __html: drawing.drawn.svg }}
         />
-      ) : diagram.state === 'failed' ? (
-        // Mermaid's message runs over lines, a source line under a caret among
-        // them, which are kept as it wrote them.
-        <p role="note" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-          {'This diagram cannot be drawn. '}
-          <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace' }}>
-            {diagram.failed}
-          </span>
-        </p>
-      ) : diagram.state === 'empty' ? (
-        <p role="note" style={{ margin: 0, fontSize: 12 }}>
-          {mayEdit ? EMPTY_TO_EDIT : EMPTY_DIAGRAM}
-        </p>
-      ) : (
-        <div role="status" aria-label="Drawing diagram" style={{ minHeight: 24 }} />
-      )}
+      );
+  }
+}
+
+/**
+ * The transparent press over the diagram begins an edit by pointer. It stays
+ * out of the tab order because the rail already offers the keyboard command.
+ */
+export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagram>) {
+  return (
+    <div style={{ position: 'relative', padding: INSET }}>
+      {diagramContent(drawing, mayEdit)}
       {edit !== undefined && (
         <button
           type="button"
@@ -709,32 +135,24 @@ function MermaidGlyph({ size = 14 }: { readonly size?: number | undefined }) {
 }
 
 /**
- * Create Mermaid Resource: one press on the Command Dock, the empty source,
- * which names the asset of zero bytes and so stores nothing; the host places it
- * and continues into its Title.
- */
-const createFromDock: Creation<MermaidContent> = {
-  from: 'dock',
-  run: async (host) => {
-    await host.create([{ content: mermaidPlugin.newContent }]);
-  },
-};
-
-/**
  * The Mermaid plugin's view half, drawing its diagrams with `render`: Mermaid
  * itself in the build (`mermaidPluginView`), and a test's stand-in under
  * jsdom, which has no layout for Mermaid to draw with.
  */
-export const mermaidPluginViewWith = (render: RenderDiagram) => {
-  function View(props: PluginViewProps<MermaidContent, MermaidMapContent>) {
-    return <MermaidView {...props} render={render} />;
-  }
-  return definePluginView(mermaidPlugin, {
-    View,
+export const mermaidPluginViewWith = (render: RenderDiagram) =>
+  defineSourceEditedView(mermaidPlugin, {
+    mediaType: MERMAID_MEDIA_TYPE,
+    names: {
+      source: 'Mermaid source',
+      content: 'This source cannot be read.',
+      uneditable: 'This source cannot be read, so it cannot be edited.',
+      unsaved: 'The source could not be saved.',
+    },
     Glyph: MermaidGlyph,
-    creates: [createFromDock],
+    drawAtOnce: blankDiagram,
+    draw: drawWith(render),
+    Drawn: DrawnDiagram,
   });
-};
 
 export const mermaidPluginView = mermaidPluginViewWith(renderWithMermaid);
 

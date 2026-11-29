@@ -220,9 +220,9 @@ export const interactiveDeviations = [
     whyCompositionIsInsufficient:
       'The plugin draws inside its own rect with `@project/resource-api` alone, and the diagram is SVG Mermaid answers, so composition offers it no press target.',
     customBehaviour:
-      'A transparent `<button>` covers the drawn diagram only while Edit is offered and the Resource is selected. It is named for the Edit it begins, out of the tab order, and stops its click so the canvas does not also act on it.',
+      'A transparent `<button>` covers the drawn diagram only while `defineSourceEditedView` passes `edit`, which it does only while the Resource is selected and Edit is offered. It is named for the Edit it begins, out of the tab order, and stops its click so the canvas does not also act on it.',
     tests:
-      '`packages/plugin-mermaid/test/mermaid-plugin.test.tsx` (begins an edit from a press on its selected body).',
+      '`packages/plugin-mermaid/test/mermaid-plugin.test.tsx` (begins an edit from a press on it where one is offered, out of the tab order) and `packages/resource-api/test/source-edited.test.tsx` (begins an edit from a press on its selected content; offers no press on content that is not selected).',
   },
   {
     subject: 'packages/resource-api/src/view/index.tsx — the Open and Close glyphs',
@@ -238,6 +238,21 @@ export const interactiveDeviations = [
       "`OpenIcon` is Lucide's `AlignJustify` path data drawn as an inline 14px SVG, hidden from assistive technology as every rail glyph is; `CloseIcon` is the same SVG without its middle line, a custom glyph by UI-3. Neither adds behaviour: the rail command around them is the host's.",
     tests:
       '`packages/resource-api/test/icons.test.tsx` (the lines each draws, its size and that it is hidden from assistive technology), `packages/app/ladle-e2e/resource-open.spec.ts` and `packages/app/e2e/resource-rail-hover.spec.ts` (`@parity:resource-open-and-close-draw-their-own-glyphs`).',
+  },
+  {
+    subject: 'packages/resource-api/src/view/source-edited.tsx — the Edit, Save and Cancel glyphs',
+    existingInfinityCubeComponentConsidered:
+      "Lucide's `Pencil`, `Check` and `X`, which the Markdown and Mermaid plugins import for these rail commands today; `defineSourceEditedView` draws that rail for them inside the Resource API, which depends on nothing but zod, so neither `@project/ui`'s icon module nor `lucide-react` is reachable from it (ADR 0142).",
+    shadcnOrBaseUiConsidered:
+      "Lucide, the registry's icon set (UI-3), is the artwork: each glyph is Lucide's own path data, so nothing new is drawn.",
+    productRequirement:
+      'Issue 01 of `.scratch/source-edited-view/`: one module owns the rail of every plugin whose content is one text asset edited in the source editor, Edit, Save and Cancel included, with no change an author can see.',
+    whyCompositionIsInsufficient:
+      'The rail is drawn in the Resource API, which can import no icon library, so its glyphs are SVG written out, as `OpenIcon` and `CloseIcon` are.',
+    customBehaviour:
+      "Lucide's `Pencil`, `Check` and `X` path data drawn as inline 14px SVGs, hidden from assistive technology as every rail glyph is, `X` at the stroke width of 3 the plugins draw it at. None adds behaviour: the rail command around each is the host's.",
+    tests:
+      '`packages/resource-api/test/source-edited.test.tsx` (the rail it offers while editing and not).',
   },
   {
     subject: 'packages/app/src/browser-file-picker.ts — the browser file picker',
