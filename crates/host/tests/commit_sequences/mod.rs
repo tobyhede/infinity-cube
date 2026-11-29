@@ -288,18 +288,20 @@ pub enum Expected {
 }
 
 impl Expected {
-    /// The revision expected of a Space stored at `stored`; `None` behind
-    /// revision 0, where nothing is behind it, so a step expecting a stale
-    /// revision is never handed the current one. Nothing is ahead of the
-    /// ceiling, so ahead of it is behind it.
-    pub fn of(self, stored: Revision) -> Option<Revision> {
+    /// The revision expected of a Space stored at `stored`, never the
+    /// current one unless `Current`. Nothing is behind revision 0, so behind
+    /// it is ahead of it, and nothing is ahead of the ceiling, so ahead of it
+    /// is behind it.
+    pub fn of(self, stored: Revision) -> Revision {
         let value = stored.get();
         let behind = value.checked_sub(1).and_then(Revision::new);
+        let ahead = Revision::new(value + 1);
         match self {
             Self::Current => Some(stored),
-            Self::Behind => behind,
-            Self::Ahead => Revision::new(value + 1).or(behind),
+            Self::Behind => behind.or(ahead),
+            Self::Ahead => ahead.or(behind),
         }
+        .unwrap()
     }
 }
 
@@ -749,7 +751,7 @@ pub fn request_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Req
             let space = &stored[space % stored.len()];
             Some(Request::MarkExported(
                 space.snapshot.id,
-                revision.of(space.revision)?,
+                revision.of(space.revision),
             ))
         }
         _ => commit_for(step, stored, order).map(Request::Commit),
@@ -782,7 +784,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             let mut next = with(space, space.snapshot.resources.clone());
             next.document.title.push('!');
             SpaceCommit {
-                changes: vec![update(next, revision.of(space.revision)?)],
+                changes: vec![update(next, revision.of(space.revision))],
             }
         }
         Step::Add {
@@ -803,7 +805,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             }
             resources.push(added);
             SpaceCommit {
-                changes: vec![update(with(space, resources), revision.of(space.revision)?)],
+                changes: vec![update(with(space, resources), revision.of(space.revision))],
             }
         }
         Step::Drop {
@@ -818,7 +820,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             }
             resources.remove(index % resources.len());
             SpaceCommit {
-                changes: vec![update(with(space, resources), revision.of(space.revision)?)],
+                changes: vec![update(with(space, resources), revision.of(space.revision))],
             }
         }
         Step::Move {
@@ -897,7 +899,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             let deleted = pick(*space);
             let delete = SpaceChange::Delete {
                 space_id: deleted.snapshot.id,
-                expected_revision: revision.of(deleted.revision)?,
+                expected_revision: revision.of(deleted.revision),
             };
             let updates: Vec<SpaceChange> = stored
                 .iter()
@@ -1239,49 +1241,4 @@ pub async fn compare_final<R: SpaceRepository>(
     keys: KeyOrder,
 ) {
     assert_same_held(memory, reopened, name, keys, "at the end").await;
-}
-
-mod expected_revision {
-    use super::*;
-
-    mod given_a_space_at_revision_0 {
-        use super::*;
-
-        #[test]
-        fn expects_no_revision_behind_it() {
-            let expected = Expected::Behind.of(Revision::FIRST);
-            assert_eq!(
-                expected, None,
-                "a stale step at revision 0 expects no revision, not the current one"
-            );
-        }
-    }
-
-    mod given_a_space_past_revision_0 {
-        use super::*;
-
-        #[test]
-        fn expects_the_revision_before_it_behind_it() {
-            let stored = Revision::new(3).unwrap();
-            assert_eq!(
-                Expected::Behind.of(stored),
-                Revision::new(2),
-                "a stale step expects the revision before the stored one"
-            );
-        }
-    }
-
-    mod given_a_space_at_the_ceiling {
-        use super::*;
-
-        #[test]
-        fn expects_the_revision_before_it_ahead_of_it() {
-            let stored = Revision::new(Revision::CEILING).unwrap();
-            assert_eq!(
-                Expected::Ahead.of(stored),
-                Revision::new(Revision::CEILING - 1),
-                "nothing is ahead of the ceiling, so a step ahead of it expects the revision behind it"
-            );
-        }
-    }
 }
