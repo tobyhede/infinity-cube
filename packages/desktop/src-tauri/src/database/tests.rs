@@ -144,6 +144,45 @@ mod given_a_postgresql_url {
         );
     }
 
+    mod given_an_sslpassword_parameter {
+        use super::*;
+
+        const URL: &str = "postgres://cube:secret@db.example.com:5433/cube?sslmode=verify-full&sslpassword=keypass&password=other&application_name=desk";
+
+        #[test]
+        fn is_kept_and_named_without_it_and_with_every_other_parameter() {
+            let database = postgres(URL);
+            assert_eq!(
+                database.kept_url(),
+                "postgres://cube@db.example.com:5433/cube?sslmode=verify-full&application_name=desk",
+                "`sslpassword`, the client key's passphrase, is dropped beside the password"
+            );
+            let named = Database::Postgres(database).named();
+            assert!(
+                !named.contains("keypass"),
+                "no passphrase is named: {named}"
+            );
+        }
+
+        #[test]
+        fn is_not_connected_with_so_no_driver_warning_can_print_it() {
+            for password in ["", "pw"] {
+                let database = PostgresDatabase::from_form(URL, password).unwrap();
+                let connect = url::Url::parse(database.connect_url().as_str()).unwrap();
+                assert!(
+                    connect.query_pairs().all(|(name, _)| name != "sslpassword"),
+                    "the URL connected with holds no `sslpassword`: {connect}"
+                );
+                assert!(
+                    connect
+                        .query_pairs()
+                        .any(|(name, value)| name == "sslmode" && value == "verify-full"),
+                    "the URL connected with keeps `sslmode`: {connect}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn is_titled_by_its_database_name() {
         assert_eq!(

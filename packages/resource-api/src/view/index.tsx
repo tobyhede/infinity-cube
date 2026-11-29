@@ -10,6 +10,7 @@ import type {
   SpaceFraming,
 } from '../domain';
 import { useResourceHost } from './host';
+import { RailGlyph } from './source-edited';
 
 /**
  * The view half of the Resource API (ADR 0142): what a surface gives a
@@ -397,47 +398,16 @@ export const CloseIcon = () => <ResourceLines middle={false} />;
 
 function ResourceLines({ middle }: { readonly middle: boolean }) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={14}
-      height={14}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <RailGlyph>
       <path d="M3 5h18" />
       {middle ? <path d="M3 12h18" /> : null}
       <path d="M3 19h18" />
-    </svg>
+    </RailGlyph>
   );
 }
 
 /** The refusal a plugin shows where its Claim is refused because another change is running. */
 export const BUSY_REFUSAL = 'Another change is still being made. Try again when it ends.';
-
-/**
- * Size a source editor with a Title row above it. The plugin's root fills
- * the inside of the Resource frame. Measure its Title at the width the
- * source needs, before the canvas changes the Resource's rect.
- */
-export function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
-  const inside = titleRow?.parentElement;
-  if (!titleRow || !inside) return source;
-  const width = inside.clientWidth;
-  const height = inside.clientHeight;
-  const previousWidth = titleRow.style.width;
-  titleRow.style.width = `${source.width}px`;
-  const titleHeight = titleRow.scrollHeight;
-  titleRow.style.width = previousWidth;
-  return {
-    width: source.width + (width > 0 ? rect.width - width : 0),
-    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
-  };
-}
 
 /** The words of a settled commit's refusal, or `null` where it completed or changed nothing. */
 export const refusalOf = (answer: Answer): string | null =>
@@ -488,3 +458,11 @@ export function Rail({ commands }: { readonly commands: readonly RailCommand[] }
   useLayoutEffect(() => () => rail.withdraw(source), [rail, source]);
   return null;
 }
+
+export {
+  defineSourceEditedView,
+  type SourceDrawAt,
+  type SourceDrawing,
+  type SourceDrawnProps,
+  type SourceScheme,
+} from './source-edited';
