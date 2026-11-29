@@ -354,14 +354,18 @@ const typescriptHalf = (rustHalf: string): PostgresExemption => ({
 /**
  * A Rust test's `// TypeScript half: <name>` line, naming the TypeScript case
  * it pairs with, counted only where a test attribute follows its run of such
- * lines, so the mark goes with the test.
+ * lines, so the mark goes with the test. The attribute may carry an argument
+ * list, as `#[tokio::test(flavor = "multi_thread")]` does.
  */
 const TYPESCRIPT_HALF =
-  /^\s*\/\/ TypeScript half: (.+)$(?=(?:\n\s*\/\/ TypeScript half: .+$)*\n\s*#\[(?:tokio::)?test\])/gmu;
+  /^\s*\/\/ TypeScript half: (.+)$(?=(?:\n\s*\/\/ TypeScript half: .+$)*\n\s*#\[(?:tokio::)?test(?:\([^)\n]*\))?\])/gmu;
+
+/** The TypeScript cases the tests in `source`, a Rust file's text, mark as their pairs. */
+const typescriptHalvesOf = (source: string): string[] =>
+  [...source.matchAll(TYPESCRIPT_HALF)].map((match) => match[1] ?? '');
 
 /** The TypeScript cases the tests of the Rust file `file` mark as their pairs. */
-const typescriptHalvesIn = (file: string): string[] =>
-  [...readRepositoryFile(file).matchAll(TYPESCRIPT_HALF)].map((match) => match[1] ?? '');
+const typescriptHalvesIn = (file: string): string[] => typescriptHalvesOf(readRepositoryFile(file));
 
 /** Whether `exemption` carries its ticket, reason or decision. */
 const isExplained = (exemption: PostgresExemption): boolean => {
@@ -1429,6 +1433,29 @@ describe('the PostgreSQL port check', () => {
     expect(isExplained(ownedElsewhere('rust-postgresql-store 10: the restart proof'))).toBe(true);
     expect(isExplained(ownedElsewhere('ticket 10: the restart proof'))).toBe(false);
     expect(isExplained(ownedElsewhere('rust-host: no number'))).toBe(false);
+  });
+
+  it('reads a TypeScript half mark above a test attribute, with or without arguments', () => {
+    const source = [
+      '// TypeScript half: above a test',
+      '#[test]',
+      'fn a() {}',
+      '// TypeScript half: above a tokio test',
+      '// TypeScript half: the second mark above it',
+      '#[tokio::test]',
+      'async fn b() {}',
+      '// TypeScript half: above a threaded tokio test',
+      '#[tokio::test(flavor = "multi_thread", worker_threads = 2)]',
+      'async fn c() {}',
+      '// TypeScript half: above no test',
+      'fn d() {}',
+    ].join('\n');
+    expect(typescriptHalvesOf(source)).toEqual([
+      'above a test',
+      'above a tokio test',
+      'the second mark above it',
+      'above a threaded tokio test',
+    ]);
   });
 
   it('finds a binary running the repository table only on a line of its own', () => {
