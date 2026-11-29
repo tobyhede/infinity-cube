@@ -578,3 +578,7 @@ Each document's snapshot marker became one line linking [snapshot.lock.json](../
 |---|---|
 | [0175](../../adr/0175-a-lock-file-records-which-adrs-the-requirements-restate.md) (a lock file records which ADRs the requirements restate) | reviewed, no rule here: it decides how the requirements are kept, which `docs/agents/workflow.md` owns; the lock records it as `na` |
 | 0107 and 0138 | left pending in the lock: each carries `Status: accepted` while this refresh's traces drop it as proposed, so the next refresh decides which holds |
+
+## Builds from main (29 November 2026)
+
+PR #582 adds CI artifacts from the first successful attempt of each push run on `main` (ST-129 and ST-130). These builds keep the workspace version. They are not published previews under ADR 0166, and they leave the tag, signing and publishing path in ADR 0169 unchanged.

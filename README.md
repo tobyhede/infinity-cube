@@ -129,6 +129,10 @@ To build an installable bundle instead (a `.deb` on Linux), see [`packages/deskt
 
 Run every `pnpm cube` verb from the InfinityCube clone, pointing at whichever directory you are working on. A relative path is relative to where you ran pnpm. `pnpm cube help` lists the verbs.
 
+### Downloading a build from main
+
+After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform. These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
+
 ### Building a preview build yourself
 
 From a clone, one command builds the archive for this machine's platform, the same way the release workflow builds the ones it attaches:
