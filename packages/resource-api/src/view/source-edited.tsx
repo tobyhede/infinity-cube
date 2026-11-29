@@ -24,7 +24,6 @@ import {
   BUSY_REFUSAL,
   CloseIcon,
   definePluginView,
-  editorSizeWithTitle,
   OpenIcon,
   Own,
   Rail,
@@ -415,6 +414,26 @@ const CancelIcon = () => (
     <path d="m6 6 12 12" />
   </RailGlyph>
 );
+
+/**
+ * Size a source editor with a Title row above it. The plugin's root fills
+ * the inside of the Resource frame. Measure its Title at the width the
+ * source needs, before the canvas changes the Resource's rect.
+ */
+function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
+  const inside = titleRow?.parentElement;
+  if (!titleRow || !inside) return source;
+  const width = inside.clientWidth;
+  const height = inside.clientHeight;
+  const previousWidth = titleRow.style.width;
+  titleRow.style.width = `${source.width}px`;
+  const titleHeight = titleRow.scrollHeight;
+  titleRow.style.width = previousWidth;
+  return {
+    width: source.width + (width > 0 ? rect.width - width : 0),
+    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
+  };
+}
 
 interface ViewParts<D> {
   readonly kindName: string;

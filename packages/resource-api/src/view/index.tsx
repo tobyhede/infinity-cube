@@ -419,26 +419,6 @@ function ResourceLines({ middle }: { readonly middle: boolean }) {
 /** The refusal a plugin shows where its Claim is refused because another change is running. */
 export const BUSY_REFUSAL = 'Another change is still being made. Try again when it ends.';
 
-/**
- * Size a source editor with a Title row above it. The plugin's root fills
- * the inside of the Resource frame. Measure its Title at the width the
- * source needs, before the canvas changes the Resource's rect.
- */
-export function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
-  const inside = titleRow?.parentElement;
-  if (!titleRow || !inside) return source;
-  const width = inside.clientWidth;
-  const height = inside.clientHeight;
-  const previousWidth = titleRow.style.width;
-  titleRow.style.width = `${source.width}px`;
-  const titleHeight = titleRow.scrollHeight;
-  titleRow.style.width = previousWidth;
-  return {
-    width: source.width + (width > 0 ? rect.width - width : 0),
-    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
-  };
-}
-
 /** The words of a settled commit's refusal, or `null` where it completed or changed nothing. */
 export const refusalOf = (answer: Answer): string | null =>
   answer === 'completed' || answer === 'unchanged' ? null : answer.refused;
