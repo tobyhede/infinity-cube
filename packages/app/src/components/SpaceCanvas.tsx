@@ -113,7 +113,8 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { visibleCanvasCap } from '../visible-canvas-cap';
-import { editorToShow, useCameraMoving, useKeepEditorInView } from '../keep-editor-in-view';
+import { useCameraMoving } from '../camera-moving';
+import { editorToShow, useKeepEditorInView } from '../keep-editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {

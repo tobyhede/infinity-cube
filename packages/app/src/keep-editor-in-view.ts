@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { OnMove, Viewport } from '@xyflow/react';
+import { useEffect, useRef } from 'react';
+import type { Viewport } from '@xyflow/react';
 import { resourceSize, type ResourceId, type ResourceSize } from '@project/core';
 import type { Placement } from '@project/graph';
 import { leastPanToShow } from './visible-canvas-cap';
@@ -75,7 +75,9 @@ export function panToEditor(
  *
  * A pan sets the viewport at once, which stops a camera move part-way, and a
  * zoom changes the cap on every frame of its move: so while the camera moves
- * nothing is decided, and the edit or cap change is answered when it rests.
+ * nothing is decided, and the edit or cap change is answered when it rests
+ * (`editing.spec.ts` › "An Edit size larger than the canvas draws capped and
+ * in view, and stays stored" holds the zoom's whole step).
  */
 export function useKeepEditorInView({
   editor,
@@ -88,7 +90,7 @@ export function useKeepEditorInView({
   readonly editor: EditorToShow | undefined;
   /** The visible canvas cap, absent while the canvas is not measured. */
   readonly cap: ResourceSize | undefined;
-  /** That the camera is part-way through a move: a zoom, a pan or a fit. */
+  /** That the camera is part-way through a move (`useCameraMoving`). */
   readonly moving: boolean;
   readonly area: ResourceSize;
   readonly getViewport: () => Viewport;
@@ -107,50 +109,4 @@ export function useKeepEditorInView({
       zoom: viewport.zoom,
     });
   }, [editor, cap, moving, area, getViewport, setViewport]);
-}
-
-/**
- * Whether the camera is part-way through a move, from React Flow's move start
- * and end, for `useKeepEditorInView`.
- *
- * Held outside React state and read through `useSyncExternalStore`, as React
- * Flow's transform is, so a move's start and its first frame are drawn in one
- * render: in React state the start would land a render after the frame that
- * changed the cap. React Flow reports a move's end a task later, so an end
- * that arrives after the next move has begun and moved the camera is that
- * earlier move's, and the camera is still moving.
- */
-export function useCameraMoving(getViewport: () => Viewport): {
-  readonly moving: boolean;
-  readonly onMoveStart: OnMove;
-  readonly onMoveEnd: OnMove;
-} {
-  const [motion] = useState(() => {
-    let moving = false;
-    const listeners = new Set<() => void>();
-    return {
-      get: () => moving,
-      set: (next: boolean) => {
-        if (next === moving) return;
-        moving = next;
-        for (const listener of listeners) listener();
-      },
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
-  });
-  const moving = useSyncExternalStore(motion.subscribe, motion.get);
-  const onMoveStart = useCallback<OnMove>(() => motion.set(true), [motion]);
-  const onMoveEnd = useCallback<OnMove>(
-    (_event, ended) => {
-      const now = getViewport();
-      motion.set(now.x !== ended.x || now.y !== ended.y || now.zoom !== ended.zoom);
-    },
-    [motion, getViewport],
-  );
-  return { moving, onMoveStart, onMoveEnd };
 }
