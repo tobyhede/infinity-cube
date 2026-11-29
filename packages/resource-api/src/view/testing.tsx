@@ -212,11 +212,14 @@ function createTestGate() {
   };
 }
 
-/** Markdown drawn as its text, so a plugin's test reads what it was given. */
-function TestRenderedMarkdown({ markdown, className, edit }: RenderedMarkdownProps) {
+/**
+ * Markdown drawn as its text, so a plugin's test reads what it was given,
+ * with the name whose repeated heading the host leaves out as `data-drawn-name`.
+ */
+function TestRenderedMarkdown({ markdown, drawnName, className, edit }: RenderedMarkdownProps) {
   return (
     <>
-      <div className={className} data-testid="rendered-markdown">
+      <div className={className} data-testid="rendered-markdown" data-drawn-name={drawnName}>
         {markdown}
       </div>
       {edit !== undefined && <button type="button" aria-label={edit.label} onClick={edit.begin} />}
