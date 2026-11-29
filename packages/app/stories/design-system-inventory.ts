@@ -240,6 +240,21 @@ export const interactiveDeviations = [
       '`packages/resource-api/test/icons.test.tsx` (the lines each draws, its size and that it is hidden from assistive technology), `packages/app/ladle-e2e/resource-open.spec.ts` and `packages/app/e2e/resource-rail-hover.spec.ts` (`@parity:resource-open-and-close-draw-their-own-glyphs`).',
   },
   {
+    subject: 'packages/resource-api/src/view/source-edited.tsx — the Edit, Save and Cancel glyphs',
+    existingInfinityCubeComponentConsidered:
+      "Lucide's `Pencil`, `Check` and `X`, which the Markdown and Mermaid plugins import for these rail commands today; `defineSourceEditedView` draws that rail for them inside the Resource API, which depends on nothing but zod, so neither `@project/ui`'s icon module nor `lucide-react` is reachable from it (ADR 0142).",
+    shadcnOrBaseUiConsidered:
+      "Lucide, the registry's icon set (UI-3), is the artwork: each glyph is Lucide's own path data, so nothing new is drawn.",
+    productRequirement:
+      'Issue 01 of `.scratch/source-edited-view/`: one module owns the rail of every plugin whose content is one text asset edited in the source editor, Edit, Save and Cancel included, with no change an author can see.',
+    whyCompositionIsInsufficient:
+      'The rail is drawn in the Resource API, which can import no icon library, so its glyphs are SVG written out, as `OpenIcon` and `CloseIcon` are.',
+    customBehaviour:
+      "Lucide's `Pencil`, `Check` and `X` path data drawn as inline 14px SVGs, hidden from assistive technology as every rail glyph is, `X` at the stroke width of 3 the plugins draw it at. None adds behaviour: the rail command around each is the host's.",
+    tests:
+      '`packages/resource-api/test/source-edited.test.tsx` (the rail it offers while editing and not), and the Markdown and Mermaid plugin suites once they move onto the module.',
+  },
+  {
     subject: 'packages/app/src/browser-file-picker.ts — the browser file picker',
     existingInfinityCubeComponentConsidered:
       '`@project/ui`\'s `Input` with `type="file"`, which `ImageFilePicker` was. A component is mounted by a surface, so Create Image Resource and Replace image each mounted one and the app had two pickers.',

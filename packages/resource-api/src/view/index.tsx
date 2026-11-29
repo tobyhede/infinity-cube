@@ -488,3 +488,12 @@ export function Rail({ commands }: { readonly commands: readonly RailCommand[] }
   useLayoutEffect(() => () => rail.withdraw(source), [rail, source]);
   return null;
 }
+
+export {
+  defineSourceEditedView,
+  type SourceDrawAt,
+  type SourceDrawing,
+  type SourceDrawnProps,
+  type SourceEdited,
+  type SourceScheme,
+} from './source-edited';

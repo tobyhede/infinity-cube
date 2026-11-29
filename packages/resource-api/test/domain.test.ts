@@ -136,6 +136,7 @@ describe('the view entry a plugin draws with', () => {
       'Title',
       'URL_MEDIA_TYPE',
       'definePluginView',
+      'defineSourceEditedView',
       'editorSizeWithTitle',
       'refusalOf',
       'useRailBand',
