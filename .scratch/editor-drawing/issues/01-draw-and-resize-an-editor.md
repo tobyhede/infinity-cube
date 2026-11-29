@@ -1,0 +1,13 @@
+# 01 — Draw and resize an editor from the same placement
+
+**Status:** resolved
+
+**Blocked by:** None. Work can start independently of the shared text-source edit session.
+
+**What to build:** Give canvas rendering and editor resize one drawing module that uses the existing editor sizing input and camera cap. It supplies the drawn rectangle and uncapped starting dimensions and returns the resulting Edit size or no change. The render adapter owns the active gesture and submits its result through the existing authoring path.
+
+- [x] Draw the editor at the Map entry’s top-left, taking its stored Edit size, plugin suggestion, or Display size in that order. Apply the camera cap to each drawn dimension.
+- [x] Through the interface used by the canvas, open an editor whose suggested width exceeds the cap and resize only its bottom edge. The preview starts from the visible rectangle and changes only the subject. On release the Map entry receives the final drawn height and the uncapped suggested width. Verify the write through the adapter.
+- [x] Preserve ADR 0182’s resize rules for stored dimensions, Closed Size and axes too small to resize. Returning both visible edges to their starting positions makes no Edit. Ordinary Resource resize still writes Display size.
+
+**TDD evidence:** The bottom-edge resize test first failed at authoring completion. A 220-pixel suggestion was passed as the Edit width despite the 260-pixel Closed Size. After the drawing module applied the floor to the result, all 68 render adapter tests passed.

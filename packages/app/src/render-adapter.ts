@@ -13,9 +13,7 @@ import {
   type GraphEdge,
   type GraphId,
   type MapPosition,
-  type ResourcePlacement,
   type ResourceSize,
-  resourceSize,
 } from '@project/core';
 import { Placement } from '@project/graph';
 import type { EditorSizing } from '@project/resource-api/view';
@@ -24,6 +22,14 @@ import {
   type ResourceFlowNode,
   type RoutedEdgeData,
 } from '@project/react-flow-adapter';
+import {
+  cappedSize,
+  editorPlacement,
+  editorResizeStart,
+  resizedEditorSize,
+  sameSize,
+  type EditorResizeStart,
+} from './editor-drawing';
 import type { SurfaceAuthoring } from './space-authoring';
 
 /**
@@ -54,55 +60,7 @@ export interface ResizeDraft {
   readonly requestedSize?: ResourceSize | undefined;
   readonly placement: Placement;
   /** The resize is of an editor, so it writes the Edit size (ADR 0178). */
-  readonly editor?: { readonly initial: ResourceSize; readonly uncapped: ResourceSize } | undefined;
-}
-
-const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
-  a?.width === b?.width && a?.height === b?.height;
-
-/** The size an editor asks for before any cap: its Edit size, else its suggestion, else its own size. */
-const uncappedEditorSize = (at: ResourcePlacement, editor: EditorSizing): ResourceSize =>
-  at.editSize ?? editor.suggestedSize ?? resourceSize(at);
-
-function cappedSize(size: ResourceSize, cap?: ResourceSize): ResourceSize {
-  return cap === undefined
-    ? size
-    : { width: Math.min(size.width, cap.width), height: Math.min(size.height, cap.height) };
-}
-
-/** Preserve the uncapped size on each axis the gesture leaves visibly unchanged. */
-function resizedEditorSize(
-  editor: NonNullable<ResizeDraft['editor']>,
-  drawn: ResourceSize,
-): ResourceSize | undefined {
-  if (sameSize(drawn, editor.initial)) return undefined;
-  return {
-    width: drawn.width === editor.initial.width ? editor.uncapped.width : drawn.width,
-    height: drawn.height === editor.initial.height ? editor.uncapped.height : drawn.height,
-  };
-}
-
-/**
- * Draw each editor at its stored Edit size or its plugin's suggested size,
- * within the visible canvas. The Map keeps its authored placement.
- */
-export function editorPlacement(
-  placement: Placement,
-  editors: ReadonlyMap<ResourceId, EditorSizing>,
-  cap?: ResourceSize,
-  neighbours?: ReadonlySet<ResourceId>,
-): Placement {
-  let drawn = placement;
-  for (const [resourceId, editor] of editors) {
-    const at = drawn.get(resourceId);
-    if (at === undefined) continue;
-    const size = resourceSize(at);
-    const capped = cappedSize(uncappedEditorSize(at, editor), cap);
-    if (sameSize(capped, size)) continue;
-    const displaced = Placement.displace(drawn, resourceId, size, capped, neighbours);
-    drawn = Placement.place(displaced, resourceId, { ...at, size: capped });
-  }
-  return drawn;
+  readonly editor?: EditorResizeStart | undefined;
 }
 
 function drawResizeDraft(
@@ -589,15 +547,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
         const placement = editorPlacement(authored, editors, editorCap, editorNeighbours);
         const at = placement.get(resourceId);
         if (at === undefined) return;
-        const sizing = editors.get(resourceId);
-        const original = authored.get(resourceId);
-        const editor =
-          sizing === undefined || original === undefined
-            ? undefined
-            : {
-                initial: resourceSize(at),
-                uncapped: uncappedEditorSize(original, sizing),
-              };
+        const editor = editorResizeStart(authored.get(resourceId), at, editors.get(resourceId));
         set({ resizeDraft: { resourceId, placement, editor } });
       },
 

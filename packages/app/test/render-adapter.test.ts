@@ -7,7 +7,8 @@ import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { ROUTED_EDGE_TYPE } from '@project/react-flow-adapter';
 import { mintingIds } from './minting';
 import { composeApp } from '../src/compose-app';
-import { createRenderAdapter, editorPlacement, type RenderAdapter } from '../src/render-adapter';
+import { createRenderAdapter, type RenderAdapter } from '../src/render-adapter';
+import { editorPlacement } from '../src/editor-drawing';
 import { createConnectionCompletion } from '../src/connection-completion';
 import { embeddedNodeId } from '../src/embedded-map';
 import type {
@@ -1141,6 +1142,27 @@ describe('render adapter', () => {
         ]);
       },
     );
+
+    it('stores a valid Edit size when a bottom-edge resize leaves a narrow suggestion untouched', () => {
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter(spy.authoring);
+      const resize = store.getState().resourceResize;
+      resize.drawEditors(new Map([[RESOURCE_B, { suggestedSize: { width: 220, height: 600 } }]]), {
+        width: 200,
+        height: 400,
+      });
+      resize.beginResize(RESOURCE_B);
+      const start = store.getState().resizeDraft?.placement;
+      expect(start?.get(RESOURCE_B)?.size).toEqual({ width: 200, height: 400 });
+      resize.previewResize(RESOURCE_B, { width: 260, height: 350 });
+      const preview = store.getState().resizeDraft?.placement;
+      expect(preview?.get(RESOURCE_A)).toEqual(start?.get(RESOURCE_A));
+      expect(preview?.get(RESOURCE_B)?.size).toEqual({ width: 200, height: 350 });
+      resize.finishResize(RESOURCE_B);
+      expect(spy.completions).toEqual([
+        { kind: 'resized-editor', resourceId: RESOURCE_B, editSize: { width: 260, height: 350 } },
+      ]);
+    });
 
     it('stores nothing when an outward resize cannot change the drawn editor', () => {
       const large = Placement.fromEntries([

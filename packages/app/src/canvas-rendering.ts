@@ -4,8 +4,8 @@ import type { Placement } from '@project/graph';
 import { canvasContent, type CanvasContent } from './canvas-content';
 import type { CanvasNodesAndEdges, PendingCanvasProjection } from './canvas-projection';
 import { usePlacementRendering } from './placement-rendering';
+import { editorPlacement } from './editor-drawing';
 import {
-  editorPlacement,
   selectedResourceOf,
   type CanvasSelection,
   type EdgeSubject,
