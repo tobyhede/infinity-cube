@@ -19,6 +19,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NEXTEST_VERSION: 0.9.152
+
 jobs:
   reuse-pr-ci:
     name: Reuse successful PR CI
@@ -120,6 +123,8 @@ jobs:
         run: |
           python3 scripts/check-agent-instructions.py
           python3 .scratch/requirements-rewrite/check-links.py --agent-docs
+      - name: ShellCheck the Nextest installer
+        run: shellcheck scripts/install-nextest.sh
       - name: Check requirements snapshot
         run: python3 scripts/adr_snapshot.py check --github
       # No `version:` input on purpose — the action then reads `packageManager`
@@ -599,8 +604,6 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      NEXTEST_VERSION: 0.9.152
     # The Cargo workspace at the repository root: `crates/intake`, `crates/host`,
     # `crates/http-conformance`, `crates/cli` and the desktop shell,
     # `packages/desktop/src-tauri`. Its own job because a
@@ -742,7 +745,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      NEXTEST_VERSION: 0.9.152
       CARGO_LLVM_COV_VERSION: 0.9.1
       CARGO_CRAP_VERSION: 0.8.0
     # The CRAP gate over the Rust crates (`.cargo-crap.toml`), run by the
@@ -821,8 +823,6 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      NEXTEST_VERSION: 0.9.152
     defaults:
       run:
         shell: bash
@@ -834,8 +834,7 @@ jobs:
     # the Windows signal handling still has no test that runs it. The shell is
     # not built here.
     #
-    # Not in the `ci` job's `needs`: this job has not yet run on Actions, so
-    # the gate does not yet depend on it.
+    # Windows reports its own check without contributing to the CI gate.
     #
     # Line endings are left as the repository stores them, so the fixtures the
     # host tests read are the bytes they hash. The cache and the nextest
