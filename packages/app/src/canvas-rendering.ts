@@ -4,7 +4,6 @@ import type { Placement } from '@project/graph';
 import { canvasContent, type CanvasContent } from './canvas-content';
 import type { CanvasNodesAndEdges, PendingCanvasProjection } from './canvas-projection';
 import { usePlacementRendering } from './placement-rendering';
-import { editorPlacement } from './editor-drawing';
 import {
   selectedResourceOf,
   type CanvasSelection,
@@ -34,10 +33,10 @@ export interface CanvasRendering {
    */
   readonly editingEmbeddedMap: boolean;
   /** The Resources edited on this canvas's Map (ADR 0178). */
-  readonly editors: RenderAdapterState['editors'];
+  readonly editors: RenderAdapterState['editorDrawing']['editors'];
   /** The most an editor is drawn at (`ResourceResize.drawEditors`). */
-  readonly editorCap: RenderAdapterState['editorCap'];
-  /** The Map's placement with each editor at the rect it is drawn at (`editorPlacement`). */
+  readonly editorCap: RenderAdapterState['editorDrawing']['cap'];
+  /** The Map's placement with each editor at the rect it is drawn at (ADR 0182). */
   readonly drawnPlacement: Placement;
   /** What the placed Map projects to, or `null` while no strategy has resolved. */
   readonly projected: CanvasNodesAndEdges | null;
@@ -67,9 +66,8 @@ export function useCanvasRendering(
   { projection, mapPlacement, activeGraphId }: CanvasRenderingInput,
 ): CanvasRendering {
   const resizeDraft = useRenderAdapter((s) => s.resizeDraft);
-  const editors = useRenderAdapter((s) => s.editors);
-  const editorNeighbours = useRenderAdapter((s) => s.editorNeighbours);
-  const editorCap = useRenderAdapter((s) => s.editorCap);
+  const editorDrawing = useRenderAdapter((s) => s.editorDrawing);
+  const { editors, cap: editorCap } = editorDrawing;
   const selection = useRenderAdapter((s) => s.selection);
   const liveProjection = useRenderAdapter((s) => s.projection);
   const editingEmbeddedMap = useRenderAdapter((s) => s.editingEmbeddedMap);
@@ -82,8 +80,8 @@ export function useCanvasRendering(
 
   // A Resource edited is drawn at its Edit size (ADR 0178).
   const drawnPlacement = useMemo(
-    () => editorPlacement(mapPlacement, editors, editorCap, editorNeighbours),
-    [mapPlacement, editors, editorCap, editorNeighbours],
+    () => editorDrawing.draw(mapPlacement),
+    [mapPlacement, editorDrawing],
   );
   const placement = usePlacementRendering(
     projection.strategyGraph,

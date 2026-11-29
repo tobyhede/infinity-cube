@@ -8,7 +8,7 @@ import {
 import { Placement } from '@project/graph';
 import type { EditorSizing } from '@project/resource-api/view';
 
-export const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
+const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
   a?.width === b?.width && a?.height === b?.height;
 
 /** The size an editor asks for before any cap: its Edit size, else its suggestion, else its own size. */
@@ -57,11 +57,11 @@ export function resizedEditorSize(
  * Draw each editor at its stored Edit size or its plugin's suggested size,
  * within the visible canvas. The Map keeps its authored placement.
  */
-export function editorPlacement(
+function editorPlacement(
   placement: Placement,
   editors: ReadonlyMap<ResourceId, EditorSizing>,
-  cap?: ResourceSize,
-  neighbours?: ReadonlySet<ResourceId>,
+  cap: ResourceSize | undefined,
+  neighbours: ReadonlySet<ResourceId>,
 ): Placement {
   let drawn = placement;
   for (const [resourceId, editor] of editors) {
@@ -74,4 +74,70 @@ export function editorPlacement(
     drawn = Placement.place(displaced, resourceId, { ...at, size: capped });
   }
   return drawn;
+}
+
+const sameEditors = (
+  a: ReadonlyMap<ResourceId, EditorSizing>,
+  b: ReadonlyMap<ResourceId, EditorSizing>,
+): boolean =>
+  a.size === b.size &&
+  [...a].every(([resourceId, editor]) => {
+    const other = b.get(resourceId);
+    return other !== undefined && sameSize(other.suggestedSize, editor.suggestedSize);
+  });
+
+/** The editor's temporary drawing rules, separate from authored Map placement. */
+export class EditorDrawing {
+  static readonly empty = new EditorDrawing(new Map(), undefined, new Set(), Symbol());
+
+  readonly editors: ReadonlyMap<ResourceId, EditorSizing>;
+  readonly cap: ResourceSize | undefined;
+  readonly #neighbours: ReadonlySet<ResourceId>;
+  readonly #session: symbol;
+
+  private constructor(
+    editors: ReadonlyMap<ResourceId, EditorSizing>,
+    cap: ResourceSize | undefined,
+    neighbours: ReadonlySet<ResourceId>,
+    session: symbol,
+  ) {
+    this.editors = editors;
+    this.cap = cap;
+    this.#neighbours = neighbours;
+    this.#session = session;
+  }
+
+  configure(
+    editors: ReadonlyMap<ResourceId, EditorSizing>,
+    cap: ResourceSize | undefined,
+    authored: () => Placement,
+  ): EditorDrawing {
+    const nextEditors = sameEditors(this.editors, editors) ? this.editors : editors;
+    const nextCap = sameSize(this.cap, cap) ? this.cap : cap;
+    if (nextEditors === this.editors && nextCap === this.cap) return this;
+    const sameSession =
+      editors.size === this.editors.size && [...editors.keys()].every((id) => this.editors.has(id));
+    // Only Resources already present when editing starts can be moved aside.
+    const neighbours = sameSession
+      ? this.#neighbours
+      : new Set(editors.size ? authored().keys() : []);
+    return new EditorDrawing(
+      nextEditors,
+      nextCap,
+      neighbours,
+      sameSession ? this.#session : Symbol(),
+    );
+  }
+
+  draw(authored: Placement): Placement {
+    return editorPlacement(authored, this.editors, this.cap, this.#neighbours);
+  }
+
+  acceptMoves(atSubmission: EditorDrawing, moved: Iterable<ResourceId>): EditorDrawing {
+    if (atSubmission.#session !== this.#session || this.#neighbours.size === 0) return this;
+    const neighbours = new Set(this.#neighbours);
+    for (const id of moved) neighbours.delete(id);
+    if (neighbours.size === this.#neighbours.size) return this;
+    return new EditorDrawing(this.editors, this.cap, neighbours, this.#session);
+  }
 }

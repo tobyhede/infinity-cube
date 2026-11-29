@@ -8,7 +8,7 @@ import { ROUTED_EDGE_TYPE } from '@project/react-flow-adapter';
 import { mintingIds } from './minting';
 import { composeApp } from '../src/compose-app';
 import { createRenderAdapter, type RenderAdapter } from '../src/render-adapter';
-import { editorPlacement } from '../src/editor-drawing';
+import { EditorDrawing } from '../src/editor-drawing';
 import { createConnectionCompletion } from '../src/connection-completion';
 import { embeddedNodeId } from '../src/embedded-map';
 import type {
@@ -20,6 +20,14 @@ import type {
 
 import { completeDrag, moving, node, settled } from './render-adapter-fixtures';
 import { textAsset } from './markdown-texts';
+
+function editorPlacement(
+  authored: Placement,
+  editors: EditorDrawing['editors'],
+  cap?: EditorDrawing['cap'],
+): Placement {
+  return EditorDrawing.empty.configure(editors, cap, () => authored).draw(authored);
+}
 
 const RESOURCE_A = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
 const RESOURCE_B = uuidSchema.parse('00000000-0000-4000-8000-000000000003');
@@ -623,11 +631,83 @@ describe('render adapter', () => {
     expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)).toEqual(drawn);
   });
 
+  it('leaves a neighbour displaced after a click or a refused drop', () => {
+    const authored = Placement.fromEntries([
+      [RESOURCE_A, { x: 10, y: 20 }],
+      [RESOURCE_B, { x: 300, y: 20 }],
+    ]);
+    const spy = authoringSpy({ mapPlacement: authored });
+    const store = createRenderAdapter({
+      ...spy.authoring,
+      complete: (completion) => {
+        spy.authoring.complete(completion);
+        return { kind: 'refused', refusal: { code: 'exclusive-work-running' } };
+      },
+    });
+    const { resourceResize: resize } = store.getState();
+    resize.drawEditors(new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]));
+    const draw = () => store.getState().editorDrawing.draw(authored);
+    const neighbour = draw().get(RESOURCE_B);
+    if (!neighbour) throw new Error('Expected the drawn neighbour');
+    expect(neighbour.x).toBeGreaterThan(300);
+    store.getState().syncProjection([node(RESOURCE_B, neighbour.x, neighbour.y)], []);
+    store.getState().changeNodes(settled(RESOURCE_B, neighbour.x, neighbour.y));
+    expect(spy.completions).toHaveLength(0);
+    expect(draw().get(RESOURCE_B)).toEqual(neighbour);
+
+    completeDrag(store, RESOURCE_B, 350, 20);
+    expect(spy.completions).toHaveLength(1);
+    expect(draw().get(RESOURCE_B)).toEqual(neighbour);
+    expect(store.getState().renderedPlacement()?.get(RESOURCE_B)).toMatchObject({
+      x: neighbour.x,
+      y: neighbour.y,
+    });
+
+    resize.drawEditors(new Map());
+    expect(draw().get(RESOURCE_B)?.x).toBe(300);
+  });
+
+  it.each([false, true])(
+    'applies accepted drops only to their editor session (edit restarted: %s)',
+    (restart) => {
+      const authored = Placement.fromEntries([
+        [RESOURCE_A, { x: 10, y: 20 }],
+        [RESOURCE_B, { x: 350, y: 20 }],
+        [RESOURCE_C, { x: 350, y: 100 }],
+      ]);
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter({
+        ...spy.authoring,
+        complete: (completion) => {
+          if (completion.kind === 'settled-resource-movement' && completion.moved.has(RESOURCE_B)) {
+            if (restart) {
+              resize.drawEditors(new Map());
+              resize.drawEditors(editors);
+            }
+            completeDrag(store, RESOURCE_C, 350, 100);
+          }
+          return spy.authoring.complete(completion);
+        },
+      });
+      const resize = store.getState().resourceResize;
+      const editors = new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]);
+      resize.drawEditors(editors);
+      store.getState().syncProjection([node(RESOURCE_B, 740, 20), node(RESOURCE_C, 740, 100)], []);
+      completeDrag(store, RESOURCE_B, 350, 20);
+      resize.drawEditors(editors, { width: 500, height: 300 });
+      resize.beginResize(RESOURCE_B);
+      const drawn = store.getState().resizeDraft?.placement;
+      expect(drawn?.get(RESOURCE_C)?.x).toBe(350);
+      if (restart) expect(drawn?.get(RESOURCE_B)?.x).toBeGreaterThan(350);
+      else expect(drawn?.get(RESOURCE_B)?.x).toBe(350);
+    },
+  );
+
   it('authors every deliberate drop in a group while an editor is drawn', () => {
     const { authoring, store } = sparsePositionedAdapter();
     const resize = store.getState().resourceResize;
     resize.drawEditors(new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]));
-    const drawn = editorPlacement(authoring.mapPlacement(), store.getState().editors);
+    const drawn = store.getState().editorDrawing.draw(authoring.mapPlacement());
     store.getState().syncProjection(
       [...drawn].map(([id, at]) => node(id, at.x, at.y)),
       [],
@@ -654,8 +734,8 @@ describe('render adapter', () => {
       resourceId: CREATED_RESOURCE_ID,
     });
     expect(authoring.mapPlacement().get(CREATED_RESOURCE_ID)).toMatchObject(point);
-    resize.beginResize(CREATED_RESOURCE_ID);
-    expect(store.getState().resizeDraft?.placement.get(CREATED_RESOURCE_ID)).toMatchObject(point);
+    const drawn = store.getState().editorDrawing.draw(authoring.mapPlacement());
+    expect(drawn.get(CREATED_RESOURCE_ID)).toMatchObject(point);
   });
 
   it('authors the exact drop when another Edit moves the dragged Resource', () => {
@@ -928,7 +1008,7 @@ describe('render adapter', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
-      expect(store.getState().editors).toEqual(new Map([[RESOURCE_A, {}]]));
+      expect(store.getState().editorDrawing.editors).toEqual(new Map([[RESOURCE_A, {}]]));
 
       store.getState().resourceResize.beginResize(RESOURCE_A);
       expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
@@ -1038,9 +1118,9 @@ describe('render adapter', () => {
     it('keeps the editors it holds when told the same ones again', () => {
       const store = createRenderAdapter(authoringSpy({ mapPlacement: authored }).authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
-      const held = store.getState().editors;
+      const held = store.getState().editorDrawing.editors;
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]));
-      expect(store.getState().editors).toBe(held);
+      expect(store.getState().editorDrawing.editors).toBe(held);
     });
 
     it('holds the cap the canvas tells it, and keeps it while it is the same', () => {
@@ -1049,13 +1129,13 @@ describe('render adapter', () => {
         width: 500,
         height: 300,
       });
-      const cap = store.getState().editorCap;
+      const cap = store.getState().editorDrawing.cap;
       expect(cap).toEqual({ width: 500, height: 300 });
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
         width: 500,
         height: 300,
       });
-      expect(store.getState().editorCap).toBe(cap);
+      expect(store.getState().editorDrawing.cap).toBe(cap);
       store.getState().resourceResize.beginResize(RESOURCE_A);
       expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
         width: 500,

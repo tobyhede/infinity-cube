@@ -24,10 +24,9 @@ import {
 } from '@project/react-flow-adapter';
 import {
   cappedSize,
-  editorPlacement,
+  EditorDrawing,
   editorResizeStart,
   resizedEditorSize,
-  sameSize,
   type EditorResizeStart,
 } from './editor-drawing';
 import type { SurfaceAuthoring } from './space-authoring';
@@ -78,16 +77,6 @@ function drawResizeDraft(
     placement: Placement.place(placement, draft.resourceId, { ...at, size: drawn }),
   };
 }
-
-const sameEditors = (
-  a: ReadonlyMap<ResourceId, EditorSizing>,
-  b: ReadonlyMap<ResourceId, EditorSizing>,
-): boolean =>
-  a.size === b.size &&
-  [...a].every(([resourceId, editor]) => {
-    const other = b.get(resourceId);
-    return other !== undefined && sameSize(other.suggestedSize, editor.suggestedSize);
-  });
 
 export interface ResourceResize {
   /**
@@ -260,12 +249,7 @@ export interface RenderAdapterState {
   selection: CanvasSelection;
   /** One transient resize layered over the authored Placement. */
   resizeDraft: ResizeDraft | null;
-  /** The Resources edited on this canvas (`ResourceResize.drawEditors`). */
-  editors: ReadonlyMap<ResourceId, EditorSizing>;
-  /** Members present at Claim start that have not since been deliberately moved. */
-  editorNeighbours: ReadonlySet<ResourceId>;
-  /** The most an editor is drawn at (`ResourceResize.drawEditors`). */
-  editorCap: ResourceSize | undefined;
+  editorDrawing: EditorDrawing;
   /**
    * Whether some embedded Map on this canvas is running a Resource edit.
    *
@@ -352,6 +336,19 @@ export type RenderAdapter = UseBoundStore<StoreApi<RenderAdapterState>>;
  */
 function placementFromNodes(nodes: readonly ResourceFlowNode[]): Placement {
   return Placement.fromEntries(nodes.map((node) => [node.data.resourceId, node.position]));
+}
+
+function restoreDrawnPositions(
+  projection: Projection,
+  moved: ReadonlyMap<ResourceId, MapPosition>,
+  drawn: Placement,
+): Projection {
+  const nodes = projection.nodes.map((node) => {
+    if (!moved.has(node.data.resourceId)) return node;
+    const at = drawn.get(node.data.resourceId);
+    return at === undefined ? node : { ...node, position: { x: at.x, y: at.y } };
+  });
+  return { ...projection, nodes };
 }
 
 function trackDragOrigins(
@@ -505,9 +502,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     dragOrigins: new Map(),
     selection: NO_SELECTION,
     resizeDraft: null,
-    editors: new Map(),
-    editorNeighbours: new Set(),
-    editorCap: undefined,
+    editorDrawing: EditorDrawing.empty,
     editingEmbeddedMap: false,
 
     // Written once, here, and by nothing after: every `set` below merges a
@@ -515,39 +510,33 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     resourceResize: {
       drawEditors: (editors, cap) => {
         const now = get();
-        const nextEditors = sameEditors(now.editors, editors) ? now.editors : editors;
-        const nextCap = sameSize(now.editorCap, cap) ? now.editorCap : cap;
-        if (nextEditors === now.editors && nextCap === now.editorCap) return;
-        const sameClaim =
-          editors.size === now.editors.size &&
-          [...editors.keys()].every((id) => now.editors.has(id));
-        const editorNeighbours = sameClaim
-          ? now.editorNeighbours
-          : new Set(editors.size ? authoring.mapPlacement().keys() : []);
+        const drawing = now.editorDrawing.configure(editors, cap, () => authoring.mapPlacement());
+        if (drawing === now.editorDrawing) return;
         let draft = now.resizeDraft;
         if (draft !== null) {
           const changedMode = (draft.editor !== undefined) !== editors.has(draft.resourceId);
-          const changedEditorCap = draft.editor !== undefined && nextCap !== now.editorCap;
+          const changedEditorCap =
+            draft.editor !== undefined && drawing.cap !== now.editorDrawing.cap;
           draft =
             changedMode || changedEditorCap
               ? null
-              : drawResizeDraft(
-                  draft,
-                  editorPlacement(authoring.mapPlacement(), editors, cap, editorNeighbours),
-                  cap,
-                );
+              : drawResizeDraft(draft, drawing.draw(authoring.mapPlacement()), cap);
         }
-        set({ editors: nextEditors, editorNeighbours, editorCap: nextCap, resizeDraft: draft });
+        set({ editorDrawing: drawing, resizeDraft: draft });
       },
 
       beginResize: (resourceId) => {
         // Pointer movement starts from the rect the author sees.
-        const { editors, editorCap, editorNeighbours } = get();
+        const { editorDrawing } = get();
         const authored = authoring.mapPlacement();
-        const placement = editorPlacement(authored, editors, editorCap, editorNeighbours);
+        const placement = editorDrawing.draw(authored);
         const at = placement.get(resourceId);
         if (at === undefined) return;
-        const editor = editorResizeStart(authored.get(resourceId), at, editors.get(resourceId));
+        const editor = editorResizeStart(
+          authored.get(resourceId),
+          at,
+          editorDrawing.editors.get(resourceId),
+        );
         set({ resizeDraft: { resourceId, placement, editor } });
       },
 
@@ -558,7 +547,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
           resizeDraft: drawResizeDraft(
             { ...draft, requestedSize: size },
             draft.placement,
-            get().editorCap,
+            get().editorDrawing.cap,
           ),
         });
       },
@@ -570,7 +559,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
           if (draft.editor === undefined) {
             authoring.complete({ kind: 'resized-resource', resourceId, size: draft.requestedSize });
           } else {
-            const drawn = cappedSize(draft.requestedSize, get().editorCap);
+            const drawn = cappedSize(draft.requestedSize, get().editorDrawing.cap);
             const editSize = resizedEditorSize(draft.editor, drawn);
             if (editSize !== undefined)
               authoring.complete({ kind: 'resized-editor', resourceId, editSize });
@@ -615,8 +604,11 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     selectMap: () => {
       set({
         projection: null,
-        editors: new Map(),
-        editorNeighbours: new Set(),
+        editorDrawing: get().editorDrawing.configure(
+          new Map(),
+          get().editorDrawing.cap,
+          Placement.empty,
+        ),
         dragOrigins: new Map(),
         selection: NO_SELECTION,
         resizeDraft: null,
@@ -746,19 +738,16 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
         return;
       }
 
-      set({
-        projection: { ...projection, nodes },
-        dragOrigins,
-        selection,
-      });
+      const settledProjection = { ...projection, nodes };
+      set({ projection: settledProjection, dragOrigins, selection });
       const result = authoring.complete({ kind: 'settled-resource-movement', moved });
+      const current = get();
       if (result.kind === 'completed' || result.kind === 'unchanged') {
-        const current = get();
-        if (current.editorNeighbours === state.editorNeighbours && current.editorNeighbours.size) {
-          const remaining = new Set(current.editorNeighbours);
-          for (const id of moved.keys()) remaining.delete(id);
-          set({ editorNeighbours: remaining });
-        }
+        const drawing = current.editorDrawing.acceptMoves(state.editorDrawing, moved.keys());
+        if (drawing !== current.editorDrawing) set({ editorDrawing: drawing });
+      } else if (current.projection === settledProjection && current.editorDrawing.editors.size) {
+        const drawn = current.editorDrawing.draw(authoring.mapPlacement());
+        set({ projection: restoreDrawnPositions(settledProjection, moved, drawn) });
       }
     },
 
@@ -801,10 +790,14 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     const nextEpoch = authoring.getState().replacementEpoch;
     if (nextEpoch === replacementEpoch) return;
     replacementEpoch = nextEpoch;
+    const state = adapter.getState();
     adapter.setState({
       projection: null,
-      editors: new Map(),
-      editorNeighbours: new Set(),
+      editorDrawing: state.editorDrawing.configure(
+        new Map(),
+        state.editorDrawing.cap,
+        Placement.empty,
+      ),
       dragOrigins: new Map(),
       selection: NO_SELECTION,
       resizeDraft: null,
