@@ -12,8 +12,9 @@
 //! other parameter are no part of the key.
 //!
 //! A PostgreSQL database is named, wherever it is shown or kept, by its URL
-//! with the user-info password and every `password` parameter dropped; the
-//! URL it is connected with, which may hold a password, is never printed.
+//! with the user-info password and every `password` and `sslpassword`
+//! parameter dropped; the URL it is connected with, which may hold a
+//! password but never an `sslpassword`, is never printed.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -138,14 +139,12 @@ fn encoded(text: &str) -> String {
     url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
 }
 
-/// `url` without its user-info password or any `password` parameter.
-fn without_password(url: &Url) -> Url {
+/// `url` without any query parameter in `names`.
+fn without_parameters(url: &Url, names: &[&str]) -> Url {
     let mut kept = url.clone();
-    // A URL with a host always takes an empty password.
-    let _taken = kept.set_password(None);
     let pairs: Vec<(String, String)> = url
         .query_pairs()
-        .filter(|(name, _)| name != "password")
+        .filter(|(name, _)| !names.contains(&name.as_ref()))
         .map(|(name, value)| (name.into_owned(), value.into_owned()))
         .collect();
     if pairs.is_empty() {
@@ -153,6 +152,16 @@ fn without_password(url: &Url) -> Url {
     } else {
         let _pairs = kept.query_pairs_mut().clear().extend_pairs(pairs);
     }
+    kept
+}
+
+/// `url` without its user-info password, any `password` parameter or any
+/// `sslpassword` parameter (the passphrase of the client key `sslkey`
+/// names).
+fn without_password(url: &Url) -> Url {
+    let mut kept = without_parameters(url, &["password", "sslpassword"]);
+    // A URL with a host always takes an empty password.
+    let _taken = kept.set_password(None);
     kept
 }
 
@@ -171,6 +180,9 @@ impl PostgresDatabase {
         // A parse error names what is wrong, never the text it read.
         let mut parsed =
             Url::parse(given.as_str()).map_err(|error| NotConnected::Invalid(error.to_string()))?;
+        // `sqlx` does not support `sslpassword` and logs its value in a
+        // warning when it parses a URL holding one, so it is never passed on.
+        parsed = without_parameters(&parsed, &["sslpassword"]);
         if !password.is_empty() {
             parsed = without_password(&parsed);
             parsed.set_password(Some(password)).map_err(|()| {
