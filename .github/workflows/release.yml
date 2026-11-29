@@ -16,7 +16,10 @@
 #   tests and packages the same way and uploads the archives as workflow
 #   artifacts, a dry run with no release.
 # - "Run workflow" does the dry run on any branch.
+# - Successful push CI on main builds the exact tested commit and uploads
+#   artifacts without creating a release.
 name: Release
+run-name: ${{ github.event_name == 'workflow_run' && format('Preview build for main at {0}', github.event.workflow_run.head_sha) || github.ref_name }}
 
 on:
   push:
@@ -28,24 +31,38 @@ on:
       - crates/cli/**
       - packages/desktop/**
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.workflow_run.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
     name: Read the version
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       version: ${{ steps.read.outputs.version }}
+      source: ${{ steps.read.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, fetch-depth: 0 }
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       # The workspace version every crate inherits is the one release names.
       - name: Read the Cargo workspace version
         id: read
@@ -56,6 +73,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       # A tag must name that version and sit on `main`, whose commits CI has
       # already passed; anything else is refused before a build starts.
       - name: Hold the tag to the version and to main
@@ -105,7 +123,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.source }}
       # The toolchain the tests run on; release/build.sh adds the target.
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
@@ -145,7 +165,7 @@ jobs:
           sh release/build.sh --target "$TARGET" --out "$RUNNER_TEMP/archive"
           echo "archive=$RUNNER_TEMP/archive/infinity-cube-$VERSION-$TARGET.tar.gz" >> "$GITHUB_OUTPUT"
         env:
-          INFINITY_CUBE_COMMIT: ${{ github.sha }}
+          INFINITY_CUBE_COMMIT: ${{ needs.version.outputs.source }}
       # The install script, run as a person runs it but reading this archive
       # and the SHA256SUMS release/build.sh wrote beside it from disk: it installs and runs the binary, replaces it on a second
       # run, and installs nothing from an archive SHA256SUMS does not match.
@@ -204,7 +224,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.source }}
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
@@ -225,8 +247,8 @@ jobs:
         run: sh release/build.sh --desktop --target "$TARGET" --out "$RUNNER_TEMP/desktop"
         env:
           INFINITY_CUBE_SCREENSHOT: ${{ runner.temp }}/desktop-screenshot.png
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'workflow_run' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'workflow_run' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       - name: Test desktop installer with macOS bundle metadata
         run: pnpm exec vitest run test/unit/install-script.test.ts
       # A dry run may go without the updater's key; a release may not, since
@@ -259,11 +281,14 @@ jobs:
 
   install-script:
     name: Check the install script
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.source }}
       # ShellCheck comes with the runner image. The script is POSIX sh, so it
       # runs under dash, which is Ubuntu's sh, as well as macOS's.
       - name: ShellCheck the install and build scripts
