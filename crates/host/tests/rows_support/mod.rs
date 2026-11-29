@@ -287,9 +287,7 @@ async fn assert_holds_what_the_script_names<R: SpaceRepository>(store: &R) {
 /// aggregate, compared as `keys` says, the Spaces listed, and each asset the
 /// script stores, which must also be the asset the script names; and, first,
 /// that it holds the values [`assert_holds_what_the_script_names`] writes
-/// out. A store over PostgreSQL is compared with [`KeyOrder::Reordered`]:
-/// `jsonb` keeps an object's keys in an order of its own, in both runtimes,
-/// and TypeScript's `toEqual` ignores key order alike.
+/// out. A store over PostgreSQL is compared with [`KeyOrder::Reordered`].
 pub async fn assert_reads_as_the_script<R: SpaceRepository>(store: &R, keys: KeyOrder) {
     assert_holds_what_the_script_names(store).await;
     let memory = expected().await;

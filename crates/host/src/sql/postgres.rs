@@ -6,7 +6,9 @@
 //! a two-second acquire timeout, failures classified by the TypeScript
 //! SQLSTATE allowlist, and `sslmode` read with the meaning ADR 0177 gives it.
 //! An unlocked write (`mark_exported`, `store_asset`) runs `READ COMMITTED`
-//! too, as ADR 0183, which is proposed, would decide. Nothing here migrates.
+//! too, so one waiting on another writer's row writes it once that writer
+//! commits rather than failing (`PostgresStore::begin`). Nothing here
+//! migrates.
 
 use std::str::FromStr as _;
 use std::time::Duration;
@@ -175,7 +177,7 @@ pub fn connect_options(
     url: &str,
     pgsslmode: Option<&str>,
 ) -> Result<PgConnectOptions, PostgresUrlError> {
-    let (handed, mode) = sqlx_url(url, pgsslmode)?;
+    let (handed, mode) = sqlx_url_and_mode(url, pgsslmode)?;
     let options = PgConnectOptions::from_str(handed.as_str())
         .map_err(|error| PostgresUrlError::Invalid(error.to_string()))?;
     // `sqlx` takes `PGSSLROOTCERT` as a CA file and has no way to unset
@@ -185,7 +187,10 @@ pub fn connect_options(
 
 /// The URL [`connect_options`] hands `sqlx` for `url`, and the `sslmode` it
 /// then sets, as [`connect_options`] says.
-fn sqlx_url(url: &str, pgsslmode: Option<&str>) -> Result<(url::Url, PgSslMode), PostgresUrlError> {
+fn sqlx_url_and_mode(
+    url: &str,
+    pgsslmode: Option<&str>,
+) -> Result<(url::Url, PgSslMode), PostgresUrlError> {
     let invalid = |reason: String| PostgresUrlError::Invalid(reason);
     let mut parsed = url::Url::parse(url).map_err(|error| invalid(error.to_string()))?;
     if !matches!(parsed.scheme(), "postgres" | "postgresql") {
@@ -239,11 +244,8 @@ fn sqlx_url(url: &str, pgsslmode: Option<&str>) -> Result<(url::Url, PgSslMode),
         (Some("verify-ca"), true) => return Err(PostgresUrlError::VerifyCa),
         _ => PgSslMode::VerifyFull,
     };
-    // `sslpassword` is left out too: `sqlx` does not read it, and
-    // sqlx-postgres 0.9.1 (`options/parse.rs`) puts an unread parameter's
-    // value in a `tracing` warning. `hand_sqlx_what_it_reads` in
-    // `postgres/tests.rs` holds that it is not handed on, not what `sqlx`
-    // does with it.
+    // `sslpassword` is left out too, so no passphrase is handed to `sqlx`
+    // (`hand_sqlx_what_it_reads` in `postgres/tests.rs`).
     let kept: Vec<(String, String)> = pairs
         .iter()
         .filter(|(key, value)| {

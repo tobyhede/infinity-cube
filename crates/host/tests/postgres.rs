@@ -966,21 +966,17 @@ mod given_rows_out_of_id_order {
     }
 }
 
-/// Rows a writer outside the commit decision changed inside the commit's own
-/// transaction, through a trigger: a write meeting one fails or is refused
-/// rather than landing over it, as on SQLite (Storage ST-4).
-mod given_a_row_changed_outside_the_decision {
+/// What the two trigger scenarios below share: Meta, the child it may link,
+/// and a trigger standing in for a writer outside the commit decision.
+mod outside_writer {
     use super::*;
-    use repository_contract::{
-        commit as commit_of, resource, retitled, seed, snapshot, space_holding, space_json,
-        space_resource, target_document, target_space, update as update_at,
-    };
+    use repository_contract::{space_holding, space_resource};
 
     pub(super) const META: &str = "c0000000-0000-4000-8000-0000000000e1";
-    const CHILD: &str = "c0000000-0000-4000-8000-0000000000e2";
+    pub(super) const CHILD: &str = "c0000000-0000-4000-8000-0000000000e2";
     const LINK: &str = "c0000000-0000-4000-8000-0000000001e2";
-    const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
 
+    /// Meta, linking the child if `linking`.
     pub(super) fn meta(linking: bool) -> SpaceSnapshot {
         let links = if linking {
             vec![space_resource(LINK, CHILD)]
@@ -989,6 +985,33 @@ mod given_a_row_changed_outside_the_decision {
         };
         space_holding(META, "Meta", links)
     }
+
+    /// Have `statement` run after each `event` of `table`, inside whichever
+    /// transaction caused it.
+    pub(super) async fn after(database: &Fresh, event: &str, table: &str, statement: &str) {
+        database
+            .execute(&format!(
+                "CREATE FUNCTION outside() RETURNS trigger LANGUAGE plpgsql AS $$ \
+                 BEGIN {statement}; RETURN NULL; END $$; \
+                 CREATE TRIGGER outside AFTER {event} ON {table} \
+                 FOR EACH STATEMENT EXECUTE FUNCTION outside();"
+            ))
+            .await;
+    }
+}
+
+/// Rows a writer outside the commit decision changed inside the commit's own
+/// transaction, through a trigger: a write meeting one fails or is refused
+/// rather than landing over it, as on SQLite (Storage ST-4).
+mod given_a_row_changed_outside_the_decision {
+    use super::outside_writer::{CHILD, META, after, meta};
+    use super::*;
+    use repository_contract::{
+        commit as commit_of, resource, retitled, seed, snapshot, space_json, target_document,
+        target_space, update as update_at,
+    };
+
+    const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
 
     /// The child, holding the one Resource `note` describes.
     fn child(note: serde_json::Value) -> SpaceSnapshot {
@@ -1007,19 +1030,6 @@ mod given_a_row_changed_outside_the_decision {
                 snapshot: child,
             },
         ])
-    }
-
-    /// Have `statement` run after each `event` of `table`, inside whichever
-    /// transaction caused it.
-    pub(super) async fn after(database: &Fresh, event: &str, table: &str, statement: &str) {
-        database
-            .execute(&format!(
-                "CREATE FUNCTION outside() RETURNS trigger LANGUAGE plpgsql AS $$ \
-                 BEGIN {statement}; RETURN NULL; END $$; \
-                 CREATE TRIGGER outside AFTER {event} ON {table} \
-                 FOR EACH STATEMENT EXECUTE FUNCTION outside();"
-            ))
-            .await;
     }
 
     async fn aggregate(store: &PostgresSpaceRepository) -> AggregateLoad {
@@ -1231,7 +1241,7 @@ mod given_a_row_changed_outside_the_decision {
 /// a trigger, with no colliding row behind it: it stands in for a colliding
 /// row deleted before initialization reads the store again.
 mod given_a_collision_gone_when_read_again {
-    use super::given_a_row_changed_outside_the_decision::{META, after, meta};
+    use super::outside_writer::{META, after, meta};
     use super::*;
 
     // A unique violation means a colliding row committed, so initialization

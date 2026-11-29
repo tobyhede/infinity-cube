@@ -1,9 +1,9 @@
 //! Generated commit sequences on the memory store and on a SQLite file:
-//! every step answers the same on both, and
-//! both hold the same aggregate at the end, the file read again by a fresh
-//! repository. The sequences, and what is and is not normalised before the
-//! two are compared, are `commit_sequences`'; SQLite keeps the content key
-//! order it is given, so it is compared exactly.
+//! every step answers the same on both, and both hold the same aggregate at
+//! the end, the file read again by a fresh repository. The sequences, and
+//! what is and is not normalised before the two are compared, are
+//! `commit_sequences`'; SQLite keeps the content key order it is given, so
+//! it is compared exactly.
 //!
 //! The two stores share `decide_commit`, so a defect in it is the same on
 //! both and passes here; the repository contract
@@ -209,6 +209,38 @@ async fn the_export_steps_reach_the_answers_they_exist_for() {
     assert_reaches(commit_sequences::export_steps(), "the export steps").await;
 }
 
+/// A step expecting a stale revision of a Space at revision 0, where every
+/// generated Space but one at the ceiling starts, still asks both stores and
+/// conflicts on both.
+#[tokio::test]
+async fn the_stale_steps_at_revision_0_conflict() {
+    assert_reaches(
+        Fixed {
+            start: [Start::First, Start::First, Start::First],
+            steps: vec![
+                (
+                    Step::Retitle {
+                        space: 1,
+                        revision: Expected::Behind,
+                    },
+                    "conflict",
+                ),
+                (
+                    Step::Delete {
+                        space: 1,
+                        referrers: Referrers::Untouched,
+                        updates_first: false,
+                        revision: Expected::Behind,
+                    },
+                    "conflict",
+                ),
+            ],
+        },
+        "the stale steps at revision 0",
+    )
+    .await;
+}
+
 /// `reordered` lists two or more Resources out of ascending order for every
 /// `order`, so no generated snapshot reaches a store already sorted.
 #[test]
@@ -229,6 +261,52 @@ fn reorders_every_snapshot_of_two_or_more_resources_out_of_ascending_order() {
             assert!(
                 ids.windows(2).any(|pair| pair[0] > pair[1]),
                 "{count} Resources reordered by {order:#04x}: {ids:?}"
+            );
+        }
+    }
+}
+
+mod expected_revision {
+    use super::*;
+    use host::Revision;
+
+    mod given_a_space_at_revision_0 {
+        use super::*;
+
+        #[test]
+        fn expects_the_revision_ahead_of_it_behind_it() {
+            assert_eq!(
+                Expected::Behind.of(Revision::FIRST),
+                Revision::new(1).unwrap(),
+                "nothing is behind revision 0, so a stale step there expects the revision ahead of it"
+            );
+        }
+    }
+
+    mod given_a_space_past_revision_0 {
+        use super::*;
+
+        #[test]
+        fn expects_the_revision_before_it_behind_it() {
+            let stored = Revision::new(3).unwrap();
+            assert_eq!(
+                Expected::Behind.of(stored),
+                Revision::new(2).unwrap(),
+                "a stale step expects the revision before the stored one"
+            );
+        }
+    }
+
+    mod given_a_space_at_the_ceiling {
+        use super::*;
+
+        #[test]
+        fn expects_the_revision_before_it_ahead_of_it() {
+            let stored = Revision::new(Revision::CEILING).unwrap();
+            assert_eq!(
+                Expected::Ahead.of(stored),
+                Revision::new(Revision::CEILING - 1).unwrap(),
+                "nothing is ahead of the ceiling, so a step ahead of it expects the revision behind it"
             );
         }
     }
