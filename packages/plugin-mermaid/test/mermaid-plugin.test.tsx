@@ -104,6 +104,34 @@ describe('the Mermaid plugin’s domain half', () => {
 });
 
 describe('the Mermaid plugin’s view', () => {
+  it('shows the empty note without first showing a drawing status', async () => {
+    const rendered = renderPlugin(mermaidPluginView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      assets: reading({ [TEXT_REF]: '  ' }),
+    });
+    const statuses: Element[] = [];
+    const status = '[role="status"][aria-label="Drawing diagram"]';
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(status)) statuses.push(node);
+          statuses.push(...node.querySelectorAll(status));
+        }
+      }
+    });
+    observer.observe(rendered.container, { childList: true, subtree: true });
+    try {
+      expect(await screen.findByText('This diagram is empty.')).toBeInTheDocument();
+      expect(statuses).toEqual([]);
+      expect(drawn).toEqual([]);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it('edits from Closed, Saves, and is drawn Closed again with the new source’s URL committed', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {

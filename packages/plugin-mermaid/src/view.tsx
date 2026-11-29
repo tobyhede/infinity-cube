@@ -2,6 +2,7 @@ import { Workflow } from 'lucide-react';
 import {
   defineSourceEditedView,
   type SourceDrawAt,
+  type SourceDrawing,
   type SourceDrawnProps,
 } from '@project/resource-api/view';
 import { MERMAID_MEDIA_TYPE, mermaidPlugin } from './domain';
@@ -32,6 +33,8 @@ const UNDRAWN = 'Mermaid could not draw it.';
 /** What `draw` answers: the SVG Mermaid drew, or `empty` for a blank source, which is not drawn. */
 export type Diagram = 'empty' | { readonly svg: string };
 
+const blankDiagram = (source: string) => (source.trim() === '' ? 'empty' : undefined);
+
 /** How many diagrams this page has drawn, so each is drawn under an id of its own. */
 let drawings = 0;
 
@@ -44,37 +47,44 @@ let drawings = 0;
 export const drawWith =
   (render: RenderDiagram) =>
   async (source: string, { scheme, scratch }: SourceDrawAt): Promise<Diagram> => {
-    if (source.trim() === '') return 'empty';
+    if (blankDiagram(source) === 'empty') return 'empty';
     drawings += 1;
     const container = document.createElement('div');
     container.style.width = `${DIAGRAM_WIDTH}px`;
     scratch.append(container);
     try {
-      return { svg: await render(`mermaid-${drawings}`, source, scheme, container) };
+      return { svg: await render(`ic-mermaid-${drawings}`, source, scheme, container) };
     } finally {
       container.remove();
     }
   };
 
-/**
- * A diagram as Mermaid drew it, or a note saying why there is none, with the
- * press that begins an edit where one is offered: a transparent button over
- * the whole diagram, out of the tab order since the rail's Edit is the
- * keyboard's way in. An empty diagram's note names Edit only where Edit is
- * offered (`mayEdit`).
- */
-export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagram>) {
-  // Why a diagram cannot be drawn: Mermaid's own message where it gave one,
-  // which names the line its parser stopped at.
-  const failed =
-    drawing.state === 'failed' &&
-    drawing.error instanceof Error &&
-    drawing.error.message.trim() !== ''
-      ? drawing.error.message
-      : UNDRAWN;
-  return (
-    <div style={{ position: 'relative', padding: INSET }}>
-      {drawing.state === 'drawn' && drawing.drawn !== 'empty' ? (
+function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean) {
+  switch (drawing.state) {
+    case 'drawing':
+      return <div role="status" aria-label="Drawing diagram" style={{ minHeight: 24 }} />;
+    case 'failed': {
+      const reason =
+        drawing.error instanceof Error && drawing.error.message.trim() !== ''
+          ? drawing.error.message
+          : UNDRAWN;
+      // Keep Mermaid's source line and caret on separate lines.
+      return (
+        <p role="note" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
+          {'This diagram cannot be drawn. '}
+          <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace' }}>{reason}</span>
+        </p>
+      );
+    }
+    case 'drawn':
+      if (drawing.drawn === 'empty') {
+        return (
+          <p role="note" style={{ margin: 0, fontSize: 12 }}>
+            {mayEdit ? EMPTY_TO_EDIT : EMPTY_DIAGRAM}
+          </p>
+        );
+      }
+      return (
         <div
           data-testid="mermaid-diagram"
           // Mermaid passes the SVG it answers through its DOMPurify sanitiser,
@@ -85,20 +95,18 @@ export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagra
           style={{ display: 'flex' }}
           dangerouslySetInnerHTML={{ __html: drawing.drawn.svg }}
         />
-      ) : drawing.state === 'failed' ? (
-        // Mermaid's message runs over lines, a source line under a caret among
-        // them, which are kept as it wrote them.
-        <p role="note" style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>
-          {'This diagram cannot be drawn. '}
-          <span style={{ display: 'block', fontFamily: 'ui-monospace, monospace' }}>{failed}</span>
-        </p>
-      ) : drawing.state === 'drawn' ? (
-        <p role="note" style={{ margin: 0, fontSize: 12 }}>
-          {mayEdit ? EMPTY_TO_EDIT : EMPTY_DIAGRAM}
-        </p>
-      ) : (
-        <div role="status" aria-label="Drawing diagram" style={{ minHeight: 24 }} />
-      )}
+      );
+  }
+}
+
+/**
+ * The transparent press over the diagram begins an edit by pointer. It stays
+ * out of the tab order because the rail already offers the keyboard command.
+ */
+export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagram>) {
+  return (
+    <div style={{ position: 'relative', padding: INSET }}>
+      {diagramContent(drawing, mayEdit)}
       {edit !== undefined && (
         <button
           type="button"
@@ -141,6 +149,7 @@ export const mermaidPluginViewWith = (render: RenderDiagram) =>
       unsaved: 'The source could not be saved.',
     },
     Glyph: MermaidGlyph,
+    drawAtOnce: blankDiagram,
     draw: drawWith(render),
     Drawn: DrawnDiagram,
   });

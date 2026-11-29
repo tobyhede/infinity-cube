@@ -507,7 +507,7 @@ export function renderPlugin<C, M>(
       content: { value: content, commit: offeredNow.content },
       map: { value: mapValue, commit: offeredNow.map },
       size: options.size ?? DEFAULT_SIZE,
-      editSize: options.editSize,
+      editSize: options.editSize === undefined ? undefined : { ...options.editSize },
       selected: options.selected ?? false,
       claim: offeredNow.claim,
       assets: offeredNow.assets,

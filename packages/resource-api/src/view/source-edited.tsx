@@ -449,9 +449,8 @@ function sourceEditedView<
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
     const [editing, setEditing] = useState<Editing | null>(null);
-    // The host parses content and Map content afresh on every render, so a
-    // commit reads the latest through these rather than depending on them,
-    // which would rebuild the rail's commands, and so the rail, every render.
+    // Equal host values must not republish rail commands. See the test
+    // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
     const latestContent = useRef(currentContent);
     const latestMap = useRef(mapValue);
     useLayoutEffect(() => {
@@ -469,12 +468,13 @@ function sourceEditedView<
     useEffect(() => () => claim?.release(), [claim]);
 
     const mayAuthor = contentCommit !== undefined && store !== undefined && takeClaim !== undefined;
+    const hasEditSize = surface.editSize !== undefined;
     const startEdit = useCallback(
       (source: string) => {
         if (!mayAuthor || editing !== null) return;
         // Without an Edit size, the Claim waits for the editor to measure its suggestion.
         let held: Claim | undefined;
-        if (surface.editSize !== undefined) {
+        if (hasEditSize) {
           held = takeClaim({ editor: {} });
           if (held === undefined) {
             setRefusal(BUSY_REFUSAL);
@@ -485,7 +485,7 @@ function sourceEditedView<
         // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
         setEditing({ draft: source, base: lineFeedText(source), saving: false, claim: held });
       },
-      [mayAuthor, editing, takeClaim, surface.editSize],
+      [mayAuthor, editing, takeClaim, hasEditSize],
     );
 
     const answerEdit = useCallback(

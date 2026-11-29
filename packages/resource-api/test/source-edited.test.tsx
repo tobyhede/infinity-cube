@@ -279,14 +279,18 @@ describe('a source-edited view, Open and Closed', () => {
     });
     const control = screen.getByRole('button', { name: 'Open Resource Notes' });
     control.focus();
+    expect(screen.getByRole('img', { name: 'Note Resource' })).toBeInTheDocument();
     fireEvent.click(control);
     expect(rendered.commits.map).toEqual([open]);
     const close = await screen.findByRole('button', { name: 'Close Resource Notes' });
     // One command whose name swaps, so focus stays on it.
     expect(close).toBe(control);
     expect(close).toHaveFocus();
+    expect(screen.queryByRole('img', { name: 'Note Resource' })).toBeNull();
     fireEvent.click(close);
-    await screen.findByRole('button', { name: 'Open Resource Notes' });
+    const reopened = await screen.findByRole('button', { name: 'Open Resource Notes' });
+    expect(reopened).toBe(control);
+    expect(reopened).toHaveFocus();
     expect(rendered.commits.map).toEqual([open, closed]);
   });
 
@@ -303,7 +307,7 @@ describe('a source-edited view, Open and Closed', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Not now.');
   });
 
-  it('publishes the same rail commands when the host hands it equal content and Map content again', async () => {
+  it('publishes the same rail commands when the host hands it equal content, Map content and Edit size again', async () => {
     // A host parses content and Map content afresh on every render, and redraws
     // its rail on each change, so new commands for equal values loop forever.
     const rendered = renderPlugin(plainView.View, {
@@ -771,45 +775,50 @@ describe('leaving an edit of a source-edited view', () => {
 });
 
 describe('editing a Closed source-edited view', () => {
-  it('begins an edit from Closed with no Open, and every exit leaves it Closed (ADR 0178)', async () => {
-    const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
-      content,
-      map: closed,
-      title: 'Notes',
-      grants: editable,
-      assets: { ...reading({ [TEXT_REF]: 'Old' }), store: () => Promise.resolve(SAVED_REF) },
-    });
-    const view = () => document.querySelector('[data-open]');
-    const source = () => screen.queryByRole('textbox', { name: 'Note source of Notes' });
-    const edit = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-      expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue(
-        'Old',
-      );
+  it.each(['Save', 'Mod-Enter'])(
+    'begins an edit from Closed, and Cancel, Escape and %s leave it Closed (ADR 0178)',
+    async (save) => {
+      const rendered = renderPlugin(plainView.View, {
+        editSize: STORED_EDIT_SIZE,
+        content,
+        map: closed,
+        title: 'Notes',
+        grants: editable,
+        assets: { ...reading({ [TEXT_REF]: 'Old' }), store: () => Promise.resolve(SAVED_REF) },
+      });
+      const view = () => document.querySelector('[data-open]');
+      const source = () => screen.queryByRole('textbox', { name: 'Note source of Notes' });
+      const edit = async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+        expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue(
+          'Old',
+        );
+        expect(view()).toHaveAttribute('data-open', 'false');
+        expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeDisabled();
+      };
+
+      await edit();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
+      expect(source()).toBeNull();
+      expect(screen.getByRole('img', { name: 'Note Resource' })).toBeInTheDocument();
+
+      await edit();
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(source()).toBeNull();
+
+      await edit();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New' } });
+      if (save === 'Save')
+        fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+      else fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true });
+      await waitFor(() => expect(source()).toBeNull());
       expect(view()).toHaveAttribute('data-open', 'false');
-      expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeDisabled();
-    };
-
-    await edit();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
-    expect(source()).toBeNull();
-    expect(screen.getByRole('img', { name: 'Note Resource' })).toBeInTheDocument();
-
-    await edit();
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
-    expect(source()).toBeNull();
-
-    await edit();
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
-    await waitFor(() => expect(source()).toBeNull());
-    expect(view()).toHaveAttribute('data-open', 'false');
-    expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.map).toEqual([]);
-    expect(rendered.commits.claims.taken).toBe(3);
-    expect(rendered.commits.claims.released).toBe(3);
-  });
+      expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
+      expect(rendered.commits.map).toEqual([]);
+      expect(rendered.commits.claims.taken).toBe(3);
+      expect(rendered.commits.claims.released).toBe(3);
+    },
+  );
 
   it('begins no edit from Closed, and commits nothing, when its text cannot be read', async () => {
     const rendered = renderPlugin(plainView.View, {
@@ -1052,6 +1061,7 @@ describe('drawing a source-edited view’s Open content', () => {
       expect(screen.getByTestId('drawn')).toHaveAttribute('data-state', 'failed'),
     );
     expect(screen.getByTestId('drawn')).toHaveTextContent('failed: Error: could not draw');
+    expect(screen.getByRole('button', { name: 'Edit Resource Notes' })).toBeEnabled();
     await settle();
     expect(calls).toBe(1);
     fireEvent.click(screen.getByRole('button', { name: 'Close Resource Notes' }));
