@@ -15,8 +15,9 @@ permissions:
   actions: read
   contents: read
 
-# Pending runs can be displaced even with cancel-in-progress turned off.
-# Give metadata-only edits a separate group so they never displace full CI.
+# A new push supersedes the run in flight for the same ref. A pending run is
+# displaced by a newer one in its group even without cancel-in-progress, so
+# metadata-only edits get a separate group and never cancel or displace full CI.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event.action == 'edited' && !(github.base_ref == 'main' && github.event.changes.base.ref.from != '') && '-metadata' || '' }}
   cancel-in-progress: true
@@ -48,20 +49,29 @@ jobs:
           concurrent_skipping: never
           do_not_skip: '["pull_request", "workflow_dispatch", "schedule", "merge_group"]'
           skip_after_successful_duplicate: 'true'
-      # The duplicate action looks at the overall run conclusion, not its
-      # jobs. Reuse only a run whose required gate actually succeeded.
-      - name: Confirm the matching run passed its gate
+      # The duplicate action judges a run by its overall conclusion and reports
+      # only the newest match. A metadata edit's run concludes `success` on the
+      # same tree without running any job, so it can hide an older full run.
+      # Reuse only when some successful run on this tree has a successful
+      # `CI passed` job. Like the action, read only the newest 100 runs. A
+      # failed lookup leaves `should_skip` empty.
+      - name: Confirm a run on this tree passed its gate
         id: verify-gate
         if: steps.skip-check.outputs.should_skip == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ fromJSON(steps.skip-check.outputs.skipped_by).id }}
+          TREE: ${{ github.event.head_commit.tree_id }}
         run: |
           set -o pipefail
-          if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest" |
-            jq -es 'any(.[].jobs[]; .name == "CI passed" and .conclusion == "success")' > /dev/null; then
-            echo 'should_skip=true' >> "$GITHUB_OUTPUT"
-          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" |
+            jq -r --arg tree "$TREE" '.workflow_runs[] | select(.head_commit.tree_id == $tree) | .id') || exit 0
+          for run in $runs; do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest" |
+              jq -es 'any(.[].jobs[]; .name == "CI passed" and .conclusion == "success")' > /dev/null; then
+              echo 'should_skip=true' >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
 
   static-checks:
     needs: reuse-pr-ci
@@ -69,9 +79,12 @@ jobs:
     # skips its dependents unless the default `success()` is overridden — hence
     # a condition here at all. `!cancelled()` rather than `always()` because the
     # two differ in exactly one case and `cancel-in-progress` above makes that
-    # case routine: a superseded run must not start more work. The edit check
-    # admits a retarget to main only when the payload includes the old base
-    # branch name. A title or body edit has no changes.base.ref.from.
+    # case routine: under `always()` a superseded run cancels and then starts
+    # these jobs anyway, and the `ci` gate below reads cancelled results and
+    # reports a red *CI passed*. The edit check admits a retarget to main only
+    # when the payload includes the old base branch name. A title or body edit
+    # has no changes.base.ref.from. Every job after this one carries the same
+    # condition for the same reasons.
     if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
