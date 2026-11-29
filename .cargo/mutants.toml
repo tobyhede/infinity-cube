@@ -1,7 +1,9 @@
 # cargo-mutants 27.1.0's audit of the Rust PostgreSQL store (the SQL
 # repository, PostgreSQL's statements and the commit decision) against every
-# PostgreSQL test. A local diagnostic, never a CI check. How to run it, and
-# what the last run found, are in `.scratch/mutation-testing/rust-postgresql-store.md`.
+# PostgreSQL test. A local diagnostic, never a CI check. Run it through
+# `scripts/mutants-rust-postgres.sh`, which refuses any other cargo-mutants
+# version. How to run it, and what the last run found, are in
+# `.scratch/mutation-testing/rust-postgresql-store.md`.
 
 examine_globs = [
   "crates/host/src/sql.rs",
@@ -31,7 +33,10 @@ additional_cargo_args = [
 
 # Every PostgreSQL test, ignored or not, and the unit tests of the files the
 # audit mutates: `sql::tests` (the concurrency seam's), `sql::postgres` and
-# `commit`.
+# `commit`. Ticket 13 asked for `--run-ignored only` and no `commit` tests;
+# `all` is needed because no library unit test is ignored, and `commit::`
+# because `commit.rs` is mutated and its survivors in the audit's run are
+# killed by `commit::tests` (the record's "The survivors").
 additional_cargo_test_args = [
   "--run-ignored=all",
   "--test-threads=4",

@@ -1,6 +1,6 @@
 # 07 — Hold the Meta relock's identity comparison by a test
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Blocked by:** nothing.
 
@@ -20,9 +20,9 @@ A probe test showed it (`../evidence.md` › `A02 probe`): an aggregate commit p
 
 ## What to build
 
-- [ ] A test in `crates/host/tests/postgres_concurrency.rs` › `given_overlapping_replacements`: an aggregate commit paused by the probe at `Step::MetaRead`, an outside connection committing `retiring(...)`, then the commit released; it answers `Committed`, judged against the identity the replacement established, and the stored Space carries the commit.
-- [ ] The same for a replacement paused at `Step::MetaRead`: expecting the retired identity, it answers a `Conflict` carrying the new one, and the stored aggregate is the one the outside replacement left.
-- [ ] Both fail with A02 applied.
+- [x] A test in `crates/host/tests/postgres_concurrency.rs` › `given_overlapping_replacements`: an aggregate commit paused by the probe at `Step::MetaRead`, an outside connection committing `retiring(...)`, then the commit released; it answers `Committed`, judged against the identity the replacement established, and the stored Space carries the commit.
+- [x] The same for a replacement paused at `Step::MetaRead`: expecting the retired identity, it answers a `Conflict` carrying the new one, and the stored aggregate is the one the outside replacement left.
+- [x] Both fail with A02 applied.
 
 **Named mutants:** A02.
 
@@ -31,3 +31,10 @@ A probe test showed it (`../evidence.md` › `A02 probe`): an aggregate commit p
 **2026-11-28, re-read at `5a0956f8`.** Untouched.
 
 `relock_meta` still compares `meta_space_id = $1` (`crates/host/src/sql/postgres.rs:369`). `crates/host/tests/postgres_concurrency.rs` changed since `32d316f3` only in three marks, so `given_overlapping_replacements` still has no test committing a replacement between the identity read and the relock. The mutants were not run again.
+
+**2026-11-29, at `b123bfb6`.** Resolved (#576). `crates/host/tests/postgres_concurrency.rs` › `given_overlapping_replacements` has the two tests the first two boxes ask for: `judges_a_complete_aggregate_commit_against_an_identity_a_replacement_retired_after_the_commit_read_it` and `conflicts_a_replacement_authorized_against_an_identity_a_replacement_retired_after_it_read_it`. Each mutant was applied by hand, as `../evidence.md` › `mutate.py` writes it, the named tests run with `cargo nextest run -p host --test <binary> --run-ignored all -E 'test(<name>)'` against a throwaway PostgreSQL 14.19 cluster, and the file restored; unmutated, every named test passed there (`../mutants.md` › "The re-run at `b123bfb6`").
+
+With A02 applied, both fail:
+
+- the commit test, "judged against the identity the replacement established": the commit answered `AggregateRefused` with `MetaSpaceMissing` for the retired Meta Space;
+- the replacement test, "conflicts with the identity the outside replacement established": the replacement answered `Replaced` where a `Conflict` naming the new identity was expected.
