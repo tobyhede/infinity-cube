@@ -180,6 +180,31 @@ describe('the Mermaid plugin’s view', () => {
     expect(screen.getByTestId('mermaid-diagram')).toHaveTextContent('graph TD');
     expect(drawn).toEqual(['graph TD']);
   });
+
+  it('draws its diagram when Open with no commit, offering no Edit, as on the Stage', async () => {
+    renderPlugin(mermaidPluginView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      selected: true,
+      assets: reading({ [TEXT_REF]: 'graph TD\n  A --> B' }),
+    });
+    const diagram = await screen.findByTestId('mermaid-diagram');
+    expect(diagram.querySelector('svg')).toHaveTextContent('graph TD A --> B');
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('names no Edit in the empty note when Open with no commit, as on the Stage', async () => {
+    renderPlugin(mermaidPluginView.View, {
+      content: { url: EMPTY_ASSET },
+      map: open,
+      title: 'Notes',
+      assets: reading({ [EMPTY_ASSET]: '' }),
+    });
+    expect(await screen.findByRole('note')).toHaveTextContent(/^This diagram is empty\.$/u);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });
 
 describe('the theme a diagram is drawn in', () => {
