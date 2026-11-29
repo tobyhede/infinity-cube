@@ -17,13 +17,22 @@
 #[allow(dead_code, reason = "each test binary uses part of the support")]
 mod sqlite_support;
 
+#[allow(
+    unused_macros,
+    unused_imports,
+    reason = "this binary uses the table's key order, not its cases"
+)]
+mod repository_contract;
+
 #[allow(dead_code, reason = "each test binary uses part of the support")]
 mod rows_support;
 
 use std::path::Path;
 
-use host::{CommitResult, SpaceChange, SpaceCommit, SpaceRepository, SqliteSpaceRepository};
-use rows_support::{assert_reads_as_the_script, expected, hold_current, meta, run_script};
+use host::SqliteSpaceRepository;
+use rows_support::{
+    KeyOrder, TABLES, assert_commits_an_edit, assert_reads_as_the_script, hold_current, run_script,
+};
 use sqlite_support::{Migrated, connect, execute};
 
 /// What every timestamp is written as, since each run stores its own clock's.
@@ -32,15 +41,6 @@ const TIMESTAMP: &str = "'2000-01-01 00:00:00'";
 /// The command that rewrites the Rust rows, named by the check that fails
 /// when they are not current.
 const REGENERATE: &str = "INFINITY_CUBE_WRITE_ROWS=1 cargo nextest run -p host --test sqlite_rows";
-
-/// Each table, in an order its foreign keys accept, and the key it is listed
-/// by: as `scripts/sqlite-rows-fixture.ts` lists them.
-const TABLES: [(&str, &str); 4] = [
-    ("spaces", "id"),
-    ("resources", "id"),
-    ("repository_state", "singleton_id"),
-    ("assets", "hash"),
-];
 
 /// The rows of `file` as SQL that inserts them, each timestamp written as
 /// [`TIMESTAMP`]: as `scripts/sqlite-rows-fixture.ts` writes them.
@@ -114,12 +114,7 @@ mod given_the_script {
         run_script(&store).await;
         store.close().await;
         let sqlite = SqliteSpaceRepository::open(&file.path());
-        let memory = expected().await;
-        assert_eq!(
-            sqlite.load_aggregate().await,
-            memory.load_aggregate().await,
-            "the aggregate"
-        );
+        assert_reads_as_the_script(&sqlite, KeyOrder::Kept).await;
         sqlite.close().await;
     }
 }
@@ -142,32 +137,14 @@ mod given_rows_the_typescript_host_wrote {
     #[tokio::test]
     async fn reads_the_aggregate_and_its_assets_as_this_host_runs_the_script() {
         let (sqlite, _file) = replayed().await;
-        assert_reads_as_the_script(&sqlite, false).await;
+        assert_reads_as_the_script(&sqlite, KeyOrder::Kept).await;
         sqlite.close().await;
     }
 
     #[tokio::test]
     async fn commits_an_edit_over_them() {
         let (sqlite, _file) = replayed().await;
-        let loaded = sqlite.load_space(meta()).await.unwrap().unwrap();
-        let mut snapshot = loaded.snapshot.clone();
-        "Renamed".clone_into(&mut snapshot.document.title);
-        assert_eq!(
-            sqlite
-                .commit(SpaceCommit {
-                    changes: vec![SpaceChange::Update {
-                        space_id: meta(),
-                        snapshot,
-                        expected_revision: loaded.revision,
-                    }],
-                })
-                .await,
-            Ok(CommitResult::Committed {
-                revisions: vec![(meta(), loaded.revision.next())],
-                deleted_space_ids: vec![],
-            }),
-            "the Edit lands"
-        );
+        assert_commits_an_edit(&sqlite).await;
         sqlite.close().await;
     }
 }
