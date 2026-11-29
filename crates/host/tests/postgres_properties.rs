@@ -1,6 +1,5 @@
 //! Generated commit sequences on the memory store and on a PostgreSQL
-//! database (rust-postgresql-store 11), the port of the TypeScript
-//! differential `aggregate-commit-differential.test.ts`: every step answers
+//! database, the port of the TypeScript differential `aggregate-commit-differential.test.ts`: every step answers
 //! the same on both, both hold the same aggregate after every step, exported
 //! revisions among it, and both hold it at the end, the database read again
 //! through a new pool. Its scenarios are ported as fixed sequences, each
