@@ -466,6 +466,14 @@ _Avoid_: catalog, bundle, export root.
 **Repository**:
 The store for the live Aggregate. The Repository serves reads and commits using PostgreSQL, SQLite, or memory.
 
+**SQLite file**:
+A file holding a SQLite Repository.
+_Avoid_: database file, store, backend; kind for which of a folder, a SQLite file or a PostgreSQL database a window is on (kind is a Resource's).
+
+**PostgreSQL database**:
+A PostgreSQL database holding a Repository, named by its URL.
+_Avoid_: server, connection, store, backend; kind, as for SQLite file.
+
 **Invariant failure**:
 A Repository holding something InfinityCube cannot read an Aggregate from: stored state that contradicts itself, such as Meta naming a Space the Repository does not hold, or a Repository missing what an Aggregate is kept in. It is not expected to clear on its own, so a failure the next read does not repeat was not one.
 _Avoid_: corruption, unavailable.

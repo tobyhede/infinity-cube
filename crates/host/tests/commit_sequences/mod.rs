@@ -1,6 +1,5 @@
-//! Generated commit sequences (rust-sqlite-test-coverage 07), written once
-//! and run by every durable store against the memory store:
-//! `tests/store_properties.rs` on a SQLite file and
+//! Generated commit sequences, written once and run by every durable store
+//! against the memory store: `tests/store_properties.rs` on a SQLite file and
 //! `tests/postgres_properties.rs` on a PostgreSQL database. Every step
 //! answers the same on both stores, both hold the same aggregate after
 //! every step, and both hold it at the end, the durable store read again by
@@ -61,8 +60,8 @@ use crate::repository_contract::{
     space_resource, target_document,
 };
 
-/// The Spaces a generated case can name: Meta, then the ordinary ones, the
-/// last two stored by no initialization.
+/// The ordinary Spaces a generated case can name beside Meta
+/// ([`SPACE_ID`]), the last two stored by no initialization.
 pub const ORDINARY: [&str; 4] = [
     "c2000000-0000-4000-8000-000000000001",
     "c2000000-0000-4000-8000-000000000002",
@@ -289,16 +288,20 @@ pub enum Expected {
 }
 
 impl Expected {
-    /// The revision expected of a Space stored at `stored`. Nothing is
-    /// ahead of the ceiling, so ahead of it is behind it.
+    /// The revision expected of a Space stored at `stored`, never the
+    /// current one unless `Current`. Nothing is behind revision 0, so behind
+    /// it is ahead of it, and nothing is ahead of the ceiling, so ahead of it
+    /// is behind it.
     pub fn of(self, stored: Revision) -> Revision {
         let value = stored.get();
-        let behind = Revision::new(value.saturating_sub(1)).unwrap();
+        let behind = value.checked_sub(1).and_then(Revision::new);
+        let ahead = Revision::new(value + 1);
         match self {
-            Self::Current => stored,
-            Self::Behind => behind,
-            Self::Ahead => Revision::new(value + 1).unwrap_or(behind),
+            Self::Current => Some(stored),
+            Self::Behind => behind.or(ahead),
+            Self::Ahead => ahead.or(behind),
         }
+        .unwrap()
     }
 }
 
@@ -699,7 +702,7 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-/// A case of up to `steps` steps.
+/// A case of at least one step and fewer than `steps`.
 pub fn case(steps: usize) -> impl Strategy<Value = Case> {
     (
         [start(), start(), start()],

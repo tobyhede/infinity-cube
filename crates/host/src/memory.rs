@@ -92,11 +92,10 @@ impl MemorySpaceRepository {
     }
 
     /// A store holding `aggregate` as given, each Space at its own revision
-    /// and exported revision, as the TypeScript memory backend is built from
-    /// the Spaces it holds (`MemorySpaceBackend`). Its Resources are held in
-    /// ascending id order (Storage ST-21). It runs no intake: it is how a
-    /// test puts a Space at a revision no sequence of commits reaches, such
-    /// as the ceiling, so it is for tests alone.
+    /// and exported revision. Its Resources are held in ascending id order
+    /// (Storage ST-21). It runs no intake: it is how a test puts a Space at
+    /// a revision no sequence of commits reaches, such as the ceiling, so it
+    /// is for tests alone.
     ///
     /// # Errors
     ///
