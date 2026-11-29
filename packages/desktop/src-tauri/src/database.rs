@@ -180,8 +180,11 @@ impl PostgresDatabase {
         // A parse error names what is wrong, never the text it read.
         let mut parsed =
             Url::parse(given.as_str()).map_err(|error| NotConnected::Invalid(error.to_string()))?;
-        // `sqlx` does not support `sslpassword` and logs its value in a
-        // warning when it parses a URL holding one, so it is never passed on.
+        // `sqlx` does not support `sslpassword`, and sqlx-postgres 0.9.1
+        // (`options/parse.rs`) puts an unrecognised parameter's value in a
+        // `tracing` warning, so it is never passed on. No test holds what
+        // `sqlx` does; `is_not_connected_with_so_no_driver_warning_can_print_it`
+        // holds that the URL connected with has no `sslpassword`.
         parsed = without_parameters(&parsed, &["sslpassword"]);
         if !password.is_empty() {
             parsed = without_password(&parsed);
