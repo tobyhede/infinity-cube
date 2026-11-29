@@ -123,7 +123,7 @@ This section is about `infinity-cube run` and `pnpm cube run`; the desktop appli
 
 - **`pnpm cube check <dir>`** reads a directory as a run would and reports, writing nothing. It is how you or an agent checks files written by hand.
 - **`pnpm cube mcp <dir>`** serves a local MCP server whose tools edit and check the directory's files, for an agent with no shell: see [Editing over MCP](docs/aggregate-directory.md#editing-over-mcp).
-- **The `infinity-cube` command**, a single Rust binary, runs and checks a directory in your browser as `pnpm cube` does, with no clone, Node or pnpm. Install it on macOS or Linux with `curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh`, then `infinity-cube init <dir>` and `infinity-cube run <dir>`; [`release/README.md`](release/README.md) covers pinning a version, upgrading and uninstalling.
+- **The `infinity-cube` command**, a single Rust binary, runs and checks a directory in your browser as `pnpm cube` does, with no clone, Node or pnpm. Install it on macOS or Linux with `curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli`, then `infinity-cube init <dir>` and `infinity-cube run <dir>`; [`release/README.md`](release/README.md) covers pinning a version, upgrading and uninstalling.
 - **Mounting** opens a Space on the web, straight from its public GitHub repository. You can edit it in the page, but nothing is written back to GitHub, and today a reload loses those edits. [Deploying to Cloudflare](docs/deploy-cloudflare.md) says how to deploy the page and point a domain at a Space.
 
 ## Using InfinityCube with agents
