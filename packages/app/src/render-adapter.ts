@@ -738,16 +738,21 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
         return;
       }
 
-      const settledProjection = { ...projection, nodes };
-      set({ projection: settledProjection, dragOrigins, selection });
+      set({ projection: { ...projection, nodes }, dragOrigins, selection });
       const settle: Settle = (result) => {
         const current = get();
         if (result.kind !== 'refused') {
           const drawing = current.editorDrawing.acceptMoves(state.editorDrawing, moved.keys());
           if (drawing !== current.editorDrawing) set({ editorDrawing: drawing });
-        } else if (current.projection === settledProjection && current.editorDrawing.editors.size) {
+        } else if (current.projection !== null) {
+          // A refused drop goes back to where it is drawn, in whatever projection
+          // is live when the refusal lands; a node dragged again since is left
+          // to that gesture.
           const drawn = current.editorDrawing.draw(authoring.mapPlacement());
-          set({ projection: restoreDrawnPositions(settledProjection, moved, drawn) });
+          const restoring = new Map(
+            [...moved].filter(([resourceId]) => !current.dragOrigins.has(resourceId)),
+          );
+          set({ projection: restoreDrawnPositions(current.projection, restoring, drawn) });
         }
       };
       const result = authoring.complete({ kind: 'settled-resource-movement', moved }, settle);

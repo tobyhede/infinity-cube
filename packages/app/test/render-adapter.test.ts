@@ -668,6 +668,65 @@ describe('render adapter', () => {
     expect(draw().get(RESOURCE_B)?.x).toBe(300);
   });
 
+  it('returns a refused drop to its stored position when no editor is drawn', () => {
+    const authored = Placement.fromEntries([
+      [RESOURCE_A, { x: 10, y: 20 }],
+      [RESOURCE_B, { x: 300, y: 20 }],
+    ]);
+    const spy = authoringSpy({ mapPlacement: authored });
+    const store = createRenderAdapter({
+      ...spy.authoring,
+      complete: (completion) => {
+        spy.authoring.complete(completion);
+        return { kind: 'refused', refusal: { code: 'exclusive-work-running' } };
+      },
+    });
+    store.getState().syncProjection(PROJECTED, []);
+
+    completeDrag(store, RESOURCE_B, 350, 60);
+
+    expect(spy.completions).toHaveLength(1);
+    expect(store.getState().renderedPlacement()?.get(RESOURCE_B)).toMatchObject({
+      x: 300,
+      y: 20,
+    });
+  });
+
+  it('returns a queued drop the drain refuses after a selection redraws the projection', () => {
+    const authored = Placement.fromEntries([
+      [RESOURCE_A, { x: 10, y: 20 }],
+      [RESOURCE_B, { x: 300, y: 20 }],
+    ]);
+    const spy = authoringSpy({ mapPlacement: authored });
+    let finishDrop: Settle | undefined;
+    const store = createRenderAdapter({
+      ...spy.authoring,
+      complete: (_completion, settle) => {
+        finishDrop = settle;
+        return { kind: 'queued' };
+      },
+    });
+    store
+      .getState()
+      .resourceResize.drawEditors(
+        new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]),
+      );
+    const neighbour = store.getState().editorDrawing.draw(authored).get(RESOURCE_B);
+    if (!neighbour) throw new Error('Expected the drawn neighbour');
+    store
+      .getState()
+      .syncProjection([node(RESOURCE_A, 10, 20), node(RESOURCE_B, neighbour.x, neighbour.y)], []);
+
+    completeDrag(store, RESOURCE_B, 350, 60);
+    store.getState().changeNodes([{ type: 'select', id: RESOURCE_A, selected: true }]);
+    finishDrop?.({ kind: 'refused', refusal: { code: 'exclusive-work-running' } });
+
+    expect(store.getState().renderedPlacement()?.get(RESOURCE_B)).toMatchObject({
+      x: neighbour.x,
+      y: neighbour.y,
+    });
+  });
+
   it.each([false, true])(
     'applies accepted drops only to their editor session (edit restarted: %s)',
     (restart) => {

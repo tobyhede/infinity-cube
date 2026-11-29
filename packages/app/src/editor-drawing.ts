@@ -55,17 +55,32 @@ export function previewEditorSize(
 }
 
 /**
- * Preserve the uncapped size on each axis the gesture leaves visibly unchanged.
- * The Closed Size floor is applied by the Edit (`SnapshotEdit.resizeEditor`).
+ * Whether a drawn length is where the gesture started on its axis, compared in
+ * whole pixels: either the drawn start, or that start raised to the Closed Size
+ * floor the Resize control applies to every request.
+ */
+function leftAlone(drawn: number, initial: number, floor: number): boolean {
+  const rounded = Math.round(drawn);
+  return rounded === Math.round(initial) || rounded === Math.round(Math.max(initial, floor));
+}
+
+/**
+ * Preserve the uncapped size on each axis the gesture leaves where it started,
+ * and make no Edit when both are. The Edit floors the result at the Closed Size
+ * (`app/test/space-authoring-operations.test.ts` › "floors an Edit size of
+ * $editSize at the Closed Size on each axis").
  */
 export function resizedEditorSize(
   editor: EditorResizeStart,
   drawn: ResourceSize,
 ): ResourceSize | undefined {
-  if (sameSize(drawn, editor.initial)) return undefined;
+  const { initial, uncapped } = editor;
+  const width = leftAlone(drawn.width, initial.width, COLLAPSED_RESOURCE_SIZE.width);
+  const height = leftAlone(drawn.height, initial.height, COLLAPSED_RESOURCE_SIZE.height);
+  if (width && height) return undefined;
   return {
-    width: drawn.width === editor.initial.width ? editor.uncapped.width : drawn.width,
-    height: drawn.height === editor.initial.height ? editor.uncapped.height : drawn.height,
+    width: width ? uncapped.width : drawn.width,
+    height: height ? uncapped.height : drawn.height,
   };
 }
 
