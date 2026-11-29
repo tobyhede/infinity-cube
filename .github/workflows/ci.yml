@@ -666,8 +666,8 @@ jobs:
     # Unlike the jobs above, this one also runs on a push to `main` whose tree
     # passed PR CI: a pull request restores a cache only from its own ref or
     # from `main`, so a skipped run here would leave `main` with no cache and
-    # every new pull request compiling `cargo-nextest` and the shell's tree
-    # from nothing. The gate below still passes on the reused result.
+    # every new pull request compiling the shell's tree from nothing.
+    # The gate below still passes on the reused result.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -691,10 +691,9 @@ jobs:
     # install` with no argument reads that file, so the version lives in one
     # place.
     #
-    # `cargo-nextest` is installed with `cargo install --locked` at the version
-    # `NEXTEST_VERSION` pins and kept in the cache with the registry and
-    # `target/`, so a run that restores a cache skips the compile. The cache key
-    # is the runner's OS, that version, the toolchain file and the lockfile. The
+    # `cargo-nextest` is downloaded as a checksum-pinned release binary on
+    # a cache miss and kept in the cache with the registry and `target/`.
+    # The cache key includes the OS, Nextest version, toolchain and lockfile. The
     # restore-key drops only the lockfile, so a `Cargo.lock` change restores the
     # previous `target/`, builds beside it and saves the union; nothing prunes
     # that within one toolchain pin, and a toolchain change starts afresh.
@@ -731,7 +730,7 @@ jobs:
           key: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install cargo-nextest
-        run: command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
       - name: Build the browser application the shell bundles
         run: pnpm --filter @project/app exec vite build
       # The shell's own pages (`frontendDist`): the Start window and the close question.
@@ -848,9 +847,10 @@ jobs:
             target
           key: cargo-${{ runner.os }}-crap-${{ env.NEXTEST_VERSION }}-${{ env.CARGO_LLVM_COV_VERSION }}-${{ env.CARGO_CRAP_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-crap-${{ env.NEXTEST_VERSION }}-${{ env.CARGO_LLVM_COV_VERSION }}-${{ env.CARGO_CRAP_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
-      - name: Install cargo-nextest, cargo-llvm-cov and cargo-crap
+      - name: Install cargo-nextest
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
+      - name: Install cargo-llvm-cov and cargo-crap
         run: |
-          command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
           command -v cargo-llvm-cov || cargo install cargo-llvm-cov --locked --version "$CARGO_LLVM_COV_VERSION"
           command -v cargo-crap || cargo install cargo-crap --locked --version "$CARGO_CRAP_VERSION"
       # The PostgreSQL store's tests run under coverage too, or the store
@@ -929,7 +929,7 @@ jobs:
           key: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install cargo-nextest
-        run: command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
       - run: cargo nextest run --locked --no-fail-fast -p intake -p host -p http-conformance -p infinity-cube
 
   ci:
