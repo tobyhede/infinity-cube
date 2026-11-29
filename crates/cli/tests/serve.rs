@@ -23,17 +23,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use common::{Announcement, PATIENCE, Started, corpus, exchange, get, start_from, start_in};
+use common::{
+    Announcement, PATIENCE, Started, corpus, exchange, get, runtime, start_from, start_in,
+};
 use host::{RandomIds, SqlitePath, SqliteSpaceRepository, TokioFilesystem, import_directory};
 use serde_json::Value;
 use sqlx::ConnectOptions as _;
-
-fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
 
 /// A file in a temporary directory of its own, migrated as
 /// `infinity-cube migrate --store sqlite` would leave it, holding no Spaces.

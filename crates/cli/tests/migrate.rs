@@ -19,24 +19,16 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use common::{runtime, stderr};
 use sqlx::{ConnectOptions as _, Connection as _};
 
-fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
-
-/// `migrate --store sqlite`, with `SQLITE_PATH` set to `value` or, for
-/// `None`, unset, run in a directory of its own so a relative path names
-/// nothing of the repository's.
-fn migrate(value: Option<&OsStr>) -> Output {
-    let directory = tempfile::tempdir().unwrap();
+/// `migrate --store sqlite` run in `directory`, with `SQLITE_PATH` set to
+/// `value` or, for `None`, unset.
+fn migrate_in(directory: &Path, value: Option<&OsStr>) -> Output {
     let mut command = Command::new(common::BINARY);
     command
         .args(["migrate", "--store", "sqlite"])
-        .current_dir(directory.path());
+        .current_dir(directory);
     match value {
         Some(value) => command.env("SQLITE_PATH", value),
         None => command.env_remove("SQLITE_PATH"),
@@ -44,26 +36,18 @@ fn migrate(value: Option<&OsStr>) -> Output {
     command.output().unwrap()
 }
 
+/// [`migrate_in`] a directory of its own, so a relative path names nothing
+/// of the repository's.
+fn migrate(value: Option<&OsStr>) -> Output {
+    migrate_in(tempfile::tempdir().unwrap().path(), value)
+}
+
 fn migrate_file(file: &Path) -> Output {
     migrate(Some(file.as_os_str()))
 }
 
-fn stderr(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-/// The versions `migrations-sql/sqlite/` holds, read from its file names.
 fn versions_on_disk() -> Vec<i64> {
-    let mut versions: Vec<i64> =
-        std::fs::read_dir(common::repository().join("migrations-sql/sqlite"))
-            .unwrap()
-            .map(|entry| {
-                let name = entry.unwrap().file_name().into_string().unwrap();
-                name.split('_').next().unwrap().parse().unwrap()
-            })
-            .collect();
-    versions.sort_unstable();
-    versions
+    common::migration_versions("sqlite")
 }
 
 /// Each applied version and when it was applied, in order.
@@ -207,12 +191,7 @@ mod given_sqlite_path_naming_no_file_migrate_may_create {
     #[test]
     fn refuses_a_relative_path_and_creates_nothing() {
         let directory = tempfile::tempdir().unwrap();
-        let output = Command::new(common::BINARY)
-            .args(["migrate", "--store", "sqlite"])
-            .current_dir(directory.path())
-            .env("SQLITE_PATH", "cube.db")
-            .output()
-            .unwrap();
+        let output = migrate_in(directory.path(), Some(OsStr::new("cube.db")));
         assert_eq!(
             refusal(&output),
             "SQLITE_PATH must be an absolute path: cube.db"

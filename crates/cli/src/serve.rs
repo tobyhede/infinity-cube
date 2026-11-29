@@ -46,11 +46,11 @@ use crate::listener::{self, bind, own_host, serve as serve_on};
 use crate::output::{announce_listening, refuse, say};
 use crate::signals::Signals;
 
-/// The file `SQLITE_PATH` names, by the host's rules, which must exist and be
-/// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
-/// words (`src/sqlite/db.ts`). A value that is not UTF-8 is refused rather
-/// than read lossily, which could name another file.
-fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
+/// The path `value`, `SQLITE_PATH`'s value, names, by the host's rules
+/// (Storage ST-126), as `serve` and `migrate` both read it. A value that is
+/// not UTF-8 is refused rather than read lossily, which could name another
+/// file.
+pub(crate) fn sqlite_path(value: Option<&OsStr>) -> Result<SqlitePath, String> {
     let value = value
         .map(|value| {
             value
@@ -58,7 +58,14 @@ fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
                 .ok_or_else(|| format!("SQLITE_PATH must be UTF-8: {}", value.display()))
         })
         .transpose()?;
-    let path = SqlitePath::from_variable(value).map_err(|error| error.to_string())?;
+    SqlitePath::from_variable(value).map_err(|error| error.to_string())
+}
+
+/// The file `SQLITE_PATH` names, by [`sqlite_path`], which must exist and be
+/// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
+/// words (`src/sqlite/db.ts`).
+fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
+    let path = sqlite_path(value)?;
     match std::fs::metadata(path.as_path()) {
         Ok(metadata) if metadata.is_file() => Ok(path),
         Ok(_) => Err(format!(

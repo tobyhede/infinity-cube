@@ -20,6 +20,34 @@ pub const BINARY: &str = env!("CARGO_BIN_EXE_infinity-cube");
 /// Long enough for a debug binary to start or stop on a loaded machine.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 
+pub mod postgres;
+
+/// A current-thread runtime for a test's own database work.
+pub fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+/// What `output` said on standard error.
+pub fn stderr(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// The versions `migrations-sql/<store>/` holds, read from its file names.
+pub fn migration_versions(store: &str) -> Vec<i64> {
+    let mut versions: Vec<i64> = fs::read_dir(repository().join("migrations-sql").join(store))
+        .unwrap()
+        .map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            name.split('_').next().unwrap().parse().unwrap()
+        })
+        .collect();
+    versions.sort_unstable();
+    versions
+}
+
 pub fn repository() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }

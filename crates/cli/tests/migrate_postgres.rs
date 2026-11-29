@@ -21,14 +21,9 @@ mod common;
 
 use std::process::{Command, Output};
 
+use common::postgres::Database;
+use common::{runtime, stderr};
 use sqlx::{Connection as _, PgConnection};
-
-fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
 
 /// `migrate --store postgres` with `DATABASE_URL` set to `url` or, for
 /// `None`, unset, run in an empty directory so no `.env` is found.
@@ -45,74 +40,11 @@ fn migrate(url: Option<&str>) -> Output {
     command.output().unwrap()
 }
 
-fn stderr(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-/// The versions `migrations-sql/postgres/` holds, read from its file names.
 fn versions_on_disk() -> Vec<i64> {
-    let mut versions: Vec<i64> =
-        std::fs::read_dir(common::repository().join("migrations-sql/postgres"))
-            .unwrap()
-            .map(|entry| {
-                let name = entry.unwrap().file_name().into_string().unwrap();
-                name.split('_').next().unwrap().parse().unwrap()
-            })
-            .collect();
-    versions.sort_unstable();
-    versions
-}
-
-/// The variable naming the test server.
-const SERVER: &str = "INFINITY_CUBE_POSTGRES_TEST_URL";
-
-/// An empty database of its own on the test server, dropped when this is.
-struct Database {
-    name: String,
-    server: url::Url,
-    url: url::Url,
+    common::migration_versions("postgres")
 }
 
 impl Database {
-    fn new() -> Self {
-        let server = url::Url::parse(
-            std::env::var(SERVER)
-                .unwrap_or_else(|_| panic!("{SERVER} must name a PostgreSQL server"))
-                .trim(),
-        )
-        .unwrap();
-        let name = format!(
-            "cube_migrate_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        );
-        let mut url = server.clone();
-        url.set_path(&format!("/{name}"));
-        let database = Self { name, server, url };
-        let statement = format!("CREATE DATABASE {}", database.name);
-        database.execute_on(&database.server.clone(), &statement);
-        database
-    }
-
-    fn execute_on(&self, on: &url::Url, statement: &str) {
-        let statement = statement.to_owned();
-        runtime().block_on(async {
-            let mut connection = PgConnection::connect(on.as_str()).await.unwrap();
-            sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
-                .execute(&mut connection)
-                .await
-                .unwrap();
-            connection.close().await.unwrap();
-        });
-    }
-
-    fn execute(&self, statement: &str) {
-        self.execute_on(&self.url, statement);
-    }
-
     fn migrate(&self) -> Output {
         migrate(Some(self.url.as_str()))
     }
@@ -150,24 +82,6 @@ impl Database {
     }
 }
 
-impl Drop for Database {
-    fn drop(&mut self) {
-        let statement = format!("DROP DATABASE IF EXISTS {} WITH (FORCE)", self.name);
-        let server = self.server.clone();
-        let _ = std::thread::spawn(move || {
-            runtime().block_on(async {
-                if let Ok(mut connection) = PgConnection::connect(server.as_str()).await {
-                    let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
-                        .execute(&mut connection)
-                        .await;
-                    let _ = connection.close().await;
-                }
-            });
-        })
-        .join();
-    }
-}
-
 mod given_no_database_url {
     use super::*;
 
@@ -196,7 +110,7 @@ mod given_an_empty_database {
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn applies_every_file_exiting_zero() {
-        let database = Database::new();
+        let database = Database::unmigrated();
         let output = database.migrate();
         assert!(output.status.success(), "migrated: {}", stderr(&output));
         let versions: Vec<i64> = database
@@ -218,7 +132,7 @@ mod given_a_migrated_database {
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn applies_nothing_a_second_time_and_exits_zero() {
-        let database = Database::new();
+        let database = Database::unmigrated();
         assert!(database.migrate().status.success(), "the first run");
         let before = database.applied();
         let output = database.migrate();
@@ -238,7 +152,7 @@ mod given_a_database_holding_tables_but_no_sqlx_record {
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn refuses_it_saying_to_reset_it_and_changes_nothing() {
-        let database = Database::new();
+        let database = Database::unmigrated();
         database.execute("CREATE TABLE spaces (id uuid PRIMARY KEY)");
         let output = database.migrate();
         assert_eq!(
@@ -259,7 +173,7 @@ mod given_a_database_holding_tables_but_no_sqlx_record {
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn refuses_one_whose_only_table_is_in_another_schema() {
-        let database = Database::new();
+        let database = Database::unmigrated();
         database.execute("CREATE SCHEMA elsewhere; CREATE TABLE elsewhere.marker (id int)");
         let output = database.migrate();
         assert_eq!(
