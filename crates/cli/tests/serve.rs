@@ -3,7 +3,7 @@
 //! Content in the background (ST-10), serving a file seeded through the
 //! lifecycle doors across a restart, the `Host` check and the stop signals.
 //! Every file is migrated by `sqlx`'s migrator from `migrations-sql/sqlite/`
-//! as test setup, standing in for `pnpm db:migrate:sqlite`; `serve` migrates
+//! as test setup, standing in for `infinity-cube migrate --store sqlite`; `serve` migrates
 //! nothing.
 
 #![cfg(unix)]
@@ -36,7 +36,7 @@ fn runtime() -> tokio::runtime::Runtime {
 }
 
 /// A file in a temporary directory of its own, migrated as
-/// `pnpm db:migrate:sqlite` would leave it, holding no Spaces.
+/// `infinity-cube migrate --store sqlite` would leave it, holding no Spaces.
 struct Migrated {
     _directory: tempfile::TempDir,
     file: PathBuf,
@@ -247,7 +247,7 @@ mod given_a_sqlite_path_it_cannot_serve {
         assert_eq!(
             refusal(serve_file(&file)),
             format!(
-                "SQLite database file does not exist: {}. Run pnpm db:migrate:sqlite first.",
+                "SQLite database file does not exist: {}. Run infinity-cube migrate --store sqlite first.",
                 file.display()
             ),
             "a missing file"

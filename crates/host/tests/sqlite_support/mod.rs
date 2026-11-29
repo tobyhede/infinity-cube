@@ -1,5 +1,5 @@
 //! What the SQLite tests share: a fresh file migrated from
-//! `migrations-sql/sqlite/` by `sqlx`'s migrator, as `pnpm db:migrate:sqlite`
+//! `migrations-sql/sqlite/` by `sqlx`'s migrator, as `infinity-cube migrate --store sqlite`
 //! would leave it, and a connection to it outside any repository. Migrating
 //! is test setup only: the repository never migrates.
 
@@ -31,7 +31,7 @@ impl Migrated {
     }
 }
 
-/// Create `file` and migrate it, as `pnpm db:migrate:sqlite` would.
+/// Create `file` and migrate it, as `infinity-cube migrate --store sqlite` would.
 pub async fn migrate(file: &Path) {
     let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
         .filename(file)

@@ -55,7 +55,7 @@ fn migrations(kind: &str) -> PathBuf {
 }
 
 /// A SQLite file at `file`, created and migrated from `migrations-sql/sqlite/`
-/// by `sqlx`'s migrator, as `pnpm db:migrate:sqlite` would leave it. Test
+/// by `sqlx`'s migrator, as `infinity-cube migrate --store sqlite` would leave it. Test
 /// setup only: the shell migrates nothing.
 pub async fn migrated_sqlite_file(file: &Path) {
     use sqlx::ConnectOptions as _;

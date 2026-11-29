@@ -26,7 +26,12 @@ const developmentPath = (): string => {
 
 const path = developmentPath();
 const env = { ...process.env, SQLITE_PATH: path };
-const migration = spawnSync('pnpm', ['db:migrate:sqlite'], { env, stdio: 'inherit' });
+// The Rust binary is the one migrator (ADR 0174).
+const migration = spawnSync(
+  'cargo',
+  ['run', '-p', 'infinity-cube', '--locked', '-q', '--', 'migrate', '--store', 'sqlite'],
+  { env, stdio: 'inherit' },
+);
 if (migration.status !== 0) process.exit(migration.status ?? 1);
 
 const host = spawn('pnpm', ['--filter', '@project/app', 'dev:sqlite'], {

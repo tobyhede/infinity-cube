@@ -238,7 +238,7 @@ The Playwright commands need the Chromium browser once: `pnpm exec playwright in
 
 ### Local PostgreSQL
 
-Local PostgreSQL is opt-in; `pnpm verify` and `pnpm e2e` do not need it.
+Local PostgreSQL is opt-in; `pnpm verify` and `pnpm e2e` do not need it. Migrating either database needs the Rust toolchain [`rust-toolchain.toml`](rust-toolchain.toml) pins: the Rust binary's `infinity-cube migrate` is the one migrator (ADR 0174), run from a clone as `cargo run -p infinity-cube --locked -q -- migrate --store <postgres|sqlite>`.
 
 1. Copy the credential-free template: `cp .env.example .env`. In `.env`, choose a URL-safe password and use it in both blank values:
 
@@ -255,7 +255,9 @@ Local PostgreSQL is opt-in; `pnpm verify` and `pnpm e2e` do not need it.
    pnpm postgres:down
    ```
 
-   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations, and writes and reads a Space. For the schema steps alone: `pnpm contract:emit` and `pnpm db:migrate`.
+   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations with `infinity-cube migrate --store postgres`, and writes and reads a Space. For the schema steps alone: `pnpm contract:emit` and `cargo run -p infinity-cube --locked -q -- migrate --store postgres`.
+
+   A database Prisma Next migrated before ADR 0174 holds tables but no `_sqlx_migrations`, and `migrate` refuses it rather than adopt it. Reset it: `docker compose down --volumes`, then start again.
 
    The role `DATABASE_URL` names must be allowed to create databases, as the one Compose creates from `POSTGRES_USER` is: `test/integration/postgres-rows-across-runtimes.test.ts` creates a database of its own beside the one `DATABASE_URL` names, replays rows into it and drops it.
 
@@ -270,7 +272,7 @@ pnpm dev:sqlite                                                            # app
 SQLITE_PATH=/absolute/path/infinity-cube.db pnpm test:integration:sqlite   # migrates that file, then tests against temp files of its own
 ```
 
-- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default); run `pnpm db:migrate:sqlite` on it before `cube import` or `cube export`.
+- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default); run `cargo run -p infinity-cube --locked -q -- migrate --store sqlite` on it before `cube import` or `cube export`. It creates a missing file, and refuses a file Prisma Next migrated: delete that one and migrate again.
 - **One InfinityCube process per file.** Stop `pnpm dev:sqlite` before running `cube import --store sqlite` or `cube export --store sqlite` on the same file.
 - **To back up**, stop the host and copy the file, or use `sqlite3 infinity-cube.db ".backup copy.db"`.
 

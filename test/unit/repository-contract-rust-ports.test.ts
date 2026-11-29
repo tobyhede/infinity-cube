@@ -699,12 +699,8 @@ const POSTGRES_EXEMPT = {
   ),
 
   // test/unit/prisma-foundation.test.ts
-  ...exemptEach(
-    [
-      'bootstraps singleton repository state from the legacy Entry Space',
-      'reaches the emitted contract from the existing migration head',
-    ],
-    ownedElsewhere('rust-host 16: migration history'),
+  'bootstraps singleton repository state from the legacy Entry Space': ownedElsewhere(
+    'rust-host 16: the plain-SQL migration history, which `infinity-cube migrate` applies (`crates/cli/tests/migrate_postgres.rs`)',
   ),
 
   // test/e2e/postgres-persistence.spec.ts
@@ -777,6 +773,9 @@ const POSTGRES: Port = {
       (file) => !file.includes('/postgres_support/') && !POSTGRES_SHARED_FILES.includes(file),
     ),
     ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
+    // `infinity-cube migrate --store postgres` (ADR 0174), which ports no
+    // repository case but is a PostgreSQL test binary all the same.
+    'crates/cli/tests/migrate_postgres.rs',
   ],
   sharedFiles: POSTGRES_SHARED_FILES,
   exempt: POSTGRES_EXEMPT,
@@ -874,8 +873,8 @@ describe('the Rust SQLite repository', () => {
 });
 
 describe('the repository cases the Rust PostgreSQL repository is held to', () => {
-  it('give the adapter 153 names: 130 of the first case map, the 20 the cold audit found and the 3 of the rows across runtimes', () => {
-    expect(POSTGRES_NAMES).toHaveLength(153);
+  it('give the adapter 152 names: 129 of the first case map (one, a check of the deleted Prisma Next migration packages, gone with them), the 20 the cold audit found and the 3 of the rows across runtimes', () => {
+    expect(POSTGRES_NAMES).toHaveLength(152);
     expect(POSTGRES_NAMES.filter((name) => name.startsWith('<'))).toEqual([]);
   });
 
@@ -922,8 +921,8 @@ describe('the repository cases the Rust PostgreSQL repository is held to', () =>
     ).toEqual([]);
   });
 
-  it('give the adapter 196 runs, one per value of each case run once per value', () => {
-    expect(POSTGRES_RUNS).toHaveLength(196);
+  it('give the adapter 195 runs, one per value of each case run once per value', () => {
+    expect(POSTGRES_RUNS).toHaveLength(195);
   });
 });
 
@@ -988,7 +987,7 @@ describe('the Rust PostgreSQL repository', () => {
     ).toEqual({
       ported: 178,
       'does not apply': 0,
-      'owned elsewhere': 11,
+      'owned elsewhere': 10,
       'accepted difference': 4,
       'TypeScript half': 3,
     });

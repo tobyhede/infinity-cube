@@ -67,8 +67,6 @@ reviews:
     - '!src/prisma/contract.d.ts'
     - '!src/sqlite/contract.json'
     - '!src/sqlite/contract.d.ts'
-    - '!migrations/**/*.json'
-    - '!migrations/**/*.d.ts'
 
   path_instructions:
     # Repo-wide: which vocabulary is live, and which accepted ADR the code has
@@ -246,22 +244,20 @@ reviews:
         job generates and masks its own password so forked pull requests need no
         repository secret; do not propose a secret in its place.
 
-    - path: '{migrations/**/migration.ts,src/prisma/**,src/sqlite/**}'
+    - path: '{src/prisma/**,src/sqlite/**}'
       instructions: >-
         Hand-written, not generated — `path_filters` above already excludes
-        every generated contract and migration snapshot
-        (`contract.json`/`contract.d.ts` per database, `migrations/**/*.json`,
-        `migrations/**/*.d.ts`) from context entirely, so nothing reaches this
-        review as a Prisma Next artifact, which is why this glob names the two
+        every generated contract (`contract.json`/`contract.d.ts` per
+        database) from context entirely, so nothing reaches this review as a
+        Prisma Next artifact, which is why this glob names the two
         directories rather than enumerating their files: a hand-written file
         added later under `src/prisma/**` or `src/sqlite/**` still gets this
         instruction, because `path_filters`, not this list, is what keeps a
-        generated one out. What is left under
-        `migrations/**`, `src/prisma/**` and `src/sqlite/**` is the Prisma
-        Next schema (`contract.prisma`), a migration's own `operations`
-        (`migrations/**/migration.ts` — e.g. an `alterColumnType`'s implicit
-        `USING` cast, or a `dropDefault` needed ahead of one to keep a
-        recast default's quoting), and the small per-database `SqlStore`
+        generated one out. What is left under `src/prisma/**` and
+        `src/sqlite/**` is the Prisma Next schema (`contract.prisma`), which
+        the TypeScript runtime queries through and `infinity-cube migrate`
+        does not read (the schema history is `migrations-sql/`, ADR 0174),
+        and the small per-database `SqlStore`
         ADR 0095 describes — table access, transaction handling, stored
         document decode, duplicate-key detection, and (SQLite) the per-handle
         serialise queue (`db.ts`, `sql-store.ts`, `src/sqlite/serialise.ts`).
@@ -500,7 +496,7 @@ knowledge_base:
       - files: 'docs/requirements/editing.md'
         applyTo: 'packages/app/src/space-authoring.ts,packages/persistence/**,packages/graph/**'
       - files: 'docs/requirements/storage.md'
-        applyTo: 'packages/persistence/**,packages/aggregate/**,packages/http/**,migrations/**,src/**'
+        applyTo: 'packages/persistence/**,packages/aggregate/**,packages/http/**,migrations-sql/**,src/**'
       - files: 'docs/requirements/space-and-resources.md'
         applyTo: 'packages/core/**,packages/graph/**,packages/resource-api/**,packages/plugin*/**'
       - files: 'docs/requirements/maps-and-graphs.md'

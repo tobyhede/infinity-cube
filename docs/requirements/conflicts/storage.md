@@ -4,7 +4,15 @@ These are conflicts for `storage.md`, open and closed. Paths are relative to `pa
 
 ## Open
 
-### S4. Which command ST-126's missing-file refusal names once Prisma Next stops migrating
+None.
+
+## Closed
+
+### S4. Closed by rust-host 16
+
+Closed by rust-host 16 with option (b): the `db:migrate` and `db:migrate:sqlite` scripts are deleted with the Prisma Next migration packages (ADR 0174), and the SQLite CLI's missing-file refusal names `infinity-cube migrate --store sqlite` ("Run infinity-cube migrate --store sqlite first."), changed with ST-126 in the same change. The Rust CLI's `serve --store sqlite` refusal and the desktop shell's refusals name the same verb.
+
+For the record, the conflict as it stood:
 
 - **Rules affected.** ST-126 (built): the SQLite CLI refuses a `SQLITE_PATH` naming no file, naming `pnpm db:migrate:sqlite` (`src/sqlite/db.ts`: "Run pnpm db:migrate:sqlite first."). ST-125 (not built).
 - **Disagreement.** None today: ADR 0174 (sqlx is the only migrator) binds from rust-host 16, and until then `pnpm db:migrate:sqlite` is the command that migrates. But its Consequences delete `db:migrate` and `db:migrate:sqlite` with the Prisma Next packages "unless rust-host 16 keeps a script as a thin name for the verb", so from 16 the refusal may name a command that no longer exists. The ADR does not say what the refusal names; the rust-host 15 brief leaves it the TypeScript CLI's alone, naming `pnpm db:migrate:sqlite`, and gives the Rust host no such refusal (`.scratch/rust-host/issues/15-rust-sqlite-store.md`).
@@ -13,8 +21,6 @@ These are conflicts for `storage.md`, open and closed. Paths are relative to `pa
   - (b) rust-host 16 deletes the scripts and changes the message to name `infinity-cube migrate --store sqlite`.
 - **Recommendation.** Either; whichever rust-host 16 chooses, the refusal names the command that migrates at that commit, changed with ST-126 in the same change. Nothing in the snapshot needs a ruling before rust-host 16 starts.
 - **Evidence.** `docs/adr/0174-sqlx-is-the-only-migrator-once-postgresql-moves-to-rust.md` (Consequences); `test/integration/sqlite-infinity-cube-cli.test.ts` › "refuses a SQLITE_PATH naming no file and creates nothing there"; `package.json` (`db:migrate`, `db:migrate:sqlite`).
-
-## Closed
 
 ### S3. Closed by ruling S3
 

@@ -76,7 +76,7 @@ describe('Prisma Next SQLite foundation', () => {
       vi.stubEnv('SQLITE_PATH', path);
       expect(configuredSqlitePath()).toBe(path);
       expect(() => requireConfiguredSqlitePath({ existing: true })).toThrow(
-        `SQLite database file does not exist: ${path}. Run pnpm db:migrate:sqlite first.`,
+        `SQLite database file does not exist: ${path}. Run infinity-cube migrate --store sqlite first.`,
       );
     } finally {
       rmSync(parent, { recursive: true, force: true });

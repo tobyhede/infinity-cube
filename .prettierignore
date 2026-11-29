@@ -28,10 +28,6 @@ src/prisma/contract.json
 src/prisma/contract.d.ts
 src/sqlite/contract.json
 src/sqlite/contract.d.ts
-migrations/**/*.json
-migrations/**/*.d.ts
-migrations-sqlite/**/*.json
-migrations-sqlite/**/*.d.ts
 
 # Vendored anti-slop Oxlint plugin — third-party source at a pinned commit,
 # not ours to reformat.

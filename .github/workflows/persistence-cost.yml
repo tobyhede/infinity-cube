@@ -40,6 +40,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # `infinity-cube migrate` migrates PostgreSQL below and each temporary
+      # SQLite file the harness makes (ADR 0174), so the pinned toolchain is
+      # installed; uncached, since this diagnostic runs rarely.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
 
       # The `postgres` job's own configuration, for the same reasons: the
       # compose image digest used locally, and a generated password.
@@ -62,7 +67,7 @@ jobs:
         run: pnpm postgres:up
 
       - name: Migrate PostgreSQL
-        run: pnpm contract:emit && pnpm db:migrate
+        run: pnpm contract:emit && cargo run -p infinity-cube --locked -q -- migrate --store postgres
 
       - name: Measure commits per Edit
         env:

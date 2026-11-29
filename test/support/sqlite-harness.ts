@@ -9,15 +9,21 @@ import { sqliteSqlStore } from '../../src/sqlite/sql-store';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 
+/**
+ * Create and migrate the SQLite file at `path` with the one migrator,
+ * `infinity-cube migrate --store sqlite` (ADR 0174). The first call may
+ * compile the binary, hence the long timeout; `test:integration:sqlite`
+ * builds it before any test runs.
+ */
 export const migrateSqliteFile = (path: string): void => {
   const command = spawnSync(
-    'pnpm',
-    ['exec', 'prisma-next', 'migrate', '--config', 'prisma-next.config.sqlite.ts'],
+    'cargo',
+    ['run', '-p', 'infinity-cube', '--locked', '-q', '--', 'migrate', '--store', 'sqlite'],
     {
       cwd: repositoryRoot,
       encoding: 'utf8',
       env: { ...process.env, SQLITE_PATH: path },
-      timeout: 30_000,
+      timeout: 600_000,
     },
   );
   if (command.status !== 0) {

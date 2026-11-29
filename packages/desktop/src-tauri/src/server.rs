@@ -221,8 +221,12 @@ fn not_established(database: &Database, error: &EstablishError) -> String {
         return format!("{named} did not answer: {error}.");
     }
     let migration = match database {
-        Database::SqliteFile(_) => "pnpm db:migrate:sqlite, with SQLITE_PATH naming the file",
-        Database::Postgres(_) => "pnpm db:migrate, with DATABASE_URL naming the database",
+        Database::SqliteFile(_) => {
+            "infinity-cube migrate --store sqlite, with SQLITE_PATH naming the file"
+        }
+        Database::Postgres(_) => {
+            "infinity-cube migrate --store postgres, with DATABASE_URL naming the database"
+        }
     };
     format!(
         "{named} could not be opened: {error}. InfinityCube migrates nothing: if it has not been migrated, run {migration}, then open it again."

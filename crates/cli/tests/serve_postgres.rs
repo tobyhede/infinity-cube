@@ -11,7 +11,7 @@
 //! need it to create roles and own the template it clones
 //! (`crates/host/tests/postgres_support/mod.rs`). Each makes a database of its own,
 //! migrated by `sqlx`'s migrator from `migrations-sql/postgres/` as test
-//! setup, standing in for `pnpm db:migrate`; `serve` migrates nothing.
+//! setup, standing in for `infinity-cube migrate --store postgres`; `serve` migrates nothing.
 //!
 //! `// Case:` marks an HTTP conformance case, which
 //! `test/unit/http-conformance-rust-ports.test.ts` holds to the case lists;
@@ -276,7 +276,7 @@ impl Database {
         database
     }
 
-    /// A new database migrated as `pnpm db:migrate` leaves it, holding nothing.
+    /// A new database migrated as `infinity-cube migrate --store postgres` leaves it, holding nothing.
     fn migrated() -> Self {
         let database = Self::unmigrated();
         runtime().block_on(async {

@@ -220,20 +220,43 @@ jobs:
       - name: Start PostgreSQL
         run: pnpm postgres:up
 
-      # This is the local/CI entry point: emit the contract, apply the complete
-      # committed migration history, then run every PostgreSQL integration test.
+      # `infinity-cube migrate` is the one migrator (ADR 0174), so the pinned
+      # toolchain is installed before anything migrates. The cache has its own
+      # key rather than the `rust` job's, since two jobs saving one key leave
+      # the loser a 409; it also holds the CLI the restart proof below runs.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-postgres-cli-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-postgres-cli-${{ hashFiles('rust-toolchain.toml') }}-
+
+      - name: Migrate PostgreSQL with the Rust binary
+        run: cargo run -p infinity-cube --locked -q -- migrate --store postgres
+
+      # What holds the Prisma Next contract the TypeScript runtime queries
+      # through to the schema `sqlx` made (ADR 0174). `--schema-only`, because
+      # Prisma Next's marker is never written; not `--strict`, which fails on
+      # `_sqlx_migrations`, a table the contract does not declare.
+      - name: Verify the contract against the migrated schema
+        run: pnpm exec prisma-next db verify --schema-only
+
+      # Emit the contract, migrate (applying nothing now), then run every
+      # PostgreSQL integration test on the database migrated above.
       - name: Run PostgreSQL integration suite
         run: pnpm test:integration:postgres
-
-      - name: Verify live database contract
-        run: pnpm exec prisma-next db verify
 
       # The one test that proves a browser edit reaches PostgreSQL and reads
       # back from a host that did not make it. It belongs to this job rather
       # than to `e2e` because it needs a migrated database and brings no
-      # migration of its own: `test:integration:postgres` above is the step that
-      # applies the committed history, so this command must follow it and
-      # cannot move to a job without one.
+      # migration of its own: the migration step above applies the committed
+      # history, so this command must follow it and cannot move to a job
+      # without one.
       #
       # `install chromium` carries no `--with-deps` on purpose. The `e2e` job's
       # note records what that flag does on `ubuntu-latest`: it finds every
@@ -248,22 +271,10 @@ jobs:
         run: pnpm e2e:postgres
 
       # The same proof again, its two hosts now the Rust CLI's
-      # `serve --store postgres` over the database the steps above migrated
-      # with Prisma Next, so it also proves the Rust host serves that database
-      # with no migration of its own. The proof clears the database's content
-      # before it seeds, so it needs no reset between the two runs. Built and
-      # cached as the `sqlite` job builds it, under a key of its own.
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: cargo-${{ runner.os }}-postgres-cli-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-postgres-cli-${{ hashFiles('rust-toolchain.toml') }}-
+      # `serve --store postgres` over the database the steps above migrated,
+      # so it also proves the Rust host serves that database with no
+      # migration of its own. The proof clears the database's content before
+      # it seeds, so it needs no reset between the two runs.
       - name: Build the browser application and the Rust CLI
         run: |
           pnpm --filter @project/app exec vite build
@@ -320,11 +331,31 @@ jobs:
       - name: Check SQLite contract
         run: pnpm contract:check:sqlite
 
+      # As the `postgres` job: the toolchain first, since `infinity-cube
+      # migrate` is the one migrator (ADR 0174), under a cache key of its own
+      # that also holds the CLI the restart proof below runs.
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-sqlite-cli-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-sqlite-cli-${{ hashFiles('rust-toolchain.toml') }}-
+
+      - name: Migrate SQLite with the Rust binary
+        run: cargo run -p infinity-cube --locked -q -- migrate --store sqlite
+
+      # `--schema-only` and not `--strict`, for the reasons the `postgres`
+      # job's step records.
+      - name: Verify the contract against the migrated schema
+        run: pnpm exec prisma-next db verify --schema-only --config prisma-next.config.sqlite.ts
+
       - name: Run SQLite integration suite
         run: pnpm test:integration:sqlite
-
-      - name: Verify live database contract
-        run: pnpm exec prisma-next db verify --config prisma-next.config.sqlite.ts
 
       # No `--with-deps`, for the reason the `postgres` job's own Chromium
       # install step records: on `ubuntu-latest` it finds every shared library
@@ -337,25 +368,12 @@ jobs:
         run: pnpm e2e:sqlite
 
       # The same proof again, its two hosts now the Rust CLI's
-      # `serve --store sqlite` over the file the steps above migrated with
-      # Prisma Next, so it also proves the Rust host serves that file with no
-      # migration of its own. The proof clears the file's content before it
-      # seeds, so the file needs no reset between the two runs. The binary is
-      # built without the browser application embedded and serves the one
-      # `vite build` writes through `--built`. The cache has its own key rather
-      # than the `rust` job's, since two jobs saving one key leave the loser a
-      # 409.
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            target
-          key: cargo-${{ runner.os }}-sqlite-cli-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-sqlite-cli-${{ hashFiles('rust-toolchain.toml') }}-
+      # `serve --store sqlite` over the file the steps above migrated, so it
+      # also proves the Rust host serves that file with no migration of its
+      # own. The proof clears the file's content before it seeds, so the file
+      # needs no reset between the two runs. The binary is built without the
+      # browser application embedded and serves the one `vite build` writes
+      # through `--built`.
       - name: Build the browser application and the Rust CLI
         run: |
           pnpm --filter @project/app exec vite build
@@ -610,7 +628,7 @@ jobs:
     # Rust toolchain, WebKitGTK and a `target/` directory share nothing with the
     # pnpm jobs but the checkout and install, and a red clippy is a different
     # diagnosis from a red `tsc`. It also starts PostgreSQL through Compose, for
-    # the shared-migrations test near the end.
+    # the PostgreSQL tests near the end.
     #
     # The shell is built here, not only the crates: its build script demands the
     # files `tauri.conf.json` names, so the browser application it bundles,
@@ -671,12 +689,8 @@ jobs:
       # nextest runs no doctests, so the examples in the crates' docs run here.
       - run: cargo test --workspace --doc --locked
       - run: cargo nextest run --workspace --locked
-      # The shared plain-SQL migrations (`migrations-sql/`) applied by sqlx
-      # produce the schema Prisma Next produces from its own packages, on a
-      # SQLite file and on PostgreSQL (`crates/host/tests/shared_migrations.rs`).
-      # Ignored by the run above because they need Prisma Next through pnpm and
-      # a server. PostgreSQL is started through Compose with a generated
-      # password, as the `postgres` job starts it, on the same image digest.
+      # PostgreSQL is started through Compose with a generated password, as
+      # the `postgres` job starts it, on the same image digest.
       - name: Configure ephemeral PostgreSQL
         id: postgres-env
         run: |
@@ -689,22 +703,21 @@ jobs:
             echo "POSTGRES_USER=infinity_cube_ci"
             echo "POSTGRES_PASSWORD=$password"
             echo "POSTGRES_PORT=55432"
-            echo "INFINITY_CUBE_MIGRATIONS_DATABASE_URL=$database_url"
             echo "INFINITY_CUBE_POSTGRES_TEST_URL=$database_url"
           } >> "$GITHUB_ENV"
       - name: Start PostgreSQL
         run: pnpm postgres:up
-      - name: Shared migrations produce the schema Prisma Next produces
-        run: cargo nextest run -p host --test shared_migrations --run-ignored only --locked
       # The PostgreSQL store's tests (ADR 0177), ignored by the run above
       # because they need a server: every ignored test of a `postgres*` test
       # binary, each on a database of its own cloned from a template the
-      # tests migrate, and of `serve_postgres`, which drives
-      # `infinity-cube serve --store postgres` as a process. Their support
+      # tests migrate; of `serve_postgres`, which drives
+      # `infinity-cube serve --store postgres` as a process; and of
+      # `migrate_postgres`, which drives `infinity-cube migrate --store
+      # postgres` as one (ADR 0174). Their support
       # panics without the server variable, and `--no-tests=fail` fails the
       # step if the filter finds none.
       - name: The PostgreSQL store's tests
-        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres)' --locked
+        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres) | binary(=migrate_postgres)' --locked
       # The desktop scheme handler over the PostgreSQL repository (ADR 0181):
       # the HTTP conformance table and the database refusals through a Space
       # window on a PostgreSQL database, ignored by the run above for the same

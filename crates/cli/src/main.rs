@@ -15,6 +15,9 @@
 //!   itself as `run` does; it Imports, Exports and migrates nothing.
 //!   `serve --store postgres` serves the migrated PostgreSQL database
 //!   `DATABASE_URL` names alike.
+//! - `migrate --store <sqlite|postgres>` applies the plain-SQL migrations
+//!   under `migrations-sql/` to the file `SQLITE_PATH` or the database
+//!   `DATABASE_URL` names, the one migrator of both (ADR 0174).
 //!
 //! - `version` names the version and the commit the binary was built from.
 //!
@@ -27,6 +30,7 @@ mod check;
 mod describe;
 mod init;
 mod listener;
+mod migrate;
 mod output;
 mod run;
 mod serve;
@@ -69,6 +73,11 @@ fn main() -> anyhow::Result<ExitCode> {
             .build()
             .context("could not start the async runtime")?
             .block_on(run::run(command)),
+        Command::Migrate(store) => tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("could not start the async runtime")?
+            .block_on(migrate::migrate(store)),
         Command::Serve(command) => match serve::database(command.store) {
             Err(refused) => refused,
             Ok(database) => {
