@@ -30,9 +30,10 @@ const EMPTY_TO_EDIT = `${EMPTY_DIAGRAM} Edit it to write its Mermaid source.`;
 /** What a note says where Mermaid failed without saying why. */
 const UNDRAWN = 'Mermaid could not draw it.';
 
-/** What `draw` answers: the SVG Mermaid drew, or `empty` for a blank source, which is not drawn. */
-export type Diagram = 'empty' | { readonly svg: string };
+/** What is drawn: the SVG Mermaid drew, or `empty` for a blank source, which is not drawn. */
+type Diagram = 'empty' | { readonly svg: string };
 
+/** A blank source's answer, drawn at once, so `draw` is never asked to draw one. */
 const blankDiagram = (source: string) => (source.trim() === '' ? 'empty' : undefined);
 
 /** How many diagrams this page has drawn, so each is drawn under an id of its own. */
@@ -41,13 +42,11 @@ let drawings = 0;
 /**
  * Draw `source` with `render` in the rect's scheme, laid out at its fixed
  * width in an element of its own inside `scratch`, removed once drawn. A
- * blank source is no diagram rather than a failed one, and asks Mermaid for
- * nothing; a source Mermaid cannot draw rejects with Mermaid's own error.
+ * source Mermaid cannot draw rejects with Mermaid's own error.
  */
 export const drawWith =
   (render: RenderDiagram) =>
-  async (source: string, { scheme, scratch }: SourceDrawAt): Promise<Diagram> => {
-    if (blankDiagram(source) === 'empty') return 'empty';
+  async (source: string, { scheme, scratch }: SourceDrawAt): Promise<{ readonly svg: string }> => {
     drawings += 1;
     const container = document.createElement('div');
     container.style.width = `${DIAGRAM_WIDTH}px`;
@@ -146,6 +145,7 @@ export const mermaidPluginViewWith = (render: RenderDiagram) =>
     names: {
       source: 'Mermaid source',
       content: 'This source cannot be read.',
+      uneditable: 'This source cannot be read, so it cannot be edited.',
       unsaved: 'The source could not be saved.',
     },
     Glyph: MermaidGlyph,

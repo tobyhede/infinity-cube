@@ -32,6 +32,7 @@ export const markdownPluginView = defineSourceEditedView(markdownPlugin, {
   names: {
     source: 'Markdown source',
     content: 'This text cannot be read.',
+    uneditable: 'This text cannot be read, so it cannot be edited.',
     unsaved: 'The text could not be saved.',
   },
   Glyph: MarkdownGlyph,

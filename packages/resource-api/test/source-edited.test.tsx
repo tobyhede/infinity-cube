@@ -42,6 +42,7 @@ const closed: NoteMapContent = { open: false, tint: 'warm' };
 const NAMES = {
   source: 'Note source',
   content: 'This note cannot be read.',
+  uneditable: 'This note cannot be read, so it cannot be edited.',
   unsaved: 'The note could not be saved.',
 } as const;
 

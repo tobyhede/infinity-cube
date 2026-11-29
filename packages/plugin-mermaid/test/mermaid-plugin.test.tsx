@@ -267,18 +267,6 @@ describe('drawing a Mermaid diagram', () => {
     at.remove();
   });
 
-  it.each(['', '  \n\t\n'])(
-    'answers a blank source %j as empty, asking Mermaid for nothing',
-    async (source) => {
-      const at = scratch();
-      await expect(drawWith(drawText)(source, { scheme: 'light', scratch: at })).resolves.toBe(
-        'empty',
-      );
-      expect(drawn).toEqual([]);
-      at.remove();
-    },
-  );
-
   it('rejects with Mermaid’s own error where it cannot draw the source, leaving nothing behind', async () => {
     const at = scratch();
     await expect(

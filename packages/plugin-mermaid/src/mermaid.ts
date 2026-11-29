@@ -1,7 +1,8 @@
 import type { Mermaid, MermaidConfig } from 'mermaid';
+import type { SourceScheme } from '@project/resource-api/view';
 
 /** The canvas's colour scheme, which a diagram is drawn to match. */
-export type DiagramTheme = 'light' | 'dark';
+export type DiagramTheme = SourceScheme;
 
 /**
  * Draw Mermaid source as SVG markup in `theme`, under `id`, which names the
