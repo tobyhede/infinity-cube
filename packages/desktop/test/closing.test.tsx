@@ -69,7 +69,7 @@ describe('a close’s question', () => {
     expect(text('lead')).toContain('these databases');
   });
 
-  it('says what each kind loses when a quit names folders and databases together', () => {
+  it('says what a folder and a database each lose when a quit names both together', () => {
     ask(['/home/ada/Slides', 'sqlite:/home/ada/cube.db']);
 
     expect(named()).toEqual(['/home/ada/Slides', 'the SQLite file /home/ada/cube.db']);
