@@ -18,7 +18,7 @@
 **What to build (after the ADR):**
 
 - [ ] The Start window and File › Open… offer a SQLite file and a PostgreSQL URL beside a folder, each opening a Space window served by the host over that repository through the `infinitycube` scheme.
-- [ ] Recent entries for each backend, with no secret stored in them.
+- [ ] Recent entries for each backend, with no secret stored in them. This waits on the desktop's recent history itself (ST-131's Recent and set to reopen, `.scratch/start-window/issues/03-reopen-recent-spaces-at-launch.md`), which is not built: the shell hands the Start window no recent Space for a folder either.
 - [ ] Storage's desktop rows and ST-121/ST-131 restated by the next requirements refresh.
 - [ ] Tests: the scheme handler over the SQLite and PostgreSQL repositories, run against the HTTP conformance table as `src/scheme/tests.rs` runs it over a folder, with the PostgreSQL tests ignored by default and run in the `rust` job as the other `postgres*` binaries are.
 

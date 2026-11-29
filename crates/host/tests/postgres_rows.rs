@@ -19,27 +19,28 @@
 #[allow(dead_code, reason = "each test binary uses part of the support")]
 mod postgres_support;
 
+#[allow(
+    unused_macros,
+    unused_imports,
+    reason = "this binary uses the table's key order, not its cases"
+)]
+mod repository_contract;
+
 #[allow(dead_code, reason = "each test binary uses part of the support")]
 mod rows_support;
 
 use host::{CommitResult, SpaceChange, SpaceCommit, SpaceRepository};
 use postgres_support::Fresh;
-use rows_support::{assert_reads_as_the_script, hold_current, meta, run_script};
+use rows_support::{
+    KeyOrder, TABLES, assert_commits_an_edit, assert_reads_as_the_script, hold_current, meta,
+    run_script,
+};
 use sqlx::Connection as _;
 
 /// The command that rewrites the Rust rows, named by the check that fails
 /// when they are not current.
 const REGENERATE: &str = "INFINITY_CUBE_WRITE_ROWS=1 INFINITY_CUBE_POSTGRES_TEST_URL=<server> \
                           cargo nextest run -p host --test postgres_rows --run-ignored only";
-
-/// Each table, in an order its foreign keys accept, and the key it is listed
-/// by: as `test/support/postgres-rows.ts` lists them.
-const TABLES: [(&str, &str); 4] = [
-    ("spaces", "id"),
-    ("resources", "id"),
-    ("repository_state", "singleton_id"),
-    ("assets", "hash"),
-];
 
 /// What every timestamp is written as, since each run stores its own clock's.
 const TIMESTAMP: &str = "'2000-01-01 00:00:00+00'";
@@ -133,7 +134,7 @@ mod given_the_script {
         run_script(&store).await;
         store.close().await;
         let postgres = database.open();
-        assert_reads_as_the_script(&postgres, true).await;
+        assert_reads_as_the_script(&postgres, KeyOrder::Reordered).await;
         postgres.close().await;
     }
 }
@@ -157,7 +158,7 @@ mod given_rows_the_typescript_host_wrote {
     async fn reads_the_aggregate_and_its_assets_as_this_host_runs_the_script() {
         let database = replayed().await;
         let postgres = database.open();
-        assert_reads_as_the_script(&postgres, true).await;
+        assert_reads_as_the_script(&postgres, KeyOrder::Reordered).await;
         postgres.close().await;
     }
 
@@ -166,25 +167,7 @@ mod given_rows_the_typescript_host_wrote {
     async fn commits_an_edit_over_them() {
         let database = replayed().await;
         let postgres = database.open();
-        let loaded = postgres.load_space(meta()).await.unwrap().unwrap();
-        let mut snapshot = loaded.snapshot.clone();
-        "Renamed".clone_into(&mut snapshot.document.title);
-        assert_eq!(
-            postgres
-                .commit(SpaceCommit {
-                    changes: vec![SpaceChange::Update {
-                        space_id: meta(),
-                        snapshot,
-                        expected_revision: loaded.revision,
-                    }],
-                })
-                .await,
-            Ok(CommitResult::Committed {
-                revisions: vec![(meta(), loaded.revision.next())],
-                deleted_space_ids: vec![],
-            }),
-            "the Edit lands"
-        );
+        assert_commits_an_edit(&postgres).await;
         postgres.close().await;
     }
 
