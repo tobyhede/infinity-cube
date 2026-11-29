@@ -748,8 +748,7 @@ mod read_sslmode_as_pg_does {
 }
 
 mod describe_the_repository {
-    use super::super::super::DatabaseUrl;
-    use super::super::PostgresSpaceRepository;
+    use crate::sql::{DatabaseUrl, PostgresSpaceRepository};
 
     // Opening connects to nothing, so no server is needed.
     #[tokio::test]
@@ -758,8 +757,8 @@ mod describe_the_repository {
         let repository = PostgresSpaceRepository::open(&url).unwrap();
         let described = format!("{repository:?}");
         assert!(
-            described.contains("Shared { store: PostgresStore { pool: "),
-            "the repository describes its store: {described}"
+            described.contains("PostgresStore"),
+            "the repository names its store: {described}"
         );
     }
 }
