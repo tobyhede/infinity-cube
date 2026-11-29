@@ -42,6 +42,16 @@ const HTTP_CASE_FILES = [
   'conformance/http/process-cases.ts',
 ] as const;
 
+/**
+ * The Rust PostgreSQL store's module file and every file of its module
+ * directory, which the PostgreSQL adapter below reads and the SQLite list
+ * leaves out.
+ */
+const POSTGRES_MODULE_FILES = [
+  'crates/host/src/sql/postgres.rs',
+  ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
+];
+
 /** Where the Rust SQLite repository's ports are written. */
 const RUST_FILES = [
   ...filesUnder('crates/host/tests', (name) => /^sqlite.*\.rs$/u.test(name)).filter(
@@ -49,11 +59,10 @@ const RUST_FILES = [
   ),
   ...filesUnder('crates/host/tests/repository_contract', (name) => name.endsWith('.rs')),
   'crates/host/tests/startup.rs',
-  // The PostgreSQL store's module file and its module directory port the
-  // TypeScript PostgreSQL files, which the PostgreSQL adapter below reads, not
-  // this list.
+  // The PostgreSQL store's module files port the TypeScript PostgreSQL files,
+  // which the PostgreSQL adapter below reads, not this list.
   ...filesUnder('crates/host/src', (name) => name.endsWith('.rs')).filter(
-    (file) => !file.includes('/sql/postgres/') && file !== 'crates/host/src/sql/postgres.rs',
+    (file) => !POSTGRES_MODULE_FILES.includes(file),
   ),
   'crates/cli/tests/serve.rs',
 ];
@@ -701,6 +710,17 @@ const POSTGRES_RUNS = runsOf(POSTGRES_CASES, POSTGRES_VALUES);
 const CHANGE_ORDER =
   "a commit's answer does not depend on the order of its changes (ADR 0176, Storage ST-20; carried over from #528)";
 
+/**
+ * The cases of `test/integration/postgres-rows-across-runtimes.test.ts`, the
+ * TypeScript host reading the Rust host's rows, whose Rust half
+ * (`crates/host/tests/postgres_rows.rs`) reads the TypeScript host's.
+ */
+const POSTGRES_ROWS_TYPESCRIPT_HALVES = [
+  'holds the checked-in TypeScript rows to what the script writes now',
+  'holds the Rust rows to the rows this host writes',
+  'reads the rows the Rust host wrote as the memory store runs the script',
+];
+
 const POSTGRES_EXEMPT = {
   // The contract: the table (02), run on PostgreSQL by `crates/host/tests/postgres.rs`.
   'writes a moved Resource through the ownership check, which refuses it before its Space releases it':
@@ -749,14 +769,8 @@ const POSTGRES_EXEMPT = {
     ownedElsewhere('rust-host 17 and 26: the CLI’s import and export against a store'),
   ),
 
-  // test/integration/postgres-rows-across-runtimes.test.ts: the TypeScript host
-  // reading the Rust host's rows, where the Rust half reads the TypeScript host's.
   ...exemptEach(
-    [
-      'holds the checked-in TypeScript rows to what the script writes now',
-      'holds the Rust rows to the rows this host writes',
-      'reads the rows the Rust host wrote as the memory store runs the script',
-    ],
+    POSTGRES_ROWS_TYPESCRIPT_HALVES,
     typescriptHalf('crates/host/tests/postgres_rows.rs'),
   ),
 } satisfies Readonly<Record<string, PostgresExemption>>;
@@ -797,8 +811,7 @@ const POSTGRES: Port = {
     ...filesUnder('crates/host/tests', (name) => /^postgres.*\.rs$/u.test(name)).filter(
       (file) => !file.includes('/postgres_support/') && !POSTGRES_SHARED_FILES.includes(file),
     ),
-    'crates/host/src/sql/postgres.rs',
-    ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
+    ...POSTGRES_MODULE_FILES,
   ],
   sharedFiles: POSTGRES_SHARED_FILES,
   exempt: POSTGRES_EXEMPT,
@@ -976,9 +989,9 @@ describe('the Rust PostgreSQL repository', () => {
       ...filesUnder('crates', (name) => /postgres.*\.rs$/u.test(name)).filter((file) =>
         /^crates\/[^/]+\/tests\/[^/]+$/u.test(file),
       ),
-      'crates/host/src/sql/postgres.rs',
-      ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
+      ...POSTGRES_MODULE_FILES,
     ];
+    expect(named).toContain('crates/host/src/sql/postgres.rs');
     expect(named).toContain('crates/host/src/sql/postgres/tests.rs');
     expect(named).toContain('crates/host/tests/postgres_wire.rs');
     expect(named).toContain('crates/host/tests/postgres_rows.rs');
@@ -1027,7 +1040,9 @@ describe('the Rust PostgreSQL repository', () => {
           : [];
       }),
     );
-    expect(halves.map(({ name }) => name)).toHaveLength(3);
+    expect(halves.map(({ name }) => name).sort()).toEqual(
+      [...POSTGRES_ROWS_TYPESCRIPT_HALVES].sort(),
+    );
     expect(
       halves.filter(
         ({ name, file, rustHalf }) =>
@@ -1042,7 +1057,9 @@ describe('the Rust PostgreSQL repository', () => {
     const marks = [...POSTGRES.files, ...POSTGRES.sharedFiles].flatMap((file) =>
       typescriptHalvesIn(file).map((name) => ({ file, name })),
     );
-    expect(marks).toHaveLength(3);
+    expect(marks.map(({ name }) => name).sort()).toEqual(
+      [...POSTGRES_ROWS_TYPESCRIPT_HALVES].sort(),
+    );
     expect(strayHalves(marks, POSTGRES.exempt)).toEqual([]);
   });
 

@@ -33,10 +33,10 @@ additional_cargo_args = [
 
 # Every PostgreSQL test, ignored or not, and the unit tests of the files the
 # audit mutates: `sql::tests` (the concurrency seam's), `sql::postgres` and
-# `commit`. Ticket 13 asked for `--run-ignored only` and no `commit` tests;
-# `all` is needed because no library unit test is ignored, and `commit::`
-# because `commit.rs` is mutated and its survivors in the audit's run are
-# killed by `commit::tests` (the record's "The survivors").
+# `commit`. `--run-ignored=all` because no library unit test is ignored, so
+# `only` would leave those unit tests out, and `commit::` because `commit.rs`
+# is mutated and, in the audit's run, `commit::tests` killed mutants of it
+# that no PostgreSQL test killed (the record's "The survivors").
 additional_cargo_test_args = [
   "--run-ignored=all",
   "--test-threads=4",
