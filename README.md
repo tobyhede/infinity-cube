@@ -1,12 +1,14 @@
 # InfinityCube
 
-InfinityCube lets you build a technical presentation on a Map. Place a diagram, an image, or a Markdown note on the canvas. Each is a **Resource**. Connect Resources in the order you want to present them. A set of those connections is a **Graph**.
+InfinityCube lets you arrange technical content on a Map and connect related ideas. A note, image, or diagram is a **Resource**. You choose where each Resource sits on the Map. A **Graph** groups connections between Resources, and each connection has a direction.
 
-For example, you can use the same architecture diagram in two talks. One Graph leads from the diagram to a design decision. Another follows a request through the system. Each Graph has its own colour, and switching between them keeps everything where you placed it.
+For example, put an architecture diagram on a Map alongside notes about the services it shows. Use one Graph to trace a request through those services. Use another to connect each service to the decisions behind its design. Both Graphs share the same Map, and each has its own colour.
+
+A **Space** contains your Resources, Maps, and Graphs. InfinityCube stores your work in local files.
 
 ## Install
 
-Choose how you want to open your **Space**, the folder that holds your presentation.
+Choose the desktop app or open a Space in your browser.
 
 ### Desktop app for Apple silicon Macs
 
@@ -50,9 +52,7 @@ git commit -m "New Space"
 
 **Connect the next idea.** Choose a Graph in the floating toolbar (the Command Dock). Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and connects it to the first one. To connect two existing Resources, drag from a handle on the first to the second.
 
-**Present.** Choose **Present** to follow the selected Graph. Press Right Arrow to follow a connection or Left Arrow to go back. At a fork, use Up or Down Arrow to choose a branch, then Right Arrow to follow it. Press Esc to return to your Map.
-
-See the [presenting controls and Notes window](docs/requirements/navigation.md).
+To follow one Graph in a full-window view, choose **Present**. Press Esc to return to the Map. See the [navigation controls](docs/requirements/navigation.md).
 
 ## Running a Space
 
