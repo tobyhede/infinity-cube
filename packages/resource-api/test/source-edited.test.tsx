@@ -199,6 +199,22 @@ describe('a source-edited view, Open and Closed', () => {
     expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
+  it.each([
+    ['without a `draw`', () => plainView.View],
+    ['with a `draw`', () => drawnView().view.View],
+  ])('draws its Title row first when Closed, %s', (_, View) => {
+    renderPlugin(View(), { content, map: closed, title: 'Notes' });
+    const root = document.querySelector('[data-open]');
+    const first = root?.firstElementChild;
+    expect(first?.children).toHaveLength(1);
+    expect(first?.firstElementChild).toBe(screen.getByTestId('plugin-title'));
+  });
+
+  it('mounts no scratch element without a `draw`', () => {
+    renderPlugin(plainView.View, { content, map: closed, title: 'Notes' });
+    expect(document.querySelector('[data-open] [aria-hidden="true"]')).toBeNull();
+  });
+
   it('draws the text it reads when Open, in the same render, without a `draw`', async () => {
     renderPlugin(plainView.View, {
       content,

@@ -673,21 +673,7 @@ function sourceEditedView<
         data-editing={editing !== null}
       >
         <div
-          // Where `draw` lays its drawing out: unseen, in the rect's own
-          // fonts, and never the document body, which it would grow.
-          ref={scratch}
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            height: 0,
-            overflow: 'hidden',
-            visibility: 'hidden',
-            pointerEvents: 'none',
-          }}
-        />
-        <div
+          // The Title row is the rect's first child, as every Resource's is.
           ref={titleRow}
           style={{
             padding: `${railBand}px ${INSET}px ${drawnOpen ? 0 : CLOSED_FOOT}px`,
@@ -696,6 +682,23 @@ function sourceEditedView<
         >
           <Title />
         </div>
+        {drawer.at === 'later' && (
+          <div
+            // Where `draw` lays its drawing out: unseen, in the rect's own
+            // fonts, and never the document body, which it would grow.
+            ref={scratch}
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              height: 0,
+              overflow: 'hidden',
+              visibility: 'hidden',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
         {!drawnOpen && (
           // The kind glyph sits in the band along the top, at its right, as
           // every Closed Resource's does; an Open one draws none.
