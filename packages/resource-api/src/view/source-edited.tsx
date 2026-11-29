@@ -449,6 +449,15 @@ function sourceEditedView<
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
     const [editing, setEditing] = useState<Editing | null>(null);
+    // The host parses content and Map content afresh on every render, so a
+    // commit reads the latest through these rather than depending on them,
+    // which would rebuild the rail's commands, and so the rail, every render.
+    const latestContent = useRef(currentContent);
+    const latestMap = useRef(mapValue);
+    useLayoutEffect(() => {
+      latestContent.current = currentContent;
+      latestMap.current = mapValue;
+    });
     const titleRow = useRef<HTMLDivElement>(null);
     const root = useRef<HTMLDivElement | null>(null);
     const scratch = useRef<HTMLDivElement | null>(null);
@@ -541,7 +550,7 @@ function sourceEditedView<
         .then((answer) => {
           if (!isStoredAsset(answer)) return answer;
           known.remember(answer, next);
-          return contentCommit({ ...currentContent, url: answer });
+          return contentCommit({ ...latestContent.current, url: answer });
         })
         .then(
           (answer) => settle(refusalOf(answer)),
@@ -549,7 +558,7 @@ function sourceEditedView<
           // server error or a timeout does, keeps the draft and Save, to retry.
           () => settle(unsaved),
         );
-    }, [editing, contentCommit, store, known, end, currentContent]);
+    }, [editing, contentCommit, store, known, end]);
 
     const cancel = useCallback(() => {
       setRefusal(null);
@@ -560,7 +569,7 @@ function sourceEditedView<
       (opens: boolean) => {
         if (mapCommit === undefined) return;
         setRefusal(null);
-        void mapCommit({ ...mapValue, open: opens }).then(
+        void mapCommit({ ...latestMap.current, open: opens }).then(
           (answer) => {
             const refused = refusalOf(answer);
             if (refused !== null) setRefusal(refused);
@@ -568,7 +577,7 @@ function sourceEditedView<
           () => undefined,
         );
       },
-      [mapCommit, mapValue],
+      [mapCommit],
     );
 
     const commands = useMemo((): readonly RailCommand[] => {
