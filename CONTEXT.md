@@ -467,11 +467,11 @@ _Avoid_: catalog, bundle, export root.
 The store for the live Aggregate. The Repository serves reads and commits using PostgreSQL, SQLite, or memory.
 
 **SQLite file**:
-A file holding a SQLite Repository, migrated before InfinityCube serves it. The desktop application opens a Space window on one and `infinity-cube serve --store sqlite` serves one; neither creates nor migrates it.
+A file holding a SQLite Repository.
 _Avoid_: database file, store, backend; kind for which of a folder, a SQLite file or a PostgreSQL database a window is on (kind is a Resource's).
 
 **PostgreSQL database**:
-A PostgreSQL database holding a Repository, named by its URL and migrated before InfinityCube serves it. The desktop application opens a Space window on one and `infinity-cube serve --store postgres` serves one; neither migrates it.
+A PostgreSQL database holding a Repository, named by its URL.
 _Avoid_: server, connection, store, backend; kind, as for SQLite file.
 
 **Invariant failure**:
