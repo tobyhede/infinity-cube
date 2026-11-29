@@ -1259,8 +1259,7 @@ describe('render adapter', () => {
     );
 
     it('stores a valid Edit size when a bottom-edge resize leaves a narrow suggestion untouched', () => {
-      const spy = authoringSpy({ mapPlacement: authored });
-      const store = createRenderAdapter(spy.authoring);
+      const { authoring, store } = sparsePositionedAdapter();
       const resize = store.getState().resourceResize;
       resize.drawEditors(new Map([[RESOURCE_B, { suggestedSize: { width: 220, height: 600 } }]]), {
         width: 200,
@@ -1274,9 +1273,10 @@ describe('render adapter', () => {
       expect(preview?.get(RESOURCE_A)).toEqual(start?.get(RESOURCE_A));
       expect(preview?.get(RESOURCE_B)?.size).toEqual({ width: 200, height: 350 });
       resize.finishResize(RESOURCE_B);
-      expect(spy.completions).toEqual([
-        { kind: 'resized-editor', resourceId: RESOURCE_B, editSize: { width: 260, height: 350 } },
-      ]);
+      expect(authoring.mapPlacement().get(RESOURCE_B)?.editSize).toEqual({
+        width: 260,
+        height: 350,
+      });
     });
 
     it('cannot widen a narrow editor on an axis whose cap is below Closed Size', () => {

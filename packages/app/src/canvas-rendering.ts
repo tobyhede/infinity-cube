@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { GraphId, ResourceId } from '@project/core';
 import type { Placement } from '@project/graph';
 import { canvasContent, type CanvasContent } from './canvas-content';
+import type { EditorDrawing } from './editor-drawing';
 import type { CanvasNodesAndEdges, PendingCanvasProjection } from './canvas-projection';
 import { usePlacementRendering } from './placement-rendering';
 import {
@@ -33,9 +34,9 @@ export interface CanvasRendering {
    */
   readonly editingEmbeddedMap: boolean;
   /** The Resources edited on this canvas's Map (ADR 0178). */
-  readonly editors: RenderAdapterState['editorDrawing']['editors'];
+  readonly editors: EditorDrawing['editors'];
   /** The most an editor is drawn at (`ResourceResize.drawEditors`). */
-  readonly editorCap: RenderAdapterState['editorDrawing']['cap'];
+  readonly editorCap: EditorDrawing['cap'];
   /** The Map's placement with each editor at the rect it is drawn at (ADR 0182). */
   readonly drawnPlacement: Placement;
   /** What the placed Map projects to, or `null` while no strategy has resolved. */

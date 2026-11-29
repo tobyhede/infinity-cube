@@ -608,11 +608,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     selectMap: () => {
       set({
         projection: null,
-        editorDrawing: get().editorDrawing.configure(
-          new Map(),
-          get().editorDrawing.cap,
-          Placement.empty,
-        ),
+        editorDrawing: get().editorDrawing.ended(),
         dragOrigins: new Map(),
         selection: NO_SELECTION,
         resizeDraft: null,
@@ -797,14 +793,9 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     const nextEpoch = authoring.getState().replacementEpoch;
     if (nextEpoch === replacementEpoch) return;
     replacementEpoch = nextEpoch;
-    const state = adapter.getState();
     adapter.setState({
       projection: null,
-      editorDrawing: state.editorDrawing.configure(
-        new Map(),
-        state.editorDrawing.cap,
-        Placement.empty,
-      ),
+      editorDrawing: adapter.getState().editorDrawing.ended(),
       dragOrigins: new Map(),
       selection: NO_SELECTION,
       resizeDraft: null,

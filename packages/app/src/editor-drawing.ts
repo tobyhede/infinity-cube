@@ -54,21 +54,18 @@ export function previewEditorSize(
   };
 }
 
-/** Preserve the uncapped size on each axis the gesture leaves visibly unchanged. */
+/**
+ * Preserve the uncapped size on each axis the gesture leaves visibly unchanged.
+ * The Closed Size floor is applied by the Edit (`SnapshotEdit.resizeEditor`).
+ */
 export function resizedEditorSize(
   editor: EditorResizeStart,
   drawn: ResourceSize,
 ): ResourceSize | undefined {
   if (sameSize(drawn, editor.initial)) return undefined;
   return {
-    width: Math.max(
-      COLLAPSED_RESOURCE_SIZE.width,
-      drawn.width === editor.initial.width ? editor.uncapped.width : drawn.width,
-    ),
-    height: Math.max(
-      COLLAPSED_RESOURCE_SIZE.height,
-      drawn.height === editor.initial.height ? editor.uncapped.height : drawn.height,
-    ),
+    width: drawn.width === editor.initial.width ? editor.uncapped.width : drawn.width,
+    height: drawn.height === editor.initial.height ? editor.uncapped.height : drawn.height,
   };
 }
 
@@ -148,12 +145,17 @@ export class EditorDrawing {
     );
   }
 
+  /** No editors, keeping the cap; the next editors start a new session. */
+  ended(): EditorDrawing {
+    return this.configure(new Map(), this.cap, Placement.empty);
+  }
+
   draw(authored: Placement): Placement {
     return editorPlacement(authored, this.editors, this.cap, this.#neighbours);
   }
 
   acceptMoves(atSubmission: EditorDrawing, moved: Iterable<ResourceId>): EditorDrawing {
-    if (atSubmission.#session !== this.#session || this.#neighbours.size === 0) return this;
+    if (atSubmission.#session !== this.#session) return this;
     const neighbours = new Set(this.#neighbours);
     for (const id of moved) neighbours.delete(id);
     if (neighbours.size === this.#neighbours.size) return this;
