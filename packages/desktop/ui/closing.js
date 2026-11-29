@@ -15,7 +15,7 @@ function element(id) {
 /**
  * How the question names a place: a folder by its path; a database, which
  * the shell names `sqlite:` and its file's path or `postgres:` and its
- * identity (ADR 0181), by its kind and that.
+ * identity (ADR 0181), as a SQLite file or a PostgreSQL database and that.
  * @param {string} place
  */
 function placeNamed(place) {

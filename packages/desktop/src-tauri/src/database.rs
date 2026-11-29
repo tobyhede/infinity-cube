@@ -8,8 +8,9 @@
 //! name as the connection resolves them, each percent-encoded so that no two
 //! identities spell one text. A folder is keyed by its path alone, and no
 //! canonical path begins `sqlite:` or `postgres:`, so no folder's origin
-//! moves and no two kinds share one. The password, TLS settings and every
-//! other parameter are no part of the key.
+//! moves, and a folder, a SQLite file and a PostgreSQL database never share
+//! one. The password, TLS settings and every other parameter are no part
+//! of the key.
 //!
 //! A PostgreSQL database is named, wherever it is shown or kept, by its URL
 //! with the user-info password and every `password` and `sslpassword`

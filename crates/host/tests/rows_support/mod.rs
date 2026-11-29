@@ -7,11 +7,24 @@ use std::path::{Path, PathBuf};
 use bytes::Bytes;
 use host::{
     AggregateInput, AggregateLoad, AssetHash, AssetStored, CommitResult, InitializeResult,
-    MemorySpaceRepository, RepositoryError, Revision, SpaceChange, SpaceCommit, SpaceRepository,
-    StoredAsset, decode_commit,
+    MemorySpaceRepository, Revision, SpaceChange, SpaceCommit, SpaceRepository, StoredAsset,
+    decode_commit,
 };
 use intake::json::{JsonValue, parse};
 use intake::{Size, SpaceId};
+
+use crate::repository_contract::InKeyOrder as _;
+pub use crate::repository_contract::KeyOrder;
+
+/// Each table, in an order its foreign keys accept, and the key it is listed
+/// by: as `test/support/postgres-rows.ts` and `scripts/sqlite-rows-fixture.ts`
+/// list them.
+pub const TABLES: [(&str, &str); 4] = [
+    ("spaces", "id"),
+    ("resources", "id"),
+    ("repository_state", "singleton_id"),
+    ("assets", "hash"),
+];
 
 /// The repository's root directory.
 pub fn repository_root() -> PathBuf {
@@ -139,49 +152,6 @@ pub async fn expected() -> MemorySpaceRepository {
     memory
 }
 
-/// `value` with every object's keys in ascending order.
-fn keys_sorted(value: &JsonValue) -> JsonValue {
-    match value {
-        JsonValue::Array(items) => JsonValue::Array(items.iter().map(keys_sorted).collect()),
-        JsonValue::Object(object) => {
-            let mut entries: Vec<(String, JsonValue)> = object
-                .iter()
-                .map(|(key, value)| (key.to_owned(), keys_sorted(value)))
-                .collect();
-            entries.sort_by(|left, right| left.0.cmp(&right.0));
-            JsonValue::Object(entries.into_iter().collect())
-        }
-        other => other.clone(),
-    }
-}
-
-/// `load` with what `jsonb` stores by key rather than in order put in one
-/// order: each Map's placements by Resource id, and every key of each
-/// Resource's content and each placement's Map content ascending.
-/// PostgreSQL's `jsonb` keeps an object's keys in an order of its own, in
-/// both runtimes, and TypeScript's `toEqual` ignores key order alike;
-/// arrays keep their order, so Edges, Graphs and Maps are still compared in
-/// order.
-fn key_order_free(
-    load: Result<AggregateLoad, RepositoryError>,
-) -> Result<AggregateLoad, RepositoryError> {
-    let Ok(AggregateLoad::Loaded(mut aggregate)) = load else {
-        return load;
-    };
-    for space in &mut aggregate.spaces {
-        for resource in &mut space.snapshot.resources {
-            resource.content = keys_sorted(&resource.content);
-        }
-        for map in space.snapshot.document.maps.iter_mut().flatten() {
-            map.positions.sort_by_key(|(id, _)| id.to_string());
-            for (_, placement) in &mut map.positions {
-                placement.content = placement.content.as_ref().map(keys_sorted);
-            }
-        }
-    }
-    Ok(AggregateLoad::Loaded(aggregate))
-}
-
 /// The Space the script creates beside the Meta Space and keeps.
 const CHILD: &str = "e0000000-0000-4000-8000-000000000020";
 
@@ -242,7 +212,7 @@ async fn assert_holds_what_the_script_names<R: SpaceRepository>(store: &R) {
         .expect("the Resource of an unlisted kind");
     assert_eq!(chart.kind.as_str(), "vnd.example.chart", "its kind");
     assert_eq!(
-        keys_sorted(&chart.content),
+        chart.content.in_key_order(),
         parse(
             r#"{"label":"edited","made":"/assets/zeS2_lTSbTYWCPNCX7jFe0jur7WWD0CZHRP1pmaSfZs","raw":"/assets/QK_y6dLYki5Hr9RkjmlnSXFYeF-9Hahw5xECZr-USIA","series":[]}"#
         )
@@ -314,24 +284,19 @@ async fn assert_holds_what_the_script_names<R: SpaceRepository>(store: &R) {
 }
 
 /// Assert that `store` reads as the script run on the memory store: the
-/// aggregate, the Spaces listed, and each asset the script stores, which
-/// must also be the asset the script names; and, first, that it holds the
-/// values [`assert_holds_what_the_script_names`] writes out. With
-/// `keys_by_jsonb`, the aggregate is compared with the order of an object's
-/// keys left out, as [`key_order_free`] says.
-pub async fn assert_reads_as_the_script<R: SpaceRepository>(store: &R, keys_by_jsonb: bool) {
+/// aggregate, compared as `keys` says, the Spaces listed, and each asset the
+/// script stores, which must also be the asset the script names; and, first,
+/// that it holds the values [`assert_holds_what_the_script_names`] writes
+/// out. A store over PostgreSQL is compared with [`KeyOrder::Reordered`].
+pub async fn assert_reads_as_the_script<R: SpaceRepository>(store: &R, keys: KeyOrder) {
     assert_holds_what_the_script_names(store).await;
     let memory = expected().await;
     let (read, expected) = (store.load_aggregate().await, memory.load_aggregate().await);
-    if keys_by_jsonb {
-        assert_eq!(
-            key_order_free(read),
-            key_order_free(expected),
-            "the aggregate, its keys in any order"
-        );
-    } else {
-        assert_eq!(read, expected, "the aggregate");
-    }
+    assert_eq!(
+        keys.compared(&read),
+        keys.compared(&expected),
+        "the aggregate, compared as {keys:?} says"
+    );
     assert_eq!(
         store.list_spaces().await,
         memory.list_spaces().await,
@@ -349,6 +314,30 @@ pub async fn assert_reads_as_the_script<R: SpaceRepository>(store: &R, keys_by_j
             asset.hash
         );
     }
+}
+
+/// Assert that `store`, holding the rows the script leaves, commits an Edit
+/// renaming the Meta Space at its stored revision.
+pub async fn assert_commits_an_edit<R: SpaceRepository>(store: &R) {
+    let loaded = store.load_space(meta()).await.unwrap().unwrap();
+    let mut snapshot = loaded.snapshot.clone();
+    "Renamed".clone_into(&mut snapshot.document.title);
+    assert_eq!(
+        store
+            .commit(SpaceCommit {
+                changes: vec![SpaceChange::Update {
+                    space_id: meta(),
+                    snapshot,
+                    expected_revision: loaded.revision,
+                }],
+            })
+            .await,
+        Ok(CommitResult::Committed {
+            revisions: vec![(meta(), loaded.revision.next())],
+            deleted_space_ids: vec![],
+        }),
+        "the Edit lands"
+    );
 }
 
 /// Hold the checked-in fixture `name` (under `tests/fixtures/`) to `rows`,

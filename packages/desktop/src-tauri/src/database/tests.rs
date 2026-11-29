@@ -106,6 +106,20 @@ mod given_a_postgresql_url {
     }
 
     #[test]
+    fn spells_each_part_of_its_identity_as_a_form_value() {
+        // The user `ann lee` and the database `my@db.v_2~x`, as the
+        // connection decodes them; the host in lower case.
+        assert_eq!(
+            Database::Postgres(postgres(
+                "postgres://ann%20lee@DB-1.Example.com:5433/my%40db.v_2~x"
+            ))
+            .place(),
+            PathBuf::from("postgres:ann+lee@db-1.example.com:5433/my%40db.v_2%7Ex"),
+            "a space is `+`, `@` and `~` are percent-encoded, and `-`, `.` and `_` are kept"
+        );
+    }
+
+    #[test]
     fn is_kept_and_named_without_its_password() {
         let database = postgres(
             "postgres://cube:secret@db.example.com:5433/cube?sslmode=require&password=other",

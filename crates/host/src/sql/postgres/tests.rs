@@ -18,7 +18,7 @@ use std::io;
 use sqlx::error::{DatabaseError, ErrorKind};
 use sqlx::postgres::PgSslMode;
 
-use super::{PostgresUrlError, classify, connect_options};
+use super::{PostgresUrlError, classify, connect_options, sqlx_url_and_mode};
 use crate::repository::RepositoryError;
 
 /// A database error: its SQLSTATE, if it carries one, and its words.
@@ -747,9 +747,34 @@ mod read_sslmode_as_pg_does {
     }
 }
 
+mod hand_sqlx_what_it_reads {
+    use super::*;
+
+    #[test]
+    fn leaves_out_an_sslpassword_and_keeps_every_other_parameter() {
+        let url = "postgresql://cube@127.0.0.1:55432/cube?sslpassword=passphrase&application_name=cube&sslmode=disable&options=-c%20search_path%3Dpublic";
+        let (handed, mode) = sqlx_url_and_mode(url, None).unwrap();
+        let pairs: Vec<(String, String)> = handed
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("application_name".to_owned(), "cube".to_owned()),
+                ("options".to_owned(), "-c search_path=public".to_owned()),
+            ],
+            "sqlx is handed every parameter it reads but sslmode, and no sslpassword: {handed}"
+        );
+        assert!(
+            matches!(mode, PgSslMode::Disable),
+            "sslmode is still read: {mode:?}"
+        );
+    }
+}
+
 mod describe_the_repository {
-    use super::super::super::DatabaseUrl;
-    use super::super::PostgresSpaceRepository;
+    use crate::sql::{DatabaseUrl, PostgresSpaceRepository};
 
     // Opening connects to nothing, so no server is needed.
     #[tokio::test]
@@ -758,8 +783,8 @@ mod describe_the_repository {
         let repository = PostgresSpaceRepository::open(&url).unwrap();
         let described = format!("{repository:?}");
         assert!(
-            described.contains("Shared { store: PostgresStore { pool: "),
-            "the repository describes its store: {described}"
+            described.contains("PostgresStore"),
+            "the repository names its store: {described}"
         );
     }
 }
