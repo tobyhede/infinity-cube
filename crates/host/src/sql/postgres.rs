@@ -5,7 +5,8 @@
 //! for every unlocked read, no lock or statement timeout, a pool of ten with
 //! a two-second acquire timeout, failures classified by the TypeScript
 //! SQLSTATE allowlist, and `sslmode` read with the meaning ADR 0177 gives it.
-//! Nothing here migrates.
+//! An unlocked write (`mark_exported`, `store_asset`) runs `READ COMMITTED`
+//! too, as ADR 0183, which is proposed, would decide. Nothing here migrates.
 
 use std::str::FromStr as _;
 use std::time::Duration;
