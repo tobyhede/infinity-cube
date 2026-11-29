@@ -750,9 +750,6 @@ mod read_sslmode_as_pg_does {
 mod hand_sqlx_what_it_reads {
     use super::*;
 
-    // sqlx-postgres 0.9.1 does not read `sslpassword` and puts an unread
-    // parameter's value in a `tracing` warning (`options/parse.rs`), so the
-    // passphrase never reaches it.
     #[test]
     fn leaves_out_an_sslpassword_and_keeps_every_other_parameter() {
         let url = "postgresql://cube@127.0.0.1:55432/cube?sslpassword=passphrase&application_name=cube&sslmode=disable&options=-c%20search_path%3Dpublic";
