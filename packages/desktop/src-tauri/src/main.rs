@@ -21,6 +21,7 @@
 
 mod address;
 mod aggregates;
+mod database;
 mod launch;
 mod menu;
 mod new_space;
@@ -95,8 +96,9 @@ impl Aggregates {
 /// directory and tell the close-wait decision the write has ended.
 fn spawn_stop(app: &AppHandle, label: String, directory: PathBuf, server: AggregateServer) {
     let handle = app.clone();
-    let kept = label.clone();
     let (written, ended) = std::sync::mpsc::channel();
+    // Kept before the stop can end, so it is never kept for a close already over.
+    app.state::<Aggregates>().registry().stopping(&label, ended);
     let _stop = thread::spawn(move || {
         let failed = server.stop();
         // An exit waits for this, never for the dialog below, which needs
@@ -110,7 +112,6 @@ fn spawn_stop(app: &AppHandle, label: String, directory: PathBuf, server: Aggreg
         aggregates.registry().closed(&label);
         handle.state::<Closings>().send(Event::WriteFinished(label));
     });
-    app.state::<Aggregates>().registry().stopping(&kept, ended);
 }
 
 /// Do what the close-wait decision decided.
@@ -267,6 +268,11 @@ fn answer_menu(app: &AppHandle, command: Command) {
         Command::Quit => app.exit(0),
         Command::NewSpace => start::show(app, start::Screen::NewSpace),
         Command::Open => open_folder::tauri_shell::choose_folder(app, Origin::Menu),
+        Command::OpenSqliteFile => {
+            open_folder::tauri_shell::choose_sqlite_file(app, Origin::Menu);
+        }
+        // A URL reaches the shell only from the Start window's form (ADR 0181).
+        Command::ConnectPostgres => start::show(app, start::Screen::Postgres),
         // Closed as its own control closes it, so a Space window's close
         // waits for its last write, and a close's question keeps waiting.
         Command::CloseWindow => {
@@ -498,6 +504,8 @@ fn main() {
             start::start_create_space,
             start::start_open_folder,
             start::start_open_recent,
+            start::start_open_sqlite_file,
+            start::start_connect_postgres,
             start::start_close,
         ])
         .on_menu_event(|app, event| {
@@ -646,10 +654,8 @@ fn main() {
         RunEvent::Reopen {
             has_visible_windows,
             ..
-        } => {
-            if launch::activating_shows_start(has_visible_windows) {
-                start::show(app, start::Screen::Start);
-            }
+        } if launch::activating_shows_start(has_visible_windows) => {
+            start::show(app, start::Screen::Start);
         }
         _ => {}
     });

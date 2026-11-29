@@ -75,8 +75,7 @@ jobs:
     # pays the ~28s of checkout and install the one job used to pay once — so
     # ~116s and ~134s side by side rather than a single ~221s run. It also makes
     # a red `tsc` and a red Vitest run two check names on a pull request rather
-    # than one, which is the reason the `ladle` job below gives for existing at
-    # all.
+    # than one.
     #
     # **Two jobs and not three.** Splitting `lint` out as a third gives ~57s,
     # ~87s and ~134s, so the cap is this file's `coverage` job either way: the
@@ -455,7 +454,7 @@ jobs:
     # tags. A guard step here would catch that a minute earlier at the cost of a
     # third place to edit, which is why there isn't one.
     #
-    # **There are now two copies of this pin.** The `ladle` job below carries
+    # **There are two copies of this pin.** The `ladle-mount` job below carries
     # the same tag and digest. A bump moves both, or that job silently keeps
     # running the old image: the `.node-version` check will not catch it, since
     # it compares the Node major and that is identical across Playwright image
@@ -498,21 +497,11 @@ jobs:
       - name: Resolve the pnpm store
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      # **One key across all three shards, not one each** — the opposite call
-      # from `ladle` below, for a reason that does not apply there. The shards
-      # are one job: one image, one `HOME`, one lockfile hash, one store path,
-      # so their archives would be byte-identical and three keys would buy three
-      # copies of the same bytes. Restoring is not racy — only saving is, and
-      # `actions/cache` reserves a key *before* uploading, so on a cold run the
-      # two losers log a 409 and skip the upload rather than spending it and
-      # discarding the result. Three keys would instead put three ~200MB uploads
-      # on the critical path of the job whose entire purpose is wall clock. The
-      # 409 is louder than the one `ladle` weighed — two per cold run rather
-      # than one — and no less benign, and it happens only when
-      # `pnpm-lock.yaml` moves. Sharing the non-container jobs' key remains off
-      # the table for the reason `ladle`'s comment gives: they resolve their
-      # store under `/home/runner/…` and every `container:` job under
-      # `/github/home/…`.
+      # The shards share a cache key because their image, store path and
+      # lockfile match. Separate keys would upload the same store three times.
+      # The cache service reserves the key before upload, so the other shards
+      # can skip saving when the key is taken. Non-container jobs use a
+      # different home directory and need their own key.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
@@ -527,10 +516,8 @@ jobs:
       - run: pnpm e2e --shard=${{ matrix.shard }}/3
 
       # Its own artifact name per shard. `upload-artifact` refuses a second
-      # upload under a name already claimed in the same run — the trap the
-      # `ladle` job below hit between two jobs, and worse here, because all
-      # three shards can fail together and that is precisely the run where you
-      # want all three reports.
+      # upload under a name already claimed in the same run, and all three
+      # shards can fail together.
       - if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -540,32 +527,16 @@ jobs:
             test-results/
           retention-days: 7
 
-  ladle:
+  ladle-mount:
+    name: Ladle and Mount
     needs: reuse-pr-ci
     if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # ADR 0052 makes a Ladle behaviour test half of every surface ticket's
-    # acceptance evidence. Until this job existed nothing but a developer's
-    # memory executed `pnpm e2e:ladle`, so the evidence accumulated ungated.
-    #
-    # It is its own job rather than a step in the `verify` chain because that
-    # chain — the `static-checks` and `coverage` jobs above, which between them
-    # are exactly `pnpm verify` — has never needed a browser binary, runs on a
-    # plain `ubuntu-latest`, and is the loop developers run constantly. A
-    # different command earns a different job. It is its own job rather than a
-    # second command in `e2e` because a red catalogue and a red application are
-    # different diagnoses, and the check name on a pull request should say
-    # which one failed.
-    #
-    # Every environment decision below is the `e2e` job's above, made for the
-    # reasons its comments give and not repeated here: the same image pinned by
-    # tag *and* digest (a bump moves both, together with `@playwright/test` in
-    # the lockfile), `--ipc=host` for Chromium's `/dev/shm`, `--init` for the
-    # helpers that reparent onto a PID 1 that is not ours, and `setup-node`
-    # overlaying `.node-version` without taking over the pnpm cache. Two details differ,
-    # and both are commented where they appear: the cache key and the artifact
-    # name.
+    # Leave five minutes beyond the two step timeouts for setup and reports.
+    timeout-minutes: 35
+    # Share setup for the Ladle behaviour suite (ADR 0052) and the static
+    # Mount build proof (ADR 0130). Use the same Playwright image and Node
+    # setup as the E2E shards above.
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
       options: --ipc=host --init
@@ -579,86 +550,43 @@ jobs:
       - name: Resolve the pnpm store
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      # Its own key rather than `e2e`'s, although the two archives really are
-      # interchangeable: both jobs are `container:` jobs, so both resolve the
-      # store under `/github/home/…` and either could restore the other's.
-      # Sharing would keep one copy, but on a cold run both jobs build the
-      # store, both try to save it, and the loser logs a 409 — benign and noisy
-      # on exactly the runs a reader is already reading the log. A second copy
-      # against the repository's 10 GB cache limit is the cheaper of the two.
-      # Sharing the non-container jobs' key is not on the table: they resolve
-      # their store under `/home/runner/…`, so each job would restore the
-      # other's archive into a path it never reads.
+      # Keep the Ladle key so matching cache entries remain usable. The E2E
+      # shards use a separate key so the jobs do not compete to save it on a miss.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-ladle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-store-ladle-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
 
-      # Starts `ladle serve --noWatch` itself, so there is no build step here.
-      - run: pnpm e2e:ladle
+      - name: Run Ladle browser tests
+        id: ladle
+        timeout-minutes: 15
+        run: pnpm e2e:ladle --output=test-results/ladle
 
-      # Its own artifact name. `upload-artifact` refuses a second upload under
-      # a name already claimed in the same run, and both browser jobs can fail
-      # in one run — sharing `playwright-report` would cost whichever finished
-      # second its report, which is the run where you most want both.
-      - if: failure()
+      - name: Upload Ladle failure report
+        if: ${{ failure() && steps.ladle.outcome == 'failure' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ladle-playwright-report
-          path: |
-            playwright-report/
-            test-results/
+          path: test-results/ladle/
           retention-days: 7
 
-  mount:
-    needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # The static build for Mounting (ADR 0130), end to end: `pnpm e2e:mount`
-    # builds it with `pnpm build:mount`, serves it from a static server with
-    # single-page fallback under the build's own `_headers`, and answers GitHub
-    # from the tracked fixture by route interception. Its own job for the
-    # reason `ladle` is one: a red static build is a different diagnosis from a
-    # red application, and `pnpm e2e`'s hosts are Vite servers, not a build.
-    #
-    # Every environment decision is the `e2e` job's, made for the reasons its
-    # comments give: the same image pinned by tag *and* digest (a bump moves
-    # this third copy too), `--ipc=host`, `--init`, and `setup-node` overlaying
-    # `.node-version`. The cache key and the artifact name are its own, for the
-    # reasons `ladle`'s comments give.
-    container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
-      options: --ipc=host --init
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .node-version
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - name: Resolve the pnpm store
-        id: pnpm-store
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-mount-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-mount-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
+      # Mount needs the shared install, not a successful Ladle run.
+      - name: Run Mount browser tests
+        id: mount
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm e2e:mount --output=test-results/mount
 
-      # Builds the static application itself, so there is no build step here.
-      - run: pnpm e2e:mount
-
-      - if: failure()
+      - name: Upload Mount failure report
+        if: ${{ failure() && steps.mount.outcome == 'failure' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mount-playwright-report
-          path: |
-            playwright-report/
-            test-results/
+          path: test-results/mount/
           retention-days: 7
 
   rust:
@@ -666,8 +594,8 @@ jobs:
     # Unlike the jobs above, this one also runs on a push to `main` whose tree
     # passed PR CI: a pull request restores a cache only from its own ref or
     # from `main`, so a skipped run here would leave `main` with no cache and
-    # every new pull request compiling `cargo-nextest` and the shell's tree
-    # from nothing. The gate below still passes on the reused result.
+    # every new pull request compiling the shell's tree from nothing.
+    # The gate below still passes on the reused result.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -691,10 +619,9 @@ jobs:
     # install` with no argument reads that file, so the version lives in one
     # place.
     #
-    # `cargo-nextest` is installed with `cargo install --locked` at the version
-    # `NEXTEST_VERSION` pins and kept in the cache with the registry and
-    # `target/`, so a run that restores a cache skips the compile. The cache key
-    # is the runner's OS, that version, the toolchain file and the lockfile. The
+    # `cargo-nextest` is downloaded as a checksum-pinned release binary on
+    # a cache miss and kept in the cache with the registry and `target/`.
+    # The cache key includes the OS, Nextest version, toolchain and lockfile. The
     # restore-key drops only the lockfile, so a `Cargo.lock` change restores the
     # previous `target/`, builds beside it and saves the union; nothing prunes
     # that within one toolchain pin, and a toolchain change starts afresh.
@@ -731,7 +658,7 @@ jobs:
           key: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install cargo-nextest
-        run: command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
       - name: Build the browser application the shell bundles
         run: pnpm --filter @project/app exec vite build
       # The shell's own pages (`frontendDist`): the Start window and the close question.
@@ -775,6 +702,13 @@ jobs:
       # step if the filter finds none.
       - name: The PostgreSQL store's tests
         run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres)' --locked
+      # The desktop scheme handler over the PostgreSQL repository (ADR 0181):
+      # the HTTP conformance table and the database refusals through a Space
+      # window on a PostgreSQL database, ignored by the run above for the same
+      # reason. They live in the shell's own test binary, not a `postgres*`
+      # one, so they are selected by module.
+      - name: The desktop scheme handler over PostgreSQL
+        run: cargo nextest run -p infinity-cube-desktop --run-ignored only --no-tests=fail -E 'test(/^scheme::tests::postgres::/)' --locked
       - name: Stop PostgreSQL
         if: always() && steps.postgres-env.outcome == 'success'
         run: pnpm postgres:down
@@ -841,9 +775,10 @@ jobs:
             target
           key: cargo-${{ runner.os }}-crap-${{ env.NEXTEST_VERSION }}-${{ env.CARGO_LLVM_COV_VERSION }}-${{ env.CARGO_CRAP_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-crap-${{ env.NEXTEST_VERSION }}-${{ env.CARGO_LLVM_COV_VERSION }}-${{ env.CARGO_CRAP_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
-      - name: Install cargo-nextest, cargo-llvm-cov and cargo-crap
+      - name: Install cargo-nextest
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
+      - name: Install cargo-llvm-cov and cargo-crap
         run: |
-          command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
           command -v cargo-llvm-cov || cargo install cargo-llvm-cov --locked --version "$CARGO_LLVM_COV_VERSION"
           command -v cargo-crap || cargo install cargo-crap --locked --version "$CARGO_CRAP_VERSION"
       # The PostgreSQL store's tests run under coverage too, or the store
@@ -922,13 +857,13 @@ jobs:
           key: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-nextest-${{ env.NEXTEST_VERSION }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install cargo-nextest
-        run: command -v cargo-nextest || cargo install cargo-nextest --locked --version "$NEXTEST_VERSION"
+        run: bash scripts/install-nextest.sh "$NEXTEST_VERSION" "$HOME/.cargo/bin"
       - run: cargo nextest run --locked --no-fail-fast -p intake -p host -p http-conformance -p infinity-cube
 
   ci:
     name: CI passed
     needs:
-      [reuse-pr-ci, static-checks, coverage, postgres, sqlite, e2e, ladle, mount, rust, crap-rust]
+      [reuse-pr-ci, static-checks, coverage, postgres, sqlite, e2e, ladle-mount, rust, crap-rust]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -955,8 +890,7 @@ jobs:
           POSTGRES: ${{ needs.postgres.result }}
           SQLITE: ${{ needs.sqlite.result }}
           E2E: ${{ needs.e2e.result }}
-          LADLE: ${{ needs.ladle.result }}
-          MOUNT: ${{ needs.mount.result }}
+          LADLE_MOUNT: ${{ needs.ladle-mount.result }}
           RUST: ${{ needs.rust.result }}
           CRAP_RUST: ${{ needs.crap-rust.result }}
         run: |
@@ -965,7 +899,7 @@ jobs:
             exit 0
           fi
 
-          for result in "$STATIC_CHECKS" "$COVERAGE" "$POSTGRES" "$SQLITE" "$E2E" "$LADLE" "$MOUNT" "$RUST" "$CRAP_RUST"; do
+          for result in "$STATIC_CHECKS" "$COVERAGE" "$POSTGRES" "$SQLITE" "$E2E" "$LADLE_MOUNT" "$RUST" "$CRAP_RUST"; do
             if [ "$result" != "success" ]; then
               echo "A required CI job did not succeed: $result"
               exit 1

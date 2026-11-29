@@ -54,6 +54,7 @@ export function EmbeddedMapAuthoring({
   tiltCenter,
   publish,
   embeddedIn,
+  cameraMoving,
 }: {
   readonly parent: ResourceFlowNode;
   readonly entry: OpenSpace;
@@ -88,6 +89,8 @@ export function EmbeddedMapAuthoring({
    * the Claim that Resource holds (ADR 0142).
    */
   readonly embeddedIn: Embedding;
+  /** That the canvas camera is part-way through a move (`useCameraMoving`). */
+  readonly cameraMoving: boolean;
 }) {
   const parentId = parent.id;
   const chromeRoot = useRef<HTMLElement>(null);
@@ -204,6 +207,7 @@ export function EmbeddedMapAuthoring({
     { x: absoluteX, y: absoluteY },
     authoredCamera,
     canvasRendering,
+    cameraMoving,
   );
   const authoring = useCanvasResourceAuthoring({
     plugins,
