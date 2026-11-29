@@ -1,28 +1,29 @@
 //! Generated commit sequences on the memory store and on a PostgreSQL
-//! database, the port of the TypeScript differential `aggregate-commit-differential.test.ts`: every step answers
-//! the same on both, both hold the same aggregate after every step, exported
-//! revisions among it, and both hold it at the end, the database read again
-//! through a new pool. Its scenarios are ported as fixed sequences, each
-//! asserting the answer it exists to reach: those needing no deletion and
-//! no ceiling in `scenario_steps`, "partial-deletion",
-//! "incomplete-deletion-proposal" and "complete-deletion" in
-//! `deletion_from_several_parents_steps`, on a Space three ordinary Spaces
-//! refer to, as the TypeScript parents refer to its shared Space. The sequences are
-//! `commit_sequences`', the ones `tests/store_properties.rs` runs on SQLite.
+//! database, the port of the TypeScript differential
+//! `aggregate-commit-differential.test.ts`: every step answers the same on
+//! both, both hold the same aggregate after every step, exported revisions
+//! among it, and both hold it at the end, the database read again through a
+//! new pool. Its scenarios are ported as fixed sequences, each asserting
+//! the answer it exists to reach: those needing no deletion and no ceiling
+//! in `scenario_steps`, "partial-deletion", "incomplete-deletion-proposal"
+//! and "complete-deletion" in `deletion_from_several_parents_steps`, on a
+//! Space three ordinary Spaces refer to, as the TypeScript parents refer to
+//! its shared Space. The sequences are `commit_sequences`', the ones
+//! `tests/store_properties.rs` runs on SQLite.
 //!
 //! **Which side normalises what.** PostgreSQL's `jsonb` stores an object's
 //! keys sorted by length, then by bytes, so it answers the content of a
 //! Resource of no plugin, its Map content and a Map's positions (an object
 //! keyed by Resource id) in that order rather than the order committed,
 //! which the memory store keeps; the comparison therefore puts every JSON
-//! object on both sides in ascending key order ([`KeyOrder::Reordered`]), as
-//! the TypeScript differential's `toEqual` ignores key order, and the values
-//! must agree. Resource order is
-//! normalised by neither side: every snapshot committed lists its Resources
-//! out of id order, and each store's answers and stored Spaces are asserted
-//! ascending by id (Storage ST-21) before the two are compared. The order
-//! PostgreSQL answers content in, and the bytes Export writes of it, are
-//! `given_content_jsonb_reorders` in `tests/postgres.rs`.
+//! object on both sides in ascending key order ([`KeyOrder::Reordered`]),
+//! as the TypeScript differential's `toEqual` ignores key order, and the
+//! values must agree. Resource order is normalised by neither side: every
+//! snapshot committed lists its Resources out of id order, and each store's
+//! answers and stored Spaces are asserted ascending by id (Storage ST-21)
+//! before the two are compared. The order PostgreSQL answers content in,
+//! and the bytes Export writes of it, are `given_content_jsonb_reorders` in
+//! `tests/postgres.rs`.
 //!
 //! This compares two stores sharing `decide_commit`, so a defect in it
 //! passes here: the repository contract's table, run on PostgreSQL by

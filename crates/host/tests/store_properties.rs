@@ -1,9 +1,9 @@
 //! Generated commit sequences on the memory store and on a SQLite file:
-//! every step answers the same on both, and
-//! both hold the same aggregate at the end, the file read again by a fresh
-//! repository. The sequences, and what is and is not normalised before the
-//! two are compared, are `commit_sequences`'; SQLite keeps the content key
-//! order it is given, so it is compared exactly.
+//! every step answers the same on both, and both hold the same aggregate at
+//! the end, the file read again by a fresh repository. The sequences, and
+//! what is and is not normalised before the two are compared, are
+//! `commit_sequences`'; SQLite keeps the content key order it is given, so
+//! it is compared exactly.
 //!
 //! The two stores share `decide_commit`, so a defect in it is the same on
 //! both and passes here; the repository contract
