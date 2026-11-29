@@ -65,13 +65,13 @@ export interface ResizeDraft {
 function drawResizeDraft(
   draft: ResizeDraft,
   placement: Placement,
-  cap: ResourceSize | undefined,
+  visibleCanvas: ResourceSize | undefined,
 ): ResizeDraft | null {
   const at = placement.get(draft.resourceId);
   if (at === undefined) return null;
   const size = draft.requestedSize;
   if (size === undefined) return { ...draft, placement };
-  const drawn = draft.editor ? previewEditorSize(draft.editor, size, cap) : size;
+  const drawn = draft.editor ? previewEditorSize(draft.editor, size, visibleCanvas) : size;
   return {
     ...draft,
     placement: Placement.place(placement, draft.resourceId, { ...at, size: drawn }),
@@ -82,11 +82,14 @@ export interface ResourceResize {
   /**
    * The Resources edited on this canvas, which it draws at their Edit
    * size and whose resize writes that size rather than their own (ADR 0178),
-   * capped at `cap`, the visible canvas at the current zoom, where the canvas
+   * drawn within `visibleCanvas`, the visible canvas at the current zoom, where the canvas
    * knows one. The canvas tells it each time its plugins' Claims, its zoom or
    * its size change.
    */
-  drawEditors: (editors: ReadonlyMap<ResourceId, EditorSizing>, cap?: ResourceSize) => void;
+  drawEditors: (
+    editors: ReadonlyMap<ResourceId, EditorSizing>,
+    visibleCanvas?: ResourceSize,
+  ) => void;
   beginResize: (resourceId: ResourceId) => void;
   previewResize: (
     resourceId: ResourceId,
@@ -508,19 +511,21 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
     // Written once, here, and by nothing after: every `set` below merges a
     // partial, so this reference is what the canvas keeps holding.
     resourceResize: {
-      drawEditors: (editors, cap) => {
+      drawEditors: (editors, visibleCanvas) => {
         const now = get();
-        const drawing = now.editorDrawing.configure(editors, cap, () => authoring.mapPlacement());
+        const drawing = now.editorDrawing.configure(editors, visibleCanvas, () =>
+          authoring.mapPlacement(),
+        );
         if (drawing === now.editorDrawing) return;
         let draft = now.resizeDraft;
         if (draft !== null) {
           const changedMode = (draft.editor !== undefined) !== editors.has(draft.resourceId);
-          const changedEditorCap =
-            draft.editor !== undefined && drawing.cap !== now.editorDrawing.cap;
+          const changedVisibleCanvas =
+            draft.editor !== undefined && drawing.visibleCanvas !== now.editorDrawing.visibleCanvas;
           draft =
-            changedMode || changedEditorCap
+            changedMode || changedVisibleCanvas
               ? null
-              : drawResizeDraft(draft, drawing.draw(authoring.mapPlacement()), cap);
+              : drawResizeDraft(draft, drawing.draw(authoring.mapPlacement()), visibleCanvas);
         }
         set({ editorDrawing: drawing, resizeDraft: draft });
       },
@@ -547,7 +552,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
           resizeDraft: drawResizeDraft(
             { ...draft, requestedSize: size },
             draft.placement,
-            get().editorDrawing.cap,
+            get().editorDrawing.visibleCanvas,
           ),
         });
       },
@@ -562,7 +567,7 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
             const drawn = previewEditorSize(
               draft.editor,
               draft.requestedSize,
-              get().editorDrawing.cap,
+              get().editorDrawing.visibleCanvas,
             );
             const editSize = resizedEditorSize(draft.editor, drawn);
             if (editSize !== undefined)

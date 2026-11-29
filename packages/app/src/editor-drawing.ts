@@ -11,14 +11,17 @@ import type { EditorSizing } from '@project/resource-api/view';
 const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
   a?.width === b?.width && a?.height === b?.height;
 
-/** The size an editor asks for before any cap: its Edit size, else its suggestion, else its own size. */
+/** The size an editor asks for before the visible canvas caps it: its Edit size, else its suggestion, else its own size. */
 const uncappedEditorSize = (at: ResourcePlacement, editor: EditorSizing): ResourceSize =>
   at.editSize ?? editor.suggestedSize ?? resourceSize(at);
 
-function cappedSize(size: ResourceSize, cap?: ResourceSize): ResourceSize {
-  return cap === undefined
+function cappedSize(size: ResourceSize, visibleCanvas?: ResourceSize): ResourceSize {
+  return visibleCanvas === undefined
     ? size
-    : { width: Math.min(size.width, cap.width), height: Math.min(size.height, cap.height) };
+    : {
+        width: Math.min(size.width, visibleCanvas.width),
+        height: Math.min(size.height, visibleCanvas.height),
+      };
 }
 
 export interface EditorResizeStart {
@@ -39,18 +42,18 @@ export function editorResizeStart(
 export function previewEditorSize(
   start: EditorResizeStart,
   requested: ResourceSize,
-  cap: ResourceSize | undefined,
+  visibleCanvas: ResourceSize | undefined,
 ): ResourceSize {
-  if (cap === undefined) return requested;
+  if (visibleCanvas === undefined) return requested;
   return {
     width:
-      cap.width < COLLAPSED_RESOURCE_SIZE.width
+      visibleCanvas.width < COLLAPSED_RESOURCE_SIZE.width
         ? start.initial.width
-        : Math.min(requested.width, cap.width),
+        : Math.min(requested.width, visibleCanvas.width),
     height:
-      cap.height < COLLAPSED_RESOURCE_SIZE.height
+      visibleCanvas.height < COLLAPSED_RESOURCE_SIZE.height
         ? start.initial.height
-        : Math.min(requested.height, cap.height),
+        : Math.min(requested.height, visibleCanvas.height),
   };
 }
 
@@ -91,7 +94,7 @@ export function resizedEditorSize(
 function editorPlacement(
   placement: Placement,
   editors: ReadonlyMap<ResourceId, EditorSizing>,
-  cap: ResourceSize | undefined,
+  visibleCanvas: ResourceSize | undefined,
   neighbours: ReadonlySet<ResourceId>,
 ): Placement {
   let drawn = placement;
@@ -99,7 +102,7 @@ function editorPlacement(
     const at = drawn.get(resourceId);
     if (at === undefined) continue;
     const size = resourceSize(at);
-    const capped = cappedSize(uncappedEditorSize(at, editor), cap);
+    const capped = cappedSize(uncappedEditorSize(at, editor), visibleCanvas);
     if (sameSize(capped, size)) continue;
     const displaced = Placement.displace(drawn, resourceId, size, capped, neighbours);
     drawn = Placement.place(displaced, resourceId, { ...at, size: capped });
@@ -122,30 +125,32 @@ export class EditorDrawing {
   static readonly empty = new EditorDrawing(new Map(), undefined, new Set(), Symbol());
 
   readonly editors: ReadonlyMap<ResourceId, EditorSizing>;
-  readonly cap: ResourceSize | undefined;
+  readonly visibleCanvas: ResourceSize | undefined;
   readonly #neighbours: ReadonlySet<ResourceId>;
   readonly #session: symbol;
 
   private constructor(
     editors: ReadonlyMap<ResourceId, EditorSizing>,
-    cap: ResourceSize | undefined,
+    visibleCanvas: ResourceSize | undefined,
     neighbours: ReadonlySet<ResourceId>,
     session: symbol,
   ) {
     this.editors = editors;
-    this.cap = cap;
+    this.visibleCanvas = visibleCanvas;
     this.#neighbours = neighbours;
     this.#session = session;
   }
 
   configure(
     editors: ReadonlyMap<ResourceId, EditorSizing>,
-    cap: ResourceSize | undefined,
+    visibleCanvas: ResourceSize | undefined,
     authored: () => Placement,
   ): EditorDrawing {
     const nextEditors = sameEditors(this.editors, editors) ? this.editors : editors;
-    const nextCap = sameSize(this.cap, cap) ? this.cap : cap;
-    if (nextEditors === this.editors && nextCap === this.cap) return this;
+    const nextVisibleCanvas = sameSize(this.visibleCanvas, visibleCanvas)
+      ? this.visibleCanvas
+      : visibleCanvas;
+    if (nextEditors === this.editors && nextVisibleCanvas === this.visibleCanvas) return this;
     const sameSession =
       editors.size === this.editors.size && [...editors.keys()].every((id) => this.editors.has(id));
     // Only Resources already present when editing starts can be moved aside.
@@ -154,19 +159,19 @@ export class EditorDrawing {
       : new Set(editors.size ? authored().keys() : []);
     return new EditorDrawing(
       nextEditors,
-      nextCap,
+      nextVisibleCanvas,
       neighbours,
       sameSession ? this.#session : Symbol(),
     );
   }
 
-  /** No editors, keeping the cap; the next editors start a new session. */
+  /** No editors, keeping the visible canvas; the next editors start a new session. */
   ended(): EditorDrawing {
-    return this.configure(new Map(), this.cap, Placement.empty);
+    return this.configure(new Map(), this.visibleCanvas, Placement.empty);
   }
 
   draw(authored: Placement): Placement {
-    return editorPlacement(authored, this.editors, this.cap, this.#neighbours);
+    return editorPlacement(authored, this.editors, this.visibleCanvas, this.#neighbours);
   }
 
   acceptMoves(atSubmission: EditorDrawing, moved: Iterable<ResourceId>): EditorDrawing {
@@ -174,6 +179,6 @@ export class EditorDrawing {
     const neighbours = new Set(this.#neighbours);
     for (const id of moved) neighbours.delete(id);
     if (neighbours.size === this.#neighbours.size) return this;
-    return new EditorDrawing(this.editors, this.cap, neighbours, this.#session);
+    return new EditorDrawing(this.editors, this.visibleCanvas, neighbours, this.#session);
   }
 }

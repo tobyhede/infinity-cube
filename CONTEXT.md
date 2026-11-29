@@ -228,6 +228,10 @@ The size at which a Map draws a Resource outside its editor.
 The size an author chooses for a Resource’s editor on a particular Map.
 _Avoid_: edit mode.
 
+**Visible canvas**:
+The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas. An editor is drawn no larger than the visible canvas, and its Edit size is unchanged.
+_Avoid_: cap, editor cap.
+
 **Size hint**:
 The size a plugin suggests for its editor when the Map entry has no Edit size.
 

@@ -3,7 +3,7 @@ import { GraphIcon } from '@project/ui';
 import { ResourceConnect, type Connecting } from './ResourceConnect';
 import { useEdgeAuthoring, type EdgeDrawing } from '../edge-authoring-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { NodeChange } from '@xyflow/react';
+import { useReactFlow, useStore, type NodeChange } from '@xyflow/react';
 import { type ResourceId, type GraphId, type MapId, type MapPosition } from '@project/core';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { connectionAppearance } from '../colors';
@@ -29,7 +29,14 @@ import { useSpaceResourceTargets } from '../space-resource-targets';
 import { removeFromMapReportedBy } from '../canvas-commands';
 import type { EmbeddedPublication } from '../map-embedding/embedded-publication';
 import { authoredFromDrawn, type SpaceResourceFraming } from '../space-resource-framing';
-import { useEmbeddedEditorCamera } from '../embedded-editor-camera';
+import {
+  EMBEDDED_AT_AUTHORED,
+  editorToShow,
+  embeddedEditorInView,
+  embeddedWindowSize,
+  visibleCanvas,
+} from '../editor-in-view';
+import { useKeepEditorInView } from '../keep-editor-in-view';
 import { spaceResourceEmbedCamera } from '../camera';
 import { CanvasContinuation } from './CanvasContinuation';
 import { useNameOnCreation } from '../name-on-creation';
@@ -202,13 +209,49 @@ export function EmbeddedMapAuthoring({
     () => spaceResourceEmbedCamera({ left, top, right, bottom }, origin, framing),
     [origin, left, top, right, bottom, framing],
   );
-  const { camera, cap } = useEmbeddedEditorCamera(
-    { left, top, right, bottom },
-    { x: absoluteX, y: absoluteY },
-    authoredCamera,
-    canvasRendering,
-    cameraMoving,
+  // The editor is kept in view inside this window, then on the canvas (`embeddedEditorInView`).
+  const flowZoom = useStore((flow) => flow.transform[2]);
+  const flowWidth = useStore((flow) => flow.width);
+  const flowHeight = useStore((flow) => flow.height);
+  const { getViewport, setViewport } = useReactFlow();
+  const flowArea = useMemo(
+    () => ({ width: flowWidth, height: flowHeight }),
+    [flowWidth, flowHeight],
   );
+  const windowVisible = useMemo(
+    () =>
+      visibleCanvas(flowArea, flowZoom, embeddedWindowSize({ left, top, right, bottom }, flowZoom)),
+    [flowArea, flowZoom, left, top, right, bottom],
+  );
+  const embeddedWindow = useMemo(
+    () => ({
+      bounds: { left, top, right, bottom },
+      absolute: { x: absoluteX, y: absoluteY },
+      authored: authoredCamera,
+    }),
+    [left, top, right, bottom, absoluteX, absoluteY, authoredCamera],
+  );
+  const { drawnPlacement, editors, visibleCanvas: drawnVisibleCanvas } = canvasRendering;
+  const editorShown = useMemo(
+    () => editorToShow(drawnPlacement, editors),
+    [drawnPlacement, editors],
+  );
+  const [editorView, setEditorView] = useState(EMBEDDED_AT_AUTHORED);
+  const inView = useMemo(
+    () =>
+      embeddedEditorInView(editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom),
+    [editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom],
+  );
+  if (inView.view !== editorView) setEditorView(inView.view);
+  const { camera } = inView;
+  useKeepEditorInView({
+    editor: inView.editorOnCanvas,
+    visibleCanvas: drawnVisibleCanvas,
+    moving: cameraMoving,
+    area: flowArea,
+    getViewport,
+    setViewport,
+  });
   const authoring = useCanvasResourceAuthoring({
     plugins,
     continuation: composition.continuation,
@@ -220,7 +263,7 @@ export function EmbeddedMapAuthoring({
     authoring: composition.authoring,
     spaceSession: entry.session,
     resourceResize: state.resourceResize,
-    editorCap: cap,
+    visibleCanvas: windowVisible,
     onSelectResource: state.selectResource,
     onBodyEditingChange: setEditingResourceBody,
     onTitleEditingChange: setEditingResourceTitle,

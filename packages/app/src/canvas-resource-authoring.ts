@@ -116,10 +116,10 @@ export interface CanvasResourceAuthoringInput {
    */
   readonly mapEmbedding?: MapEmbedding | undefined;
   /**
-   * The most an editor on this canvas is drawn at: the visible canvas at the
-   * current zoom, less a margin. A canvas awaiting measurement omits it.
+   * The visible canvas an editor on this canvas is drawn within
+   * (`visibleCanvas`). A canvas awaiting measurement omits it.
    */
-  readonly editorCap?: Size | undefined;
+  readonly visibleCanvas?: Size | undefined;
 }
 
 export interface CanvasResourceAuthoring {
@@ -150,7 +150,7 @@ export function useCanvasResourceAuthoring({
   spaceResourceTargets = NO_SPACE_RESOURCE_TARGETS,
   resourceEntityActions,
   plugins,
-  editorCap,
+  visibleCanvas,
   mapEmbedding: ownMapEmbedding,
 }: CanvasResourceAuthoringInput): CanvasResourceAuthoring {
   const spaces = useOpenSpaces();
@@ -199,8 +199,8 @@ export function useCanvasResourceAuthoring({
   }, [claimChain, editingDrawings, embeddedIn, nodes]);
   const drawEditors = resourceResize.drawEditors;
   useLayoutEffect(() => {
-    drawEditors(editors, editorCap);
-  }, [drawEditors, editors, editorCap]);
+    drawEditors(editors, visibleCanvas);
+  }, [drawEditors, editors, visibleCanvas]);
   useLayoutEffect(() => () => drawEditors(new Map()), [drawEditors]);
   // The Map embedding of the canvas this draws on, which a Space Resource's
   // host chooser writes a choice through (ADR 0142), and which keeps what the

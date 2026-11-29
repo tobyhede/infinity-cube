@@ -35,8 +35,8 @@ export interface CanvasRendering {
   readonly editingEmbeddedMap: boolean;
   /** The Resources edited on this canvas's Map (ADR 0178). */
   readonly editors: EditorDrawing['editors'];
-  /** The most an editor is drawn at (`ResourceResize.drawEditors`). */
-  readonly editorCap: EditorDrawing['cap'];
+  /** The visible canvas editors are drawn within (`ResourceResize.drawEditors`). */
+  readonly visibleCanvas: EditorDrawing['visibleCanvas'];
   /** The Map's placement with each editor at the rect it is drawn at (ADR 0182). */
   readonly drawnPlacement: Placement;
   /** What the placed Map projects to, or `null` while no strategy has resolved. */
@@ -68,7 +68,7 @@ export function useCanvasRendering(
 ): CanvasRendering {
   const resizeDraft = useRenderAdapter((s) => s.resizeDraft);
   const editorDrawing = useRenderAdapter((s) => s.editorDrawing);
-  const { editors, cap: editorCap } = editorDrawing;
+  const { editors, visibleCanvas } = editorDrawing;
   const selection = useRenderAdapter((s) => s.selection);
   const liveProjection = useRenderAdapter((s) => s.projection);
   const editingEmbeddedMap = useRenderAdapter((s) => s.editingEmbeddedMap);
@@ -126,7 +126,7 @@ export function useCanvasRendering(
     hasResourcesOnCanvas,
     editingEmbeddedMap,
     editors,
-    editorCap,
+    visibleCanvas,
     drawnPlacement,
     projected,
     canvas: canvasContent(placement, hasResourcesOnCanvas),

@@ -112,9 +112,9 @@ import {
   type NavigationDirection,
 } from '../graph-navigation';
 import { FullView } from './FullView';
-import { visibleCanvasCap } from '../visible-canvas-cap';
 import { useCameraMoving } from '../camera-moving';
-import { editorToShow, useKeepEditorInView } from '../keep-editor-in-view';
+import { useKeepEditorInView } from '../keep-editor-in-view';
+import { editorToShow, visibleCanvas } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -376,7 +376,7 @@ export function SpaceCanvas({
     resourceResize,
     reportEmbeddedMapEditing,
     editors,
-    editorCap: drawnEditorCap,
+    visibleCanvas: drawnVisibleCanvas,
     drawnPlacement,
   } = canvasRendering;
   const nodes = useMemo(() => liveProjection?.nodes ?? [], [liveProjection]);
@@ -570,26 +570,19 @@ export function SpaceCanvas({
       ? null
       : { from: connectingFrom, anchor: connecting.anchor };
   /**
-   * The most an editor is drawn at: the visible canvas at the current zoom,
-   * less a margin (ADR 0178). It follows the zoom, so zooming out draws more
-   * of a large Edit size; a canvas not yet measured caps nothing.
+   * The visible canvas editors are drawn within (ADR 0178, `visibleCanvas`).
+   * It follows the zoom, so zooming out draws more of a large Edit size.
    */
   const flowWidth = useStore((flow) => flow.width);
   const flowHeight = useStore((flow) => flow.height);
   const flowZoom = useStore((flow) => flow.transform[2]);
-  const editorCap = useMemo(
-    () =>
-      flowWidth === 0 || flowHeight === 0
-        ? undefined
-        : visibleCanvasCap({ width: flowWidth, height: flowHeight }, flowZoom),
+  const canvasVisible = useMemo(
+    () => visibleCanvas({ width: flowWidth, height: flowHeight }, flowZoom),
     [flowWidth, flowHeight, flowZoom],
   );
   /**
-   * The camera pans the least distance that shows an editor when an edit
-   * begins and when the cap changes, never when a resize or a drag changes its
-   * rect (ADR 0178, `panToEditor`), and only once the camera is at rest, so the
-   * pan never cuts a zoom short. The rect and the cap are the ones the
-   * render adapter draws at, so both describe the same drawing.
+   * The camera keeps an editor in view (`panToShowEditor`), from the rect and
+   * the visible canvas the render adapter drew, so both describe one drawing.
    */
   const editorShown = useMemo(
     () => editorToShow(drawnPlacement, editors),
@@ -602,7 +595,7 @@ export function SpaceCanvas({
   const cameraMotion = useCameraMoving(getViewport);
   useKeepEditorInView({
     editor: editorShown,
-    cap: drawnEditorCap,
+    visibleCanvas: drawnVisibleCanvas,
     moving: cameraMotion.moving,
     area: flowArea,
     getViewport,
@@ -679,7 +672,7 @@ export function SpaceCanvas({
     onSelectResource: selectResource,
     spaceResourceTargets,
     resourceEntityActions: resourceActions,
-    editorCap,
+    visibleCanvas: canvasVisible,
     mapEmbedding,
   });
   const { bodyEditing, beginTitleEditing } = resourceAuthoring;

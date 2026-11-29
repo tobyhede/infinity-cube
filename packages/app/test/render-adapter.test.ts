@@ -25,9 +25,9 @@ import { textAsset } from './markdown-texts';
 function editorPlacement(
   authored: Placement,
   editors: EditorDrawing['editors'],
-  cap?: EditorDrawing['cap'],
+  visibleCanvas?: EditorDrawing['visibleCanvas'],
 ): Placement {
-  return EditorDrawing.empty.configure(editors, cap, () => authored).draw(authored);
+  return EditorDrawing.empty.configure(editors, visibleCanvas, () => authored).draw(authored);
 }
 
 const RESOURCE_A = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -1217,19 +1217,19 @@ describe('render adapter', () => {
       expect(store.getState().editorDrawing.editors).toBe(held);
     });
 
-    it('holds the cap the canvas tells it, and keeps it while it is the same', () => {
+    it('holds the visible canvas the canvas tells it, and keeps it while it is the same', () => {
       const store = createRenderAdapter(authoringSpy({ mapPlacement: authored }).authoring);
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
         width: 500,
         height: 300,
       });
-      const cap = store.getState().editorDrawing.cap;
-      expect(cap).toEqual({ width: 500, height: 300 });
+      const visible = store.getState().editorDrawing.visibleCanvas;
+      expect(visible).toEqual({ width: 500, height: 300 });
       store.getState().resourceResize.drawEditors(new Map([[RESOURCE_A, {}]]), {
         width: 500,
         height: 300,
       });
-      expect(store.getState().editorDrawing.cap).toBe(cap);
+      expect(store.getState().editorDrawing.visibleCanvas).toBe(visible);
       store.getState().resourceResize.beginResize(RESOURCE_A);
       expect(store.getState().resizeDraft?.placement.get(RESOURCE_A)?.size).toEqual({
         width: 500,
@@ -1237,7 +1237,7 @@ describe('render adapter', () => {
       });
     });
 
-    it('drops a resize under way when the cap changes', () => {
+    it('drops a resize under way when the visible canvas changes', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       const editors = new Map([[RESOURCE_A, {}]]);
@@ -1250,7 +1250,7 @@ describe('render adapter', () => {
       expect(spy.completions).toEqual([]);
     });
 
-    it('keeps a resize of a Resource not edited when the cap changes', () => {
+    it('keeps a resize of a Resource not edited when the visible canvas changes', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       const editors = new Map([[RESOURCE_A, {}]]);
@@ -1338,7 +1338,7 @@ describe('render adapter', () => {
       });
     });
 
-    it('cannot widen a narrow editor on an axis whose cap is below Closed Size', () => {
+    it('cannot widen a narrow editor on an axis whose visible canvas is below Closed Size', () => {
       const spy = authoringSpy({ mapPlacement: authored });
       const store = createRenderAdapter(spy.authoring);
       const resize = store.getState().resourceResize;

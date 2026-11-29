@@ -98,7 +98,7 @@ export function canvasReading(
       selectResource: ignore,
       selectEdge: ignore,
       editors: new Map(),
-      editorCap: undefined,
+      visibleCanvas: undefined,
       drawnPlacement: Placement.fromEntries([]),
       ...rendering,
       editingEmbeddedMap,
