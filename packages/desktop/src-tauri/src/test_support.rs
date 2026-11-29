@@ -59,10 +59,7 @@ pub async fn migrated_sqlite_file(file: &Path) {
         .connect()
         .await
         .unwrap();
-    host::migrations::SQLITE
-        .run(&mut connection)
-        .await
-        .unwrap();
+    host::migrations::SQLITE.run(&mut connection).await.unwrap();
     sqlx::Connection::close(connection).await.unwrap();
 }
 
