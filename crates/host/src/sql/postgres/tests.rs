@@ -18,7 +18,7 @@ use std::io;
 use sqlx::error::{DatabaseError, ErrorKind};
 use sqlx::postgres::PgSslMode;
 
-use super::{PostgresUrlError, classify, connect_options};
+use super::{PostgresUrlError, classify, connect_options, sqlx_url};
 use crate::repository::RepositoryError;
 
 /// A database error: its SQLSTATE, if it carries one, and its words.
@@ -744,6 +744,35 @@ mod read_sslmode_as_pg_does {
             connect_options("not a url", None),
             Err(PostgresUrlError::Invalid(_))
         ));
+    }
+}
+
+mod hand_sqlx_what_it_reads {
+    use super::*;
+
+    // sqlx-postgres 0.9.1 does not read `sslpassword` and puts an unread
+    // parameter's value in a `tracing` warning (`options/parse.rs`), so the
+    // passphrase never reaches it.
+    #[test]
+    fn leaves_out_an_sslpassword_and_keeps_every_other_parameter() {
+        let url = "postgresql://cube@127.0.0.1:55432/cube?sslpassword=passphrase&application_name=cube&sslmode=disable&options=-c%20search_path%3Dpublic";
+        let (handed, mode) = sqlx_url(url, None).unwrap();
+        let pairs: Vec<(String, String)> = handed
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        assert_eq!(
+            pairs,
+            [
+                ("application_name".to_owned(), "cube".to_owned()),
+                ("options".to_owned(), "-c search_path=public".to_owned()),
+            ],
+            "sqlx is handed every parameter it reads but sslmode, and no sslpassword: {handed}"
+        );
+        assert!(
+            matches!(mode, PgSslMode::Disable),
+            "sslmode is still read: {mode:?}"
+        );
     }
 }
 
