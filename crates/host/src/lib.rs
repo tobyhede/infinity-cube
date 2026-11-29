@@ -111,6 +111,7 @@ pub use run::{
 pub use shell::{BuiltFiles, Shell};
 #[cfg(feature = "test-support")]
 pub use sql::Probe;
+pub use sql::migrations;
 pub use sql::{
     AGGREGATE_LOCK_KEY, ConnectionSettings, DATABASE_URL, DatabaseUrl, DatabaseUrlError, LockMode,
     PoolSettings, PostgresSpaceRepository, PostgresStore, PostgresUrlError, SqlSpaceRepository,

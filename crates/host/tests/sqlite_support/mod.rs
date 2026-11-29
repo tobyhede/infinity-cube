@@ -39,13 +39,7 @@ pub async fn migrate(file: &Path) {
         .connect()
         .await
         .unwrap();
-    let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations-sql/sqlite");
-    sqlx::migrate::Migrator::new(migrations)
-        .await
-        .unwrap()
-        .run(&mut connection)
-        .await
-        .unwrap();
+    host::migrations::SQLITE.run(&mut connection).await.unwrap();
     sqlx::Connection::close(connection).await.unwrap();
 }
 

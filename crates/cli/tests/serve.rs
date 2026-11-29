@@ -48,13 +48,7 @@ impl Migrated {
                 .connect()
                 .await
                 .unwrap();
-            let migrations = common::repository().join("migrations-sql/sqlite");
-            sqlx::migrate::Migrator::new(migrations)
-                .await
-                .unwrap()
-                .run(&mut connection)
-                .await
-                .unwrap();
+            host::migrations::SQLITE.run(&mut connection).await.unwrap();
             sqlx::Connection::close(connection).await.unwrap();
         });
         Self {

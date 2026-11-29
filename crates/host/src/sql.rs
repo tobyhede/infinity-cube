@@ -21,6 +21,7 @@
 
 mod codec;
 mod database_url;
+pub mod migrations;
 mod path;
 mod postgres;
 mod sqlite;

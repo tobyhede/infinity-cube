@@ -13,7 +13,6 @@
 
 pub mod stand_in;
 
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -133,15 +132,12 @@ fn template_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
         use sha2::Digest as _;
+        // The embedded history, as `migrate` applies it, so the name always
+        // names the schema the template holds.
         let mut hash = sha2::Sha256::new();
-        let mut files: Vec<_> = std::fs::read_dir(migrations())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        files.sort();
-        for file in files {
-            hash.update(file.file_name().unwrap().as_encoded_bytes());
-            hash.update(std::fs::read(&file).unwrap());
+        for migration in host::migrations::POSTGRES.iter() {
+            hash.update(migration.version.to_be_bytes());
+            hash.update(&*migration.checksum);
         }
         let digest = hash.finalize();
         let hex: String = digest[..6]
@@ -152,16 +148,10 @@ fn template_name() -> &'static str {
     })
 }
 
-fn migrations() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations-sql/postgres")
-}
-
 /// Migrate `url`'s database with `sqlx`'s migrator.
 pub async fn migrate(url: &url::Url) {
     let mut connection = PgConnection::connect(url.as_str()).await.unwrap();
-    sqlx::migrate::Migrator::new(migrations())
-        .await
-        .unwrap()
+    host::migrations::POSTGRES
         .run(&mut connection)
         .await
         .unwrap();

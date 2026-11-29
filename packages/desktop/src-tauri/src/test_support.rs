@@ -48,12 +48,6 @@ pub fn stand_in_build(temporary: &TempDir) -> PathBuf {
     http_conformance::write_stand_in_build(temporary.path())
 }
 
-fn migrations(kind: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../migrations-sql")
-        .join(kind)
-}
-
 /// A SQLite file at `file`, created and migrated from `migrations-sql/sqlite/`
 /// by `sqlx`'s migrator, as `infinity-cube migrate --store sqlite` would leave it. Test
 /// setup only: the shell migrates nothing.
@@ -65,9 +59,7 @@ pub async fn migrated_sqlite_file(file: &Path) {
         .connect()
         .await
         .unwrap();
-    sqlx::migrate::Migrator::new(migrations("sqlite"))
-        .await
-        .unwrap()
+    host::migrations::SQLITE
         .run(&mut connection)
         .await
         .unwrap();
@@ -132,9 +124,7 @@ impl FreshPostgres {
         let url = naming(&server, &name);
         if migrated {
             let mut connection = sqlx::PgConnection::connect(url.as_str()).await.unwrap();
-            sqlx::migrate::Migrator::new(migrations("postgres"))
-                .await
-                .unwrap()
+            host::migrations::POSTGRES
                 .run(&mut connection)
                 .await
                 .unwrap();

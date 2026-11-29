@@ -12,7 +12,6 @@
     reason = "a test fails by panicking"
 )]
 
-use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -284,10 +283,7 @@ async fn migrated() -> File {
         .connect()
         .await
         .unwrap();
-    let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations-sql/sqlite");
-    sqlx::migrate::Migrator::new(migrations)
-        .await
-        .unwrap()
+    crate::sql::migrations::SQLITE
         .run(&mut connection)
         .await
         .unwrap();
