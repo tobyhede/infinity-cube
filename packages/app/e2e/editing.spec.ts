@@ -678,25 +678,40 @@ for (const open of [true, false]) {
     const rect = () => editorRect(resource);
     const stored = async () => (await storedPositions(page, seeded.snapshot.id))?.[SHORT_NOTE.id];
 
+    const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
+    const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
+    const persistence = page.getByTestId('persistence-status');
+    // The Open and Close control stays in place and unavailable while editing
+    // (ADR 0178), and is available again once the edit ends.
+    const openOrClose = async () =>
+      (await controls(resource)).getByRole('button', {
+        name: `${open ? 'Close' : 'Open'} Resource Note`,
+        exact: true,
+      });
+
     const edit = async () => {
       await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-      await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toBeVisible();
+      await expect(source).toBeVisible();
+      await expect(await openOrClose()).toBeDisabled();
     };
+    // Every exit draws the Resource as it was before the edit: Open or Closed.
     const cancel = async () => {
       await (
         await controls(resource)
       )
         .getByRole('button', { name: 'Cancel editing Resource Note' })
         .click();
-      await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toHaveCount(0);
+      await expect(source).toHaveCount(0);
+      await expect(drawnOpen).toHaveCount(open ? 1 : 0);
+      await expect(await openOrClose()).toBeEnabled();
     };
     await expect.poll(rect).toEqual(SIZE);
-    const persistence = page.getByTestId('persistence-status');
-    const revision = await persistence.getAttribute('data-revision');
+    await expect(drawnOpen).toHaveCount(open ? 1 : 0);
+    const revision = await persistedRevision(page);
 
     await edit();
     await expect.poll(async () => (await rect()).width).toBeLessThan(SIZE.width);
-    await expect(persistence).toHaveAttribute('data-revision', revision ?? '');
+    await expect(persistence).toHaveAttribute('data-revision', String(revision));
     expect(await stored()).not.toHaveProperty('editSize');
     const measured = await rect();
     await cancel();
@@ -716,31 +731,35 @@ for (const open of [true, false]) {
       steps: 5,
     });
     await page.mouse.up();
-    await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
+    await persistedAt(page, revision + 1);
     await resource.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
     const edited = await rect();
     expect(edited.width).toBeGreaterThan(measured.width);
     expect(edited.height).toBeGreaterThan(measured.height);
-    await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toBeVisible();
+    await expect(source).toBeVisible();
     expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
 
-    // Cancel draws it at its size again; the next edit draws it at the Edit size.
+    // Cancel draws it at its size again; the next edit draws it at the Edit
+    // size. Neither the edit nor its Cancel makes a revision.
     await cancel();
     await expect.poll(rect).toEqual(SIZE);
     await edit();
     await expect.poll(rect).toEqual(edited);
     await cancel();
+    expect(await persistedRevision(page)).toBe(revision + 1);
 
     // The Edit size is the Map's, so it outlives a reload.
     await page.reload();
     await expect(selectedCanvas(page)).toContainText('Edit Size Geometry');
     await settled(page);
+    await expect(drawnOpen).toHaveCount(open ? 1 : 0);
     await expect.poll(rect).toEqual(SIZE);
     await edit();
     await expect.poll(rect).toEqual(edited);
     await cancel();
+    expect(await persistedRevision(page)).toBe(revision + 1);
     expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
   });
 }
