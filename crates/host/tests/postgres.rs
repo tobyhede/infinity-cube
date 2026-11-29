@@ -1133,9 +1133,10 @@ mod given_a_row_changed_outside_the_decision {
         store.close().await;
     }
 
-    // The update holds the child's row lock, and dropping the Resources it
-    // no longer holds deletes its Space row, so the row is gone when the
-    // commit writes it.
+    // The update holds the child's row lock and keeps NOTE, so its
+    // `DELETE FROM resources` removes no row; the statement-level trigger
+    // fires anyway and deletes the child's Space row, so the row is gone
+    // when the commit writes it.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn fails_a_commit_updating_a_space_whose_row_is_already_gone() {

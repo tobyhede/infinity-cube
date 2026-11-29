@@ -119,7 +119,7 @@ Each is an edit to `test/unit/repository-contract-rust-ports.test.ts` or the cas
 | `DATABASE_URL` not trimmed: `crates/host/src/sql/database_url.rs` `DatabaseUrl::parse`'s `trim_matches(is_space)` removed | `postgres_url.rs` › `trims_the_value` |
 | The `.env` value preferred over the environment's: `DatabaseUrl::resolve` (same file) reading `nearest_env_file` first and `variable` only when the `.env` names none | `postgres_url.rs` › `prefers_the_environments_value_to_the_env_files` |
 | `sslmode` passed to `sqlx` unchanged: `postgres.rs` `connect_options` keeping `sslmode` in `kept` and not calling `options.ssl_mode(mode)` | `sql::postgres::tests::read_sslmode_as_pg_does::verifies_the_certificate_and_host_for_prefer_require_and_verify_ca` |
-| The test support returning early instead of panicking without a server: `crates/host/tests/postgres_support/mod.rs` `server()` returning, not panicking, when `INFINITY_CUBE_POSTGRES_TEST_URL` is unset | every server test, run without `INFINITY_CUBE_POSTGRES_TEST_URL`, fails at `server()` |
+| The test support passing silently without a server: `crates/host/tests/postgres_support/mod.rs` `server()` answering `Option<url::Url>`, `None` when `INFINITY_CUBE_POSTGRES_TEST_URL` is unset, and each server test returning early on `None` | every server test, run without `INFINITY_CUBE_POSTGRES_TEST_URL`: red under the original, which panics in `server()` (`mod.rs:31-33`), green under the mutant |
 
 ### 06, the contract on PostgreSQL (PR #561)
 
