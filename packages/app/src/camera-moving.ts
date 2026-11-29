@@ -1,6 +1,13 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import type { OnMove, Viewport } from '@xyflow/react';
 
+/** Whether the camera moves, and the React Flow move handlers that say so. */
+export interface CameraMoving {
+  readonly moving: boolean;
+  readonly onMoveStart: OnMove;
+  readonly onMoveEnd: OnMove;
+}
+
 /**
  * Whether the camera is part-way through a move, from React Flow's move start
  * and end, for `useKeepEditorInView`.
@@ -14,11 +21,7 @@ import type { OnMove, Viewport } from '@xyflow/react';
  * that arrives after the next move has begun and moved the camera is that
  * earlier move's, and the camera is still moving (`camera-moving.test.tsx`).
  */
-export function useCameraMoving(getViewport: () => Viewport): {
-  readonly moving: boolean;
-  readonly onMoveStart: OnMove;
-  readonly onMoveEnd: OnMove;
-} {
+export function useCameraMoving(getViewport: () => Viewport): CameraMoving {
   const [motion] = useState(() => {
     let moving = false;
     const listeners = new Set<() => void>();
