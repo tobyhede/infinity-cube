@@ -1,5 +1,5 @@
-//! Generated commit sequences on the memory store and on a SQLite file
-//! (rust-sqlite-test-coverage 07): every step answers the same on both, and
+//! Generated commit sequences on the memory store and on a SQLite file:
+//! every step answers the same on both, and
 //! both hold the same aggregate at the end, the file read again by a fresh
 //! repository. The sequences, and what is and is not normalised before the
 //! two are compared, are `commit_sequences`'; SQLite keeps the content key

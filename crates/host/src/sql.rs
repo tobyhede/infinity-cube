@@ -1013,7 +1013,7 @@ impl<S: SqlStore> Shared<S> {
             // with this one; it is read after the rollback and classified.
             // Read uninitialized, the colliding row is gone and there is
             // nothing to classify, so the driver's failure is answered
-            // (`tests/postgres.rs` ›
+            // (`tests/postgres.rs` › `given_a_collision_gone_when_read_again` ›
             // `fails_an_initialization_whose_collision_is_gone_when_read_again_unclassified`).
             Err(Failure::Database(error)) if unique_violation(&error) => {
                 match self.load_aggregate().await? {

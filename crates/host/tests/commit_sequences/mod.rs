@@ -1,6 +1,5 @@
-//! Generated commit sequences (rust-sqlite-test-coverage 07), written once
-//! and run by every durable store against the memory store:
-//! `tests/store_properties.rs` on a SQLite file and
+//! Generated commit sequences, written once and run by every durable store
+//! against the memory store: `tests/store_properties.rs` on a SQLite file and
 //! `tests/postgres_properties.rs` on a PostgreSQL database. Every step
 //! answers the same on both stores, both hold the same aggregate after
 //! every step, and both hold it at the end, the durable store read again by
@@ -61,8 +60,8 @@ use crate::repository_contract::{
     space_resource, target_document,
 };
 
-/// The Spaces a generated case can name: Meta, then the ordinary ones, the
-/// last two stored by no initialization.
+/// The ordinary Spaces a generated case can name beside Meta
+/// ([`SPACE_ID`]), the last two stored by no initialization.
 pub const ORDINARY: [&str; 4] = [
     "c2000000-0000-4000-8000-000000000001",
     "c2000000-0000-4000-8000-000000000002",
@@ -289,15 +288,17 @@ pub enum Expected {
 }
 
 impl Expected {
-    /// The revision expected of a Space stored at `stored`. Nothing is
-    /// ahead of the ceiling, so ahead of it is behind it.
-    pub fn of(self, stored: Revision) -> Revision {
+    /// The revision expected of a Space stored at `stored`; `None` behind
+    /// revision 0, where nothing is behind it, so a step expecting a stale
+    /// revision is never handed the current one. Nothing is ahead of the
+    /// ceiling, so ahead of it is behind it.
+    pub fn of(self, stored: Revision) -> Option<Revision> {
         let value = stored.get();
-        let behind = Revision::new(value.saturating_sub(1)).unwrap();
+        let behind = value.checked_sub(1).and_then(Revision::new);
         match self {
-            Self::Current => stored,
+            Self::Current => Some(stored),
             Self::Behind => behind,
-            Self::Ahead => Revision::new(value + 1).unwrap_or(behind),
+            Self::Ahead => Revision::new(value + 1).or(behind),
         }
     }
 }
@@ -699,7 +700,7 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-/// A case of up to `steps` steps.
+/// A case of at least one step and fewer than `steps`.
 pub fn case(steps: usize) -> impl Strategy<Value = Case> {
     (
         [start(), start(), start()],
@@ -748,7 +749,7 @@ pub fn request_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Req
             let space = &stored[space % stored.len()];
             Some(Request::MarkExported(
                 space.snapshot.id,
-                revision.of(space.revision),
+                revision.of(space.revision)?,
             ))
         }
         _ => commit_for(step, stored, order).map(Request::Commit),
@@ -781,7 +782,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             let mut next = with(space, space.snapshot.resources.clone());
             next.document.title.push('!');
             SpaceCommit {
-                changes: vec![update(next, revision.of(space.revision))],
+                changes: vec![update(next, revision.of(space.revision)?)],
             }
         }
         Step::Add {
@@ -802,7 +803,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             }
             resources.push(added);
             SpaceCommit {
-                changes: vec![update(with(space, resources), revision.of(space.revision))],
+                changes: vec![update(with(space, resources), revision.of(space.revision)?)],
             }
         }
         Step::Drop {
@@ -817,7 +818,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             }
             resources.remove(index % resources.len());
             SpaceCommit {
-                changes: vec![update(with(space, resources), revision.of(space.revision))],
+                changes: vec![update(with(space, resources), revision.of(space.revision)?)],
             }
         }
         Step::Move {
@@ -896,7 +897,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
             let deleted = pick(*space);
             let delete = SpaceChange::Delete {
                 space_id: deleted.snapshot.id,
-                expected_revision: revision.of(deleted.revision),
+                expected_revision: revision.of(deleted.revision)?,
             };
             let updates: Vec<SpaceChange> = stored
                 .iter()
@@ -1238,4 +1239,49 @@ pub async fn compare_final<R: SpaceRepository>(
     keys: KeyOrder,
 ) {
     assert_same_held(memory, reopened, name, keys, "at the end").await;
+}
+
+mod expected_revision {
+    use super::*;
+
+    mod given_a_space_at_revision_0 {
+        use super::*;
+
+        #[test]
+        fn expects_no_revision_behind_it() {
+            let expected = Expected::Behind.of(Revision::FIRST);
+            assert_eq!(
+                expected, None,
+                "a stale step at revision 0 expects no revision, not the current one"
+            );
+        }
+    }
+
+    mod given_a_space_past_revision_0 {
+        use super::*;
+
+        #[test]
+        fn expects_the_revision_before_it_behind_it() {
+            let stored = Revision::new(3).unwrap();
+            assert_eq!(
+                Expected::Behind.of(stored),
+                Revision::new(2),
+                "a stale step expects the revision before the stored one"
+            );
+        }
+    }
+
+    mod given_a_space_at_the_ceiling {
+        use super::*;
+
+        #[test]
+        fn expects_the_revision_before_it_ahead_of_it() {
+            let stored = Revision::new(Revision::CEILING).unwrap();
+            assert_eq!(
+                Expected::Ahead.of(stored),
+                Revision::new(Revision::CEILING - 1),
+                "nothing is ahead of the ceiling, so a step ahead of it expects the revision behind it"
+            );
+        }
+    }
 }

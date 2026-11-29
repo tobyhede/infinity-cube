@@ -5,7 +5,8 @@
 //! for every unlocked read, no lock or statement timeout, a pool of ten with
 //! a two-second acquire timeout, failures classified by the TypeScript
 //! SQLSTATE allowlist, and `sslmode` read with the meaning ADR 0177 gives it.
-//! Nothing here migrates.
+//! An unlocked write (`mark_exported`, `store_asset`) runs `READ COMMITTED`
+//! too, as ADR 0183, which is proposed, would decide. Nothing here migrates.
 
 use std::str::FromStr as _;
 use std::time::Duration;
@@ -158,7 +159,9 @@ impl SqlSpaceRepository<PostgresStore> {
 /// as `pg` reads it, and `PGSSLROOTCERT`, which `pg` ignores, is ignored:
 /// a certificate is checked against the system's trusted CAs only.
 /// `sslnegotiation=direct` is refused; any other `sslnegotiation` is left
-/// out, PostgreSQL's own negotiation being the only one `sqlx` does.
+/// out, PostgreSQL's own negotiation being the only one `sqlx` does. An
+/// `sslpassword`, the passphrase of a client key, is left out: `sqlx` does
+/// not read one.
 ///
 /// Where the URL is silent, the other connection settings come from `PG*`
 /// variables and the password file, as `sqlx` reads them.
@@ -172,6 +175,17 @@ pub fn connect_options(
     url: &str,
     pgsslmode: Option<&str>,
 ) -> Result<PgConnectOptions, PostgresUrlError> {
+    let (handed, mode) = sqlx_url(url, pgsslmode)?;
+    let options = PgConnectOptions::from_str(handed.as_str())
+        .map_err(|error| PostgresUrlError::Invalid(error.to_string()))?;
+    // `sqlx` takes `PGSSLROOTCERT` as a CA file and has no way to unset
+    // one, so an empty PEM, which adds no CA, replaces it.
+    Ok(options.ssl_mode(mode).ssl_root_cert_from_pem(Vec::new()))
+}
+
+/// The URL [`connect_options`] hands `sqlx` for `url`, and the `sslmode` it
+/// then sets, as [`connect_options`] says.
+fn sqlx_url(url: &str, pgsslmode: Option<&str>) -> Result<(url::Url, PgSslMode), PostgresUrlError> {
     let invalid = |reason: String| PostgresUrlError::Invalid(reason);
     let mut parsed = url::Url::parse(url).map_err(|error| invalid(error.to_string()))?;
     if !matches!(parsed.scheme(), "postgres" | "postgresql") {
@@ -225,12 +239,17 @@ pub fn connect_options(
         (Some("verify-ca"), true) => return Err(PostgresUrlError::VerifyCa),
         _ => PgSslMode::VerifyFull,
     };
+    // `sslpassword` is left out too: `sqlx` does not read it, and
+    // sqlx-postgres 0.9.1 (`options/parse.rs`) puts an unread parameter's
+    // value in a `tracing` warning. `hand_sqlx_what_it_reads` in
+    // `postgres/tests.rs` holds that it is not handed on, not what `sqlx`
+    // does with it.
     let kept: Vec<(String, String)> = pairs
         .iter()
         .filter(|(key, value)| {
             !matches!(
                 key.as_str(),
-                "sslmode" | "uselibpqcompat" | "ssl" | "sslnegotiation"
+                "sslmode" | "uselibpqcompat" | "ssl" | "sslnegotiation" | "sslpassword"
             ) && !ROOT_CERTIFICATE_PARAMETERS.contains(&key.as_str())
                 && !absent.contains(&key.as_str())
                 && !(matches!(key.as_str(), "sslcert" | "sslkey") && value.is_empty())
@@ -242,11 +261,7 @@ pub fn connect_options(
     } else {
         parsed.query_pairs_mut().clear().extend_pairs(kept);
     }
-    let options =
-        PgConnectOptions::from_str(parsed.as_str()).map_err(|error| invalid(error.to_string()))?;
-    // `sqlx` takes `PGSSLROOTCERT` as a CA file and has no way to unset
-    // one, so an empty PEM, which adds no CA, replaces it.
-    Ok(options.ssl_mode(mode).ssl_root_cert_from_pem(Vec::new()))
+    Ok((parsed, mode))
 }
 
 /// What `PGSSLMODE` asks for when the URL names no TLS setting, as `pg`
