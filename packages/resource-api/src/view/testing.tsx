@@ -110,6 +110,12 @@ export type RenderedPlugin<C, M> = RenderResult & {
   readonly changeContent: (next: C) => void;
   /** Change the Map content from outside the plugin, as another author's Close or a replacement does. */
   readonly changeMap: (next: M) => void;
+  /**
+   * How many times the commands published to the rail have changed. A host
+   * redraws its rail on each change, so a view must not publish new commands
+   * when nothing it offers has changed.
+   */
+  readonly railChanges: () => number;
 };
 
 /** Where a test surface draws an asset from: a URL that names the reference, so a test can see it. */
@@ -381,6 +387,12 @@ export function renderPlugin<C, M>(
     return [...(await (options.picker?.(pickerOpenings) ?? files))];
   };
   const hold = createClaimHold();
+  // One rail for the surface's life, counting each change to what is published.
+  const rail = createRailStore();
+  let railChanges = 0;
+  rail.subscribe(() => {
+    railChanges += 1;
+  });
   const contentChanges = new Set<(next: C) => void>();
   const mapChanges = new Set<(next: M) => void>();
   /** A commit answering refused when `live` says it is not, as the host's withdrawn and ended commits do. */
@@ -405,7 +417,6 @@ export function renderPlugin<C, M>(
         mapChanges.delete(setMapValue);
       };
     }, []);
-    const rail = useMemo(() => createRailStore(), []);
     const exclusiveRunning = useSyncExternalStore(gate.subscribe, gate.running);
     const authoringOff = useSyncExternalStore(subscribeAuthoring, withdrawn);
     const running = exclusiveRunning || authoringOff;
@@ -418,7 +429,7 @@ export function renderPlugin<C, M>(
         SourceEditor: TestSourceEditor,
         railBand: options.railBand ?? RAIL_BAND,
       }),
-      [rail],
+      [],
     );
     // One set of commits while what is offered stays the same, as a host keeps
     // its own, so a plugin keying work on a commit sees what a host gives it.
@@ -529,5 +540,11 @@ export function renderPlugin<C, M>(
       for (const change of mapChanges) change(next);
     });
   };
-  return Object.assign(rendered, { commits, withdraw, changeContent, changeMap });
+  return Object.assign(rendered, {
+    commits,
+    withdraw,
+    changeContent,
+    changeMap,
+    railChanges: () => railChanges,
+  });
 }

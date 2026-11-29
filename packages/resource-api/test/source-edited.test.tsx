@@ -286,6 +286,31 @@ describe('a source-edited view, Open and Closed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Resource Notes' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Not now.');
   });
+
+  it('publishes the same rail commands when the host hands it equal content and Map content again', async () => {
+    // A host parses content and Map content afresh on every render, and redraws
+    // its rail on each change, so new commands for equal values loop forever.
+    const rendered = renderPlugin(plainView.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    expect(await screen.findByTestId('drawn')).toHaveTextContent('Old');
+    const idle = rendered.railChanges();
+    rendered.changeContent({ ...content });
+    rendered.changeMap({ ...open });
+    expect(rendered.railChanges()).toBe(idle);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await screen.findByRole('textbox', { name: 'Note source of Notes' });
+    const editing = rendered.railChanges();
+    rendered.changeContent({ ...content });
+    rendered.changeMap({ ...open });
+    expect(rendered.railChanges()).toBe(editing);
+  });
 });
 
 describe('editing a source-edited view', () => {
