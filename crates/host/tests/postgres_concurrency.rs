@@ -1336,10 +1336,12 @@ mod given_overlapping_replacements {
 mod given_concurrent_commits {
     use super::*;
 
-    /// Return `task` once a session on `database` waits for a row lock, as
-    /// `pg_locks` shows it, failing with its result if it finishes first.
+    /// Return `task`, described as `what`, once a session on `database`
+    /// waits for a row lock, as `pg_locks` shows it, failing with its result
+    /// if it finishes first.
     async fn waiting_on_a_row_lock<R: std::fmt::Debug>(
         database: &Fresh,
+        what: &str,
         mut task: JoinHandle<R>,
     ) -> JoinHandle<R> {
         // A row lock is waited for on the holder's transaction id, or on
@@ -1357,7 +1359,7 @@ mod given_concurrent_commits {
         .await;
         if !waited {
             panic!(
-                "the second Edit finished without waiting for a row lock: {:?}",
+                "{what} finished without waiting for a row lock: {:?}",
                 (&mut task).await
             );
         }
@@ -1405,6 +1407,7 @@ mod given_concurrent_commits {
         )]);
         let second_result = waiting_on_a_row_lock(
             &database,
+            "the second Edit",
             spawn(
                 &second,
                 |store| async move { store.commit(second_change).await },
