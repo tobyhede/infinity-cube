@@ -367,6 +367,22 @@ const typescriptHalvesOf = (source: string): string[] =>
 /** The TypeScript cases the tests of the Rust file `file` mark as their pairs. */
 const typescriptHalvesIn = (file: string): string[] => typescriptHalvesOf(readRepositoryFile(file));
 
+/** A `// TypeScript half:` mark: the Rust file holding it and the case it names. */
+interface HalfMark {
+  readonly file: string;
+  readonly name: string;
+}
+
+/** Each of `marks` naming no TypeScript-half exemption whose Rust half is the file holding it. */
+const strayHalves = (
+  marks: readonly HalfMark[],
+  exempt: Readonly<Record<string, PostgresExemption>>,
+): HalfMark[] =>
+  marks.filter(({ file, name }) => {
+    const exemption = exempt[name];
+    return exemption?.kind !== 'TypeScript half' || exemption.rustHalf !== file;
+  });
+
 /** Whether `exemption` carries its ticket, reason or decision. */
 const isExplained = (exemption: PostgresExemption): boolean => {
   switch (exemption.kind) {
@@ -1018,6 +1034,14 @@ describe('the Rust PostgreSQL repository', () => {
     ).toEqual([]);
   });
 
+  it('marks a TypeScript half only for a case exempt as one whose Rust half is the marking file', () => {
+    const marks = [...POSTGRES.files, ...POSTGRES.sharedFiles].flatMap((file) =>
+      typescriptHalvesIn(file).map((name) => ({ file, name })),
+    );
+    expect(marks).toHaveLength(3);
+    expect(strayHalves(marks, POSTGRES.exempt)).toEqual([]);
+  });
+
   it('gives each exemption its ticket, reason or decision', () => {
     const unexplained = Object.entries(POSTGRES.exempt).filter(
       ([, exemption]) => !isExplained(exemption),
@@ -1455,6 +1479,28 @@ describe('the PostgreSQL port check', () => {
       'above a tokio test',
       'the second mark above it',
       'above a threaded tokio test',
+    ]);
+  });
+
+  it('finds a TypeScript half mark naming no TypeScript half, or one whose Rust half is another file', () => {
+    const exempt = {
+      paired: typescriptHalf('crates/host/tests/postgres_rows.rs'),
+      exempt: ownedElsewhere('rust-host 16'),
+    };
+    expect(
+      strayHalves(
+        [
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'paired' },
+          { file: 'crates/host/tests/postgres.rs', name: 'paired' },
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'exempt' },
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'gone' },
+        ],
+        exempt,
+      ),
+    ).toEqual([
+      { file: 'crates/host/tests/postgres.rs', name: 'paired' },
+      { file: 'crates/host/tests/postgres_rows.rs', name: 'exempt' },
+      { file: 'crates/host/tests/postgres_rows.rs', name: 'gone' },
     ]);
   });
 
