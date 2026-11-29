@@ -28,13 +28,14 @@ function camera() {
 interface Props {
   readonly editor: EditorToShow | undefined;
   readonly cap: typeof CAP | undefined;
+  readonly moving?: boolean;
 }
 
 function keepInView(flow: ReturnType<typeof camera>) {
   const initialProps: Props = { editor: undefined, cap: CAP };
   return renderHook(
-    ({ editor, cap }: Props) => {
-      useKeepEditorInView({ editor, cap, area: AREA, ...flow });
+    ({ editor, cap, moving = false }: Props) => {
+      useKeepEditorInView({ editor, cap, moving, area: AREA, ...flow });
     },
     { initialProps },
   );
@@ -82,6 +83,31 @@ describe('keeping an editor in view (ADR 0178)', () => {
     expect(flow.setViewport).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for a moving camera to come to rest, then pans from where it rests', () => {
+    const flow = camera();
+    const { rerender } = keepInView(flow);
+    rerender({
+      editor: { resourceId: RESOURCE, rect: { x: 100, y: 100, width: 300, height: 200 } },
+      cap: CAP,
+    });
+    rerender({ editor: PAST, cap: CAP });
+    // A zoom changes the cap on every frame of its move; a pan then would cut it short.
+    rerender({ editor: PAST, cap: { width: 850, height: 650 }, moving: true });
+    rerender({ editor: PAST, cap: { width: 800, height: 600 }, moving: true });
+    expect(flow.setViewport).not.toHaveBeenCalled();
+    rerender({ editor: PAST, cap: { width: 800, height: 600 }, moving: false });
+    expect(flow.setViewport.mock.calls).toEqual([[{ x: -148, y: -148, zoom: 1 }]]);
+  });
+
+  it('waits for a moving camera before panning to an edit that begins', () => {
+    const flow = camera();
+    const { rerender } = keepInView(flow);
+    rerender({ editor: PAST, cap: CAP, moving: true });
+    expect(flow.setViewport).not.toHaveBeenCalled();
+    rerender({ editor: PAST, cap: CAP, moving: false });
+    expect(flow.setViewport).toHaveBeenCalledTimes(1);
+  });
+
   it('pans again when another edit begins', () => {
     const flow = camera();
     const { rerender } = keepInView(flow);
@@ -123,11 +149,17 @@ describe('keeping an editor visible inside a Space Resource', () => {
     const drawn = Placement.fromEntries([[RESOURCE, { x: 200, y: 190, size: cap }]]);
     const { result, rerender } = renderHook(
       ({ editing }) =>
-        useEmbeddedEditorCamera(bounds, { x: 0, y: 0 }, camera, {
-          editors: editing ? new Map([[RESOURCE, {}]]) : new Map(),
-          drawnPlacement: drawn,
-          editorCap: cap,
-        }),
+        useEmbeddedEditorCamera(
+          bounds,
+          { x: 0, y: 0 },
+          camera,
+          {
+            editors: editing ? new Map([[RESOURCE, {}]]) : new Map(),
+            drawnPlacement: drawn,
+            editorCap: cap,
+          },
+          false,
+        ),
       {
         initialProps: { editing: true },
         wrapper: ({ children }) => (
