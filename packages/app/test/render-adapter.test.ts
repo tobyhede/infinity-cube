@@ -1279,6 +1279,25 @@ describe('render adapter', () => {
       ]);
     });
 
+    it('cannot widen a narrow editor on an axis whose cap is below Closed Size', () => {
+      const spy = authoringSpy({ mapPlacement: authored });
+      const store = createRenderAdapter(spy.authoring);
+      const resize = store.getState().resourceResize;
+      resize.drawEditors(new Map([[RESOURCE_B, { suggestedSize: { width: 120, height: 600 } }]]), {
+        width: 200,
+        height: 400,
+      });
+      resize.beginResize(RESOURCE_B);
+      resize.previewResize(RESOURCE_B, { width: 260, height: 350 });
+      expect(store.getState().resizeDraft?.placement.get(RESOURCE_B)?.size).toEqual({
+        width: 120,
+        height: 350,
+      });
+      resize.previewResize(RESOURCE_B, { width: 260, height: 400 });
+      resize.finishResize(RESOURCE_B);
+      expect(spy.completions).toEqual([]);
+    });
+
     it('stores nothing when an outward resize cannot change the drawn editor', () => {
       const large = Placement.fromEntries([
         [

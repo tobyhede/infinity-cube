@@ -11,3 +11,5 @@
 - [x] Preserve ADR 0182’s resize rules for stored dimensions, Closed Size and axes too small to resize. Returning both visible edges to their starting positions makes no Edit. Ordinary Resource resize still writes Display size.
 
 **TDD evidence:** The bottom-edge resize test first failed at authoring completion. A 220-pixel suggestion was passed as the Edit width despite the 260-pixel Closed Size. After the drawing module applied the floor to the result, all 68 render adapter tests passed.
+
+A later case started with a visible width of 120 pixels and a 200-pixel cap. The preview incorrectly widened to 200 pixels even though the cap was below Closed Size. The preview now keeps the 120-pixel width, and returning the height to its start makes no Edit. All 149 targeted tests passed.

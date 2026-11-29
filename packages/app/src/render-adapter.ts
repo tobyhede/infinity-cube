@@ -23,9 +23,9 @@ import {
   type RoutedEdgeData,
 } from '@project/react-flow-adapter';
 import {
-  cappedSize,
   EditorDrawing,
   editorResizeStart,
+  previewEditorSize,
   resizedEditorSize,
   type EditorResizeStart,
 } from './editor-drawing';
@@ -71,7 +71,7 @@ function drawResizeDraft(
   if (at === undefined) return null;
   const size = draft.requestedSize;
   if (size === undefined) return { ...draft, placement };
-  const drawn = draft.editor ? cappedSize(size, cap) : size;
+  const drawn = draft.editor ? previewEditorSize(draft.editor, size, cap) : size;
   return {
     ...draft,
     placement: Placement.place(placement, draft.resourceId, { ...at, size: drawn }),
@@ -559,7 +559,11 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
           if (draft.editor === undefined) {
             authoring.complete({ kind: 'resized-resource', resourceId, size: draft.requestedSize });
           } else {
-            const drawn = cappedSize(draft.requestedSize, get().editorDrawing.cap);
+            const drawn = previewEditorSize(
+              draft.editor,
+              draft.requestedSize,
+              get().editorDrawing.cap,
+            );
             const editSize = resizedEditorSize(draft.editor, drawn);
             if (editSize !== undefined)
               authoring.complete({ kind: 'resized-editor', resourceId, editSize });

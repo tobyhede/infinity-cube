@@ -15,7 +15,7 @@ const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boo
 const uncappedEditorSize = (at: ResourcePlacement, editor: EditorSizing): ResourceSize =>
   at.editSize ?? editor.suggestedSize ?? resourceSize(at);
 
-export function cappedSize(size: ResourceSize, cap?: ResourceSize): ResourceSize {
+function cappedSize(size: ResourceSize, cap?: ResourceSize): ResourceSize {
   return cap === undefined
     ? size
     : { width: Math.min(size.width, cap.width), height: Math.min(size.height, cap.height) };
@@ -33,6 +33,25 @@ export function editorResizeStart(
 ): EditorResizeStart | undefined {
   if (original === undefined || sizing === undefined) return undefined;
   return { initial: resourceSize(drawn), uncapped: uncappedEditorSize(original, sizing) };
+}
+
+/** A viewport smaller than Closed Size cannot offer a new length on that axis. */
+export function previewEditorSize(
+  start: EditorResizeStart,
+  requested: ResourceSize,
+  cap: ResourceSize | undefined,
+): ResourceSize {
+  if (cap === undefined) return requested;
+  return {
+    width:
+      cap.width < COLLAPSED_RESOURCE_SIZE.width
+        ? start.initial.width
+        : Math.min(requested.width, cap.width),
+    height:
+      cap.height < COLLAPSED_RESOURCE_SIZE.height
+        ? start.initial.height
+        : Math.min(requested.height, cap.height),
+  };
 }
 
 /** Preserve the uncapped size on each axis the gesture leaves visibly unchanged. */
