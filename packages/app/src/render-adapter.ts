@@ -29,7 +29,7 @@ import {
   resizedEditorSize,
   type EditorResizeStart,
 } from './editor-drawing';
-import type { SurfaceAuthoring } from './space-authoring';
+import type { Settle, SurfaceAuthoring } from './space-authoring';
 
 /**
  * The render adapter owns React Flow's transient projection. Space Authoring
@@ -740,15 +740,18 @@ export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAd
 
       const settledProjection = { ...projection, nodes };
       set({ projection: settledProjection, dragOrigins, selection });
-      const result = authoring.complete({ kind: 'settled-resource-movement', moved });
-      const current = get();
-      if (result.kind === 'completed' || result.kind === 'unchanged') {
-        const drawing = current.editorDrawing.acceptMoves(state.editorDrawing, moved.keys());
-        if (drawing !== current.editorDrawing) set({ editorDrawing: drawing });
-      } else if (current.projection === settledProjection && current.editorDrawing.editors.size) {
-        const drawn = current.editorDrawing.draw(authoring.mapPlacement());
-        set({ projection: restoreDrawnPositions(settledProjection, moved, drawn) });
-      }
+      const settle: Settle = (result) => {
+        const current = get();
+        if (result.kind !== 'refused') {
+          const drawing = current.editorDrawing.acceptMoves(state.editorDrawing, moved.keys());
+          if (drawing !== current.editorDrawing) set({ editorDrawing: drawing });
+        } else if (current.projection === settledProjection && current.editorDrawing.editors.size) {
+          const drawn = current.editorDrawing.draw(authoring.mapPlacement());
+          set({ projection: restoreDrawnPositions(settledProjection, moved, drawn) });
+        }
+      };
+      const result = authoring.complete({ kind: 'settled-resource-movement', moved }, settle);
+      if (result.kind !== 'queued') settle(result);
     },
 
     changeEdges: (changes) => {

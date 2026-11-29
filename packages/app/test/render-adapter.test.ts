@@ -16,6 +16,7 @@ import type {
   EdgeEligibility,
   EdgeProposal,
   SurfaceAuthoring,
+  Settle,
 } from '../src/space-authoring';
 
 import { completeDrag, moving, node, settled } from './render-adapter-fixtures';
@@ -700,6 +701,40 @@ describe('render adapter', () => {
       expect(drawn?.get(RESOURCE_C)?.x).toBe(350);
       if (restart) expect(drawn?.get(RESOURCE_B)?.x).toBeGreaterThan(350);
       else expect(drawn?.get(RESOURCE_B)?.x).toBe(350);
+    },
+  );
+
+  it.each([false, true])(
+    'handles a queued drop settling after the editor changes (edit restarted: %s)',
+    (restart) => {
+      const authored = Placement.fromEntries([
+        [RESOURCE_A, { x: 10, y: 20 }],
+        [RESOURCE_B, { x: 350, y: 20 }],
+      ]);
+      const spy = authoringSpy({ mapPlacement: authored });
+      let finishDrop: Settle | undefined;
+      const store = createRenderAdapter({
+        ...spy.authoring,
+        complete: (_completion, settle) => {
+          finishDrop = settle;
+          return { kind: 'queued' };
+        },
+      });
+      const { resourceResize: resize } = store.getState();
+      const editors = new Map([[RESOURCE_A, { suggestedSize: { width: 640, height: 360 } }]]);
+      resize.drawEditors(editors);
+      store.getState().syncProjection([node(RESOURCE_B, 730, 20)], []);
+      completeDrag(store, RESOURCE_B, 350, 20);
+
+      if (restart) {
+        resize.drawEditors(new Map());
+        resize.drawEditors(editors);
+      }
+      resize.drawEditors(editors, { width: 500, height: 300 });
+      finishDrop?.({ kind: 'completed' });
+
+      const drawn = store.getState().editorDrawing.draw(authored);
+      expect(drawn.get(RESOURCE_B)?.x).toBe(restart ? 590 : 350);
     },
   );
 
