@@ -1,6 +1,7 @@
 # A closing talk waits ten seconds for its last write, then asks the presenter
 
 Status: proposed
+Refined by: 0181
 Related: 0117, 0119, 0155, 0162
 
 ADR 0155 moved the desktop application onto the Rust host, running in the shell's own process, and said a window must not close on an Edit that is not on disk. It did not say what the shell does when that last write does not end: a folder on a stalled network share, a disk that has gone away, a write blocked by another program. Storage ST-122 restates what was built for that case without an ADR to source it. Review of the Rust host stack (pull request 493) asked for the rule to be decided, since it chooses between losing Edits and keeping a window open with no end, and a later change would otherwise re-litigate it. This records the rule as built and the alternatives it rejects.
