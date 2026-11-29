@@ -987,21 +987,19 @@ test('An editor draws its neighbours aside without storing it, and they return w
   await edit();
   await expect.poll(() => positionOf(neighbour)).toEqual({ x: 740, y: 300 });
   await selectResource(resource);
-  // The editor grows to its Edit size by animation, so the handle is measured
-  // once it has settled.
-  await resource.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-  });
-  const handle = await boxOf(
-    resource.locator('.react-flow__resize-control.handle.bottom.right'),
-    'resize control',
-  );
+  await expect.poll(() => editorRect(resource)).toEqual(EDIT_SIZE);
   // The status reads Persisted at the revision seeded before the resize, and
   // the resize adds exactly one revision.
   await expect(persistence).toHaveText('Persisted');
   await expect(persistence).toHaveAttribute('data-revision', revision);
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  const resizeControl = resource.locator('.react-flow__resize-control.handle.bottom.right');
+  await resizeControl.hover();
+  const handle = await boxOf(resizeControl, 'resize control');
   await page.mouse.down();
+  await expect(resource.locator('.rf-resource-node__inner')).toHaveAttribute(
+    'data-resizing',
+    'true',
+  );
   await page.mouse.move(handle.x + handle.width / 2 + 100, handle.y + handle.height / 2 + 40, {
     steps: 5,
   });
