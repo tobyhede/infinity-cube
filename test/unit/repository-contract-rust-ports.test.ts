@@ -49,10 +49,11 @@ const RUST_FILES = [
   ),
   ...filesUnder('crates/host/tests/repository_contract', (name) => name.endsWith('.rs')),
   'crates/host/tests/startup.rs',
-  // The PostgreSQL store's own tests port the TypeScript PostgreSQL files,
-  // which the PostgreSQL adapter below reads, not this list.
+  // The PostgreSQL store's module file and its module directory port the
+  // TypeScript PostgreSQL files, which the PostgreSQL adapter below reads, not
+  // this list.
   ...filesUnder('crates/host/src', (name) => name.endsWith('.rs')).filter(
-    (file) => !file.includes('/sql/postgres/'),
+    (file) => !file.includes('/sql/postgres/') && file !== 'crates/host/src/sql/postgres.rs',
   ),
   'crates/cli/tests/serve.rs',
 ];
@@ -790,12 +791,13 @@ const POSTGRES_SHARED_FILES = [
 const POSTGRES: Port = {
   name: 'the Rust PostgreSQL repository',
   table: filesUnder('crates/host/tests/repository_contract', (name) => name.endsWith('.rs')),
-  // Every `postgres*.rs` test binary and every file of the store's own module
-  // directory is read, so a new one needs no edit here.
+  // Every `postgres*.rs` test binary, the store's module file and every file
+  // of its module directory are read, so a new one needs no edit here.
   files: [
     ...filesUnder('crates/host/tests', (name) => /^postgres.*\.rs$/u.test(name)).filter(
       (file) => !file.includes('/postgres_support/') && !POSTGRES_SHARED_FILES.includes(file),
     ),
+    'crates/host/src/sql/postgres.rs',
     ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
   ],
   sharedFiles: POSTGRES_SHARED_FILES,
@@ -838,6 +840,7 @@ describe('the repository cases the Rust SQLite repository is held to', () => {
     expect(RUST_FILES).toContain('crates/host/src/sql.rs');
     expect(RUST_FILES).toContain('crates/host/tests/repository_contract/commits.rs');
     expect(RUST_FILES.filter((file) => file.includes('sqlite_support'))).toEqual([]);
+    expect(RUST_FILES.filter((file) => file.includes('/sql/postgres'))).toEqual([]);
   });
 });
 
@@ -973,6 +976,7 @@ describe('the Rust PostgreSQL repository', () => {
       ...filesUnder('crates', (name) => /postgres.*\.rs$/u.test(name)).filter((file) =>
         /^crates\/[^/]+\/tests\/[^/]+$/u.test(file),
       ),
+      'crates/host/src/sql/postgres.rs',
       ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
     ];
     expect(named).toContain('crates/host/src/sql/postgres/tests.rs');
