@@ -8,15 +8,18 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, reopened, synchronize, edited]
 
 # Nothing here writes to the repository, comments on a PR, or publishes.
 permissions:
   actions: read
   contents: read
 
-# A new push supersedes the run in flight for the same ref.
+# A new push supersedes the run in flight for the same ref. A pending run is
+# displaced by a newer one in its group even without cancel-in-progress, so
+# metadata-only edits get a separate group and never cancel or displace full CI.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event.action == 'edited' && !(github.base_ref == 'main' && github.event.changes.base.ref.from != '') && '-metadata' || '' }}
   cancel-in-progress: true
 
 env:
@@ -32,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
-      should_skip: ${{ steps.skip-check.outputs.should_skip }}
+      should_skip: ${{ steps.verify-gate.outputs.should_skip }}
     steps:
       # This action compares Git tree objects rather than commit SHAs, so a
       # clean merge, rebase or squash can reuse PR CI only when it produced the
@@ -46,6 +49,29 @@ jobs:
           concurrent_skipping: never
           do_not_skip: '["pull_request", "workflow_dispatch", "schedule", "merge_group"]'
           skip_after_successful_duplicate: 'true'
+      # The duplicate action judges a run by its overall conclusion and reports
+      # only the newest match. A metadata edit's run concludes `success` on the
+      # same tree without running any job, so it can hide an older full run.
+      # Reuse only when some successful run on this tree has a successful
+      # `CI passed` job. Like the action, read only the newest 100 runs. A
+      # failed lookup leaves `should_skip` empty.
+      - name: Confirm a run on this tree passed its gate
+        id: verify-gate
+        if: steps.skip-check.outputs.should_skip == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+        run: |
+          set -o pipefail
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&per_page=100" |
+            jq -r --arg tree "$TREE" '.workflow_runs[] | select(.head_commit.tree_id == $tree) | .id') || exit 0
+          for run in $runs; do
+            if gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest" |
+              jq -es 'any(.[].jobs[]; .name == "CI passed" and .conclusion == "success")' > /dev/null; then
+              echo 'should_skip=true' >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
 
   static-checks:
     needs: reuse-pr-ci
@@ -54,10 +80,12 @@ jobs:
     # a condition here at all. `!cancelled()` rather than `always()` because the
     # two differ in exactly one case and `cancel-in-progress` above makes that
     # case routine: under `always()` a superseded run cancels and then starts
-    # these jobs anyway, and the `ci` gate below reads five cancelled results
-    # and reports a red *CI passed*. The four jobs after this one carry the
-    # same condition for the same reason.
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    # these jobs anyway, and the `ci` gate below reads cancelled results and
+    # reports a red *CI passed*. The edit check admits a retarget to main only
+    # when the payload includes the old base branch name. A title or body edit
+    # has no changes.base.ref.from. Every job after this one carries the same
+    # condition for the same reasons.
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # `pnpm verify` is one serial chain of nine commands with very uneven
@@ -148,7 +176,7 @@ jobs:
 
   coverage:
     needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The last two commands of `pnpm verify`, and the whole of this job. Read
@@ -185,7 +213,7 @@ jobs:
 
   postgres:
     needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     # A cold cache compiles the Rust CLI before its restart proof.
     timeout-minutes: 30
@@ -296,7 +324,7 @@ jobs:
 
   sqlite:
     needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     # A cold cache compiles the Rust CLI before its restart proof.
     timeout-minutes: 30
@@ -385,7 +413,7 @@ jobs:
 
   e2e:
     needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Three shards, and the number is arithmetic rather than taste. The suite is
@@ -535,7 +563,7 @@ jobs:
   ladle-mount:
     name: Ladle and Mount
     needs: reuse-pr-ci
-    if: ${{ !cancelled() && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     # Leave five minutes beyond the two step timeouts for setup and reports.
     timeout-minutes: 35
@@ -601,7 +629,7 @@ jobs:
     # from `main`, so a skipped run here would leave `main` with no cache and
     # every new pull request compiling the shell's tree from nothing.
     # The gate below still passes on the reused result.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Cargo workspace at the repository root: `crates/intake`, `crates/host`,
@@ -741,7 +769,7 @@ jobs:
     needs: reuse-pr-ci
     # Same condition as `rust`, so a push to `main` still fills this job's
     # cache.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -820,7 +848,7 @@ jobs:
     needs: reuse-pr-ci
     # Same condition as `rust`, so a push to `main` still fills this job's
     # cache.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && (github.event_name == 'push' || needs.reuse-pr-ci.outputs.should_skip != 'true') }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -860,10 +888,12 @@ jobs:
       - run: cargo nextest run --locked --no-fail-fast -p intake -p host -p http-conformance -p infinity-cube
 
   ci:
-    name: CI passed
+    # GitHub accepts skipped jobs as required checks, so a metadata edit
+    # must not publish a skipped check under the required name.
+    name: ${{ (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && 'CI passed' || 'PR metadata edit (no CI)' }}
     needs:
       [reuse-pr-ci, static-checks, coverage, postgres, sqlite, e2e, ladle-mount, rust, crap-rust]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
