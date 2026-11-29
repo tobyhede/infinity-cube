@@ -68,6 +68,10 @@ Each of #573–#577 built one of the parity audit's tickets in `.scratch/rust-po
 
 - [x] `packages/app/e2e/editing.spec.ts:857`, "An Edit size larger than the canvas draws capped and in view, and stays stored" (from #551), failed in e2e shard 1 on #562, #572 and #571 on 2026-11-29: the poll at `:910-913` (at `f681841c`) waits 5 s for the drawn size to grow and times out. It failed all three attempts on #572's first run and passed on a re-run each time; `main`'s own run passed it. Find why the size sometimes does not grow within the poll.
 
+### Found by the mutant re-run at `72159dad`
+
+- [ ] Mutants A07 and A08 in `.scratch/rust-postgresql-parity-audit/mutants.md` are killed only when the whole `postgres` and `postgres_concurrency` binaries run together, through tests timing out. The one test each row names (`postgres` › `contract::commits::answers_a_stale_revision_on_the_aggregate_path_as_a_conflict` for A07, `contract::broken::replaces_an_invalid_aggregate` for A08) passes with its mutant applied. Find why, and add a test whose own assertion fails under each mutant.
+
 ### Not taken
 
 - CodeRabbit's "Verification Evidence" check on #570–#577 asks for local `pnpm verify` and `pnpm e2e` output. AGENTS.md hands the full suite to CI, and each PR merged on a green `CI passed`.
@@ -95,3 +99,4 @@ Left open:
 
 - The origin taking missing URL parts from `PG*` variables (G6) is a product decision. Recommendation: keep it, since the key should name the database actually connected to.
 - Ticket 15's last criterion waits on `.scratch/start-window/issues/03-reopen-recent-spaces-at-launch.md`.
+- Mutants A07 and A08 are killed only by timeouts across whole binaries; no test's own assertion kills either (see the section above).
