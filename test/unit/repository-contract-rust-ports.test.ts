@@ -49,10 +49,11 @@ const RUST_FILES = [
   ),
   ...filesUnder('crates/host/tests/repository_contract', (name) => name.endsWith('.rs')),
   'crates/host/tests/startup.rs',
-  // The PostgreSQL store's own tests port the TypeScript PostgreSQL files,
-  // which the PostgreSQL adapter below reads, not this list.
+  // The PostgreSQL store's module file and its module directory port the
+  // TypeScript PostgreSQL files, which the PostgreSQL adapter below reads, not
+  // this list.
   ...filesUnder('crates/host/src', (name) => name.endsWith('.rs')).filter(
-    (file) => !file.includes('/sql/postgres/'),
+    (file) => !file.includes('/sql/postgres/') && file !== 'crates/host/src/sql/postgres.rs',
   ),
   'crates/cli/tests/serve.rs',
 ];
@@ -354,14 +355,34 @@ const typescriptHalf = (rustHalf: string): PostgresExemption => ({
 /**
  * A Rust test's `// TypeScript half: <name>` line, naming the TypeScript case
  * it pairs with, counted only where a test attribute follows its run of such
- * lines, so the mark goes with the test.
+ * lines, so the mark goes with the test. The attribute may carry an argument
+ * list, as `#[tokio::test(flavor = "multi_thread")]` does.
  */
 const TYPESCRIPT_HALF =
-  /^\s*\/\/ TypeScript half: (.+)$(?=(?:\n\s*\/\/ TypeScript half: .+$)*\n\s*#\[(?:tokio::)?test\])/gmu;
+  /^\s*\/\/ TypeScript half: (.+)$(?=(?:\n\s*\/\/ TypeScript half: .+$)*\n\s*#\[(?:tokio::)?test(?:\([^)\n]*\))?\])/gmu;
+
+/** The TypeScript cases the tests in `source`, a Rust file's text, mark as their pairs. */
+const typescriptHalvesOf = (source: string): string[] =>
+  [...source.matchAll(TYPESCRIPT_HALF)].map((match) => match[1] ?? '');
 
 /** The TypeScript cases the tests of the Rust file `file` mark as their pairs. */
-const typescriptHalvesIn = (file: string): string[] =>
-  [...readRepositoryFile(file).matchAll(TYPESCRIPT_HALF)].map((match) => match[1] ?? '');
+const typescriptHalvesIn = (file: string): string[] => typescriptHalvesOf(readRepositoryFile(file));
+
+/** A `// TypeScript half:` mark: the Rust file holding it and the case it names. */
+interface HalfMark {
+  readonly file: string;
+  readonly name: string;
+}
+
+/** Each of `marks` naming no TypeScript-half exemption whose Rust half is the file holding it. */
+const strayHalves = (
+  marks: readonly HalfMark[],
+  exempt: Readonly<Record<string, PostgresExemption>>,
+): HalfMark[] =>
+  marks.filter(({ file, name }) => {
+    const exemption = exempt[name];
+    return exemption?.kind !== 'TypeScript half' || exemption.rustHalf !== file;
+  });
 
 /** Whether `exemption` carries its ticket, reason or decision. */
 const isExplained = (exemption: PostgresExemption): boolean => {
@@ -770,12 +791,13 @@ const POSTGRES_SHARED_FILES = [
 const POSTGRES: Port = {
   name: 'the Rust PostgreSQL repository',
   table: filesUnder('crates/host/tests/repository_contract', (name) => name.endsWith('.rs')),
-  // Every `postgres*.rs` test binary and every file of the store's own module
-  // directory is read, so a new one needs no edit here.
+  // Every `postgres*.rs` test binary, the store's module file and every file
+  // of its module directory are read, so a new one needs no edit here.
   files: [
     ...filesUnder('crates/host/tests', (name) => /^postgres.*\.rs$/u.test(name)).filter(
       (file) => !file.includes('/postgres_support/') && !POSTGRES_SHARED_FILES.includes(file),
     ),
+    'crates/host/src/sql/postgres.rs',
     ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
   ],
   sharedFiles: POSTGRES_SHARED_FILES,
@@ -818,6 +840,7 @@ describe('the repository cases the Rust SQLite repository is held to', () => {
     expect(RUST_FILES).toContain('crates/host/src/sql.rs');
     expect(RUST_FILES).toContain('crates/host/tests/repository_contract/commits.rs');
     expect(RUST_FILES.filter((file) => file.includes('sqlite_support'))).toEqual([]);
+    expect(RUST_FILES.filter((file) => file.includes('/sql/postgres'))).toEqual([]);
   });
 });
 
@@ -953,6 +976,7 @@ describe('the Rust PostgreSQL repository', () => {
       ...filesUnder('crates', (name) => /postgres.*\.rs$/u.test(name)).filter((file) =>
         /^crates\/[^/]+\/tests\/[^/]+$/u.test(file),
       ),
+      'crates/host/src/sql/postgres.rs',
       ...filesUnder('crates/host/src/sql/postgres', (name) => name.endsWith('.rs')),
     ];
     expect(named).toContain('crates/host/src/sql/postgres/tests.rs');
@@ -1012,6 +1036,14 @@ describe('the Rust PostgreSQL repository', () => {
           !typescriptHalvesIn(rustHalf).includes(name),
       ),
     ).toEqual([]);
+  });
+
+  it('marks a TypeScript half only for a case exempt as one whose Rust half is the marking file', () => {
+    const marks = [...POSTGRES.files, ...POSTGRES.sharedFiles].flatMap((file) =>
+      typescriptHalvesIn(file).map((name) => ({ file, name })),
+    );
+    expect(marks).toHaveLength(3);
+    expect(strayHalves(marks, POSTGRES.exempt)).toEqual([]);
   });
 
   it('gives each exemption its ticket, reason or decision', () => {
@@ -1429,6 +1461,51 @@ describe('the PostgreSQL port check', () => {
     expect(isExplained(ownedElsewhere('rust-postgresql-store 10: the restart proof'))).toBe(true);
     expect(isExplained(ownedElsewhere('ticket 10: the restart proof'))).toBe(false);
     expect(isExplained(ownedElsewhere('rust-host: no number'))).toBe(false);
+  });
+
+  it('reads a TypeScript half mark above a test attribute, with or without arguments', () => {
+    const source = [
+      '// TypeScript half: above a test',
+      '#[test]',
+      'fn a() {}',
+      '// TypeScript half: above a tokio test',
+      '// TypeScript half: the second mark above it',
+      '#[tokio::test]',
+      'async fn b() {}',
+      '// TypeScript half: above a threaded tokio test',
+      '#[tokio::test(flavor = "multi_thread", worker_threads = 2)]',
+      'async fn c() {}',
+      '// TypeScript half: above no test',
+      'fn d() {}',
+    ].join('\n');
+    expect(typescriptHalvesOf(source)).toEqual([
+      'above a test',
+      'above a tokio test',
+      'the second mark above it',
+      'above a threaded tokio test',
+    ]);
+  });
+
+  it('finds a TypeScript half mark naming no TypeScript half, or one whose Rust half is another file', () => {
+    const exempt = {
+      paired: typescriptHalf('crates/host/tests/postgres_rows.rs'),
+      exempt: ownedElsewhere('rust-host 16'),
+    };
+    expect(
+      strayHalves(
+        [
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'paired' },
+          { file: 'crates/host/tests/postgres.rs', name: 'paired' },
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'exempt' },
+          { file: 'crates/host/tests/postgres_rows.rs', name: 'gone' },
+        ],
+        exempt,
+      ),
+    ).toEqual([
+      { file: 'crates/host/tests/postgres.rs', name: 'paired' },
+      { file: 'crates/host/tests/postgres_rows.rs', name: 'exempt' },
+      { file: 'crates/host/tests/postgres_rows.rs', name: 'gone' },
+    ]);
   });
 
   it('finds a binary running the repository table only on a line of its own', () => {

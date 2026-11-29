@@ -586,3 +586,7 @@ PR #582 adds CI artifacts from the first successful attempt of each push run on 
 ## The desktop shell keeps no `sslpassword` (29 November 2026)
 
 PR #583 drops the `sslpassword` parameter, the passphrase of an encrypted client key, from the URL the desktop shell shows, keeps and connects with (ST-121). [ADR 0181](../../adr/0181-the-desktop-application-opens-a-space-window-on-a-sqlite-file-or-a-postgresql-database.md) decides that the shell stores no secret and names the user-info password and the `password` parameter; `sslpassword` is detail it does not name, so ST-121 records it. No ADR changes.
+
+## The PostgreSQL origin key's encoding (29 November 2026)
+
+ST-121 now states how the desktop shell spells a PostgreSQL database's identity before hashing it into the origin key: `user@host:port/database`, with the user, host and database each percent-encoded as `application/x-www-form-urlencoded` encodes a value (`packages/desktop/src-tauri/src/database.rs`, held by `src/database/tests.rs` › `given_a_postgresql_url` › `spells_its_identity_so_that_no_two_identities_share_a_key`). [ADR 0181](../../adr/0181-the-desktop-application-opens-a-space-window-on-a-sqlite-file-or-a-postgresql-database.md) names the parts of the key and gives no encoding; the encoding is detail it does not decide, so ST-121 records it. No ADR changes.
