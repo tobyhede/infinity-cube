@@ -96,6 +96,8 @@ interface SourceEditedWords {
     readonly source: string;
     /** The note where the text cannot be read, as `This text cannot be read.` */
     readonly content: string;
+    /** The refusal where Edit cannot read the text, as `This text cannot be read, so it cannot be edited.` */
+    readonly uneditable: string;
     /** The status where a Save failed rather than being refused, as `The text could not be saved.` */
     readonly unsaved: string;
   };
@@ -147,10 +149,6 @@ const UNREAD = 'Reading it failed.';
 
 /** What a failed Save's status says after the plugin's words. */
 const DRAFT_KEPT = 'Your draft is kept; Save again to retry.';
-
-/** The refusal when Edit cannot read the source of a Closed Resource: the plugin's note, continued. */
-const uneditable = (unreadable: string): string =>
-  `${unreadable.replace(/\.$/u, '')}, so it cannot be edited.`;
 
 /** Read source for display while Open or for editing while Closed, reusing known text. */
 function useText(
@@ -230,15 +228,13 @@ const createKnownText = (): KnownText => {
 
 /**
  * How Open content is drawn from the text: at once, in the render that has
- * the text, or later, by work the plugin hands over.
+ * the text, where `atOnce` answers, and otherwise later, by `draw`. Without
+ * `draw`, `atOnce` answers every text.
  */
-type Drawer<D> =
-  | { readonly at: 'once'; readonly draw: (text: string) => D }
-  | {
-      readonly at: 'later';
-      readonly atOnce: ((text: string) => D | undefined) | undefined;
-      readonly draw: (text: string, at: SourceDrawAt) => Promise<D>;
-    };
+interface Drawer<D> {
+  readonly atOnce: (text: string) => D | undefined;
+  readonly draw?: ((text: string, at: SourceDrawAt) => Promise<D>) | undefined;
+}
 
 /**
  * The colour scheme `element` is drawn in: its computed `color-scheme`, and
@@ -295,8 +291,8 @@ const DRAWING = { state: 'drawing' } as const;
 
 /**
  * Open content for `text` in `scheme`, or `null` while there is no text to
- * draw. A drawer that draws at once answers in the same render, as one that
- * draws later does for a text its `atOnce` answers. Otherwise it is run after the render, laid out in the element `scratch`
+ * draw. For a text `atOnce` answers, that answer is drawn in the same render.
+ * Otherwise `draw` is run after the render, laid out in the element `scratch`
  * holds; what it last drew is kept, so a text and scheme it drew are not
  * drawn again however often the content stops being wanted. A failure is
  * shown but not kept: once the content is not wanted it is forgotten, and
@@ -313,22 +309,22 @@ function useDrawing<D>(
   const [failed, setFailed] = useState<Drawn<SourceDrawing<D>> | null>(null);
   if (text === null && failed !== null) setFailed(null);
   const keptNow = text === null ? null : drawnFrom(kept, text, scheme);
-  const atOnce =
-    text === null ? undefined : drawer.at === 'once' ? drawer.draw(text) : drawer.atOnce?.(text);
+  const atOnce = text === null ? undefined : drawer.atOnce(text);
   const drawnAtOnce = atOnce !== undefined;
+  const { draw } = drawer;
   useEffect(() => {
-    if (text === null || drawer.at === 'once' || drawnAtOnce || keptNow !== null) return undefined;
+    if (text === null || draw === undefined || drawnAtOnce || keptNow !== null) return undefined;
     const container = scratch.current;
     if (container === null) return undefined;
     let live = true;
-    const draw = async (): Promise<SourceDrawing<D>> => {
+    const drawNow = async (): Promise<SourceDrawing<D>> => {
       try {
-        return { state: 'drawn', drawn: await drawer.draw(text, { scheme, scratch: container }) };
+        return { state: 'drawn', drawn: await draw(text, { scheme, scratch: container }) };
       } catch (error) {
         return { state: 'failed', error };
       }
     };
-    void draw().then((drawing) => {
+    void drawNow().then((drawing) => {
       if (!live) return;
       const next = { text, scheme, drawing };
       if (drawing.state === 'drawn') setKept(next);
@@ -337,7 +333,7 @@ function useDrawing<D>(
     return () => {
       live = false;
     };
-  }, [text, scheme, drawer, scratch, drawnAtOnce, keptNow]);
+  }, [text, scheme, draw, scratch, drawnAtOnce, keptNow]);
   if (text === null) return null;
   if (atOnce !== undefined) return { state: 'drawn', drawn: atOnce };
   return keptNow ?? drawnFrom(failed, text, scheme) ?? DRAWING;
@@ -367,7 +363,7 @@ const fill: CSSProperties = {
 };
 
 /** A 14px rail glyph of Lucide's path data, hidden from assistive technology as every rail glyph is. */
-function RailGlyph({
+export function RailGlyph({
   strokeWidth = 2,
   children,
 }: {
@@ -407,7 +403,7 @@ const SaveIcon = () => (
   </RailGlyph>
 );
 
-/** Lucide's `X` at stroke width 3, as the Markdown and Mermaid rails draw it. */
+/** Lucide's `X` at stroke width 3. */
 const CancelIcon = () => (
   <RailGlyph strokeWidth={3}>
     <path d="M18 6 6 18" />
@@ -480,7 +476,7 @@ function sourceEditedView<
     const root = useRef<HTMLDivElement | null>(null);
     const scratch = useRef<HTMLDivElement | null>(null);
     // Only a drawing drawn later is drawn in a scheme, so only its view reads one.
-    const scheme = useScheme(root, drawer.at === 'later');
+    const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
     const claim = editing?.claim;
@@ -510,7 +506,7 @@ function sourceEditedView<
     const answerEdit = useCallback(
       (answer: TextAnswer) => {
         setEditRead(null);
-        if (answer.state === 'refused') setRefusal(uneditable(names.content));
+        if (answer.state === 'refused') setRefusal(names.uneditable);
         else startEdit(answer.text);
       },
       [startEdit],
@@ -701,7 +697,7 @@ function sourceEditedView<
         >
           <Title />
         </div>
-        {drawer.at === 'later' && (
+        {drawer.draw !== undefined && (
           <div
             // Where `draw` lays its drawing out: unseen, in the rect's own
             // fonts, and never the document body, which it would grow.
@@ -812,13 +808,13 @@ export function defineSourceEditedView<
       ? sourceEditedView<C, M, string>({
           kindName: plugin.name,
           words: inputs,
-          drawer: { at: 'once', draw: (text) => text },
+          drawer: { atOnce: (text) => text },
           Drawn: inputs.Drawn,
         })
       : sourceEditedView<C, M, D>({
           kindName: plugin.name,
           words: inputs,
-          drawer: { at: 'later', atOnce: inputs.drawAtOnce, draw: inputs.draw },
+          drawer: { atOnce: inputs.drawAtOnce ?? (() => undefined), draw: inputs.draw },
           Drawn: inputs.Drawn,
         });
   return definePluginView(plugin, { View, Glyph: inputs.Glyph, creates });
