@@ -4,20 +4,22 @@ The Rust PostgreSQL store's mutation audit: `cargo-mutants` over the SQL reposit
 
 ## Running `cargo-mutants`
 
-`cargo-mutants` 27.1.0, read from `.cargo/mutants.toml`, which names the three files it mutates (`crates/host/src/sql.rs`, `crates/host/src/sql/postgres.rs`, `crates/host/src/commit.rs`), the test binaries it builds and the nextest filter it runs. The tests are every PostgreSQL test (each `postgres*` test file of `host`, ignored or not, and the CLI's `serve_postgres`) and the library unit tests of the files it mutates (`sql::tests`, the concurrency seam's; `sql::postgres::tests`; `commit::tests`).
+`cargo-mutants` 27.1.0, pinned by `scripts/mutants-rust-postgres.sh`, which runs it, and read from `.cargo/mutants.toml`, which names the three files it mutates (`crates/host/src/sql.rs`, `crates/host/src/sql/postgres.rs`, `crates/host/src/commit.rs`), the test binaries it builds and the nextest filter it runs. The tests are every PostgreSQL test (each `postgres*` test file of `host`, ignored or not, and the CLI's `serve_postgres`) and the library unit tests of the files it mutates (`sql::tests`, the concurrency seam's; `sql::postgres::tests`; `commit::tests`).
 
-It needs a PostgreSQL server whose role may create databases and roles, as the `rust` CI job's does, with password login so the misconfiguration cases can tell a wrong password from a right one. From the repository root:
+It needs a PostgreSQL server whose role may create databases and roles, as the `rust` CI job's does, with password login so the misconfiguration cases can tell a wrong password from a right one:
 
 ```sh
 INFINITY_CUBE_POSTGRES_TEST_URL=postgres://<role>:<password>@127.0.0.1:<port>/postgres \
-CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 \
-  cargo mutants --in-place --minimum-test-timeout 240
+  scripts/mutants-rust-postgres.sh
 ```
+
+The script runs, from the repository root, `cargo mutants --in-place --minimum-test-timeout 240` with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0`, passing on any arguments it is given (`-F <regex>` to run some mutants only). It refuses to run when `INFINITY_CUBE_POSTGRES_TEST_URL` is unset, or when `cargo mutants --version` is not `cargo-mutants 27.1.0`. The version lives in the script because the tool runs in no CI job, so it has no place beside `CARGO_LLVM_COV_VERSION` and `CARGO_CRAP_VERSION` in `.github/workflows/ci.yml`, and the repository has no `mise.toml` or `.tool-versions`.
 
 - `--in-place` mutates the working tree, so nothing else may edit it while the run lasts, and an interrupted run can leave one mutant applied: `git diff crates/host/src` before going on. Without it, `cargo-mutants` copies the tree and builds a target directory per job, which needs several gigabytes of free disk per job.
 - The three `CARGO_*` variables build without debug information or incremental state, which keeps the target directory near 600 MB. A build that runs out of disk is scored unviable, not caught, so check `mutants.out/unviable.txt` against `rustc`'s own unviable mutants before trusting it.
 - `--minimum-test-timeout 240` gives a mutant that makes a lock wait forever four minutes before it is scored a timeout. A run takes about 55 seconds unmutated.
-- With `mise`, `mise exec cargo:cargo-mutants@27.1.0 -- cargo mutants …` runs the pinned version without installing it.
+- With `mise` on the PATH, the script runs `mise exec cargo:cargo-mutants@27.1.0 -- cargo mutants …`, which installs that version into mise's own tools if it is missing and changes no global default. Without `mise`, install it with `cargo install cargo-mutants --locked --version 27.1.0`.
+- `.cargo/mutants.toml` differs from ticket 13 in two ways. The ticket asked for `--run-ignored only`; the config runs `--run-ignored=all`, because no test in `sql::tests` or `sql::postgres::tests`, which the ticket names, is ignored, so `only` would run none of them. The ticket named no test of `commit.rs`, which it asked to mutate; the config runs `commit::tests` too, because the tests that kill `commit.rs`'s survivors of the audit's run are in `commit::tests` ("The survivors" below), and no PostgreSQL test killed them in that run.
 - The config names the CLI's package in `additional_cargo_args` (`--package=infinity-cube`) rather than in `test_package`. The audit's commit said `test_package` was not passed to the build in 27.1.0; it did not record how that was found. On 2026-11-28, checked with a copy of `.cargo/mutants.toml` that set `test_package = ["host", "infinity-cube"]` and dropped `--package=infinity-cube`, run as `cargo mutants --config <copy> --in-place --check --baseline skip -F 'replace rejection -> CommitResult with Default::default'`, the logged `cargo check --tests` did carry `--package=infinity-cube@0.1.0-preview.1`. That covers `--check` only, not the `cargo test --no-run` build of a full run, so the config keeps the CLI in `additional_cargo_args`.
 
 Output goes to the ignored `mutants.out/`.
@@ -31,6 +33,15 @@ Run on 2026-11-28 with `cargo-mutants` 27.1.0 against PostgreSQL 14.19, at `6ac8
 ```
 
 Two of the 195 unviable mutants were not: the disk filled while their tests were being linked (`No space left on device` in their logs). Run again alone, both were caught: `commit.rs` `request_refusal` answering `None`, and `sql.rs` `set_probe` doing nothing. Every other unviable mutant is a type error `rustc` refuses, such as `Outcome::new(None)`, which `Outcome`, a `Result`, has no constructor for. So the run's answer is 16 missed, 155 caught, 193 unviable, and no timeouts.
+
+### PostgreSQL 14.19 rather than 17.5
+
+Ticket 13 names Compose's server, `postgres:17.5` (`compose.yaml`), which CI's `rust` job runs every PostgreSQL test against. This run, the hand mutants below marked as run on 14.19, and the parity audit's mutants (`.scratch/rust-postgresql-parity-audit/mutants.md`, at `32d316f3` and re-run at `b123bfb6` on 2026-11-29) used a local PostgreSQL 14.19 cluster, because Docker was not available. No mutant has been run on 17.5. They are taken as equivalent for these tests, on two grounds:
+
+- What the tests and the store depend on did not change between 14 and 17 by the major-release notes. The tests depend on `READ COMMITTED` taking a new snapshot per statement and re-checking a row a `FOR UPDATE` waited on; `REPEATABLE READ` and `SERIALIZABLE` failing `40001` on a concurrent update; `FOR UPDATE` and `FOR SHARE` conflicts and deadlock detection (`40P01`); transaction-scoped advisory locks (`pg_advisory_xact_lock`, `pg_advisory_xact_lock_shared`); `INSERT … ON CONFLICT`; `23505` aborting the transaction; triggers raising errors; and the SQLSTATEs `classify` reads. The release notes of [15.0](https://www.postgresql.org/docs/release/15.0/), [16.0](https://www.postgresql.org/docs/release/16.0/) and [17.0](https://www.postgresql.org/docs/release/17.0/), read on 2026-11-29, have no item changing row locking, isolation levels, advisory locks, deadlock detection, `ON CONFLICT` or SQLSTATEs. Items near them that do not touch what the tests use: 15.0 removes `PUBLIC`'s `CREATE` on the `public` schema for new databases, which CI's 17.5 run below passes with, 15.0 adds `MERGE` and `UNIQUE NULLS NOT DISTINCT`, 16.0 forbids `NULLS NOT DISTINCT` on primary keys, and 17.0 removes `old_snapshot_threshold` and relabels `pgrowlocks`' lock modes. The minor-release notes after 14.19 and up to 17.5 were not read.
+- The same tests pass unmutated on 17.5. CI's `rust` job at `f681841c` (run 46228953101), whose `crates/` is the same as `b123bfb6`'s, ran every ignored test of the `postgres*` binaries and `serve_postgres` on `postgres:17.5-bookworm` at the digest `compose.yaml` pins, and all passed, among them the seven tests the parity audit's re-run names. That shows the tests hold the unmutated store on 17.5; it does not show a mutant fails them there.
+
+A mutant whose kill depends on timing, rather than on the behaviour above, could still differ between the two servers. Running the audit on 17.5 settles it.
 
 ### The survivors
 
@@ -123,7 +134,7 @@ Each is an edit to `test/unit/repository-contract-rust-ports.test.ts` or the cas
 
 ### 06, the contract on PostgreSQL (PR #561)
 
-Applied to `crates/host/src/sql/postgres.rs` (and, for the last, `sql.rs`) and run against the whole `postgres` binary on PostgreSQL 14.19.
+Applied to `crates/host/src/sql/postgres.rs` (and, for the last, `sql.rs`) and run against the whole `postgres` binary on PostgreSQL 14.19 ("PostgreSQL 14.19 rather than 17.5" above).
 
 | Mutant | Killed by |
 | --- | --- |
