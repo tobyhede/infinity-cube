@@ -24,6 +24,8 @@ export function useEmbeddedEditorCamera(
   absolute: MapPosition,
   authored: Camera,
   rendering: Pick<CanvasRendering, 'drawnPlacement' | 'editors' | 'editorCap'>,
+  /** That the canvas camera is part-way through a move (`useCameraMoving`). */
+  moving: boolean,
 ) {
   const zoom = useStore((flow) => flow.transform[2]);
   const width = useStore((flow) => flow.width);
@@ -100,6 +102,7 @@ export function useEmbeddedEditorCamera(
   useKeepEditorInView({
     editor: editorInFlow,
     cap: rendering.editorCap,
+    moving,
     area,
     getViewport,
     setViewport,

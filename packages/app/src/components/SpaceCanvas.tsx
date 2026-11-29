@@ -113,6 +113,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { visibleCanvasCap } from '../visible-canvas-cap';
+import { useCameraMoving } from '../camera-moving';
 import { editorToShow, useKeepEditorInView } from '../keep-editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
@@ -586,7 +587,8 @@ export function SpaceCanvas({
   /**
    * The camera pans the least distance that shows an editor when an edit
    * begins and when the cap changes, never when a resize or a drag changes its
-   * rect (ADR 0178, `panToEditor`). The rect and the cap are the ones the
+   * rect (ADR 0178, `panToEditor`), and only once the camera is at rest, so the
+   * pan never cuts a zoom short. The rect and the cap are the ones the
    * render adapter draws at, so both describe the same drawing.
    */
   const editorShown = useMemo(
@@ -597,9 +599,11 @@ export function SpaceCanvas({
     () => ({ width: flowWidth, height: flowHeight }),
     [flowWidth, flowHeight],
   );
+  const cameraMotion = useCameraMoving(getViewport);
   useKeepEditorInView({
     editor: editorShown,
     cap: drawnEditorCap,
+    moving: cameraMotion.moving,
     area: flowArea,
     getViewport,
     setViewport,
@@ -1809,6 +1813,8 @@ export function SpaceCanvas({
         onConnectStart={onEmbeddedConnectStart}
         onConnectEnd={onEmbeddedConnectEnd}
         isValidConnection={isEmbeddedConnectionValid}
+        onMoveStart={cameraMotion.onMoveStart}
+        onMoveEnd={cameraMotion.onMoveEnd}
         onMouseMove={trackPointer}
         onMouseLeave={forgetPointer}
         onPaste={onPaste}
@@ -1924,6 +1930,7 @@ export function SpaceCanvas({
               drawnAbsolute={request.drawnAbsolute}
               tiltCenter={request.tiltCenter}
               publish={publishEmbedded}
+              cameraMoving={cameraMotion.moving}
             />
           ),
         )}

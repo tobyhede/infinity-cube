@@ -850,9 +850,9 @@ test('an Edit size written on one Map is not drawn on another Map that places th
 
 /**
  * An Edit size larger than the visible canvas is drawn capped at it, less a
- * margin, and stays stored as it was; zooming out draws more of it, and the
- * camera pans the least distance that shows the editor, which is no Edit
- * (ADR 0178).
+ * margin, and stays stored as it was; zooming out takes the control's whole
+ * step and draws more of it, and once the camera rests it pans the least
+ * distance that shows the editor, which is no Edit (ADR 0178, ADR 0182).
  */
 test('An Edit size larger than the canvas draws capped and in view, and stays stored', async ({
   page,
@@ -899,14 +899,25 @@ test('An Edit size larger than the canvas draws capped and in view, and stays st
   expect(shown.x + shown.width).toBeLessThanOrEqual(pane.x + pane.width - MARGIN + 1);
   expect(shown.y + shown.height).toBeLessThanOrEqual(pane.y + pane.height - MARGIN + 1);
 
-  // Zooming out draws more of the Edit size.
+  // Zooming out takes the control's whole step, which is React Flow's 1.2, as
+  // it does with no editor drawn: the pan that keeps the editor in view waits
+  // for the camera to rest rather than cutting the zoom short.
+  const zoomBefore = await canvasZoom(page);
   await zoomCamera(page, 'Zoom out');
-  await expect
-    .poll(async () => {
-      const now = await rect();
-      return now.width > drawn.width && now.height > drawn.height;
-    })
-    .toBe(true);
+  expect(zoomBefore / (await canvasZoom(page))).toBeCloseTo(1.2, 3);
+
+  // Once the camera rests the editor is drawn at the cap for the new zoom, so
+  // more of the Edit size, and the camera has panned it inside the margin.
+  const recapped = await cap();
+  await expect.poll(async () => (await rect()).width).toBeCloseTo(recapped.width, 0);
+  expect((await rect()).height).toBeCloseTo(recapped.height, 0);
+  expect(recapped.width).toBeGreaterThan(drawn.width);
+  await settled(page);
+  const reshown = await boxOf(resource, 'editor');
+  expect(reshown.x).toBeGreaterThanOrEqual(pane.x + MARGIN - 1);
+  expect(reshown.y).toBeGreaterThanOrEqual(pane.y + MARGIN - 1);
+  expect(reshown.x + reshown.width).toBeLessThanOrEqual(pane.x + pane.width - MARGIN + 1);
+  expect(reshown.y + reshown.height).toBeLessThanOrEqual(pane.y + pane.height - MARGIN + 1);
   await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toBeVisible();
 
   // Neither the cap nor the pan is an Edit: the Edit size stays as stored.
