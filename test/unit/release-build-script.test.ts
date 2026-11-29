@@ -29,7 +29,7 @@ async function executable(directory: string, name: string, body: string): Promis
   await chmod(file, 0o755);
 }
 
-async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string) {
+async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuild = false) {
   const version = /^version = "([^"]+)"$/m.exec(await readFile(manifest, 'utf8'))?.[1];
   if (!version) throw new Error('Cargo.toml does not declare a release version');
 
@@ -65,7 +65,12 @@ async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string) {
   );
   await executable(tools, 'uname', `case "$1" in -s) echo Darwin ;; -m) echo ${arch} ;; esac`);
   await executable(tools, 'sysctl', 'exit 1');
-  await executable(tools, 'pnpm', 'exit 0');
+  const tauriArguments = join(root, 'tauri-arguments');
+  await executable(
+    tools,
+    'pnpm',
+    'if [ "${4:-}" = tauri ] && [ "${5:-}" = build ]; then printf "%s\\n" "$@" >"$TAURI_ARGUMENTS"; fi',
+  );
   await executable(tools, 'cargo', 'exit 0');
   await executable(tools, 'rustup', 'exit 0');
   await executable(
@@ -102,18 +107,30 @@ esac`,
       TMPDIR: root,
       HOME: root,
       BUILD_FIXTURE_APP: join(bundle, 'macos', 'InfinityCube.app'),
+      TAURI_ARGUMENTS: tauriArguments,
+      INFINITY_CUBE_MAIN_BUILD: mainBuild ? '1' : '',
     },
   });
-  return { run, out, image: `InfinityCube-${version}-${target}.dmg` };
+  return { run, out, image: `InfinityCube-${version}-${target}.dmg`, tauriArguments };
 }
 
 describe('release/build.sh --desktop', () => {
   it('opens the disk image from a native Intel build before packing it', async () => {
-    const { run, out, image } = await desktopBuild('x86_64', 'exit 0');
+    const { run, out, image, tauriArguments } = await desktopBuild('x86_64', 'exit 0');
 
     expect(run.status, run.stderr).toBe(0);
     expect(run.stdout).toContain('It opened the Space');
+    expect(await readFile(tauriArguments, 'utf8')).not.toContain('"updater":null');
     expect((await readdir(out)).sort()).toEqual([image, 'SHA256SUMS']);
+  });
+
+  it('removes the update endpoint from a build from main', async () => {
+    const { run, tauriArguments } = await desktopBuild('x86_64', 'exit 0', true);
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(await readFile(tauriArguments, 'utf8')).toContain(
+      '--config\n{"plugins":{"updater":null}}',
+    );
   });
 
   it('leaves no release output after a failed smoke test', async () => {
@@ -125,5 +142,74 @@ describe('release/build.sh --desktop', () => {
     expect(run.status, run.stderr).toBe(1);
     expect(run.stderr).toContain('fixture rejected signature');
     expect(await readdir(out)).toEqual([]);
+  });
+});
+
+async function cliBuild(mainBuild: boolean) {
+  const version = /^version = "([^"]+)"$/m.exec(await readFile(manifest, 'utf8'))?.[1];
+  if (!version) throw new Error('Cargo.toml does not declare a release version');
+
+  const root = await mkdtemp(join(tmpdir(), 'infinity-cube-release-build-'));
+  temporaryDirectories.push(root);
+  const tools = join(root, 'bin');
+  const scripts = join(root, 'release');
+  const out = join(root, 'out');
+  const target = 'aarch64-apple-darwin';
+  const binary = join(root, 'target', target, 'release');
+  const packedName = `infinity-cube-${version}-${target}`;
+
+  await Promise.all(
+    [tools, scripts, binary].map((directory) => mkdir(directory, { recursive: true })),
+  );
+  await Promise.all([
+    copyFile(join(release, 'build.sh'), join(scripts, 'build.sh')),
+    copyFile(join(release, 'README.md'), join(scripts, 'README.md')),
+    copyFile(manifest, join(root, 'Cargo.toml')),
+    writeFile(join(root, '.node-version'), process.version.slice(1)),
+    writeFile(join(root, 'LICENSE-MIT'), 'MIT license'),
+    writeFile(join(root, 'LICENSE-APACHE'), 'Apache license'),
+    writeFile(join(binary, 'infinity-cube'), 'built CLI binary'),
+    executable(tools, 'uname', 'case "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; esac'),
+    executable(tools, 'sysctl', 'exit 1'),
+    executable(tools, 'pnpm', 'exit 0'),
+    executable(tools, 'cargo', 'exit 0'),
+    executable(tools, 'rustup', 'exit 0'),
+  ]);
+
+  const run = spawnSync('sh', [join(scripts, 'build.sh'), '--target', target, '--out', out], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: 10_000,
+    env: {
+      PATH: `${tools}${delimiter}${process.env['PATH'] ?? '/usr/bin:/bin'}`,
+      TMPDIR: root,
+      INFINITY_CUBE_COMMIT: 'test-main-commit',
+      INFINITY_CUBE_MAIN_BUILD: mainBuild ? '1' : '',
+    },
+  });
+  expect(run.status, run.stderr).toBe(0);
+  const unpack = spawnSync(
+    'tar',
+    ['-xOf', join(out, `${packedName}.tar.gz`), `${packedName}/README.md`],
+    { encoding: 'utf8' },
+  );
+  expect(unpack.status, unpack.stderr).toBe(0);
+  return { readme: unpack.stdout, version };
+}
+
+describe('release/build.sh CLI archive README', () => {
+  it('keeps the tagged install instructions for a preview release', async () => {
+    const { readme, version } = await cliBuild(false);
+
+    expect(readme).toContain(`releases/download/v${version}/install.sh`);
+    expect(readme).toContain(`INFINITY_CUBE_VERSION=v${version} sh -s -- --cli`);
+  });
+
+  it('tells a tester how to run the included main build without pointing to a release tag', async () => {
+    const { readme } = await cliBuild(true);
+
+    expect(readme).not.toContain('releases/download/');
+    expect(readme).toContain('./infinity-cube init my-space');
+    expect(readme).toContain('./infinity-cube run my-space');
   });
 });

@@ -289,26 +289,48 @@ impl Blocker {
 
 /// Return once at least `count` sessions on `database` wait for a lock.
 async fn waiting(database: &Fresh, count: i64) {
+    polled(
+        database,
+        "SELECT count(*) FROM pg_stat_activity \
+         WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        count,
+        "waited for a lock",
+        || false,
+    )
+    .await;
+}
+
+/// Poll `query`, which counts sessions on `database`, every 10ms until it
+/// reaches `count`, answering true; answer false as soon as `given_up` holds
+/// between polls, and fail if neither happens within [`PATIENCE`].
+async fn polled(
+    database: &Fresh,
+    query: &'static str,
+    count: i64,
+    what: &str,
+    mut given_up: impl FnMut() -> bool,
+) -> bool {
     let mut watcher = database.connect().await;
     let deadline = tokio::time::Instant::now() + PATIENCE;
-    loop {
-        let waiters: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&mut watcher)
-        .await
-        .unwrap();
-        if waiters >= count {
-            break;
+    let reached = loop {
+        let counted: i64 = sqlx::query_scalar(query)
+            .fetch_one(&mut watcher)
+            .await
+            .unwrap();
+        if counted >= count {
+            break true;
+        }
+        if given_up() {
+            break false;
         }
         assert!(
             tokio::time::Instant::now() < deadline,
-            "{count} session(s) never waited for a lock; {waiters} did"
+            "{count} session(s) never {what} within {PATIENCE:?}; {counted} did"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    };
     watcher.close().await.unwrap();
+    reached
 }
 
 /// A probe stopping `store`'s first operation to reach a step `at` accepts
@@ -1169,6 +1191,103 @@ mod given_overlapping_replacements {
         store.close().await;
     }
 
+    // The two tests below commit the outside replacement between the
+    // identity read and the relock, so the relock's snapshot already sees the
+    // new Meta row: only the relock's comparison with the identity it was
+    // handed tells the retired identity from the new one.
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn judges_a_complete_aggregate_commit_against_an_identity_a_replacement_retired_after_the_commit_read_it()
+     {
+        let database = Fresh::new().await;
+        let linked_other = other_space().with(
+            RACE_LINK_RESOURCE_ID,
+            space_link(
+                "To the race child",
+                RACE_CHILD_SPACE_ID,
+                RACE_CHILD_MAP_ID,
+                RACE_CHILD_GRAPH_ID,
+            ),
+        );
+        let race_child = Fixture {
+            id: RACE_CHILD_SPACE_ID,
+            document: mapped("Race child", RACE_CHILD_MAP_ID, RACE_CHILD_GRAPH_ID),
+            resources: vec![],
+        };
+        let store = seeded(&database, SPACE_ID, &[repository_space()]).await;
+        let (reached, release) = pause_once(&store, |step| matches!(step, Step::MetaRead));
+        let racing = {
+            let (linked_other, race_child) = (linked_other.clone(), race_child.clone());
+            spawn(&store, |store| async move {
+                store
+                    .commit(commit(vec![
+                        update(&linked_other.titled("Retitled after race"), Revision::FIRST),
+                        update(&race_child.titled("Retitled child"), Revision::FIRST),
+                    ]))
+                    .await
+            })
+        };
+        let racing = rendezvous(&reached, racing).await;
+        let mut blocker = Blocker::begin(&database).await;
+        blocker
+            .run(&retiring(
+                OTHER_SPACE_ID,
+                &[linked_other.clone(), race_child.clone()],
+            ))
+            .await;
+        blocker.commit().await;
+        release.notify_one();
+        let answer = joined(racing).await.unwrap();
+        assert!(
+            matches!(answer, CommitResult::Committed { .. }),
+            "judged against the identity the replacement established: {answer:?}"
+        );
+        assert_eq!(
+            store.load_space(space(OTHER_SPACE_ID)).await.unwrap(),
+            Some(linked_other.titled("Retitled after race").at(revision(1))),
+            "the stored Space carries the commit"
+        );
+        store.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn conflicts_a_replacement_authorized_against_an_identity_a_replacement_retired_after_it_read_it()
+     {
+        let database = Fresh::new().await;
+        let store = seeded(&database, SPACE_ID, &[repository_space()]).await;
+        let (reached, release) = pause_once(&store, |step| matches!(step, Step::MetaRead));
+        let racing = spawn(&store, |store| async move {
+            store
+                .replace_aggregate(
+                    input(SPACE_ID, &[repository_space().titled("Must not land")]),
+                    Some(space(SPACE_ID)),
+                )
+                .await
+        });
+        let racing = rendezvous(&reached, racing).await;
+        let mut blocker = Blocker::begin(&database).await;
+        blocker
+            .run(&retiring(OTHER_SPACE_ID, &[other_space()]))
+            .await;
+        blocker.commit().await;
+        release.notify_one();
+        assert_eq!(
+            joined(racing).await.unwrap(),
+            ReplaceResult::Conflict {
+                current_meta_space_id: Some(space(OTHER_SPACE_ID)),
+            },
+            "conflicts with the identity the outside replacement established"
+        );
+        assert_eq!(
+            store.load_aggregate().await.unwrap(),
+            aggregate(OTHER_SPACE_ID, vec![other_space().at(Revision::FIRST)]),
+            "the stored aggregate is the one the outside replacement left"
+        );
+        store.close().await;
+    }
+
     // Case: rolls back an earlier row's relock placeholder when a later row in the same replacement conflicts
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
@@ -1216,6 +1335,115 @@ mod given_overlapping_replacements {
 
 mod given_concurrent_commits {
     use super::*;
+
+    /// Return `task` once a session on `database` waits for a row lock, as
+    /// `pg_locks` shows it, failing with its result if it finishes first.
+    async fn waiting_on_a_row_lock<R: std::fmt::Debug>(
+        database: &Fresh,
+        mut task: JoinHandle<R>,
+    ) -> JoinHandle<R> {
+        // A row lock is waited for on the holder's transaction id, or on
+        // the tuple while another waiter is queued for it.
+        let waited = polled(
+            database,
+            "SELECT count(*) FROM pg_locks \
+             WHERE NOT granted AND locktype IN ('transactionid', 'tuple') \
+             AND pid IN (SELECT pid FROM pg_stat_activity \
+             WHERE datname = current_database())",
+            1,
+            "waited for a row lock",
+            || task.is_finished(),
+        )
+        .await;
+        if !waited {
+            panic!(
+                "the second Edit finished without waiting for a row lock: {:?}",
+                (&mut task).await
+            );
+        }
+        task
+    }
+
+    // The fast path holds its Space's row `FOR UPDATE` before it reads the
+    // Space, so a second single-Space Edit to that Space waits there rather
+    // than beside it. Under `FOR SHARE` both would hold the row and each
+    // then wait in `lock_space` to update it, a deadlock.
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn conflicts_a_single_space_edit_that_waited_on_the_row_another_holds_for_update() {
+        let database = Fresh::new().await;
+        seeded(&database, SPACE_ID, &[repository_space()])
+            .await
+            .close()
+            .await;
+        let first: Store = Arc::new(database.open());
+        let second: Store = Arc::new(database.open());
+        let (reached, release) = pause_once(&first, |step| *step == Step::RowLock(space(SPACE_ID)));
+        let second_reached_row_lock = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&second_reached_row_lock);
+        let probe: Probe = Arc::new(move |step| {
+            if matches!(step, Step::RowLock(_)) {
+                flag.store(true, Ordering::SeqCst);
+            }
+            Box::pin(async {})
+        });
+        second.set_probe(Some(probe));
+
+        let first_edit = repository_space().titled("First edit");
+        let first_change = commit(vec![update(&first_edit, Revision::FIRST)]);
+        let first_result = rendezvous(
+            &reached,
+            spawn(
+                &first,
+                |store| async move { store.commit(first_change).await },
+            ),
+        )
+        .await;
+        let second_change = commit(vec![update(
+            &repository_space().titled("Second edit"),
+            Revision::FIRST,
+        )]);
+        let second_result = waiting_on_a_row_lock(
+            &database,
+            spawn(
+                &second,
+                |store| async move { store.commit(second_change).await },
+            ),
+        )
+        .await;
+        assert!(
+            !second_reached_row_lock.load(Ordering::SeqCst),
+            "the second Edit waits on the row before it reads the Space, \
+             not at the update lock beside the first"
+        );
+        release.notify_one();
+
+        let first_result = joined(first_result).await;
+        let second_result = joined(second_result).await;
+        assert_eq!(
+            first_result.unwrap(),
+            CommitResult::Committed {
+                revisions: vec![(space(SPACE_ID), revision(1))],
+                deleted_space_ids: vec![],
+            },
+            "the Edit holding the row commits"
+        );
+        assert_eq!(
+            second_result.unwrap(),
+            CommitResult::Conflict(vec![SpaceConflict {
+                space_id: space(SPACE_ID),
+                current: Some(first_edit.at(revision(1))),
+            }]),
+            "the Edit that waited conflicts with the first's write, never Unavailable"
+        );
+        assert_eq!(
+            first.load_space(space(SPACE_ID)).await.unwrap(),
+            Some(first_edit.at(revision(1))),
+            "the stored Space is the first Edit's write"
+        );
+        first.close().await;
+        second.close().await;
+    }
 
     // Case: serializes concurrent topology commits so the loser observes the complete winner
     #[tokio::test]
@@ -1323,6 +1551,121 @@ mod given_concurrent_commits {
         assert_eq!(first.load_space(space(losing_target)).await.unwrap(), None);
         first.close().await;
         second.close().await;
+    }
+}
+
+/// The writes that take neither the aggregate lock nor a row lock first,
+/// `mark_exported` and `store_asset`, beside a writer holding the row they
+/// write. Each runs `READ COMMITTED`, so once that writer commits it writes
+/// the row as it then stands; under `REPEATABLE READ` or `SERIALIZABLE` it
+/// would fail `40001`, answered unavailable.
+mod given_an_unlocked_write_beside_another_writer {
+    use super::*;
+    use host::{AssetHash, AssetStored, StoredAsset};
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn marks_a_space_exported_once_a_commit_holding_its_row_lands() {
+        let database = Fresh::new().await;
+        let store = seeded(&database, SPACE_ID, &[repository_space()]).await;
+        let renamed = repository_space().titled("Renamed");
+        // Stopped having written the Space's row, so holding its row lock.
+        let (reached, release) = pause_once(
+            &store,
+            |step| matches!(step, Step::ResourceReread(id) if *id == space(SPACE_ID)),
+        );
+        let committing = spawn(&store, {
+            let renamed = renamed.clone();
+            |store| async move {
+                store
+                    .commit(commit(vec![update(&renamed, Revision::FIRST)]))
+                    .await
+            }
+        });
+        let committing = rendezvous(&reached, committing).await;
+        let marking = spawn(&store, |store| async move {
+            store.mark_exported(space(SPACE_ID), revision(1)).await
+        });
+        waiting(&database, 1).await;
+        assert!(
+            !marking.is_finished(),
+            "mark_exported waits for the commit's row lock"
+        );
+        release.notify_one();
+        assert_eq!(
+            joined(committing).await,
+            Ok(CommitResult::Committed {
+                revisions: vec![(space(SPACE_ID), revision(1))],
+                deleted_space_ids: vec![],
+            }),
+            "the commit holding the row lock lands"
+        );
+        assert_eq!(
+            joined(marking).await,
+            Ok(()),
+            "mark_exported writes the row the commit left"
+        );
+        assert_eq!(
+            store.load_space(space(SPACE_ID)).await,
+            Ok(Some(LoadedSpace {
+                exported_revision: Some(revision(1)),
+                ..renamed.at(revision(1))
+            })),
+            "the Space holds the commit's write and the exported revision"
+        );
+        store.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn stores_one_new_asset_written_twice_at_once_and_finds_it_the_second_time() {
+        let database = Fresh::new().await;
+        let store = seeded(&database, SPACE_ID, &[repository_space()]).await;
+        // The first insert waits, its row written and not committed, on an
+        // advisory lock the blocker holds.
+        database
+            .execute(
+                "CREATE FUNCTION held() RETURNS trigger LANGUAGE plpgsql AS $$ \
+                 BEGIN PERFORM pg_advisory_xact_lock_shared(3, 19); RETURN NULL; END $$; \
+                 CREATE TRIGGER held AFTER INSERT ON assets \
+                 FOR EACH ROW EXECUTE FUNCTION held();",
+            )
+            .await;
+        let mut blocker = Blocker::begin(&database).await;
+        blocker.run("SELECT pg_advisory_xact_lock(3, 19)").await;
+        let asset = StoredAsset {
+            hash: AssetHash::of(b"written twice"),
+            media_type: "text/plain".to_owned(),
+            bytes: bytes::Bytes::from_static(b"written twice"),
+        };
+        let first = spawn(&store, {
+            let asset = asset.clone();
+            |store| async move { store.store_asset(asset).await }
+        });
+        waiting(&database, 1).await;
+        let second = spawn(&store, {
+            let asset = asset.clone();
+            |store| async move { store.store_asset(asset).await }
+        });
+        // The second insert waits on the first's uncommitted row.
+        waiting(&database, 2).await;
+        blocker.commit().await;
+        assert_eq!(
+            joined(first).await,
+            Ok(AssetStored::Stored),
+            "the first write stores the asset"
+        );
+        assert_eq!(
+            joined(second).await,
+            Ok(AssetStored::Existing),
+            "the second write finds the asset the first committed"
+        );
+        assert_eq!(
+            store.load_asset(&asset.hash).await,
+            Ok(Some(asset)),
+            "the asset is stored once"
+        );
+        store.close().await;
     }
 }
 
