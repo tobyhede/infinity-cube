@@ -82,4 +82,4 @@ See the [development guide](docs/development.md) for local servers, databases, t
 
 - To inspect or edit a Space by hand, see the [directory format](docs/aggregate-directory.md). Run `infinity-cube check my-space` to validate the files.
 - To publish a Space from a public GitHub repository, follow the [Cloudflare deployment guide](docs/deploy-cloudflare.md). Edits made on the published page last until you reload.
-- To work with an agent, use the [setup and authoring skills](plugins/infinity-cube/skills/). Agents can also edit a directory through the [local MCP server](docs/aggregate-directory.md#editing-over-mcp).
+- To set up Codex or Claude Code, edit Space files, or connect a chat client over MCP, see [Using InfinityCube with an agent](docs/agents/using-infinitycube.md).

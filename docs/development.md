@@ -86,3 +86,11 @@ SQLITE_PATH=/absolute/path/infinity-cube.db pnpm cube import ./my-aggregate --st
 ## Architecture
 
 A pnpm workspace of `@project/*` packages and a Cargo workspace of Rust crates, with strict TypeScript and enforced package boundaries. Domain logic stays out of React, React Flow stays in its adapter, and app wiring stays in `@project/app`. [Package boundaries](agents/architecture.md) describes ownership and import enforcement.
+
+## Preview builds
+
+From the clone, run `pnpm release:build` with the Node version in `.node-version`, pnpm 9, and Rust installed through rustup. Linux builds also need `musl-gcc` from the `musl-tools` package on Debian or Ubuntu.
+
+The script installs dependencies and embeds the browser app in the release binary. For a native build, it runs `--version`, creates a Space with `init`, and validates it with `check`. Look in `target/preview-build/` for the archive and `SHA256SUMS`. The script prints a command to install the archive. To select another target or output folder, pass `--target <triple>` or `--out <dir>`.
+
+On macOS, `pnpm release:build --desktop` produces the disk image. For a signed update bundle and `latest.json`, the release job supplies `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. See the [build script](../release/build.sh) and [release workflow](../.github/workflows/release.yml).
