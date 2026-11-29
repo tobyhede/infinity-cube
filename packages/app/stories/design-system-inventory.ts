@@ -220,9 +220,9 @@ export const interactiveDeviations = [
     whyCompositionIsInsufficient:
       'The plugin draws inside its own rect with `@project/resource-api` alone, and the diagram is SVG Mermaid answers, so composition offers it no press target.',
     customBehaviour:
-      'A transparent `<button>` covers the drawn diagram only while Edit is offered and the Resource is selected. It is named for the Edit it begins, out of the tab order, and stops its click so the canvas does not also act on it.',
+      'A transparent `<button>` covers the drawn diagram only while `defineSourceEditedView` passes `edit`, which it does only while the Resource is selected and Edit is offered. It is named for the Edit it begins, out of the tab order, and stops its click so the canvas does not also act on it.',
     tests:
-      '`packages/plugin-mermaid/test/mermaid-plugin.test.tsx` (begins an edit from a press on its selected body).',
+      '`packages/plugin-mermaid/test/mermaid-plugin.test.tsx` (begins an edit from a press on it where one is offered, out of the tab order) and `packages/resource-api/test/source-edited.test.tsx` (begins an edit from a press on its selected content; offers no press on content that is not selected).',
   },
   {
     subject: 'packages/resource-api/src/view/index.tsx — the Open and Close glyphs',
