@@ -1240,6 +1240,56 @@ describe('the colour scheme a source-edited view draws in', () => {
   });
 });
 
+describe('a source-edited view whose Open content takes no drawing work', () => {
+  it('draws the text itself without observing the colour scheme', async () => {
+    const preference = new BrowserPreference();
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue(preference);
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    try {
+      renderPlugin(plainView.View, {
+        content,
+        map: open,
+        title: 'Notes',
+        assets: reading({ [TEXT_REF]: 'Text' }),
+      });
+      expect(await screen.findByText('Text')).toBeInTheDocument();
+      expect(preference.listening).toBe(0);
+      expect(observe).not.toHaveBeenCalledWith(document.documentElement, expect.anything());
+    } finally {
+      observe.mockRestore();
+      matchMedia.mockRestore();
+    }
+  });
+
+  it('draws what `drawAtOnce` answers in the render that has the text, never calling `draw` for it', async () => {
+    const calls: string[] = [];
+    const view = defineSourceEditedView(notePlugin, {
+      mediaType: 'text/x-note',
+      names: NAMES,
+      Glyph: NoteGlyph,
+      drawAtOnce: (text) => (text.trim() === '' ? 'Nothing to draw.' : undefined),
+      draw: (text) => {
+        calls.push(text);
+        return Promise.resolve(`drawn: ${text}`);
+      },
+      Drawn: DrawnText,
+    });
+    const rendered = renderPlugin(view.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      assets: reading({ [TEXT_REF]: '  \n', [SAVED_REF]: 'Text' }),
+    });
+    expect(await screen.findByText('Nothing to draw.')).toBeInTheDocument();
+    await settle();
+    expect(seen).not.toContain('drawing');
+    expect(calls).toEqual([]);
+    rendered.changeContent({ url: SAVED_REF });
+    expect(await screen.findByText('drawn: Text')).toBeInTheDocument();
+    expect(calls).toEqual(['Text']);
+  });
+});
+
 describe('the scratch element a source-edited view draws in', () => {
   it('is its own unseen, zero-height element for the view’s life, never the document body', async () => {
     const { view, calls } = drawnView();

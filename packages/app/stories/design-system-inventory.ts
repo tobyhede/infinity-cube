@@ -252,7 +252,7 @@ export const interactiveDeviations = [
     customBehaviour:
       "Lucide's `Pencil`, `Check` and `X` path data drawn as inline 14px SVGs, hidden from assistive technology as every rail glyph is, `X` at the stroke width of 3 the plugins draw it at. None adds behaviour: the rail command around each is the host's.",
     tests:
-      '`packages/resource-api/test/source-edited.test.tsx` (the rail it offers while editing and not), and the Markdown and Mermaid plugin suites once they move onto the module.',
+      '`packages/resource-api/test/source-edited.test.tsx` (the rail it offers while editing and not).',
   },
   {
     subject: 'packages/app/src/browser-file-picker.ts — the browser file picker',
