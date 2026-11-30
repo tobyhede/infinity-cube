@@ -4,74 +4,37 @@ InfinityCube is for technical ideas that connect as a graph rather than a single
 
 **Presenting** traverses one Graph on a full-window **Stage**: a 16:9 frame over the canvas, which stays untouched behind it, with the **Notes window** beside it if you want it. The [Navigation requirements](docs/requirements/navigation.md) hold every presenting key, the Notes window and the product links.
 
-Your Space is a directory of plain files, an [Aggregate directory](docs/aggregate-directory.md), kept in its own git repository.
+Your Space is a directory of plain files, an [Aggregate directory](docs/aggregate-directory.md).
 
 ## Install
 
-Each preview build on the [releases page](https://github.com/tobyhede/infinity-cube/releases) ships the desktop application for macOS on Apple silicon, and the `infinity-cube` command for macOS (Apple silicon and Intel) and Linux (x86_64 and arm64). There is no Windows build, and no desktop download for Linux: [build that from source](#building-from-source). A preview build makes no compatibility promise, so keep each Space's folder in git and open it with the build that wrote it.
+Install the desktop preview on a Mac with Apple silicon. On Linux, [build the desktop application from source](#building-from-source). There is no Windows build yet.
 
-### The desktop application on macOS
-
-Run this once on a Mac with Apple silicon.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
-```
-
-1. Open `~/Applications` in Finder and double-click **InfinityCube**.
-2. In the **Start window**, choose **New Space**. Check the name and folder, then choose **Create Space**. To open a Space you already have, choose **Open Folder…**.
-3. Follow the [git instructions for your Space](#use-a-space) before you edit.
-
-### The `infinity-cube` command on macOS or Linux
-
-The command runs a Space in your browser, with no clone, Node or pnpm. It has no Start window: you make a Space with `init` and open it with `run`.
-
-1. **Install it.**
+1. **Install and open InfinityCube.** Run this command in Terminal. The installer checks the download and installs the app in `~/Applications`.
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli
+   curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
    ```
 
-   It checks the download against the release's `SHA256SUMS` and puts `infinity-cube` in `~/.local/bin`, printing the line to add if that folder is not on your `PATH`. Done when `infinity-cube --version` names the build.
+   Open `~/Applications` in Finder and double-click **InfinityCube**. If you prefer to download the disk image, follow the instructions on the [releases page](https://github.com/tobyhede/infinity-cube/releases).
 
-2. **Make a Space in its own git repository.** The folder must be empty apart from dot-entries such as `.git`.
+2. **Make a Space.** InfinityCube opens to its **Start window**. Choose **New Space**, accept the name and location or change them, and choose **Create Space**. It writes the Space to `~/Documents/Untitled Space` by default. If that name is taken, it suggests the next free name, such as `Untitled Space 2`. The new Space opens in a window named after its folder. **Open Folder…** in the Start window, or **File › Open…** (Command-O), opens a Space's folder you already have; a folder that holds no Space yet is offered **Create Space**. **File › New Space…** (Command-N) makes another.
 
-   ```sh
-   git init ~/spaces/my-space
-   infinity-cube init ~/spaces/my-space
-   echo .infinity-cube.lock >> ~/spaces/my-space/.gitignore
-   git -C ~/spaces/my-space add -A
-   git -C ~/spaces/my-space commit -m "New Space"
-   ```
-
-3. **Run it.** `infinity-cube run ~/spaces/my-space` opens your browser on the Space and writes your edits back to the folder. Stop it with Ctrl-C, which writes every pending edit first: see [Stopping and lost edits](#stopping-and-lost-edits).
-
-Then [use the Space](#use-a-space). [`release/README.md`](release/README.md) covers pinning a version, upgrading and uninstalling.
+Then [use the Space](#use-a-space). A preview build makes no compatibility promise, so open a Space with the build that wrote it.
 
 ## Use a Space
 
-In the commands below, replace `<dir>` with the Space's folder. Keep the quotes around paths with spaces.
-
-To track a new Space in git, run these commands before editing.
-
-```sh
-git init "<dir>"
-echo .infinity-cube.lock >> "<dir>/.gitignore"
-git -C "<dir>" add -A
-git -C "<dir>" commit -m "New Space"
-```
+Before editing work you plan to keep, [commit the new Space to git](#keep-a-recoverable-copy).
 
 1. **Edit.** Pick a Graph in the Command Dock, the toolbar floating over the canvas; every Graph stays drawn, and the one you pick is emphasised. Select a Resource to reveal its toolbar, and use Edit to write its Title and Markdown. Drag a Resource to move it. Drag from one of a Resource's four handles to another Resource to add an Edge to the Active Graph; hold Option (macOS) or Alt and drop on empty canvas to create a new Resource and connect it in one go. Done when the save indicator reads `Persisted`.
 
 2. **Present.** Press **Present**: `→` follows an Edge, `←` goes back, `↑` / `↓` choose at a fork. Done when `Esc` returns you to the Map as you left it.
 
-3. **Close the window, or stop the run.** In the desktop application, closing the Space window writes every pending edit. If a write is still running after ten seconds, it asks whether to keep waiting, which is always safe, or close without saving, which loses the edits not yet written. If a write fails, a dialog says why, and those edits are not on disk. On Linux, closing the last window ends the application; on macOS it is meant to keep running with no window until you quit it, which has not been tried yet. If you started it from a terminal, don't press Ctrl-C, close the terminal or send a signal while a Space window is open: any of them ends the application at once, and edits not yet written are lost. Done when the window has closed with no dialog. Under `infinity-cube run` or `pnpm cube run`, press Ctrl-C instead, as [Stopping and lost edits](#stopping-and-lost-edits) says.
-
-4. **Commit.** `git -C "<dir>" add -A && git -C "<dir>" commit -m "First draft"`. Done when `git -C "<dir>" status` is clean.
+3. **Close the window or stop the run.** If you started a run from the command line, [press Ctrl-C in that terminal](#stopping-and-lost-edits). In the desktop application, closing the Space window writes every pending edit. If a write is still running after ten seconds, it asks whether to keep waiting, which is always safe, or close without saving, which loses the edits not yet written. If a write fails, a dialog says why, and those edits are not on disk. On Linux, closing the last window ends the application; on macOS it is meant to keep running with no window until you quit it, which has not been tried yet. If you started it from a terminal, don't press Ctrl-C, close the terminal or send a signal while a Space window is open: any of them ends the application at once, and edits not yet written are lost. Done when the window has closed with no dialog.
 
 ## Building from source
 
-This takes you from a fresh clone to the desktop application open on a Space of your own, built from source; the first build takes a few minutes. It is how you get the desktop application on Linux. These steps have been followed on Linux, not yet on macOS, and Windows is not built yet. To skip the build, [install a preview build](#install): the desktop application on a Mac with Apple silicon, or the `infinity-cube` command on macOS or Linux.
+This takes you from a fresh clone to the desktop application open on a Space of your own; the first build takes a few minutes. It is how you get the desktop application on Linux. These steps have been followed on Linux, not yet on macOS, and Windows is not built yet. On a Mac with Apple silicon, [install a preview build](#install) instead. For a browser on an Intel Mac or Linux, [install the standalone command](release/README.md#install).
 
 1. **Install the tools.**
    - Node ≥ 26.8.1 and pnpm 9. Node no longer bundles corepack, so install pnpm with `npm install -g pnpm@9` if `pnpm --version` does not print `9.x`.
@@ -85,7 +48,7 @@ This takes you from a fresh clone to the desktop application open on a Space of 
 
      On macOS, the Xcode command line tools: `xcode-select --install`.
 
-   Done when `node --version` prints `v26.8.1` or later, `pnpm --version` prints `9.x`, and `cargo --version` prints a version. The pinned toolchain downloads on the first `cargo` command inside the clone, in step 4.
+   Done when `node --version` prints `v26.8.1` or later, `pnpm --version` prints `9.x`, and `cargo --version` prints a version. The pinned toolchain downloads on the first `cargo` command inside the clone, in step 3.
 
 2. **Install InfinityCube.**
 
@@ -97,19 +60,7 @@ This takes you from a fresh clone to the desktop application open on a Space of 
 
    Done when `pnpm install` exits zero.
 
-3. **Create a Space in its own repository.** The directory must be empty apart from dot-entries such as `.git`. The desktop application can write the Space instead of `pnpm cube init` (step 5), but run `git init` and commit either way, so git can restore the Space as it was first written.
-
-   ```sh
-   git init ~/spaces/rust-async
-   pnpm cube init ~/spaces/rust-async
-   echo .infinity-cube.lock >> ~/spaces/rust-async/.gitignore
-   git -C ~/spaces/rust-async add -A
-   git -C ~/spaces/rust-async commit -m "New Space"
-   ```
-
-   Done when `init` prints `Created a new aggregate` and the commit succeeds. It also names the browser command; ignore that unless you are [running it in the browser](#or-run-it-in-the-browser). That commit is the revision git restores if the first write is not what you wanted.
-
-4. **Build the desktop application.** Build the browser application and the desktop application's own pages (the Start window and the close question) first: the desktop build copies in `packages/app/dist` and `packages/app/dist-desktop-shell`, and fails if either is missing.
+3. **Build the desktop application.** Build the browser application and the desktop application's own pages (the Start window and the close question) first: the desktop build copies in `packages/app/dist` and `packages/app/dist-desktop-shell`, and fails if either is missing.
 
    ```sh
    pnpm --filter @project/app exec vite build
@@ -119,13 +70,13 @@ This takes you from a fresh clone to the desktop application open on a Space of 
 
    Done when Cargo prints `Finished` and `target/debug/infinity-cube-desktop` exists. After pulling changes, run `pnpm install` and all three commands again.
 
-5. **Open the Space.** `target/debug/infinity-cube-desktop ~/spaces/rust-async`. Done when one window, named after the folder, shows the Space's Map with `Resource 1` on it. **File › Open…** (Ctrl+O, or Command-O on macOS) opens another Space's folder in a window of its own. Started with no folder, the application shows the **Start window**, with **New Space** and **Open Folder…**. A folder that holds no Space yet is offered **Create Space**, which writes a new Space there as `pnpm cube init` does and opens it. **New Space**, or **File › New Space…** (Ctrl+N, or Command-N), asks for a name and a location, `Untitled Space` in Documents unless you change them, and writes and opens a new Space in `<location>/<name>`; a name that is not one folder name, a file of that name in the location, or a folder holding anything but dot-entries is refused and nothing is written. Then [use the Space](#use-a-space), with `~/spaces/rust-async` as its folder.
+4. **Open it.** `target/debug/infinity-cube-desktop` shows the **Start window**; make a Space with **New Space** as in [Install](#install), step 2 (Ctrl+N and Ctrl+O on Linux, Command-N and Command-O on macOS). Given a folder, `target/debug/infinity-cube-desktop <folder>` opens that folder at once, offering **Create Space** if it holds no Space yet. A New Space name that is not one folder name, a file of that name in the location, or a folder holding anything but dot-entries is refused and nothing is written. Done when the window named after your new folder shows a Map with `Resource 1`. Then [use the Space](#use-a-space).
 
 To build an installable bundle instead (a `.deb` on Linux), see [`packages/desktop/README.md`](packages/desktop/README.md).
 
 ### Or run it in the browser
 
-`pnpm cube run ~/spaces/rust-async` serves the same Space in your browser and needs no Rust: install Node and pnpm (the first item of step 1), do steps 2 and 3, run it, then [use the Space](#use-a-space). It prints the address it serves and opens your browser. Stop it with Ctrl-C, which writes every pending edit and ends with `Stopped; <dir> holds every edit.`, where `<dir>` is the directory's absolute path. Any other last line means some edits were not written: see [Stopping and lost edits](#stopping-and-lost-edits).
+Install Node and pnpm (step 1) and the project dependencies (step 2). From the clone, run `pnpm cube init "<dir>"` to create a Space in a missing folder or one containing only dot-entries such as `.git`. Run `pnpm cube run "<dir>"` to print the address and open the Space in your browser. You can then [edit and present the Space](#use-a-space). When you finish, [stop the run with Ctrl-C](#stopping-and-lost-edits).
 
 Run every `pnpm cube` verb from the InfinityCube clone, pointing at whichever directory you are working on. A relative path is relative to where you ran pnpm. `pnpm cube help` lists the verbs.
 
@@ -158,12 +109,25 @@ The [Rendering](docs/requirements/rendering.md) and [Maps and Graphs](docs/requi
 
 The desktop application, `infinity-cube run <dir>` and `pnpm cube run <dir>` all **run** a Space's directory: InfinityCube reads it into memory, serves it, and writes it back as you edit. While it runs, **the directory is your work**; nothing else is kept. The [Storage requirements' Running rules](docs/requirements/storage.md#running) hold every refusal and write rule behind this section.
 
-- **Edits are written about a second after you stop editing**, so `git status` shows what you changed. InfinityCube writes only the files whose content changed.
-- **Git is your undo and your history.** InfinityCube keeps no history of its own and does not watch the directory. Edit files by hand, `git pull` or check out an earlier version with InfinityCube stopped, since a running one's next write replaces what is on disk with what it holds.
-- **One run per directory.** A run locks the directory, through the empty file `.infinity-cube.lock` it leaves there, so a second run of the same directory, from another copy of the desktop application or a terminal, is refused, naming it, until the first stops. The lock ends when the process does, however it ends. Keep the file out of git with a `.gitignore` entry.
+- **Edits are written about a second after you stop editing**. InfinityCube writes only the files whose content changed.
+- **Stop InfinityCube before changing files outside the app.** Edit files by hand, `git pull` or check out an earlier version with InfinityCube stopped, since a running one's next write replaces what is on disk with what it holds.
+- **One run per directory.** A run locks the directory, through the empty file `.infinity-cube.lock` it leaves there, so a second run of the same directory, from another copy of the desktop application or a terminal, is refused, naming it, until the first stops. The lock ends when the process does, however it ends.
 - **InfinityCube writes only its own files: `aggregate.json`, each Space's `space.json` and Resource files, and `assets/`**, which holds the Resources' text (Markdown and Mermaid source) and uploaded image files. Anything else, such as `.git`, a README or `notes/`, and any `*.md` outside `assets/`, is left alone; [`docs/aggregate-directory.md`](docs/aggregate-directory.md) describes the format.
 - **Starting.** Both serve an existing Aggregate directory only, as `cube init` writes it. A missing or empty directory is never made a Space unasked: `pnpm cube run` refuses it, naming the `pnpm cube init` command that creates one, and the desktop application asks whether to create a Space there, writing nothing unless you choose Create Space. A directory that is not valid is refused with its problems listed; fix the files and start again. A run with no edits leaves the directory as it was, beside its empty lock file. Opening a Space never writes the directory.
 - **Ports and the browser.** Under `pnpm cube run`, InfinityCube serves on port 4173, or the next free port. `--port <port>` picks the port and fails if it is taken. `--no-open` leaves the browser alone, for running headless or from an agent.
+
+### Keep a recoverable copy
+
+InfinityCube saves the current files and keeps no edit history. For work you want to keep, commit the new Space before editing. In Terminal, open the Space’s folder and run these commands there.
+
+```sh
+git init
+echo .infinity-cube.lock >> .gitignore
+git add -A
+git commit -m "New Space"
+```
+
+After you close the Space or stop its run, use `git status` to see what changed. To save another version, run `git add -A` and `git commit -m "First draft"` with a message for that version. Each commit gives you a point you can restore.
 
 ### Stopping and lost edits
 
@@ -172,13 +136,13 @@ This section is about `infinity-cube run` and `pnpm cube run`; the desktop appli
 - **A kill loses the last second.** `kill -9`, a power cut, or a second Ctrl-C exits at once, and edits not yet written are lost.
 - **A failed write is retried.** While running, InfinityCube prints `Could not write the directory:` with the reason (a full disk, or a symbolic link it refuses to write through) and tries again a second later.
 - **A failed final write exits 1.** `Stopped, but the last edits were not written:` names the reason, and those edits are lost.
-- **A crash mid-write can leave some files new and some old.** Git restores them.
+- **A crash mid-write can leave some files new and some old.** Stop InfinityCube before restoring the last committed version. Without a commit or a separate backup, InfinityCube has no complete copy to restore.
 
 ### Other ways to open a Space
 
 - **`pnpm cube check <dir>`** reads a directory as a run would and reports, writing nothing. It is how you or an agent checks files written by hand.
 - **`pnpm cube mcp <dir>`** serves a local MCP server whose tools edit and check the directory's files, for an agent with no shell: see [Editing over MCP](docs/aggregate-directory.md#editing-over-mcp).
-- **The `infinity-cube` command**, a single Rust binary, runs and checks a directory as `pnpm cube` does, with no Node: [install it](#the-infinity-cube-command-on-macos-or-linux) from a preview build.
+- **The standalone `infinity-cube` command** runs a Space in your browser on macOS or Linux without a clone, Node or pnpm. [Install the command](release/README.md#install) and check that `infinity-cube --version` names the build. Choose a missing folder or one empty apart from dot-entries. Run `infinity-cube init "<dir>"` to create a Space there, then `infinity-cube run "<dir>"` to [edit and present the Space](#use-a-space). To check its files in the terminal, run `infinity-cube check "<dir>"`.
 - **Mounting** opens a Space on the web, straight from its public GitHub repository. You can edit it in the page, but nothing is written back to GitHub, and today a reload loses those edits. [Deploying to Cloudflare](docs/deploy-cloudflare.md) says how to deploy the page and point a domain at a Space.
 
 ## Using InfinityCube with agents
