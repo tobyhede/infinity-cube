@@ -1,9 +1,17 @@
-import { RESOURCE_TITLE_REQUIRED, resourceDocumentSchema, uuidSchema } from '@project/core';
-import type { Space } from '@project/graph';
+import {
+  RESOURCE_TITLE_REQUIRED,
+  resourceDocumentSchema,
+  uuidSchema,
+  type ResourceDocument,
+  type ResourceId,
+} from '@project/core';
 import { describeAuthoringRefusal } from './authoring-refusal';
 import type { AuthoringCompletion } from './space-authoring';
 
-type TitleResource = Pick<Space['resources'][number], 'id' | 'document'>;
+interface TitleResource {
+  readonly id: ResourceId;
+  readonly document: ResourceDocument;
+}
 
 type TitleCompletion =
   | { readonly kind: 'invalid'; readonly message: string }
