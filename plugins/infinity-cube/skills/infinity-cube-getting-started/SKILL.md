@@ -11,7 +11,7 @@ Work from the root of the InfinityCube clone. With no clone at hand, as when thi
 
 ## Steps
 
-1. **Tools.** mise is the one tool to install: it installs the Node and pnpm versions the clone's `mise.toml` pins. Run `mise --version`. If it is missing, tell the person to install [mise](https://mise.jdx.dev/getting-started.html) and to put its shims directory first on `PATH` in a file every shell reads, so your commands find the pinned versions too: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"` in `~/.zshenv` for zsh, or in the file `$BASH_ENV` names for bash. Then wait for them. Then run `mise install` in the clone, and `node --version` and `pnpm --version`.
+1. **Tools.** mise is the one tool to install: it installs the Node and pnpm versions the clone's `mise.toml` pins. Run `mise --version`. If it is missing, tell the person to install [mise](https://mise.jdx.dev/getting-started.html) and to put its shims directory first on `PATH` in a file every shell reads, so your commands find the pinned versions too: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"` in `~/.zshenv` for zsh, or in the file `$BASH_ENV` names for bash. On macOS, they also add the line at the end of `~/.zprofile`, after any `brew shellenv` line, because a zsh login shell puts `/usr/local/bin` and `/opt/homebrew/bin` back ahead of the shims after reading `~/.zshenv`. Then wait for them. Then run `mise install` in the clone, and `node --version` and `pnpm --version`.
    Done when `node --version` and `pnpm --version` print the versions in `mise.toml`. If they print other versions, the shims are not first on `PATH` in your shell: say so, and wait for the person to fix it.
 
 2. **Install.** Run `pnpm install`.
