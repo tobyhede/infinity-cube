@@ -49,18 +49,20 @@ For either, record the finding with its evidence, mark it for the maintainer, an
 
 ## Acceptance criteria
 
-- [ ] Each question above has an answer that cites a primary source (tool docs, release notes, source code) at a stated version, or the output of a command run on a named machine. Anything that could not be confirmed says so.
-- [ ] Every research claim that a question repeats is confirmed or corrected against a primary source, not taken from the research.
-- [ ] The answers name every file in the repository that 01 must change, found by searching the tree (not only the files listed here). They also name every reader outside the repository, such as Cloudflare Workers Builds.
-- [ ] The comment on 01 described under **Where the results go** exists and is marked as awaiting the maintainer's confirmation. Any conflict with an accepted ADR or with 01's acceptance criteria comes first in it. 01's Agent Brief itself is not edited.
-- [ ] The amendment is a diff of the bullet points and acceptance criteria in 01's Agent Brief.
-- [ ] Any work that belongs outside 01 (a Node bump, a pnpm upgrade, the fail-fast check, a new ADR) is listed as proposed follow-up tickets, not written as tickets.
-- [ ] The research file gets a note at its top for each of its claims that this ticket found wrong. Two are already known:
+- [x] Each question above has an answer that cites a primary source (tool docs, release notes, source code) at a stated version, or the output of a command run on a named machine. Anything that could not be confirmed says so.
+- [x] Every research claim that a question repeats is confirmed or corrected against a primary source, not taken from the research.
+- [x] The answers name every file in the repository that 01 must change, found by searching the tree (not only the files listed here). They also name every reader outside the repository, such as Cloudflare Workers Builds.
+- [x] The comment on 01 described under **Where the results go** exists and is marked as awaiting the maintainer's confirmation. Any conflict with an accepted ADR or with 01's acceptance criteria comes first in it. 01's Agent Brief itself is not edited.
+- [x] The amendment is a diff of the bullet points and acceptance criteria in 01's Agent Brief.
+- [x] Any work that belongs outside 01 (a Node bump, a pnpm upgrade, the fail-fast check, a new ADR) is listed as proposed follow-up tickets, not written as tickets.
+- [x] The research file gets a note at its top for each of its claims that this ticket found wrong. Two are already known:
   - It says `AGENTS.md` has the line "Install: `pnpm install` (Node >= 26.8.1, pnpm 9)". It doesn't; `AGENTS.md` points to the README for setup.
   - It calls the `ci.yml` comment near line 464 "the `.node-version` check". No workflow step compares Node versions, and `ci-container-image-pin.test.ts` asserts that the old guard step's text is gone. Find out whether that comment describes a step that has been removed, and if it does, list fixing the comment as a follow-up.
 
 ## Comments
 
 ### Resolved (2026-11-29)
+
+All criteria were met as written while the work was open. Two then changed by design when the maintainer settled the findings the same day: 01's Agent Brief was revised, and the comment on 01 was retitled from awaiting confirmation to settled.
 
 The findings are in [01's comments](01-adopt-mise.md), and the maintainer settled them the same day. 01's Agent Brief is revised to match. The proposed follow-ups are tickets [03](03-make-a-wrong-node-fail.md), [04](04-bump-node-to-the-current-26-lts-release.md), [05](05-upgrade-pnpm-from-9.md) and [06](06-fix-the-comments-that-describe-the-removed-node-version-guard.md). No ADR refining 0071 is needed, because the container jobs keep `setup-node`.

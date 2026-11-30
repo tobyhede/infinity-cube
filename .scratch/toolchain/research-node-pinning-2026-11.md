@@ -264,4 +264,4 @@ node = "26.8.1"
 - https://raw.githubusercontent.com/vuejs/core/main/.node-version
 - https://raw.githubusercontent.com/microsoft/TypeScript/main/package.json
 
-**Repo files read for this answer:** `package.json`, `.node-version`, `.npmrc`, `.github/workflows/ci.yml`, `release.yml`, `rust-toolchain.yml` and `persistence-cost.yml` under `/home/toby/orca/workspaces/infinity-cube/cover-edit-size-when-editing-a-closed-markdown-r/`.
+**Repo files read for this answer:** `package.json`, `.node-version`, `.npmrc`, `.github/workflows/ci.yml`, `release.yml`, `rust-toolchain.yml` and `persistence-cost.yml` under `.github/workflows/`, at `f681841c`.

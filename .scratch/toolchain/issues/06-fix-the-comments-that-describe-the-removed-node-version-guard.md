@@ -8,7 +8,7 @@
 
 **What to build:** Correct the comments that still describe a CI guard step that no longer exists:
 
-- `.github/workflows/ci.yml`, near line 464: "the `.node-version` check will not catch it, since it compares the Node major".
+- `.github/workflows/ci.yml`, the comment that says "the `.node-version` check will not catch it, since it compares the Node major".
 - The header comment of `test/unit/ci-container-image-pin.test.ts` (line 7): "`.node-version` guard cannot: it compares the Node major".
 
 The guard step, "The image's Node must satisfy .node-version", was replaced by `actions/setup-node` in commit `2bbbc0ba` (2026-08-27, ADR 0071). The test still asserts that the step's text is gone. Each comment should say what holds today: `setup-node` installs the pinned Node in the container jobs, so a forgotten Playwright image bump surfaces as `pnpm e2e:ladle` failing on the version the lockfile requires.
