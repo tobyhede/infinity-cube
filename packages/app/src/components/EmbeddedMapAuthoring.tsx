@@ -3,7 +3,7 @@ import { GraphIcon } from '@project/ui';
 import { ResourceConnect, type Connecting } from './ResourceConnect';
 import { useEdgeAuthoring, type EdgeDrawing } from '../edge-authoring-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { NodeChange } from '@xyflow/react';
+import { useReactFlow, useStore, type NodeChange } from '@xyflow/react';
 import { type ResourceId, type GraphId, type MapId, type MapPosition } from '@project/core';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { connectionAppearance } from '../colors';
@@ -29,7 +29,14 @@ import { useSpaceResourceTargets } from '../space-resource-targets';
 import { removeFromMapReportedBy } from '../canvas-commands';
 import type { EmbeddedPublication } from '../map-embedding/embedded-publication';
 import { authoredFromDrawn, type SpaceResourceFraming } from '../space-resource-framing';
-import { useEmbeddedEditorCamera } from '../embedded-editor-camera';
+import {
+  EMBEDDED_AT_AUTHORED,
+  editorToShow,
+  embeddedEditorInView,
+  embeddedWindowSize,
+  visibleCanvas,
+} from '../editor-in-view';
+import { useKeepEditorInView } from '../keep-editor-in-view';
 import { spaceResourceEmbedCamera } from '../camera';
 import { CanvasContinuation } from './CanvasContinuation';
 import { useNameOnCreation } from '../name-on-creation';
@@ -198,17 +205,61 @@ export function EmbeddedMapAuthoring({
       y: positions.length === 0 ? 0 : Math.min(...positions.map((at) => at.y)),
     };
   });
-  const authoredCamera = useMemo(
+  const authoredFraming = useMemo(
     () => spaceResourceEmbedCamera({ left, top, right, bottom }, origin, framing),
     [origin, left, top, right, bottom, framing],
   );
-  const { camera, cap } = useEmbeddedEditorCamera(
-    { left, top, right, bottom },
-    { x: absoluteX, y: absoluteY },
-    authoredCamera,
-    canvasRendering,
-    cameraMoving,
+  // The editor is kept in view inside this window, then on the canvas (`embeddedEditorInView`).
+  const flowZoom = useStore((flow) => flow.transform[2]);
+  const flowWidth = useStore((flow) => flow.width);
+  const flowHeight = useStore((flow) => flow.height);
+  const { getViewport, setViewport } = useReactFlow();
+  const flowArea = useMemo(
+    () => ({ width: flowWidth, height: flowHeight }),
+    [flowWidth, flowHeight],
   );
+  const windowVisible = useMemo(
+    () =>
+      visibleCanvas(flowArea, flowZoom, embeddedWindowSize({ left, top, right, bottom }, flowZoom)),
+    [flowArea, flowZoom, left, top, right, bottom],
+  );
+  const embeddedWindow = useMemo(
+    () => ({
+      bounds: { left, top, right, bottom },
+      absolute: { x: absoluteX, y: absoluteY },
+      authored: authoredFraming,
+    }),
+    [left, top, right, bottom, absoluteX, absoluteY, authoredFraming],
+  );
+  const { drawnPlacement, editors, visibleCanvas: drawnVisibleCanvas } = canvasRendering;
+  const editorShown = useMemo(
+    () => editorToShow(drawnPlacement, editors),
+    [drawnPlacement, editors],
+  );
+  const [editorView, setEditorView] = useState(EMBEDDED_AT_AUTHORED);
+  const inView = useMemo(
+    () =>
+      embeddedEditorInView(editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom),
+    [editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom],
+  );
+  if (inView.view !== editorView) setEditorView(inView.view);
+  // Held on its numbers, so a canvas zoom that leaves the framing where it is publishes nothing.
+  const {
+    zoom: framingZoom,
+    offset: { x: framingX, y: framingY },
+  } = inView.framing;
+  const drawnFraming = useMemo(
+    () => ({ zoom: framingZoom, offset: { x: framingX, y: framingY } }),
+    [framingZoom, framingX, framingY],
+  );
+  useKeepEditorInView({
+    editor: inView.editorOnCanvas,
+    visibleCanvas: drawnVisibleCanvas,
+    moving: cameraMoving,
+    area: flowArea,
+    getViewport,
+    setViewport,
+  });
   const authoring = useCanvasResourceAuthoring({
     plugins,
     continuation: composition.continuation,
@@ -220,7 +271,7 @@ export function EmbeddedMapAuthoring({
     authoring: composition.authoring,
     spaceSession: entry.session,
     resourceResize: state.resourceResize,
-    editorCap: cap,
+    visibleCanvas: windowVisible,
     onSelectResource: state.selectResource,
     onBodyEditingChange: setEditingResourceBody,
     onTitleEditingChange: setEditingResourceTitle,
@@ -252,8 +303,8 @@ export function EmbeddedMapAuthoring({
     }),
     [parentId, parentWidth, parentHeight, parentZIndex],
   );
-  const offsetX = camera.offset.x;
-  const offsetY = camera.offset.y;
+  const offsetX = drawnFraming.offset.x;
+  const offsetY = drawnFraming.offset.y;
   // Held apart from the request so the projection is rebuilt per pointer frame
   // of a drag and not per render: the centre moves with the Resource, and these
   // numbers are the whole of what the lean depends on.
@@ -276,7 +327,7 @@ export function EmbeddedMapAuthoring({
         parent: projectionParent,
         projection: drawingProjection,
         offset: { x: offsetX, y: offsetY },
-        zoom: camera.zoom,
+        zoom: drawnFraming.zoom,
         policy,
         bounds: { left, top, right, bottom },
         tilt,
@@ -286,7 +337,7 @@ export function EmbeddedMapAuthoring({
       drawingProjection,
       offsetX,
       offsetY,
-      camera.zoom,
+      drawnFraming.zoom,
       policy,
       left,
       top,
@@ -299,7 +350,7 @@ export function EmbeddedMapAuthoring({
     (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
     [parentId],
   );
-  const cameraOffset = camera.offset;
+  const framingOffset = drawnFraming.offset;
   const edgeDrawing = useMemo(
     (): EdgeDrawing => ({
       resourceOf: (nodeId) => {
@@ -309,8 +360,8 @@ export function EmbeddedMapAuthoring({
       toMap: (point) =>
         authoredFromDrawn(
           { x: point.x - absoluteX, y: point.y - absoluteY },
-          cameraOffset,
-          camera.zoom,
+          framingOffset,
+          drawnFraming.zoom,
         ),
       dropTargetOf: (element, point) => {
         const within =
@@ -323,9 +374,9 @@ export function EmbeddedMapAuthoring({
         if (under === undefined || under === parentId) return 'empty-canvas';
         return parseEmbeddedNodeId(under)?.parentId === parentId ? 'resource' : 'off-canvas';
       },
-      previewScale: camera.zoom,
+      previewScale: drawnFraming.zoom,
     }),
-    [parentId, absoluteX, absoluteY, cameraOffset, camera.zoom, left, right, top, bottom],
+    [parentId, absoluteX, absoluteY, framingOffset, drawnFraming.zoom, left, right, top, bottom],
   );
   const edgeSurface = useEdgeAuthoring({
     authoring: composition.edgeAuthoring,
@@ -358,8 +409,8 @@ export function EmbeddedMapAuthoring({
       toAuthored: (point) =>
         authoredFromDrawn(
           { x: point.x - absoluteX, y: point.y - absoluteY },
-          camera.offset,
-          camera.zoom,
+          drawnFraming.offset,
+          drawnFraming.zoom,
         ),
       surface: composition,
       edgeSurface,
@@ -395,7 +446,7 @@ export function EmbeddedMapAuthoring({
               {
                 ...change,
                 id,
-                position: authoredFromDrawn(held, camera.offset, camera.zoom),
+                position: authoredFromDrawn(held, drawnFraming.offset, drawnFraming.zoom),
               },
             ];
           }
@@ -419,7 +470,7 @@ export function EmbeddedMapAuthoring({
     authoring.bodyEditing,
     authoring.titleEditing,
     nodes,
-    camera,
+    drawnFraming,
     origin,
     composition,
     entry,
