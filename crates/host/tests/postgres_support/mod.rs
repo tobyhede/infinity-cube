@@ -135,7 +135,7 @@ fn template_name() -> &'static str {
         // The embedded history, as `migrate` applies it, so the name always
         // names the schema the template holds.
         let mut hash = sha2::Sha256::new();
-        for migration in host::migrations::POSTGRES.iter() {
+        for migration in migrations::POSTGRES.iter() {
             hash.update(migration.version.to_be_bytes());
             hash.update(&*migration.checksum);
         }
@@ -151,10 +151,7 @@ fn template_name() -> &'static str {
 /// Migrate `url`'s database with `sqlx`'s migrator.
 pub async fn migrate(url: &url::Url) {
     let mut connection = PgConnection::connect(url.as_str()).await.unwrap();
-    host::migrations::POSTGRES
-        .run(&mut connection)
-        .await
-        .unwrap();
+    migrations::POSTGRES.run(&mut connection).await.unwrap();
     connection.close().await.unwrap();
 }
 

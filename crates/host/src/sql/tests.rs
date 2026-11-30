@@ -277,10 +277,18 @@ struct File {
 async fn migrated() -> File {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("cube.db");
-    let path = SqlitePath::from_variable(file.to_str()).unwrap();
-    crate::sql::migrations::migrate_sqlite(&path).await.unwrap();
+    // The schema history `migrations` embeds; its `migrate_sqlite` takes
+    // the `SqlitePath` of the `host` it links, not this test build's.
+    let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&file)
+        .create_if_missing(true)
+        .connect()
+        .await
+        .unwrap();
+    migrations::SQLITE.run(&mut connection).await.unwrap();
+    sqlx::Connection::close(connection).await.unwrap();
     File {
-        path,
+        path: SqlitePath::from_variable(file.to_str()).unwrap(),
         _directory: directory,
     }
 }

@@ -1748,6 +1748,7 @@ dependencies = [
  "http-body-util",
  "http-conformance",
  "intake",
+ "migrations",
  "proptest",
  "rusqlite",
  "rustix",
@@ -2096,6 +2097,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "intake",
+ "migrations",
  "serde_json",
  "sqlx",
  "tempfile",
@@ -2113,6 +2115,7 @@ dependencies = [
  "http",
  "http-body-util",
  "http-conformance",
+ "migrations",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
@@ -2509,6 +2512,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "migrations"
+version = "0.1.0-preview.1"
+dependencies = [
+ "host",
+ "sqlx",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

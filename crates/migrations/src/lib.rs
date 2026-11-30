@@ -6,7 +6,9 @@
 //! migrates on start and the desktop shell migrates nothing (ADR 0181), so
 //! [`migrate_sqlite`] and [`migrate_postgres`] have that one caller, and
 //! [`SQLITE`] and [`POSTGRES`] are otherwise read only by test setup, which
-//! leaves a database as the command would.
+//! leaves a database as the command would. It is a crate of its own so that
+//! only the CLI builds it into what it ships: `host` and the desktop shell
+//! depend on it for test setup alone, and compile no `sqlx` macro.
 //!
 //! A database holding tables but no `_sqlx_migrations`, as one Prisma Next
 //! migrated does, is refused: nothing adopts it, since applying every
@@ -16,9 +18,7 @@
 use sqlx::migrate::{Migrate, MigrateError, Migrator};
 use sqlx::{Acquire, ConnectOptions as _, Connection, Database, Executor, FromRow};
 
-use super::database_url::DatabaseUrl;
-use super::path::SqlitePath;
-use super::postgres::PostgresUrlError;
+use host::{DatabaseUrl, PostgresUrlError, SqlitePath};
 
 /// The SQLite schema history, `migrations-sql/sqlite/`.
 pub static SQLITE: Migrator = sqlx::migrate!("../../migrations-sql/sqlite");

@@ -49,10 +49,7 @@ impl Database {
         let database = Self::unmigrated();
         runtime().block_on(async {
             let mut connection = PgConnection::connect(database.url.as_str()).await.unwrap();
-            host::migrations::POSTGRES
-                .run(&mut connection)
-                .await
-                .unwrap();
+            migrations::POSTGRES.run(&mut connection).await.unwrap();
             connection.close().await.unwrap();
         });
         database

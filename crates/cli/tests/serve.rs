@@ -43,7 +43,7 @@ impl Migrated {
         let file = directory.path().join("cube.db");
         let path = SqlitePath::from_variable(file.to_str()).unwrap();
         runtime()
-            .block_on(host::migrations::migrate_sqlite(&path))
+            .block_on(migrations::migrate_sqlite(&path))
             .unwrap();
         Self {
             _directory: directory,

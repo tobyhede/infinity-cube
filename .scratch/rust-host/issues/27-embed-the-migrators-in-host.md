@@ -16,3 +16,9 @@
 - [ ] Storage ST-125 still reads true; update it only if it names where the migrator is embedded.
 
 Not here: the TypeScript test setup (28) and a desktop migration on request (29).
+
+## Comments
+
+### Own crate (2026-11-30)
+
+The maintainer chose to move the migrators out of `host` into a crate of their own, `crates/migrations`, after the `/simplify` review of PR #600 found that embedding them in `host` made every build linking `host` compile `sqlx`'s macros and a second bundled SQLite, the desktop shell's release build among them. Read "`host` exports" above as "`migrations` exports": `SQLITE`, `POSTGRES`, `migrate_sqlite`, `migrate_postgres`, `Migrated` and `MigrationError` live there, with the `build.rs` rerun lines, and `DatabaseUrl::connect_options` stays in `host`. The CLI depends on `migrations`; `host` and the desktop shell only as a dev-dependency, so neither ships a migrator or compiles a `sqlx` macro. Still no cargo feature and no ADR.

@@ -1,5 +1,5 @@
 //! `migrate --store <sqlite|postgres>`: apply the plain-SQL migrations under
-//! `migrations-sql/`, which `host::migrations` embeds in the binary, with
+//! `migrations-sql/`, which the `migrations` crate embeds in the binary, with
 //! `sqlx`'s migrator, the one migrator of both databases (ADR 0174), and exit
 //! zero once every one is applied. A second run applies nothing and exits
 //! zero.
@@ -21,7 +21,7 @@
 use std::process::ExitCode;
 
 use host::DATABASE_URL;
-use host::migrations::{Migrated, MigrationError, migrate_postgres, migrate_sqlite};
+use migrations::{Migrated, MigrationError, migrate_postgres, migrate_sqlite};
 
 use crate::arguments::Store;
 use crate::output::say;

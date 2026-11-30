@@ -34,7 +34,7 @@ impl Migrated {
 /// Create `file` and migrate it, as `infinity-cube migrate --store sqlite` would.
 pub async fn migrate(file: &Path) {
     let path = SqlitePath::from_variable(file.to_str()).unwrap();
-    host::migrations::migrate_sqlite(&path).await.unwrap();
+    migrations::migrate_sqlite(&path).await.unwrap();
 }
 
 /// A connection of its own to `file`, outside any repository.
