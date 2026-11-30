@@ -1,10 +1,3 @@
-import {
-  dockRenameIsLive,
-  dockRenameState,
-  requestedDockRename,
-  type DockRenameState,
-  type RenameIdentities,
-} from '../dock-renaming';
 /**
  * The Command Dock: the Space's one command surface, floating over the canvas.
  *
@@ -67,6 +60,14 @@ import {
   ToolbarButton,
 } from '@project/ui';
 import { canRetry } from '@project/persistence';
+import {
+  dockRenameIsLive,
+  dockRenameState,
+  requestedDockRename,
+  type DockRenameState,
+  type RenameIdentities,
+} from '../dock-renaming';
+import { beginDockDrag, moveDockDrag, type DragState } from '../dock-drag';
 import { PersistenceControl, PersistenceNotice } from './PersistenceControl';
 import {
   alongLabel,
@@ -75,9 +76,7 @@ import {
   dockSlot,
   dockStyle,
   EDGE_LABEL,
-  exceedsDragThreshold,
   MENU_SIDE,
-  nearestSlot,
   orientationOf,
   slotLabel,
   slotValue,
@@ -179,33 +178,6 @@ function useDockRenaming(chrome: DockChrome): DockRenaming {
 
 /* ---------------------------------------------------------------- docking */
 
-interface DragState {
-  /**
-   * The pointer that took hold, and the only one this gesture answers.
-   *
-   * A captured pointer does not make the others go away: `pointermove` and
-   * `pointerup` arrive for every pointer over the element, and a handler that
-   * reads whichever one fired last is a drag any second finger can take over
-   * mid-press. Retained here rather than in a ref beside the gesture because it
-   * *is* part of the gesture — there is no moment when one exists without the
-   * other.
-   */
-  readonly pointerId: number;
-  /** Surface position in container coordinates while the pointer holds it. */
-  readonly x: number;
-  readonly y: number;
-  /** Where inside the dock the pointer took hold. */
-  readonly offsetX: number;
-  readonly offsetY: number;
-  /** The slot a release would snap to, previewed while dragging. */
-  readonly hint: DockPosition;
-  /** Where the press began — what the threshold below is measured from. */
-  readonly fromX: number;
-  readonly fromY: number;
-  /** Whether the press has travelled far enough to be a drag rather than a click. */
-  readonly moved: boolean;
-}
-
 /** The surface's style: how many Creates its Resources row holds, which the vertical column's width counts. */
 type DockSurfaceStyle = CSSProperties & { readonly '--command-dock-creates': string };
 
@@ -216,9 +188,7 @@ type DockSurfaceStyle = CSSProperties & { readonly '--command-dock-creates': str
  * an edge and a place along it, and the edge is what the dock then reads to
  * decide how it draws — the caller passes the same children either way.
  *
- * The pointer capture, the snap hint and the edge arithmetic are all here
- * rather than in the dock, so a later docked surface is the same drag rather
- * than a second copy of it.
+ * Captures the pointer and applies the snap hint computed by the drag transition.
  *
  * **The frame the slots are measured in is a prop, not the DOM parent.** Do not
  * read `element.parentElement`: that is a contract on the caller's markup that
@@ -403,17 +373,7 @@ function Dock({
     // that closes it, and the `click` after must not reopen it.
     pressSpent.current = slotsOpen;
     event.currentTarget.setPointerCapture(event.pointerId);
-    track({
-      pointerId: event.pointerId,
-      x: measured.docked.left - measured.container.left,
-      y: measured.docked.top - measured.container.top,
-      offsetX: event.clientX - measured.docked.left,
-      offsetY: event.clientY - measured.docked.top,
-      hint: dock,
-      fromX: event.clientX,
-      fromY: event.clientY,
-      moved: false,
-    });
+    track(beginDockDrag(event.pointerId, { x: event.clientX, y: event.clientY }, measured, dock));
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -421,34 +381,11 @@ function Dock({
     if (held === null || !holds(event)) return;
     const measured = bounds();
     if (measured === null) return;
-    // Below the threshold the press is still a click: the dock does not leave
-    // its slot and no snap hint is drawn, so nothing about the surface moves
-    // under a reader who only meant to press it.
-    if (
-      !held.moved &&
-      !exceedsDragThreshold(
-        { x: held.fromX, y: held.fromY },
-        { x: event.clientX, y: event.clientY },
-      )
-    )
-      return;
-    // Past the threshold this press is a drag, so the `click` that ends it is
-    // not a request for the list.
+    const next = moveDockDrag(held, { x: event.clientX, y: event.clientY }, measured);
+    if (next === held) return;
+    // A drag spends the click that would otherwise open the list.
     pressSpent.current = true;
-    const left = event.clientX - held.offsetX;
-    const top = event.clientY - held.offsetY;
-    track({
-      ...held,
-      moved: true,
-      x: left - measured.container.left,
-      y: top - measured.container.top,
-      hint: nearestSlot(measured.container, {
-        left,
-        top,
-        right: left + measured.docked.width,
-        bottom: top + measured.docked.height,
-      }),
-    });
+    track(next);
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
