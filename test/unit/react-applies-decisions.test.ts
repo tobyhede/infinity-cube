@@ -37,7 +37,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/addressed-resource.ts': { branch: 1 },
     'packages/app/src/camera-moving.ts': { branch: 1 },
     'packages/app/src/canvas-rendering.ts': { branch: 3 },
-    'packages/app/src/canvas-resource-authoring.ts': { branch: 7 },
+    'packages/app/src/canvas-resource-authoring.ts': { branch: 6 },
     'packages/app/src/components/Application.tsx': { branch: 2 },
     'packages/app/src/components/AuthorableEdge.tsx': { branch: 15 },
     'packages/app/src/components/CanvasContinuation.tsx': { branch: 13 },

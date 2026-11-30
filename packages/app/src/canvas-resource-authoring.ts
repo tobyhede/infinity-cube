@@ -1,3 +1,4 @@
+import { canvasEditors, editingPluginBody } from './canvas-editors';
 import {
   canvasTitleState,
   setCanvasTitleResource,
@@ -39,7 +40,7 @@ import {
 import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-commands';
 import type { Embedding } from './plugin-host/claim-chain';
 import type { PluginHost } from './plugin-host/plugin-commits';
-import { editorsOn, type PluginGate } from './plugin-host/plugin-gate';
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import type { MapEmbedEntry } from './map-embedding/map-embeddings';
 import type { MapEmbedding } from './map-embedding/map-embedding';
@@ -182,10 +183,7 @@ export function useCanvasResourceAuthoring({
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = claimChain.holders.some((held) => {
-    const drawing = held.at(-1);
-    return drawing !== undefined && !lent.has(drawing.key);
-  });
+  const bodyEditing = editingPluginBody(claimChain, lent);
   const nextTitle = canvasTitleState(
     lastTitle,
     availability.authorOnCanvas,
@@ -203,15 +201,10 @@ export function useCanvasResourceAuthoring({
   // Edit size.
   const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.editors);
   const embeddedIn = plugins?.embeddedIn;
-  const editors = useMemo(() => {
-    const editing = editorsOn(claimChain, editingDrawings, embeddedIn ?? []);
-    return new Map(
-      nodes.flatMap((node) => {
-        const edit = editing.get(node.data.resourceId);
-        return edit === undefined ? [] : [[node.data.resourceId, edit] as const];
-      }),
-    );
-  }, [claimChain, editingDrawings, embeddedIn, nodes]);
+  const editors = useMemo(
+    () => canvasEditors(claimChain, editingDrawings, embeddedIn, nodes),
+    [claimChain, editingDrawings, embeddedIn, nodes],
+  );
   const drawEditors = resourceResize.drawEditors;
   useLayoutEffect(() => {
     drawEditors(editors, visibleCanvas);
