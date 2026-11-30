@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { jobsOf } from '../support/workflow-jobs';
 
 /*
  * How the workflows get Node and pnpm (ADR 0185): `jdx/mise-action`, reading
@@ -9,8 +10,8 @@ import { describe, expect, it } from 'vitest';
  * turn mise's cache off, as `mise-action`'s README advises for jobs that
  * publish artifacts.
  *
- * The files are scanned rather than parsed, for the reason
- * `ci-container-image-pin.test.ts` gives: no YAML parser is a dependency.
+ * The files are scanned rather than parsed, as `test/support/workflow-jobs.ts`
+ * says why.
  */
 
 const workflowsDirectory = new URL('../../.github/workflows/', import.meta.url);
@@ -19,21 +20,16 @@ const workflows = readdirSync(workflowsDirectory)
   .map((name) => ({ name, text: readFileSync(new URL(name, workflowsDirectory), 'utf8') }));
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
-/** Each job of a workflow and its lines, from its header to the next job's. */
-const jobsOf = (text: string): readonly { readonly job: string; readonly text: string }[] => {
-  const lines = text.split('\n');
-  const jobsAt = lines.indexOf('jobs:');
-  const found: { job: string; lines: string[] }[] = [];
-  for (const line of lines.slice(jobsAt + 1)) {
-    const header = /^ {2}([a-z][a-z0-9_-]*):$/.exec(line);
-    if (header?.[1] !== undefined) found.push({ job: header[1], lines: [] });
-    found.at(-1)?.lines.push(line);
-  }
-  return found.map(({ job, lines: jobLines }) => ({ job, text: jobLines.join('\n') }));
-};
-
 const allJobs = workflows.flatMap(({ name, text }) =>
   jobsOf(text).map((entry) => ({ workflow: name, ...entry })),
+);
+
+/** Each `jdx/mise-action` step's lines, up to the next step, with its workflow. */
+const miseActionSteps = workflows.flatMap(({ name, text }) =>
+  text
+    .split('- uses: jdx/mise-action@')
+    .slice(1)
+    .map((step) => ({ name, inputs: step.slice(0, step.indexOf('\n      - ') + 1) })),
 );
 
 const CONTAINER_JOBS = ['ci.yml e2e', 'ci.yml ladle-mount'];
@@ -80,16 +76,18 @@ describe('workflow setup', () => {
         /\n {2}MISE_VERSION: \d{4}\.\d+\.\d+\n/,
       );
     }
+    // Without `version`, mise-action installs the newest mise a day old.
+    for (const { name, inputs } of miseActionSteps) {
+      expect(inputs, `${name} installs MISE_VERSION`).toMatch(
+        /\n {10}version: \$\{\{ env\.MISE_VERSION \}\}\n/,
+      );
+    }
   });
 
   it('turn mise-action’s cache off in the release jobs', () => {
-    const release = workflows.find(({ name }) => name === 'release.yml')?.text ?? '';
-    const steps = release.split('- uses: jdx/mise-action@').slice(1);
-    expect(steps.length).toBeGreaterThan(0);
-    for (const step of steps) {
-      const inputs = step.slice(0, step.indexOf('\n      - ') + 1);
-      expect(inputs).toMatch(/\n {10}cache: false\n/);
-    }
+    const release = miseActionSteps.filter(({ name }) => name === 'release.yml');
+    expect(release.length).toBeGreaterThan(0);
+    for (const { inputs } of release) expect(inputs).toMatch(/\n {10}cache: false\n/);
   });
 
   it('cache the pnpm store keyed on the lockfile in the jobs that install', () => {

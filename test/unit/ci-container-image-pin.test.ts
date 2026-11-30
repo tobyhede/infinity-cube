@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { jobsOf } from '../support/workflow-jobs';
 
 /*
  * The Playwright image pin lives in more than one job — `e2e` and
@@ -63,15 +64,8 @@ const containerJobs = ((): readonly ContainerJob[] => {
 })();
 
 /** One job's lines, from its header to the next job's, or '' when it has none. */
-const jobText = (job: string): string => {
-  const lines = workflow.split('\n');
-  const start = lines.indexOf(`  ${job}:`);
-  if (start === -1) return '';
-  const end = lines.findIndex(
-    (line, index) => index > start && /^ {2}[a-z][a-z0-9_-]*:$/.test(line),
-  );
-  return lines.slice(start, end === -1 ? undefined : end).join('\n');
-};
+const jobText = (job: string): string =>
+  jobsOf(workflow).find((entry) => entry.job === job)?.text ?? '';
 
 describe('ci.yml container jobs', () => {
   // Not a count assertion on purpose. Consolidating the browser jobs behind a
