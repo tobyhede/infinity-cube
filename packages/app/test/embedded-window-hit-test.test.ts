@@ -19,9 +19,9 @@ describe('embedded window hit testing', () => {
   });
 
   it('returns the last drawn window that contains the point', () => {
-    const front = { ...window };
+    const lastDrawn = { ...window };
     const elsewhere = { ...window, absolute: { x: 50, y: 50 } };
-    expect(topmostEmbeddedWindow([window, front, elsewhere], { x: 10, y: 25 })).toBe(front);
-    expect(topmostEmbeddedWindow([window, front, elsewhere], { x: 0, y: 0 })).toBeUndefined();
+    expect(topmostEmbeddedWindow([window, lastDrawn, elsewhere], { x: 10, y: 25 })).toBe(lastDrawn);
+    expect(topmostEmbeddedWindow([window, lastDrawn, elsewhere], { x: 0, y: 0 })).toBeUndefined();
   });
 });
