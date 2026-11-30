@@ -107,7 +107,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/ui/src/ChoiceMenu.tsx': { branch: 2 },
     'packages/ui/src/EdgeTitle.tsx': { branch: 4 },
     'packages/ui/src/EdgeToolbar.tsx': { branch: 1 },
-    'packages/ui/src/EntityActionsMenu.tsx': { branch: 6, calculation: 1, 'render write': 1 },
+    'packages/ui/src/EntityActionsMenu.tsx': { branch: 5, calculation: 1, 'render write': 1 },
     'packages/ui/src/GraphHeadShape.tsx': { branch: 3 },
     'packages/ui/src/InlineTitleEditor.tsx': { branch: 12 },
     'packages/ui/src/MapTitle.tsx': { branch: 3 },
