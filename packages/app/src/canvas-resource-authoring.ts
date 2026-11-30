@@ -1,3 +1,8 @@
+import {
+  canvasTitleState,
+  setCanvasTitleResource,
+  type CanvasTitleState,
+} from './canvas-title-state';
 import type { Continuation } from './continuation';
 import {
   useCallback,
@@ -46,8 +51,6 @@ const NO_MAP_EMBEDS = () => NONE_EMBEDDED;
 /** Off a canvas: nothing is said about an embedding, and no rail is editing. */
 const NO_NOTICES: ReadonlyMap<string, string> = new Map();
 const NO_RAIL_EDITING: ReadonlySet<string> = new Set();
-
-type Caret = { readonly resourceId: string; readonly field: 'title' } | null;
 
 /** What this canvas's plugin surfaces claim on, and where what they throw is reported. */
 export interface CanvasPlugins {
@@ -154,8 +157,11 @@ export function useCanvasResourceAuthoring({
   mapEmbedding: ownMapEmbedding,
 }: CanvasResourceAuthoringInput): CanvasResourceAuthoring {
   const spaces = useOpenSpaces();
-  const [caret, setCaret] = useState<Caret>(null);
-  const editingTitleResourceId = caret?.field === 'title' ? caret.resourceId : null;
+  const [lastTitle, setLastTitle] = useState<CanvasTitleState>({
+    editingResource: null,
+    authoringEnabled: availability.authorOnCanvas,
+    lastCreated: nameOnCreation,
+  });
   /**
    * Where a plugin surface's commits go (ADR 0142): this canvas's Edits, each
    * answering how it settled, withdrawn by the application's one gate and by
@@ -180,6 +186,15 @@ export function useCanvasResourceAuthoring({
     const drawing = held.at(-1);
     return drawing !== undefined && !lent.has(drawing.key);
   });
+  const nextTitle = canvasTitleState(
+    lastTitle,
+    availability.authorOnCanvas,
+    nameOnCreation,
+    bodyEditing,
+  );
+  if (nextTitle !== lastTitle) setLastTitle(nextTitle);
+  const editingTitleResourceId = nextTitle.editingResource;
+
   // A plugin that took its Claim to edit is drawn at its Edit size,
   // and resized as an editor, until the Claim ends (ADR 0178). The render
   // adapter is told in a layout effect. The canvas then lays the new placement
@@ -242,22 +257,6 @@ export function useCanvasResourceAuthoring({
     return () => onTitleEditingChange?.(false);
   }, [editingTitleResourceId, contextEditing, onTitleEditingChange]);
 
-  const [canvasAuthoringWasEnabled, setCanvasAuthoringWasEnabled] = useState(
-    availability.authorOnCanvas,
-  );
-  if (canvasAuthoringWasEnabled !== availability.authorOnCanvas) {
-    setCanvasAuthoringWasEnabled(availability.authorOnCanvas);
-    if (!availability.authorOnCanvas && caret?.field === 'title') setCaret(null);
-  }
-
-  const [lastCreatedResourceId, setLastCreatedResourceId] = useState(nameOnCreation);
-  if (lastCreatedResourceId !== nameOnCreation) {
-    setLastCreatedResourceId(nameOnCreation);
-    if (nameOnCreation !== null && !bodyEditing) {
-      setCaret({ resourceId: nameOnCreation, field: 'title' });
-    }
-  }
-
   const pluginHost = useMemo(
     (): PluginHost => ({
       gate: pluginGate,
@@ -316,7 +315,7 @@ export function useCanvasResourceAuthoring({
   );
 
   const beginTitleEditing = useCallback((resourceId: string) => {
-    setCaret({ resourceId, field: 'title' });
+    setLastTitle((last) => setCanvasTitleResource(last, resourceId));
   }, []);
   const getWorking = useCallback(() => spaceSession.getState().working, [spaceSession]);
   const working = useSyncExternalStore(spaceSession.subscribe, getWorking);
@@ -328,7 +327,7 @@ export function useCanvasResourceAuthoring({
   );
   /* eslint-enable react-hooks/exhaustive-deps */
   const clearCaret = useCallback(() => {
-    setCaret(null);
+    setLastTitle((last) => setCanvasTitleResource(last, null));
   }, []);
   const onContextEditingChange = useCallback(
     (nodeId: string, editing: boolean) => {
