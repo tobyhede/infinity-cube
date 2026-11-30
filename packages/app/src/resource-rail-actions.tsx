@@ -24,6 +24,7 @@ import { canvasElement } from './canvas-element';
 import type { FocusFallback } from './delete-confirmation';
 import { isOpenIndependently, type SpaceEntity } from './entity-actions';
 import type { OpenSpaces } from './open-spaces';
+import { railOfferings } from './rail-offerings';
 import { RESOURCE_CREATIONS } from './resource-placement';
 import {
   ABSENT,
@@ -333,13 +334,12 @@ export function useResourceRailActions(
         entityActions({ kind: 'resource', resource, map: selectedMap }),
         connect,
         {
-          createFrom: addResource
-            ? RESOURCE_CREATIONS.flatMap(({ kind, label, accepts }) =>
-                accepts?.(resource) === false
-                  ? []
-                  : [{ kind, label, run: () => createFromResource(kind, resource) }],
-              )
-            : null,
+          createFrom:
+            railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
+              kind,
+              label,
+              run: () => createFromResource(kind, resource),
+            })) ?? null,
           removeFromMap: bindCommand(REMOVE_SELECTION, {
             occurrence: {
               authorOnCanvas,
