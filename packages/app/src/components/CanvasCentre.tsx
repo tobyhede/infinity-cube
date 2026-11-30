@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useStoreApi } from '@xyflow/react';
 import type { MapPosition } from '@project/core';
-import { RESOURCE_SIZE } from '../resource';
+import { canvasCentreAnchor } from '../canvas-centre-anchor';
 
 /** Where a Resource created from a menu or a keystroke lands, in flow coordinates. */
 export type VisibleCentre = () => MapPosition;
@@ -39,17 +39,7 @@ export function CanvasCentre({ report }: { report: (centre: VisibleCentre | null
   const store = useStoreApi();
 
   useEffect(() => {
-    report(() => {
-      const { width, height, transform } = store.getState();
-      const [panX, panY, zoom] = transform;
-      // A zoom of zero is not a viewport React Flow produces, but it is the one
-      // value that would answer with `Infinity` and place a Resource nowhere.
-      const scale = zoom === 0 ? 1 : zoom;
-      return {
-        x: (-panX + width / 2) / scale - RESOURCE_SIZE.width / 2,
-        y: (-panY + height / 2) / scale - RESOURCE_SIZE.height / 2,
-      };
-    });
+    report(() => canvasCentreAnchor(store.getState()));
     // Withdrawn on the way out, because the reader outlives the reporter. This
     // component is inside the canvas's `resources` branch — it needs React Flow's
     // store — and the creation gestures that read the centre are outside it. A
