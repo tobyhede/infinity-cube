@@ -60,7 +60,7 @@ const CEILING = new Map<string, Ceiling>(
     },
     'packages/app/src/components/FullView.tsx': { branch: 1 },
     'packages/app/src/components/GitHubLocationForm.tsx': { branch: 2 },
-    'packages/app/src/components/NewResourcePreview.tsx': { branch: 4, calculation: 8 },
+    'packages/app/src/components/NewResourcePreview.tsx': { branch: 4 },
     'packages/app/src/components/NotesWindow.tsx': { branch: 4 },
     'packages/app/src/components/NotesWindowApplication.tsx': { branch: 4, calculation: 5 },
     'packages/app/src/components/OpenSpacesApplication.tsx': { branch: 1 },
