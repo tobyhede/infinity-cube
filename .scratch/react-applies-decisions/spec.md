@@ -77,3 +77,10 @@ For state transitions, return the previous object when nothing changes. Direct u
 | NotesWindow and PresentingChrome | Translate movement index into an offset from the selected move. | `branchOffset(index, selectedIndex)` → signed offset. |
 
 The ratchet inventory in the test identifies additional components and lines for follow-up. Its counts are a syntax proxy, not a classification of every render condition. Keep branches that only apply an outcome distinct from product policy.
+
+
+## Implementation progress
+
+The 42 tickets describe the extractions in draft PR #602. The [component ratchet inventory](component-sites.md) records the remaining counted component sites. The ratchet dropped from 145 to 64 calculations, 768 to 714 branch sites, and 35 to 17 render writes compared with the first revised gate. These are syntax counts, not counts of product decisions.
+
+Three extractions started with no counted sites in their hook. Moving the drawn embedding report, Presenting key answers, and Map surface facts kept those ceilings at zero. Each has a direct test. The editor-camera files remain unchanged.
