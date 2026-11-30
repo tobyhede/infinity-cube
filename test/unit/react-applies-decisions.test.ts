@@ -31,6 +31,7 @@ const COUNTED_OPERATORS = new Set([
  */
 type DecisionKind = 'calculation' | 'branch' | 'render write';
 type Ceiling = Partial<Record<DecisionKind, number>>;
+const decisionKinds: readonly DecisionKind[] = ['calculation', 'branch', 'render write'];
 const CEILING = new Map<string, Ceiling>(
   Object.entries({
     'packages/app/src/App.tsx': { branch: 6 },
@@ -134,6 +135,76 @@ const CEILING = new Map<string, Ceiling>(
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
+function committedCeilings(source: string): ReadonlyMap<string, Ceiling> {
+  const file = ts.createSourceFile('base-ceilings.ts', source, ts.ScriptTarget.Latest, true);
+  const declaration = file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find(({ name }) => ts.isIdentifier(name) && name.text === 'CEILING');
+  const initializer = declaration?.initializer;
+  const entries =
+    initializer !== undefined &&
+    ts.isNewExpression(initializer) &&
+    ts.isIdentifier(initializer.expression) &&
+    initializer.expression.text === 'Map'
+      ? initializer.arguments?.[0]
+      : undefined;
+  const literal =
+    entries !== undefined &&
+    ts.isCallExpression(entries) &&
+    ts.isPropertyAccessExpression(entries.expression) &&
+    ts.isIdentifier(entries.expression.expression) &&
+    entries.expression.expression.text === 'Object' &&
+    entries.expression.name.text === 'entries'
+      ? entries.arguments[0]
+      : undefined;
+  if (literal === undefined || !ts.isObjectLiteralExpression(literal)) {
+    throw new Error('Expected a literal CEILING table in the base revision');
+  }
+
+  const ceilings = new Map<string, Ceiling>();
+  for (const entry of literal.properties) {
+    if (
+      !ts.isPropertyAssignment(entry) ||
+      !ts.isStringLiteral(entry.name) ||
+      !ts.isObjectLiteralExpression(entry.initializer)
+    ) {
+      throw new Error('Expected a file and literal counts in the base CEILING table');
+    }
+    const counts: Ceiling = {};
+    for (const property of entry.initializer.properties) {
+      if (
+        !ts.isPropertyAssignment(property) ||
+        (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) ||
+        !ts.isNumericLiteral(property.initializer)
+      ) {
+        throw new Error('Expected a decision kind and number in the base CEILING table');
+      }
+      const name = property.name.text;
+      const kind = decisionKinds.find((candidate) => candidate === name);
+      const count = Number(property.initializer.text);
+      if (kind === undefined || !Number.isSafeInteger(count) || count < 0) {
+        throw new Error(`Invalid base ceiling for ${entry.name.text}: ${name}`);
+      }
+      counts[kind] = count;
+    }
+    ceilings.set(entry.name.text, counts);
+  }
+  return ceilings;
+}
+
+function previousCeilings(baseSha: string): ReadonlyMap<string, Ceiling> | undefined {
+  if (!/^[0-9a-f]{40}$/.test(baseSha)) throw new Error('Expected a full Git base commit SHA');
+  const path = 'test/unit/react-applies-decisions.test.ts';
+  const git = (...args: string[]): string =>
+    execFileSync('git', args, { cwd: repositoryRoot, encoding: 'utf8' });
+  // A base without the gate permits its first introduction, but a missing
+  // commit must fail rather than silently disabling the ratchet.
+  const exists = git('ls-tree', '--name-only', baseSha, '--', path);
+  if (exists === '') return undefined;
+  return committedCeilings(git('show', `${baseSha}:${path}`));
+}
+
 /** The name a function is known by: its own, or the variable it, or a call wrapping it, is bound to. */
 function functionName(node: ts.SignatureDeclaration): string | undefined {
   if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name)
@@ -142,8 +213,6 @@ function functionName(node: ts.SignatureDeclaration): string | undefined {
   while (ts.isCallExpression(at) || ts.isParenthesizedExpression(at)) at = at.parent;
   return ts.isVariableDeclaration(at) && ts.isIdentifier(at.name) ? at.name.text : undefined;
 }
-
-const REACT_NAME = /^(?:use[A-Z]|[A-Z])/;
 
 function isStringOperand(node: ts.Expression): boolean {
   return (
@@ -266,6 +335,7 @@ interface DecisionSite {
 function decisionsInReact(path: string, source: string): readonly DecisionSite[] {
   const kind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+  const mayDeclareComponent = kind === ts.ScriptKind.TSX || /from ['"]react['"]/.test(source);
   const sites: DecisionSite[] = [];
   const setters = new Map<ts.Node, Set<string>>();
 
@@ -279,7 +349,11 @@ function decisionsInReact(path: string, source: string): readonly DecisionSite[]
     executingDuringRender: boolean,
   ): void => {
     const fn = ts.isFunctionLike(node);
-    const root = fn && REACT_NAME.test(functionName(node) ?? '') && 'body' in node;
+    const name = fn ? (functionName(node) ?? '') : '';
+    const root =
+      fn &&
+      'body' in node &&
+      (/^use[A-Z]/.test(name) || (mayDeclareComponent && /^[A-Z]/.test(name)));
     const enclosing = root ? node : owner;
     // Memo initializers run during render. Effects and event callbacks do not.
     const render =
@@ -314,7 +388,7 @@ function decisionsInReact(path: string, source: string): readonly DecisionSite[]
   return sites;
 }
 
-/** A package source file, tracked or not yet added, that can hold React: a `.tsx` file, or one importing `react`. */
+/** Package source candidates, tracked or not yet added. */
 function reactSources(): readonly string[] {
   const listed = execFileSync(
     'git',
@@ -339,18 +413,20 @@ function reactSources(): readonly string[] {
         path !== '' &&
         path !== 'packages/resource-api/src/view/testing.tsx' &&
         path !== 'packages/ui/src/icons.tsx',
-    )
-    .filter(
-      (path) =>
-        path.endsWith('.tsx') ||
-        /from ['"]react['"]/.test(readFileSync(join(repositoryRoot, path), 'utf8')),
     );
 }
 
 function counted(): ReadonlyMap<string, readonly DecisionSite[]> {
   const found = new Map<string, readonly DecisionSite[]>();
   for (const path of reactSources()) {
-    const sites = decisionsInReact(path, readFileSync(join(repositoryRoot, path), 'utf8'));
+    let source: string;
+    try {
+      source = readFileSync(join(repositoryRoot, path), 'utf8');
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+      throw error;
+    }
+    const sites = decisionsInReact(path, source);
     if (sites.length > 0) found.set(path, sites);
   }
   return found;
@@ -387,10 +463,9 @@ describe('React applies decisions; pure functions make them (ADR 0184)', () => {
 
   it('makes no decision inside React beyond each file’s ceiling, and the ceilings are tight', () => {
     const found = counted();
-    const kinds: readonly DecisionKind[] = ['calculation', 'branch', 'render write'];
     const paths = new Set([...found.keys(), ...CEILING.keys()]);
     const differences = [...paths].flatMap((path) =>
-      kinds.flatMap((kind) => {
+      decisionKinds.flatMap((kind) => {
         const sites = (found.get(path) ?? []).filter((site) => site.kind === kind);
         const ceiling = CEILING.get(path)?.[kind] ?? 0;
         if (sites.length === ceiling) return [];
@@ -403,5 +478,22 @@ describe('React applies decisions; pure functions make them (ADR 0184)', () => {
       }),
     );
     expect(differences, 'Decide outside React (ADR 0184) and never raise a ceiling').toEqual([]);
+  });
+
+  it('never raises a ceiling above the pull request base', () => {
+    const baseSha = process.env['REACT_DECISION_BASE_SHA'];
+    if (!baseSha) return;
+    const base = previousCeilings(baseSha);
+    if (base === undefined) return;
+    const increases = [...CEILING].flatMap(([path, counts]) =>
+      decisionKinds.flatMap((kind) => {
+        const before = base.get(path)?.[kind] ?? 0;
+        const after = counts[kind] ?? 0;
+        return after > before
+          ? [`${path}: ${kind} ceiling ${String(before)} → ${String(after)}`]
+          : [];
+      }),
+    );
+    expect(increases, 'A pull request may only lower ceilings recorded in its base').toEqual([]);
   });
 });
