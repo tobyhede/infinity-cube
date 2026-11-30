@@ -1,4 +1,11 @@
 import {
+  READING,
+  sourceTextState,
+  type SourceTextRead,
+  type Text,
+  type TextAnswer,
+} from './source-text-state';
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -135,15 +142,6 @@ const INSET = 12;
 /** The room a Closed Title keeps below it, which an Open one does not. */
 const CLOSED_FOOT = 8;
 
-/** The text of the asset at a URL, as far as it has been read. */
-type TextAnswer =
-  | { readonly state: 'read'; readonly text: string }
-  | { readonly state: 'refused'; readonly refused: string };
-
-type Text = TextAnswer | { readonly state: 'reading' };
-
-const READING: Text = { state: 'reading' };
-
 /** What a note says where reading the text failed rather than being refused. */
 const UNREAD = 'Reading it failed.';
 
@@ -163,14 +161,11 @@ function useText(
   useLayoutEffect(() => {
     currentEdit.current = answerEdit;
   }, [answerEdit]);
-  const [read, setRead] = useState<{ readonly url: string; readonly text: Text }>(() => ({
-    url,
-    text: READING,
-  }));
+  const [read, setRead] = useState<SourceTextRead>(() => ({ url, text: READING }));
   const readAsset = assets.read;
-  // A refusal answers the read that was wanted: once the text is not wanted,
-  // the next time it is reads again rather than answering with that refusal.
-  if (!wanted && read.text.state === 'refused') setRead({ url, text: READING });
+  const state = sourceTextState(read, url, wanted, known.text(url));
+  const nextRead = state.read;
+  if (nextRead !== read) setRead(nextRead);
   useLayoutEffect(() => {
     if (!wanted || known.text(url) !== undefined) return undefined;
     let live = true;
@@ -191,9 +186,7 @@ function useText(
       live = false;
     };
   }, [url, readAsset, known, wanted]);
-  const already = known.text(url);
-  if (already !== undefined) return { state: 'read', text: already };
-  return read.url === url ? read.text : READING;
+  return state.visible;
 }
 
 /** What a reader asked for text answers. */
