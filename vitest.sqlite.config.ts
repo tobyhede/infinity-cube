@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import baseConfig from './vitest.config';
+import { requirePinnedNode } from './scripts/require-pinned-node';
+
+// Before any test runs, a Node older than `.node-version` fails here, by name.
+requirePinnedNode();
 
 export default defineConfig({
   ...baseConfig,

@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import { NEW_SPACE_PROJECT } from './packages/app/e2e/projects';
+import { requirePinnedNode } from './scripts/require-pinned-node';
+
+// Before any test runs, a Node older than `.node-version` fails here, by name.
+requirePinnedNode();
 
 /** Every test fixture starts its own ephemeral Vite host and HTTP repository. */
 

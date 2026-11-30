@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 import { MOUNT_DEFAULT_SOURCE, MOUNT_E2E_PORT } from './packages/app/e2e/projects';
+import { requirePinnedNode } from './scripts/require-pinned-node';
+
+// Before any test runs, a Node older than `.node-version` fails here, by name.
+requirePinnedNode();
 
 /**
  * The static build for Mounting (ADR 0130), end to end: `pnpm build:mount`
