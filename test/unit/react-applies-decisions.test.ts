@@ -75,9 +75,9 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/ShellNotice.tsx': { branch: 3 },
     'packages/app/src/components/ShortcutSheet.tsx': { branch: 2 },
     'packages/app/src/components/SpaceCanvas.tsx': {
-      branch: 136,
+      branch: 135,
       'render write': 5,
-      calculation: 8,
+      calculation: 4,
     },
     'packages/app/src/components/StagedResource.tsx': { branch: 1 },
     'packages/app/src/components/StartPage.tsx': { branch: 21 },

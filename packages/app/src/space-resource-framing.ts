@@ -94,3 +94,15 @@ export function viewportFromFraming(framing: SpaceResourceFraming, width: number
     zoom: framing.zoom,
   };
 }
+
+export function panFramingBetween(
+  framing: SpaceResourceFraming,
+  from: MapPosition,
+  to: MapPosition,
+): SpaceResourceFraming {
+  return panFraming(framing, { x: to.x - from.x, y: to.y - from.y });
+}
+
+export function wheelFraming(framing: SpaceResourceFraming, deltaY: number): SpaceResourceFraming {
+  return zoomFraming(framing, deltaY < 0 ? 1.1 : 1 / 1.1);
+}

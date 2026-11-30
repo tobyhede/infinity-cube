@@ -121,8 +121,8 @@ import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
   framingFromFit,
-  panFraming,
-  zoomFraming,
+  panFramingBetween,
+  wheelFraming,
   type SpaceResourceFraming,
 } from '../space-resource-framing';
 
@@ -1324,7 +1324,7 @@ export function SpaceCanvas({
         x: event.clientX,
         y: event.clientY,
       });
-      const next = panFraming(pan.framing, { x: to.x - from.x, y: to.y - from.y });
+      const next = panFramingBetween(pan.framing, from, to);
       const embedNodeId = pan.embedNodeId;
       pan = { ...pan, lastX: event.clientX, lastY: event.clientY, framing: next };
       mapEmbedding.draft(embedNodeId, next);
@@ -1345,7 +1345,7 @@ export function SpaceCanvas({
       const embedNodeId = parent.id;
       const current = framingOf(embedNodeId);
       if (current === undefined) return;
-      mapEmbedding.zoom(embedNodeId, zoomFraming(current, event.deltaY < 0 ? 1.1 : 1 / 1.1));
+      mapEmbedding.zoom(embedNodeId, wheelFraming(current, event.deltaY));
     };
 
     root.addEventListener('pointerdown', onPointerDown);
