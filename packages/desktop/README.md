@@ -14,7 +14,7 @@ The close question window (`ui/closing.html`) sits outside UI-1's shadcn-first r
 
 ## Build
 
-Needs Node and pnpm at the versions the repository's `mise.toml` pins (for the browser application; `mise install` at the repository root installs them), Rust, and [Tauri's system prerequisites](https://v2.tauri.app/start/prerequisites/).
+Needs Node and pnpm at the versions the repository's `mise.toml` pins (for the browser application), Rust, and [Tauri's system prerequisites](https://v2.tauri.app/start/prerequisites/). Follow the [mise shims setup](../../AGENTS.md#set-up-mise-shims), then run `mise install` at the repository root.
 
 ```sh
 pnpm install

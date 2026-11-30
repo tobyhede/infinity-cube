@@ -62,13 +62,22 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Building from source](README.md#building-from-source), [release workflow](.github/workflows/release.yml) |
 
-**Toolchain.** [`mise.toml`](mise.toml) pins Node and pnpm, and Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then put its shims directory first on `PATH` in a file every shell reads, interactive or not, so an agent's shell finds the pinned `node` and `pnpm` ahead of nvm's:
+### Set up mise shims
 
-- zsh, in `~/.zshenv`: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"`
-- bash, in the file `$BASH_ENV` names (set `BASH_ENV` in your login environment): the same line.
-- If an interactive rc file (`~/.zshrc`, `~/.bashrc`) loads nvm, which puts its Node first, repeat the line at the end of that file too.
+[`mise.toml`](mise.toml) pins Node and pnpm. Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then add this line to the startup files for the shells you use. The line puts mise's shims ahead of any other Node and pnpm on `PATH`.
 
-Then run `mise install`, then `pnpm install`. Check with `command -v node` (a path under `mise/shims`) and `node --version`. Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them. Every other command stays a `pnpm` script.
+```sh
+export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
+```
+
+- **zsh** — Add the line to `~/.zshenv`. Both interactive and non-interactive zsh read it. On macOS, repeat it at the end of `~/.zprofile`, after any `brew shellenv` command. Login zsh runs macOS's `path_helper` and then `~/.zprofile` after `~/.zshenv`. Either can move other directories ahead of the shims.
+- **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash instead reads the first available file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. Make that file source `~/.bashrc` at the end, or add the same shims line at the end of the login file.
+- **Non-interactive bash** — Add the line to the file named by `BASH_ENV`. Bash only reads it if the variable is already in the shell's environment. Set it in the launcher or export it from the login environment that starts scripts and agents. Use `~/.profile` if your login reads it. Set `BASH_ENV` to an absolute path. For example, if you put the line in `~/.bash_env`, use `export BASH_ENV="$HOME/.bash_env"`.
+- **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file so nvm's Node does not take precedence. That includes `~/.zshrc`. Interactive zsh reads it after `~/.zshenv` and any `~/.zprofile`.
+
+Open a new shell with that setup. Run `mise install`, then `pnpm install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`. Run `node --version` and `pnpm --version` to check the pins.
+
+Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them. Every other command stays a `pnpm` script.
 
 ## Package layout & boundaries
 
