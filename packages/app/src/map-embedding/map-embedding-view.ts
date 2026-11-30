@@ -10,6 +10,7 @@ import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import type { EmbeddedRoot } from '../embedded-open-space-resource';
 import {
   createMapEmbedding,
+  drawnEmbeddingReport,
   drawnEmbeddings,
   type MapEmbedding,
   type MapEmbeddingDependencies,
@@ -76,7 +77,7 @@ export function useDrawnMapEmbeddings(
     [editing, entries, failures, footers, publications, embeds, nodes, dragging, root],
   );
   useLayoutEffect(() => {
-    mapEmbedding.drawn({ nodeIds: nodes.map((node) => node.id), requests, ready });
+    mapEmbedding.drawn(drawnEmbeddingReport(nodes, requests, ready));
   }, [mapEmbedding, nodes, embeds, requests, ready]);
   return { embeds, embedding, requests, failed };
 }
