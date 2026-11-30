@@ -1,6 +1,6 @@
 # 10 — Rows read across runtimes, and the restart proof on Rust
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Blocked by:** 09.
 **Waits on:** #528's 08 (its fixture scripts and currency checks, which this extends to PostgreSQL). Edits CI's `postgres` job as rust-host 16 does; rebase on whichever lands first.
@@ -11,7 +11,7 @@
 - [x] A test in `pnpm test:integration:postgres` loads a dump the Rust repository wrote (by the script of commits #528's 08 runs) and compares what TypeScript reads with the same script run on the TypeScript memory store, with the same currency check.
 - [x] Both dumps hold a Resource of a kind no plugin lists, an Ur and a Mermaid Resource, an Edge with no Title drawn, and content whose keys `jsonb` reorders.
 - [x] `pnpm e2e:postgres` (`test/e2e/postgres-persistence.spec.ts:46`, ported here) starts its hosts by command as the SQLite proof does (`test/support/restart-proof-host.ts`), and CI's `postgres` job runs it on the Vite host and on `serve --store postgres` built in that job.
-- [x] `AGENTS.md` (E2E) and Storage's restart-proof text say the PostgreSQL proof runs on both hosts.
+- [x] `AGENTS.md` (E2E) and Storage's restart-proof text say the PostgreSQL proof runs on both hosts. (`main` has since moved this text from `AGENTS.md` to `docs/agents/verification.md`.)
 
 **Named mutants (each killed by this ticket's tests):** Rust writing a document key TypeScript does not read; Rust writing `revision` as a number rather than text; the restart proof's command host ignored (still starting Vite).
 
@@ -35,3 +35,10 @@ What remains is the maintainer's: mark the PR ready and merge it. Do not rebuild
 - **Fixed.** `README.md` says the role `DATABASE_URL` names must be allowed to create databases, beside the PostgreSQL integration steps. `main` has since moved the command reference out of `AGENTS.md`.
 - **Decided and made.** `@types/pg` is pinned at 8.21.0, the newest published release not above `pg` 8.22.0, which follows `@prisma-next/driver-postgres`. This settles the choice the entry above leaves to the maintainer.
 - **Decided and made.** The TypeScript half of the rows test gets the same literal assertions.
+
+**2026-11-30, closed.** Merged in #556. Each box checked again on `main` at `c9ddffe6`:
+- `crates/host/tests/fixtures/typescript-postgres-rows.sql` is written by `scripts/postgres-rows-fixture.ts` and replayed by `crates/host/tests/postgres_rows.rs` › `given_rows_the_typescript_host_wrote::reads_the_aggregate_and_its_assets_as_this_host_runs_the_script`, with literal values asserted in `crates/host/tests/rows_support/mod.rs`. Its currency check is `test/integration/postgres-rows-across-runtimes.test.ts` › "holds the checked-in TypeScript rows to what the script writes now", which names `pnpm exec tsx scripts/postgres-rows-fixture.ts`.
+- `rust-postgres-rows.sql` is held by `postgres_rows.rs` › `given_the_script::writes_the_rows_checked_in` and read by "reads the rows the Rust host wrote as the memory store runs the script" in the same TypeScript file.
+- Both dumps come from `conformance/rows/script.json`, which holds a `vnd.example.chart` Resource, an Ur and a Mermaid Resource.
+- `test/e2e/postgres-persistence.spec.ts` starts its host through `startRestartProofHost`, and CI's `postgres` job runs `pnpm e2e:postgres` on the Vite host and on `serve --store postgres`.
+- `docs/agents/verification.md` ("Database restart proofs"), which now holds what `AGENTS.md`'s E2E text held, and Storage ST-125 say the proof runs on both hosts.
