@@ -1,7 +1,8 @@
 import type { Edge } from '@xyflow/react';
 import { uuidSchema } from '@project/core';
+import { EMPTY_ASSET } from '@project/resource-api/domain';
 import { describe, expect, it } from 'vitest';
-import { decorateEdgeFacts } from '../src/edge-decoration';
+import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from '../src/edge-decoration';
 import { edgeSelectionOf, NO_SELECTION } from '../src/render-adapter';
 
 const graphId = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
@@ -27,6 +28,22 @@ const context = {
 };
 
 describe('Edge decoration', () => {
+  it('looks up short Resource Titles and Graph Titles by their IDs', () => {
+    const resources = edgeResourceTitles([
+      { id: from, kind: 'markdown', content: { url: EMPTY_ASSET }, title: 'Start\nDetails' },
+      { id: to, kind: 'markdown', content: { url: EMPTY_ASSET }, title: 'End' },
+    ]);
+    const graphs = edgeGraphTitles([{ id: graphId, title: 'Route', edges: [] }]);
+
+    expect(resources).toEqual(
+      new Map([
+        [from, 'Start…'],
+        [to, 'End'],
+      ]),
+    );
+    expect(graphs).toEqual(new Map([[graphId, 'Route']]));
+  });
+
   it('names and enables an Edge in the Active Graph', () => {
     const result = decorateEdgeFacts(edge, context);
     expect(result.edge).toMatchObject({

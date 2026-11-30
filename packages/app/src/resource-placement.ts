@@ -32,7 +32,7 @@ import {
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import { RESOURCE_HEIGHT, RESOURCE_WIDTH } from './resource';
 import {
-  placementDrag,
+  completePlacementDrag,
   type ResourcesDrag,
   type ResourcesPopoverSpace,
   type SettlePlacement,
@@ -339,9 +339,9 @@ export function useResourcePlacement(
 
   const drop = useCallback(
     (kind: ResourcesDrag['kind'], id: UUID, anchor: MapPosition): void => {
-      const step = placementDrag(resourcesDrag.current, { kind, id, mapId });
-      resourcesDrag.current = step.remaining;
-      settlePlacementDrop(step.drop, anchor, addExistingResource, addSpaceResourceFor);
+      const completed = completePlacementDrag(resourcesDrag.current, { kind, id, mapId });
+      resourcesDrag.current = null;
+      settlePlacementDrop(completed, anchor, addExistingResource, addSpaceResourceFor);
     },
     [addExistingResource, addSpaceResourceFor, mapId],
   );

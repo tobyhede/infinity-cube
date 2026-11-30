@@ -1,11 +1,11 @@
 # Extract placementOffer
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build
 
-Extract the decision in `useResourcePlacement` as described in the [audit](../spec.md). Use `placementOffer(creations, kind, surface)` and return offer or absent.
+Extract the decision in `useResourcePlacement` as described in the [audit](../spec.md). Use `placementOffer(offers for the surface, kind)` and return offer or absent.
 
 ## Acceptance criteria
 

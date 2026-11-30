@@ -27,4 +27,9 @@ describe('placement result', () => {
     expect(placementResult(ready, { ...input }, strategy)).toEqual({ kind: 'pending' });
     expect(placementResult(ready, input, otherStrategy)).toEqual({ kind: 'pending' });
   });
+
+  it('returns the same pending state for an unchanged request', () => {
+    const pending = placementResult(null, input, strategy);
+    expect(placementResult(null, input, strategy)).toBe(pending);
+  });
 });

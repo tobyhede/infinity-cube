@@ -95,17 +95,11 @@ interface PlacementDrop {
   readonly mapId: MapId;
 }
 
-interface PlacementDragStep {
-  readonly remaining: null;
-  readonly drop: ResourcesDrag | null;
-}
-
-export function placementDrag(last: ResourcesDrag | null, drop: PlacementDrop): PlacementDragStep {
-  return {
-    remaining: null,
-    drop:
-      drop.kind === 'resource'
-        ? completedResourceDrag(last, drop.id, drop.mapId)
-        : completedSpaceDrag(last, drop.id, drop.mapId),
-  };
+export function completePlacementDrag(
+  last: ResourcesDrag | null,
+  drop: PlacementDrop,
+): ResourcesDrag | null {
+  return drop.kind === 'resource'
+    ? completedResourceDrag(last, drop.id, drop.mapId)
+    : completedSpaceDrag(last, drop.id, drop.mapId);
 }

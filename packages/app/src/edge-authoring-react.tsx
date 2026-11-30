@@ -31,14 +31,15 @@ import {
 import { activeEdgeDraft, edgeControlState } from './edge-control-state';
 import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from './edge-decoration';
 import { describeAuthoringRefusal } from './authoring-refusal';
+import { edgeGestureAction } from './edge-authoring';
+import type { ElementDropTarget, EdgeAuthoring, EdgeCaretTarget } from './edge-authoring';
 import {
-  dropTarget,
-  edgeGestureAction,
-  newResourceDrop,
-  type ElementDropTarget,
-  type EdgeAuthoring,
-  type EdgeCaretTarget,
-} from './edge-authoring';
+  edgeDraftConnection,
+  edgeKeyModifier,
+  edgePointerModifier,
+  edgeReleaseDrop,
+  edgeReleasePointer,
+} from './edge-gesture-action';
 import {
   edgeSelectionOf,
   sameEdgeSubject,
@@ -265,7 +266,8 @@ export function useEdgeAuthoring({
 
   useEffect(() => {
     const updateModifier = (event: KeyboardEvent) => {
-      if (connecting.current && event.key === 'Alt') setModifierHeld(event.type === 'keydown');
+      const modifier = edgeKeyModifier(connecting.current, event.key, event.type);
+      if (modifier !== null) setModifierHeld(modifier);
     };
     window.addEventListener('keydown', updateModifier);
     window.addEventListener('keyup', updateModifier);
@@ -297,8 +299,8 @@ export function useEdgeAuthoring({
   const mayOfferConnectionEnd = useCallback((resourceId: ResourceId): boolean => {
     if (latest.current.mayOfferAlso?.(resourceId) === true) return true;
     const { draft } = latest.current.authoring.getState();
-    if (draft?.kind !== 'pointer-connect') return false;
-    return latest.current.authoring.accepts({ kind: 'connect', from: draft.from, to: resourceId });
+    const action = edgeDraftConnection(draft, resourceId);
+    return action !== null && latest.current.authoring.accepts(action);
   }, []);
 
   /** Whether the drag currently under the pointer may be released here. */
@@ -332,39 +334,28 @@ export function useEdgeAuthoring({
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
       const { drawing: reading } = latest.current;
-      let drop: ReturnType<typeof newResourceDrop> = null;
-      if (connection.fromNode !== null && 'altKey' in event && 'clientX' in event) {
-        const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-        drop = newResourceDrop(
-          {
-            kind: 'dragging',
-            sourceId: connection.fromNode.id,
-            point: reading.toMap(point),
-            over: dropTarget({
-              connectionTarget: connection.toNode !== null,
-              // Resolved from the point rather than read off the event:
-              // `event.target` is only the released-over element because
-              // `XYHandle` happens not to capture the pointer, which is an
-              // implementation detail rather than a documented guarantee.
-              // `elementFromPoint` is what React Flow itself uses to resolve
-              // a drop target.
-              element: reading.dropTargetOf(
-                document.elementFromPoint(event.clientX, event.clientY),
-                point,
-              ),
-            }),
-            modifierHeld: event.altKey,
-          },
-          acceptsEmptyDrop,
-        );
-      }
-      const from = drop === null ? undefined : reading.resourceOf(drop.sourceId);
-      if (drop !== null && from !== undefined) {
-        latest.current.authoring.createConnectedResource(
-          from,
-          drop.position,
-          latest.current.projectedNodes,
-        );
+      const release = edgeReleasePointer(connection.fromNode?.id ?? null, event);
+      if (release !== null) {
+        const point = screenToFlowPosition(release.point);
+        const drop = edgeReleaseDrop(release, {
+          point: reading.toMap(point),
+          connectionTarget: connection.toNode !== null,
+          // Resolved at release rather than from the element where the event started.
+          element: reading.dropTargetOf(
+            document.elementFromPoint(release.point.x, release.point.y),
+            point,
+          ),
+        });
+        if (drop !== null && acceptsEmptyDrop(drop.sourceId)) {
+          const from = reading.resourceOf(drop.sourceId);
+          if (from !== undefined) {
+            latest.current.authoring.createConnectedResource(
+              from,
+              drop.position,
+              latest.current.projectedNodes,
+            );
+          }
+        }
       }
       // The Resource a completed connection reached is published as a continuation
       // rather than selected here: selecting during the release would be undone
@@ -388,7 +379,8 @@ export function useEdgeAuthoring({
         screenToFlowPosition({ x: event.clientX, y: event.clientY }),
       );
       setPointerOver(over);
-      if (over === 'empty-canvas') setModifierHeld(event.altKey);
+      const modifier = edgePointerModifier(over, event.altKey);
+      if (modifier !== null) setModifierHeld(modifier);
     },
     [screenToFlowPosition],
   );

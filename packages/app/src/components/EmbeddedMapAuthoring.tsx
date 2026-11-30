@@ -1,4 +1,5 @@
 import { authoredPointInEmbeddedWindow } from '../embedded-window-geometry';
+import { embeddedConnectionState } from '../embedded-connection-state';
 import { pointInEmbeddedWindow } from '../embedded-window-hit-test';
 import { ChromeContinuation } from './ChromeContinuation';
 import { GraphIcon } from '@project/ui';
@@ -158,12 +159,12 @@ export function EmbeddedMapAuthoring({
   });
   const selectResource = state.selectResource;
   const [connecting, setConnecting] = useState<Connecting | null>(null);
-  if (
-    connecting !== null &&
-    (!availability.connectOnCanvas ||
-      !view.placedResources.some((resource) => resource.id === connecting.from.id))
-  )
-    setConnecting(null);
+  const nextConnecting = embeddedConnectionState(
+    connecting,
+    availability.connectOnCanvas,
+    view.placedResources,
+  );
+  if (nextConnecting !== connecting) setConnecting(nextConnecting);
   const resourceEntityActions = useCallback(
     (resourceId: ResourceId) =>
       resourceRailActions(resourceId, [

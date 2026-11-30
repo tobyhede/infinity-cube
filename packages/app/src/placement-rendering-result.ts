@@ -11,12 +11,12 @@ export interface PlacementRenderingResult {
   readonly state: Exclude<PlacementRenderingState, { readonly kind: 'pending' }>;
 }
 
+const PENDING: PlacementRenderingState = { kind: 'pending' };
+
 export function placementResult(
   result: PlacementRenderingResult | null,
   input: LayoutStrategyGraph,
   strategy: LayoutStrategy,
 ): PlacementRenderingState {
-  return result?.input === input && result.strategy === strategy
-    ? result.state
-    : { kind: 'pending' };
+  return result?.input === input && result.strategy === strategy ? result.state : PENDING;
 }

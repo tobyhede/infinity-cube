@@ -1,11 +1,11 @@
 # Extract sourceTextState
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build
 
-Extract the decision in `useText` as described in the [audit](../spec.md). Use `sourceTextState(previous read, URL, demand, cached text)` and return next read state, display and read intent.
+Extract the decision in `useText` as described in the [audit](../spec.md). Use `sourceTextState(previous read, URL, demand, cached text)` for the next read state and display. Use `sourceTextShouldRead(demand, latest cached text)` for read intent so the effect still checks the cache at the point of use.
 
 ## Acceptance criteria
 

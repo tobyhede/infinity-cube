@@ -54,11 +54,11 @@ export function useReferenceableSpaces(
       const { token } = requested.state;
       void (async () => {
         try {
-          const spaces = await source.referenceableSpaces(containingSpaceId());
+          const answeredSpaces = await source.referenceableSpaces(containingSpaceId());
           const answered = referenceableReadStep(current.current, {
             kind: 'answered',
             token,
-            spaces,
+            spaces: answeredSpaces,
           });
           if (answered.kind === 'install') setSpaces(answered.spaces);
         } catch (failure) {

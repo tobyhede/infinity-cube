@@ -1,6 +1,6 @@
 # Compute the visible canvas centre outside React
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build

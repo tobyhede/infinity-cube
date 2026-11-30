@@ -1,11 +1,11 @@
-# Extract placementDrag
+# Decide which placement drag a drop completes
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build
 
-Extract the decision in `useResourcePlacement` as described in the [audit](../spec.md). Use `placementDrag(previous, event facts)` and return next draft.
+Extract the drop decision in `useResourcePlacement` as described in the [audit](../spec.md). Use `completePlacementDrag(active drag, drop facts)` to return the matching drag or none. React clears the active drag before settlement, even when the drop does not match.
 
 ## Acceptance criteria
 

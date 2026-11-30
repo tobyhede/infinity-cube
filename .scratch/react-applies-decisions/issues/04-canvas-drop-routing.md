@@ -7,6 +7,8 @@ Blocked by: None
 
 Extract the decision in `SpaceCanvas` as described in the [audit](../spec.md). Cover root and embedded space, disallowed drops and stale targets.
 
+The embedded destination and paste point have moved and have direct tests. The root-canvas file acceptance and file, Resource or Space dispatch still run in `SpaceCanvas`.
+
 ## Acceptance criteria
 
 - React reads inputs and applies the outcome. The decision module imports no React.

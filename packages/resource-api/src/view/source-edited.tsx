@@ -1,9 +1,10 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import {
   READING,
+  sourceTextShouldRead,
   sourceTextState,
+  type SourceText,
   type SourceTextRead,
-  type Text,
   type TextAnswer,
 } from './source-text-state';
 import {
@@ -156,7 +157,7 @@ function useText(
   known: KnownText,
   open: boolean,
   answerEdit?: (answer: TextAnswer) => void,
-): Text {
+): SourceText {
   const wanted = open || answerEdit !== undefined;
   const currentEdit = useRef(answerEdit);
   useLayoutEffect(() => {
@@ -168,7 +169,7 @@ function useText(
   const nextRead = state.read;
   if (nextRead !== read) setRead(nextRead);
   useLayoutEffect(() => {
-    if (!wanted || known.text(url) !== undefined) return undefined;
+    if (!sourceTextShouldRead(wanted, known.text(url))) return undefined;
     let live = true;
     const finish = (text: TextAnswer): void => {
       if (!live) return;
@@ -292,8 +293,8 @@ function useDrawing<D>(
   const atOnce = text === null ? undefined : drawer.atOnce(text);
   const {
     failed: nextFailure,
-    keptNow,
     visible,
+    drawText,
   } = sourceDrawingState({
     text,
     scheme,
@@ -302,30 +303,29 @@ function useDrawing<D>(
     atOnce,
   });
   if (nextFailure !== failed) setFailed(nextFailure);
-  const drawnAtOnce = atOnce !== undefined;
   const { draw } = drawer;
   useEffect(() => {
-    if (text === null || draw === undefined || drawnAtOnce || keptNow !== null) return undefined;
+    if (drawText === null || draw === undefined) return undefined;
     const container = scratch.current;
     if (container === null) return undefined;
     let live = true;
     const drawNow = async (): Promise<SourceDrawing<D>> => {
       try {
-        return { state: 'drawn', drawn: await draw(text, { scheme, scratch: container }) };
+        return { state: 'drawn', drawn: await draw(drawText, { scheme, scratch: container }) };
       } catch (error) {
         return { state: 'failed', error };
       }
     };
     void drawNow().then((drawing) => {
       if (!live) return;
-      const next = { text, scheme, drawing };
+      const next = { text: drawText, scheme, drawing };
       if (drawing.state === 'drawn') setKept(next);
       else setFailed(next);
     });
     return () => {
       live = false;
     };
-  }, [text, scheme, draw, scratch, drawnAtOnce, keptNow]);
+  }, [drawText, scheme, draw, scratch]);
   return visible;
 }
 

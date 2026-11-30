@@ -19,8 +19,8 @@ interface SourceDrawingInput<D> {
 
 interface SourceDrawingState<D> {
   readonly failed: Drawn<SourceDrawing<D>> | null;
-  readonly keptNow: SourceDrawing<D> | null;
   readonly visible: SourceDrawing<D> | null;
+  readonly drawText: string | null;
 }
 
 const DRAWING: SourceDrawing<never> = { state: 'drawing' };
@@ -32,11 +32,11 @@ export function sourceDrawingState<D>({
   failed,
   atOnce,
 }: SourceDrawingInput<D>): SourceDrawingState<D> {
-  if (text === null) return { failed: null, keptNow: null, visible: null };
+  if (text === null) return { failed: null, visible: null, drawText: null };
+  if (atOnce !== undefined) {
+    return { failed, visible: { state: 'drawn', drawn: atOnce }, drawText: null };
+  }
   const keptNow = drawnFrom(kept, text, scheme);
-  const visible: SourceDrawing<D> =
-    atOnce !== undefined
-      ? { state: 'drawn', drawn: atOnce }
-      : (keptNow ?? drawnFrom(failed, text, scheme) ?? DRAWING);
-  return { failed, keptNow, visible };
+  if (keptNow !== null) return { failed, visible: keptNow, drawText: null };
+  return { failed, visible: drawnFrom(failed, text, scheme) ?? DRAWING, drawText: text };
 }

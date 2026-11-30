@@ -1,6 +1,6 @@
 # Share the presenting branch offset
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build

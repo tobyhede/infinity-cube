@@ -1,11 +1,11 @@
 # Extract edgeGestureAction
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: None
 
 ## What to build
 
-Extract the decision in `useEdgeAuthoring` as described in the [audit](../spec.md). Use `edgeGestureAction(draft, drawing facts, pointer facts)` and return gesture action.
+Extract endpoint, pointer release and Alt decisions in `useEdgeAuthoring` as described in the [audit](../spec.md). Use the same drop candidate policy for the preview and release. Keep event sampling, authoring eligibility and command dispatch at the boundary.
 
 ## Acceptance criteria
 
