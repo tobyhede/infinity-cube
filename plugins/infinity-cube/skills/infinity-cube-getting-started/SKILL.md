@@ -11,8 +11,16 @@ Work from the root of the InfinityCube clone. With no clone at hand, as when thi
 
 ## Steps
 
-1. **Tools.** Run `mise --version`. If it is missing, ask the person to install [mise](https://mise.jdx.dev/getting-started.html) and wait for them. Follow [Set up mise shims](https://github.com/tobyhede/infinity-cube/blob/main/AGENTS.md#set-up-mise-shims) in the clone's `AGENTS.md` so your commands find the versions pinned in `mise.toml`. Run `mise install` in the clone.
-   Done when `command -v node` and `command -v pnpm` print paths under `mise/shims`, and `node --version` and `pnpm --version` match `mise.toml`. If the shims are not first on `PATH`, ask the person to follow the setup for the shell that launches your commands. Wait for them.
+1. **Tools.** For Node and pnpm, mise is the only tool the person needs to install. It installs the versions pinned in `mise.toml`. Run `mise --version` and check that the mise shims directory comes first on the `PATH` your commands use.
+   - If mise is missing, ask the person to [install mise](https://mise.jdx.dev/getting-started.html).
+   - If shims are not first on `PATH`, ask the person to update the startup files or launcher for the shell your commands use. Point them to **Set up mise shims** in the clone's `AGENTS.md`. If that section is missing, use [Set up mise shims on GitHub](https://github.com/tobyhede/infinity-cube/blob/main/AGENTS.md#set-up-mise-shims). The person makes the shell changes and starts a fresh shell or agent session.
+
+   If you asked the person to make a change, wait for them to finish. Recheck mise and `PATH` in the fresh shell or session.
+
+   Once mise is available and its shims come first, run `mise install` in the clone.
+
+   Done when `command -v node` and `command -v pnpm` print paths under `mise/shims`, and `node --version` and `pnpm --version` match `mise.toml`. If a check fails, report it and stop before installing dependencies.
+
 2. **Install.** Run `pnpm install`.
    Done when it exits zero.
 

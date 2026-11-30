@@ -9,7 +9,7 @@ An **Aggregate directory** is InfinityCube's on-disk form: `aggregate.json` nami
 
 You reach the directory one of three ways, and each step says what differs:
 
-- **Shell:** you run commands, from an InfinityCube clone, with `<dir>` absolute. With no clone, make one where the person agrees with `git clone https://github.com/tobyhede/infinity-cube`. Follow the [mise shims setup](https://github.com/tobyhede/infinity-cube/blob/main/AGENTS.md#set-up-mise-shims) in its `AGENTS.md`. Run `mise install` to install the pinned Node and pnpm, then `pnpm install` in the clone.
+- **Shell:** run commands from the root of an InfinityCube clone with `<dir>` absolute. If you need a clone or its tools, consult [Getting started with InfinityCube](https://github.com/tobyhede/infinity-cube/blob/main/plugins/infinity-cube/skills/infinity-cube-getting-started/SKILL.md). Use only the clone instructions and the **Tools** and **Install** steps. mise installs the pinned Node and pnpm. Once the tools and dependencies are ready, continue here.
 - **MCP:** you have only the tools of a `pnpm cube mcp` server (`list_files`, `read_file`, `write_file`, `write_asset`, `delete_file`, `check`), scoped to the directory, with paths relative to it. `read_file` and `write_file` take `encoding: "base64"` for a binary file; `write_asset` writes an asset under its hash and answers its URL.
 - **Neither:** you can write files but run nothing. Work as for MCP, and the directory ends unchecked.
 

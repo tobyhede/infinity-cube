@@ -8,7 +8,7 @@ The TypeScript 7 compiler and its TypeScript 6 bridge, Vite config gotchas, Pret
 
 ## Toolchain pins
 
-Follow the [mise shims setup](../../AGENTS.md#set-up-mise-shims) before running Node or pnpm locally.
+Follow [Set up mise shims](../../AGENTS.md#set-up-mise-shims) before running Node or pnpm locally.
 
 - **`mise.toml` wins for Node and pnpm (ADR 0185).** It is the one place their versions are changed. Each other file that names them repeats it for a reader that cannot read `mise.toml`, and `test/unit/toolchain-pins.test.ts` fails when one disagrees:
 

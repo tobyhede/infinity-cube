@@ -37,7 +37,7 @@ Before editing work you plan to keep, [commit the new Space to git](#keep-a-reco
 This takes you from a fresh clone to the desktop application open on a Space of your own; the first build takes a few minutes. It is how you get the desktop application on Linux. These steps have been followed on Linux, not yet on macOS, and Windows is not built yet. On a Mac with Apple silicon, [install a preview build](#install) instead. For a browser on an Intel Mac or Linux, [install the standalone command](release/README.md#install).
 
 1. **Install the tools.**
-   - [mise](https://mise.jdx.dev/getting-started.html) installs the Node and pnpm versions that `mise.toml` pins. Run `mise install` in step 2. Follow the [mise shims setup for zsh and bash](AGENTS.md#set-up-mise-shims) so your terminal, scripts, and coding agents use the pinned tools. Without mise, install the versions named in `mise.toml` by any other means.
+   - [mise](https://mise.jdx.dev/getting-started.html) installs the Node and pnpm versions that `mise.toml` pins. Run `mise install` in step 2. Follow [Set up mise shims](AGENTS.md#set-up-mise-shims) so your terminal, scripts, and coding agents use the pinned tools. Without mise, install the versions named in `mise.toml` by any other means.
    - Rust through [rustup](https://rustup.rs). The repository pins its toolchain in `rust-toolchain.toml`, and rustup installs it on the first `cargo` command.
    - [Tauri's system prerequisites](https://v2.tauri.app/start/prerequisites/). On Debian or Ubuntu:
 

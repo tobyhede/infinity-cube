@@ -1,6 +1,6 @@
 # 07 — Close the gaps in the shims setup
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Category:** bug
 
@@ -18,15 +18,23 @@ The text should say the same thing in every file. Where a file gives a short for
 
 ## Acceptance criteria
 
-- [ ] Each file listed above gives a rule for zsh, for interactive bash and for non-interactive bash, and covers nvm in an rc file and macOS `~/.zprofile`. Or it points at the file that does.
-- [ ] Interactive bash is covered, and the bash text says where `BASH_ENV` must be exported.
-- [ ] `AGENTS.md` has the macOS `~/.zprofile` line.
-- [ ] Each rule is checked in a real shell: zsh and bash, interactive and not (`zsh -c`, `bash -c`), on a machine with nvm, with `command -v node` printing a path under `mise/shims`. The PR names the machine and OS. Any macOS check that needs the maintainer is listed as such.
-- [ ] The plugin manifests are bumped if a skill changed.
-- [ ] `CI passed` is green.
+- [x] Each file listed above gives a rule for zsh, for interactive bash and for non-interactive bash, and covers nvm in an rc file and macOS `~/.zprofile`. Or it points at the file that does.
+- [x] Interactive bash is covered, and the bash text says where `BASH_ENV` must be exported.
+- [x] `AGENTS.md` has the macOS `~/.zprofile` line.
+- [x] Each rule is checked in a real shell: zsh and bash, interactive and not (`zsh -c`, `bash -c`), on a machine with nvm, with `command -v node` printing a path under `mise/shims`. The PR names the machine and OS. Any macOS check that needs the maintainer is listed as such.
+- [x] The plugin manifests are bumped if a skill changed.
+- [x] `CI passed` is green.
 
 ## Out of scope
 
 - 01's Claude Code session criterion (fresh and `--continue`, on Linux and macOS). It stays with the maintainer, though this ticket's shell checks are a step towards it.
 - `mise activate`, which stays optional.
 - The pnpm store cache growing without `pnpm store prune` (a nit on #608).
+
+## Comments
+
+[PR #611](https://github.com/tobyhede/infinity-cube/pull/611) implements the setup. On an Apple M2 MacBook Air (Mac14,15), macOS 26.4.1, temporary profiles loaded nvm 0.40.3 and Homebrew. Both tools resolved under `mise/shims` in interactive and non-interactive zsh and bash. The worktree reported Node 26.13.1 and pnpm 9.15.0. No maintainer-only macOS check remains for this ticket.
+
+[CI passed](https://github.com/tobyhede/infinity-cube/actions/runs/46366512309/job/141680593600) at the first reviewed head, `747ed9e9`. The Rust coverage job passed on retry after a PostgreSQL connection-pool timeout.
+
+The review follow-up also tested system Bash 3.2.57 and Homebrew Bash 5.3.3 on that Mac. With an interactive-only guard in `~/.bashrc`, `bash -lc` still found the shims when the active login file or launcher supplied `BASH_ENV`. POSIX Bash and `sh` ignored that file. Running `nvm use` after startup displaced the shim, and repeating the PATH line restored it.

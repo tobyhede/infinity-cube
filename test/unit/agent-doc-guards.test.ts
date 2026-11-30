@@ -36,9 +36,10 @@ it('rejects a broken alias and a regular file replacing the alias', () => {
 it('reports broken destinations from instructions and guides while ignoring other sources', () => {
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   mkdirSync(join(root, 'docs/agents'), { recursive: true });
+  mkdirSync(join(root, 'docs/requirements'), { recursive: true });
   writeFileSync(join(root, 'AGENTS.md'), '# Start\n[guide](docs/agents/test.md#go)\n');
   writeFileSync(join(root, 'docs/agents/test.md'), '# Go\n[here](#go)\n');
-  writeFileSync(join(root, 'README.md'), '[unrelated](missing)\n');
+  writeFileSync(join(root, 'docs/requirements/unrelated.md'), '[unrelated](missing)\n');
   const script = resolve('.scratch/requirements-rewrite/check-links.py');
   const links = () => spawnSync('python3', [script, root, '--agent-docs'], { encoding: 'utf8' });
   expect(links().status).toBe(0);

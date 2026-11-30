@@ -71,11 +71,15 @@ export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
 ```
 
 - **zsh** — Add the line to `~/.zshenv`. Both interactive and non-interactive zsh read it. On macOS, repeat it at the end of `~/.zprofile`, after any `brew shellenv` command. Login zsh runs macOS's `path_helper` and then `~/.zprofile` after `~/.zshenv`. Either can move other directories ahead of the shims.
-- **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash instead reads the first available file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. Make that file source `~/.bashrc` at the end, or add the same shims line at the end of the login file.
-- **Non-interactive bash** — Add the line to the file named by `BASH_ENV`. Bash only reads it if the variable is already in the shell's environment. Set it in the launcher or export it from the login environment that starts scripts and agents. Use `~/.profile` if your login reads it. Set `BASH_ENV` to an absolute path. For example, if you put the line in `~/.bash_env`, use `export BASH_ENV="$HOME/.bash_env"`.
-- **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file so nvm's Node does not take precedence. That includes `~/.zshrc`. Interactive zsh reads it after `~/.zshenv` and any `~/.zprofile`.
+- **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash reads the first available file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. Add the line at the end of that file too, or have it source `~/.bashrc` at the end.
+- **Non-interactive bash** — Add the line to a file such as `~/.bash_env` and export its absolute path as `BASH_ENV`, for example `export BASH_ENV="$HOME/.bash_env"`. Bash reads the file only if `BASH_ENV` is set in its environment. Export it from the login file your shell actually reads, following the order above for Bash. If a launcher starts Bash without a login shell, as a GUI app might, set it in the launcher. Do not rely on `~/.bashrc` for `bash -lc`: an interactive-only guard can skip the shims line. Bash in POSIX mode and non-interactive `sh` ignore `BASH_ENV`. For those shells, put the shims first on `PATH` in the environment they inherit.
+- **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file. Interactive zsh reads `~/.zshrc` after `~/.zshenv` and any `~/.zprofile`. If you run `nvm use` later, or a directory-change hook runs it, run the shims line again to put mise back first.
 
-Open a new shell with that setup. Run `mise install`, then `pnpm install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`. Run `node --version` and `pnpm --version` to check the pins.
+Open a new shell with that setup. At the root of the InfinityCube clone, run `mise install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`.
+
+From the environment that starts your scripts or agent, check the non-interactive shell too. Run `zsh -c 'command -v node; command -v pnpm'` for zsh or `bash -c 'command -v node; command -v pnpm'` for Bash. Both paths should be under `mise/shims`. At the clone root, check the pins with `node --version` and `pnpm --version`, then run `pnpm install`.
+
+### mise tasks
 
 Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them. Every other command stays a `pnpm` script.
 
