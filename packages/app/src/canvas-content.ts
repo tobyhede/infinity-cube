@@ -1,4 +1,4 @@
-import type { PlacementRenderingState } from './placement-rendering';
+import type { PlacementRenderingState } from './placement-rendering-result';
 
 /** What the canvas draws, given the placement and whether Resources are on screen. */
 export type CanvasContent =

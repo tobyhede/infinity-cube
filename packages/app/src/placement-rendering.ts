@@ -1,21 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { positionedStrategy, type LayoutStrategyGraph, type Placement } from '@project/graph';
+
 import {
-  positionedStrategy,
-  type LayoutStrategyGraph,
-  type LayoutStrategy,
-  type Placement,
-} from '@project/graph';
-
-export type PlacementRenderingState =
-  | { readonly kind: 'pending' }
-  | { readonly kind: 'ready'; readonly strategyGraph: LayoutStrategyGraph }
-  | { readonly kind: 'failed'; readonly error: Error };
-
-interface PlacementRenderingResult {
-  readonly input: LayoutStrategyGraph;
-  readonly strategy: LayoutStrategy;
-  readonly state: Exclude<PlacementRenderingState, { readonly kind: 'pending' }>;
-}
+  placementResult,
+  type PlacementRenderingResult,
+  type PlacementRenderingState,
+} from './placement-rendering-result';
 
 function toError(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
@@ -67,7 +57,5 @@ export function usePlacementRendering(
     };
   }, [strategyGraph, strategy]);
 
-  return result?.input === strategyGraph && result.strategy === strategy
-    ? result.state
-    : { kind: 'pending' };
+  return placementResult(result, strategyGraph, strategy);
 }
