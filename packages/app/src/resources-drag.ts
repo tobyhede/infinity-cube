@@ -88,3 +88,24 @@ export const completedSpaceDrag = (
   mapId: MapId,
 ): SpaceDrag | null =>
   drag?.kind === 'space' && drag.space.id === spaceId && drag.mapId === mapId ? drag : null;
+
+interface PlacementDrop {
+  readonly kind: ResourcesDrag['kind'];
+  readonly id: UUID;
+  readonly mapId: MapId;
+}
+
+interface PlacementDragStep {
+  readonly remaining: null;
+  readonly drop: ResourcesDrag | null;
+}
+
+export function placementDrag(last: ResourcesDrag | null, drop: PlacementDrop): PlacementDragStep {
+  return {
+    remaining: null,
+    drop:
+      drop.kind === 'resource'
+        ? completedResourceDrag(last, drop.id, drop.mapId)
+        : completedSpaceDrag(last, drop.id, drop.mapId),
+  };
+}

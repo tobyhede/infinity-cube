@@ -32,8 +32,7 @@ import {
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import { RESOURCE_HEIGHT, RESOURCE_WIDTH } from './resource';
 import {
-  completedResourceDrag,
-  completedSpaceDrag,
+  placementDrag,
   type ResourcesDrag,
   type ResourcesPopoverSpace,
   type SettlePlacement,
@@ -338,29 +337,21 @@ export function useResourcePlacement(
     resourcesDrag.current = null;
   }, []);
 
-  const dropExistingResource = useCallback(
-    (resourceId: ResourceId, anchor: MapPosition): void => {
-      const drag = completedResourceDrag(resourcesDrag.current, resourceId, mapId);
-      resourcesDrag.current = null;
-      if (drag === null) return;
-      drag.settle(addExistingResource(resourceId, anchor, false));
+  const drop = useCallback(
+    (kind: ResourcesDrag['kind'], id: UUID, anchor: MapPosition): void => {
+      const step = placementDrag(resourcesDrag.current, { kind, id, mapId });
+      resourcesDrag.current = step.remaining;
+      settlePlacementDrop(step.drop, anchor, addExistingResource, addSpaceResourceFor);
     },
-    [addExistingResource, mapId],
+    [addExistingResource, addSpaceResourceFor, mapId],
   );
-
-  /**
-   * The same placement a press spends, at the drop point, with its answer
-   * settled on the list that started the drag. `addSpaceResourceFor` answers
-   * rather than rejects, so the settlement is all that is left to do here.
-   */
+  const dropExistingResource = useCallback(
+    (resourceId: ResourceId, anchor: MapPosition) => drop('resource', resourceId, anchor),
+    [drop],
+  );
   const dropSpace = useCallback(
-    (spaceId: UUID, anchor: MapPosition): void => {
-      const drag = completedSpaceDrag(resourcesDrag.current, spaceId, mapId);
-      resourcesDrag.current = null;
-      if (drag === null) return;
-      drag.settle(addSpaceResourceFor(drag.space, anchor));
-    },
-    [addSpaceResourceFor, mapId],
+    (spaceId: UUID, anchor: MapPosition) => drop('space', spaceId, anchor),
+    [drop],
   );
 
   return useMemo(
@@ -401,4 +392,14 @@ export function useResourcePlacement(
 
 function applyPlacementOffer<T>(offer: T | undefined, apply: (offer: T) => void): void {
   if (offer !== undefined) apply(offer);
+}
+
+function settlePlacementDrop(
+  drag: ResourcesDrag | null,
+  anchor: MapPosition,
+  addResource: ResourcePlacementCommands['addExistingResource'],
+  addSpace: ResourcePlacementCommands['addSpaceResourceFor'],
+): void {
+  if (drag?.kind === 'resource') drag.settle(addResource(drag.resourceId, anchor, false));
+  if (drag?.kind === 'space') drag.settle(addSpace(drag.space, anchor));
 }

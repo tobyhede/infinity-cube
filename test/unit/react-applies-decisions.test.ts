@@ -86,7 +86,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/open-spaces-context.ts': { branch: 1 },
     'packages/app/src/placement-rendering.ts': { branch: 2 },
     'packages/app/src/referenceable-spaces.ts': { branch: 4 },
-    'packages/app/src/resource-placement.ts': { branch: 6 },
+    'packages/app/src/resource-placement.ts': { branch: 4 },
     'packages/app/src/resource-rail-actions.tsx': { branch: 3 },
     'packages/app/src/resources-disclosure.ts': { branch: 1 },
     'packages/app/src/space-resource-targets.ts': { branch: 4 },
