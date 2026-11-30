@@ -4,7 +4,7 @@ InfinityCube lets you arrange technical content on a Map and connect related ide
 
 For example, put an architecture diagram on a Map alongside notes about the services it shows. Use one Graph to trace a request through those services. Use another to connect each service to the decisions behind its design. Both Graphs share the same Map, and each has its own colour.
 
-A **Space** contains your Resources, Maps, and Graphs. InfinityCube stores your work in local files.
+A **Space** contains your Resources, Maps, and Graphs. When you open a Space from a folder, InfinityCube saves your edits there.
 
 ## Install
 
@@ -52,7 +52,7 @@ git commit -m "New Space"
 
 **Connect the next idea.** Choose a Graph in the floating toolbar (the Command Dock). Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and connects it to the first one. To connect two existing Resources, drag from a handle on the first to the second.
 
-To follow one Graph in a full-window view, choose **Present**. Press Esc to return to the Map. See the [navigation controls](docs/requirements/navigation.md).
+To follow one Graph in a full-window view, choose **Present**. Use the right arrow to follow a connection, the up and down arrows to choose at a fork, and the left arrow to go back. Press Esc to return to the Map. See the [navigation controls](docs/requirements/navigation.md).
 
 ## Running a Space
 
@@ -68,7 +68,9 @@ For a browser session, press Ctrl-C once in the terminal running the Space. Wait
 
 ## Downloading a build from main
 
-After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform. These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
+After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform.
+
+These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
 
 ## Building from source
 

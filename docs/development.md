@@ -1,6 +1,6 @@
 # Developing InfinityCube
 
-From the InfinityCube clone, use Node 26.8.1 or later and pnpm 9. Install dependencies with `pnpm install`.
+From the InfinityCube clone, run `mise install` to install the Node and pnpm versions pinned in [mise.toml](../mise.toml). Then run `pnpm install`.
 
 Read [`AGENTS.md`](../AGENTS.md) before changing code. It routes coding agents to the relevant requirements and engineering guides and defines what "done" means here. The `shadcn-first-ui` and `shadcn` skills are for developing InfinityCube's own UI. The requirements in [`docs/requirements/`](requirements/) say what each area does and name the tests for each requirement.
 
@@ -43,9 +43,9 @@ Local PostgreSQL is optional. `pnpm verify` and `pnpm e2e` do not need it.
    pnpm postgres:down
    ```
 
-   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations, and writes and reads a Space. For the schema steps alone: `pnpm contract:emit` and `pnpm db:migrate`.
+   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations with the Rust toolchain pinned in [rust-toolchain.toml](../rust-toolchain.toml), and writes and reads a Space. To run the schema steps alone, use `pnpm contract:emit` and `mise run migrate postgres`. A database created by the old Prisma Next migrator needs a fresh database or a backup and reset before the Rust migrator can manage it.
 
-   The role `DATABASE_URL` names must be allowed to create databases, as the one Compose creates from `POSTGRES_USER` is: `test/integration/postgres-rows-across-runtimes.test.ts` creates a database of its own beside the one `DATABASE_URL` names, replays rows into it and drops it.
+   The role in `DATABASE_URL` needs permission to create databases. Compose grants this permission to `POSTGRES_USER`. The cross-runtime test creates a separate database, replays rows into it, and drops it.
 
 `pnpm postgres:down` keeps the named data volume. `docker compose down --volumes` deletes local database state.
 
@@ -58,7 +58,7 @@ pnpm dev:sqlite                                                            # app
 SQLITE_PATH=/absolute/path/infinity-cube.db pnpm test:integration:sqlite   # migrates that file, then tests against temp files of its own
 ```
 
-- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default). Run `pnpm db:migrate:sqlite` on it before `cube import` or `cube export`.
+- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default). Run `mise run migrate sqlite` on it before `cube import` or `cube export`.
 - **One InfinityCube process per file.** Stop `pnpm dev:sqlite` before running `cube import --store sqlite` or `cube export --store sqlite` on the same file.
 - **To back up**, stop the host and copy the file, or use `sqlite3 infinity-cube.db ".backup copy.db"`.
 
@@ -89,7 +89,7 @@ A pnpm workspace of `@project/*` packages and a Cargo workspace of Rust crates, 
 
 ## Preview builds
 
-From the clone, run `pnpm release:build` with the Node version in `.node-version`, pnpm 9, and Rust installed through rustup. Linux builds also need `musl-gcc` from the `musl-tools` package on Debian or Ubuntu.
+From the clone, run `pnpm release:build` with the Node and pnpm versions in `mise.toml`, and Rust installed through rustup. Linux builds also need `musl-gcc` from the `musl-tools` package on Debian or Ubuntu.
 
 The script installs dependencies and embeds the browser app in the release binary. For a native build, it runs `--version`, creates a Space with `init`, and validates it with `check`. Look in `target/preview-build/` for the archive and `SHA256SUMS`. The script prints a command to install the archive. To select another target or output folder, pass `--target <triple>` or `--out <dir>`.
 
