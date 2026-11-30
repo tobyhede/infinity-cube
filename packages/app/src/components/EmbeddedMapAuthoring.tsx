@@ -243,7 +243,15 @@ export function EmbeddedMapAuthoring({
     [editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom],
   );
   if (inView.view !== editorView) setEditorView(inView.view);
-  const { camera } = inView;
+  // Held on its numbers, so a canvas zoom that leaves the camera where it is publishes nothing.
+  const {
+    zoom: cameraZoom,
+    offset: { x: cameraX, y: cameraY },
+  } = inView.camera;
+  const camera = useMemo(
+    () => ({ zoom: cameraZoom, offset: { x: cameraX, y: cameraY } }),
+    [cameraZoom, cameraX, cameraY],
+  );
   useKeepEditorInView({
     editor: inView.editorOnCanvas,
     visibleCanvas: drawnVisibleCanvas,

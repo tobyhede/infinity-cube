@@ -230,7 +230,7 @@ _Avoid_: edit mode.
 
 **Visible canvas**:
 The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas. An editor is drawn no larger than the visible canvas, and its Edit size is unchanged.
-_Avoid_: cap, editor cap.
+_Avoid_: cap or editor cap as its name; "capped at the visible canvas" describes an editor drawn to fit it.
 
 **Size hint**:
 The size a plugin suggests for its editor when the Map entry has no Edit size.
