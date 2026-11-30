@@ -2,7 +2,7 @@
 
 Instructions for AI coding agents working in this repo.
 
-InfinityCube is a local prototype for graph-native technical presentations: Resources on authored Maps, connected into directed Graphs and presented by traversal.
+InfinityCube is a local prototype for organizing and exploring related ideas in a Space. People arrange Resources on Maps and use Graphs to describe relationships between them. They can also present a Graph by following its Edges.
 
 ## Read before changing an area
 
