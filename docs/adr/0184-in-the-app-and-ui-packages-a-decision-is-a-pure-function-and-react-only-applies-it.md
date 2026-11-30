@@ -10,7 +10,7 @@ NV-79 ([ADR 0081](0081-navigation-answers-its-own-address-and-never-learns-what-
 
 **A component or hook only applies it.** It reads its inputs (props, store, React Flow, refs), calls the function, and applies the outcome: a store write, a `setViewport`, local state, an effect. Memoising the call, as in `useMemo(() => decide(a, b), [a, b])`, is applying. State that depends on events over time, such as whether the camera is still moving, is read by its own small module and passed to the decision as an input, or used by the hook only to hold back applying an outcome until it is true. The decision is still a pure function of its inputs. Other logic inside a hook body, a `useMemo` or an effect is a defect.
 
-**It does not loosen cross-module coordination.** [Cross-module coordination](../agents/workflow.md#cross-module-coordination) still governs a coordinator that updates several modules: it keeps its pure core private and exposes one operation, not a plan for callers to run. This ADR covers the decisions a single component or hook makes about what it draws and shows, which are exported so their tests can call them.
+**It does not loosen cross-module coordination.** [Cross-module coordination](../agents/workflow.md#cross-module-coordination) still governs a coordinator that updates several modules: it keeps its pure core private and exposes one operation, not a plan for callers to run. Export the decisions this ADR covers so their tests can call them.
 
 **It binds new and changed code.** The app and UI packages already export about forty hooks, and some hold decisions. They are not swept. A hook that holds a decision is fixed when that decision next changes; other edits to the file do not require it. Reviewers enforce this. No lint rule checks it.
 
