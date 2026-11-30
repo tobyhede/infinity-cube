@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   canStartFramingPan,
-  framingPan,
   framingPanForPointer,
+  movedFramingPan,
 } from '../src/framing-pointer-geometry';
 import type { FramingPan } from '../src/framing-pointer-geometry';
 import { panFramingBetween, wheelFraming } from '../src/space-resource-framing';
@@ -32,38 +32,37 @@ describe('framing pan state', () => {
     lastPoint: { x: 100, y: 140 },
     framing,
   };
-  const from = { x: 30, y: 40 };
-  const to = { x: 50, y: 20 };
 
   it('accepts only a primary-button start on the authoring canvas', () => {
     expect(canStartFramingPan(0, true)).toBe(true);
     expect(canStartFramingPan(1, true)).toBe(false);
     expect(canStartFramingPan(0, false)).toBe(false);
-    expect(framingPan(null, { kind: 'start', pan: start })).toBe(start);
   });
 
-  it('moves the owning pointer and retains the last event point', () => {
-    const point = { x: 120, y: 120 };
-    expect(framingPan(start, { kind: 'move', pointerId: 42, point, from, to })).toEqual({
+  // Screen points map to Flow points by this projection: half the screen distance.
+  const toFlow = ({ x, y }: { x: number; y: number }) => ({ x: x / 2, y: y / 2 });
+
+  it('moves the pan by the Flow distance and retains the last screen point', () => {
+    const point = { x: 140, y: 100 };
+    expect(movedFramingPan(start, 42, point, toFlow)).toEqual({
       ...start,
       lastPoint: point,
       framing: { centreX: 90, centreY: 210, zoom: 2 },
     });
   });
 
-  it('keeps the same state when the pointer does not move or does not own the pan', () => {
-    expect(
-      framingPan(start, { kind: 'move', pointerId: 42, point: start.lastPoint, from, to: from }),
-    ).toBe(start);
-    expect(
-      framingPan(start, { kind: 'move', pointerId: 43, point: start.lastPoint, from, to }),
-    ).toBe(start);
+  it('keeps the same pan when the pointer has not moved, so the store skips the draft', () => {
+    expect(movedFramingPan(start, 42, { ...start.lastPoint }, toFlow)).toBe(start);
   });
 
-  it('lets only the owning pointer end the pan on the shared up and cancel path', () => {
+  it('ignores a move from a pointer that does not own the pan', () => {
+    expect(movedFramingPan(start, 43, { x: 140, y: 100 }, toFlow)).toBeNull();
+    expect(movedFramingPan(null, 42, { x: 140, y: 100 }, toFlow)).toBeNull();
+  });
+
+  it('lets only the owning pointer move or end the pan', () => {
     expect(framingPanForPointer(start, 42)).toBe(start);
-    expect(framingPan(start, { kind: 'release', pointerId: 42 })).toBeNull();
     expect(framingPanForPointer(start, 43)).toBeNull();
-    expect(framingPan(start, { kind: 'release', pointerId: 43 })).toBe(start);
+    expect(framingPanForPointer(null, 42)).toBeNull();
   });
 });

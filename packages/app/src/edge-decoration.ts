@@ -41,14 +41,13 @@ export function decorateEdgeFacts(edge: Edge, context: EdgeDecorationContext): E
   const subject = edgeSelectionOf(edge);
   const interactive =
     context.enabled && subject !== null && subject.graphId === context.activeGraphId;
-  const decorated = {
-    ...edge,
+  const facts = {
     selected: interactive && sameSelection(context.selection, subject),
     selectable: interactive,
     focusable: interactive,
     deletable: interactive,
   };
-  if (subject === null) return { edge: decorated, subject, focusSubject: null };
+  if (subject === null) return { edge: { ...edge, ...facts }, subject, focusSubject: null };
   const {
     edge: { from, to },
     graphId,
@@ -59,6 +58,6 @@ export function decorateEdgeFacts(edge: Edge, context: EdgeDecorationContext): E
   return {
     subject,
     focusSubject: interactive ? subject : null,
-    edge: { ...decorated, ariaLabel: `Edge from ${fromName} to ${toName} in ${graphTitle}` },
+    edge: { ...edge, ...facts, ariaLabel: `Edge from ${fromName} to ${toName} in ${graphTitle}` },
   };
 }

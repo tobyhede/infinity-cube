@@ -1,6 +1,5 @@
-import { authoredPointInEmbeddedWindow } from '../embedded-window-geometry';
+import { authoredPointInEmbeddedWindow, pointInEmbeddedWindow } from '../embedded-window-geometry';
 import { embeddedConnectionState } from '../embedded-connection-state';
-import { pointInEmbeddedWindow } from '../embedded-window-hit-test';
 import { ChromeContinuation } from './ChromeContinuation';
 import { GraphIcon } from '@project/ui';
 import { ResourceConnect, type Connecting } from './ResourceConnect';

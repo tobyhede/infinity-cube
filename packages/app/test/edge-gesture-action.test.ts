@@ -43,21 +43,23 @@ describe('Edge gesture action', () => {
 
   it('uses drawn Map coordinates and gives a nearby connection target precedence', () => {
     const release = { sourceId: from, point: { x: 16, y: 49 }, modifierHeld: true };
+    const accepts = (): boolean => true;
     const canvas: EdgeReleaseDrawing = {
       point: { x: 112, y: 245 },
       connectionTarget: false,
       element: 'empty-canvas',
     };
-    expect(edgeReleaseDrop(release, canvas)).toEqual({
+    expect(edgeReleaseDrop(release, canvas, accepts)).toEqual({
       sourceId: from,
       position: {
         x: canvas.point.x - RESOURCE_SIZE.width / 2,
         y: canvas.point.y - RESOURCE_SIZE.height / 2,
       },
     });
-    expect(edgeReleaseDrop(release, { ...canvas, connectionTarget: true })).toBeNull();
-    expect(edgeReleaseDrop(release, { ...canvas, element: 'off-canvas' })).toBeNull();
-    expect(edgeReleaseDrop({ ...release, modifierHeld: false }, canvas)).toBeNull();
+    expect(edgeReleaseDrop(release, { ...canvas, connectionTarget: true }, accepts)).toBeNull();
+    expect(edgeReleaseDrop(release, { ...canvas, element: 'off-canvas' }, accepts)).toBeNull();
+    expect(edgeReleaseDrop({ ...release, modifierHeld: false }, canvas, accepts)).toBeNull();
+    expect(edgeReleaseDrop(release, canvas, () => false)).toBeNull();
   });
 
   it('accepts the mouse Alt reading only when it is over empty canvas', () => {
