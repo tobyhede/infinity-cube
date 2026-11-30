@@ -84,7 +84,6 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/embedded-editor-camera.ts': { calculation: 24, branch: 3, 'render write': 1 },
     'packages/app/src/keep-editor-in-view.ts': { branch: 2, calculation: 2 },
     'packages/app/src/key-dispatcher.ts': { branch: 1 },
-    'packages/app/src/leave-guard.ts': { branch: 1 },
     'packages/app/src/open-spaces-context.ts': { branch: 1 },
     'packages/app/src/placement-rendering.ts': { branch: 2 },
     'packages/app/src/referenceable-spaces.ts': { branch: 4 },
