@@ -34,7 +34,6 @@ type Ceiling = Partial<Record<DecisionKind, number>>;
 const CEILING = new Map<string, Ceiling>(
   Object.entries({
     'packages/app/src/App.tsx': { branch: 6 },
-    'packages/app/src/addressed-resource.ts': { branch: 1 },
     'packages/app/src/camera-moving.ts': { branch: 1 },
     'packages/app/src/canvas-rendering.ts': { branch: 1 },
     'packages/app/src/canvas-resource-authoring.ts': { branch: 2 },
