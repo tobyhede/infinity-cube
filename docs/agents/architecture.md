@@ -20,7 +20,7 @@ Read this before choosing a package, crossing an import boundary, adding a Resou
 
 - `react-flow-adapter` projects domain state into React Flow. The Zustand store in the [app render adapter](../../packages/app/src/render-adapter.ts) owns the drawn projection, drag bookkeeping and canvas selection. Navigation and Space Authoring own their observable state separately, using `createObservableState` from `persistence`. Read [Rendering](../requirements/rendering.md) and [Navigation](../requirements/navigation.md) before moving state between them.
 - `app` composes the opened Space. Start at `compose-app.ts` for the working Space reader, Navigation, authoring and the rendering adapter. Keep interaction continuations at the composition boundary that owns them. Read [Cross-module coordination](workflow.md#cross-module-coordination) before changing dependency or notification order.
-- `ui` holds reusable primitives and presentation. Start production UI changes with the [shadcn-first-ui skill](../../.agents/skills/shadcn-first-ui/SKILL.md).
+- `ui` holds reusable UI components and drawing helpers. Start production UI changes with the [shadcn-first-ui skill](../../.agents/skills/shadcn-first-ui/SKILL.md).
 
 ## Import enforcement
 

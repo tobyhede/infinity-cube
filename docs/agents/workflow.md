@@ -77,7 +77,7 @@ Format: a title that states the decision as a sentence, a status block, then a f
 
 ## ADRs are append-only
 
-An ADR becomes a historical record when it merges to `main`. Until then it is a draft on its branch, whatever its status line says: when it is wrong, fix it in place. Update settled terms in `CONTEXT.md` and follow the [snapshot rules](#adrs-and-the-requirements-snapshot) for requirements.
+Before an ADR merges to `main`, it is a draft and can be revised in place regardless of its status line. A merged ADR can still receive wording fixes while its status is `proposed`. Update settled terms in `CONTEXT.md` and follow the [snapshot rules](#adrs-and-the-requirements-snapshot) for requirements.
 
 A merged, accepted ADR is **immutable**. It records why a decision looked right at the time, with what was known then. So never merge, rewrite or consolidate ADRs. When a decision changes, write a new one and amend the old one's status block; that block is the only edit an accepted ADR ever receives. A superseded ADR moves to `docs/adr/superseded/`. The current statement of a topic lives in its requirements doc, never in a rewritten ADR.
 
