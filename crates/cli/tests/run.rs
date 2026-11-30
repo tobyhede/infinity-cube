@@ -477,7 +477,7 @@ fn node_lock(directory: &std::path::Path) -> (std::process::Child, String) {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
-        .expect("node, as the repository's .node-version names, is on PATH");
+        .expect("node, as the repository's mise.toml pins it, is on PATH");
     let mut line = String::new();
     std::io::BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut line)

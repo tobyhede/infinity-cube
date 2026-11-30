@@ -1,3 +1,6 @@
+// A Node older than `.node-version` fails here, by name. Imported first, it runs before
+// every repository module this config imports.
+import './scripts/check-pinned-node';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 

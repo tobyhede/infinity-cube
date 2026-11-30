@@ -9,7 +9,7 @@ An **Aggregate directory** is InfinityCube's on-disk form: `aggregate.json` nami
 
 You reach the directory one of three ways, and each step says what differs:
 
-- **Shell:** you run commands, from an InfinityCube clone, with `<dir>` absolute. With no clone, make one where the person agrees: `git clone https://github.com/tobyhede/infinity-cube`, then `pnpm install` in it, with Node at or above the version in the clone's `.node-version` (26.8.1 at the time of writing) and pnpm 9.
+- **Shell:** you run commands, from an InfinityCube clone, with `<dir>` absolute. With no clone, make one where the person agrees: `git clone https://github.com/tobyhede/infinity-cube`, then `mise install` and `pnpm install` in it. mise is the one tool to install: it installs the Node and pnpm versions the clone's `mise.toml` pins, and `infinity-cube-getting-started` says how to put its shims on `PATH`.
 - **MCP:** you have only the tools of a `pnpm cube mcp` server (`list_files`, `read_file`, `write_file`, `write_asset`, `delete_file`, `check`), scoped to the directory, with paths relative to it. `read_file` and `write_file` take `encoding: "base64"` for a binary file; `write_asset` writes an asset under its hash and answers its URL.
 - **Neither:** you can write files but run nothing. Work as for MCP, and the directory ends unchecked.
 

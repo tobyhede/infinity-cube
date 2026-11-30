@@ -24,6 +24,8 @@ concurrency:
 
 env:
   NEXTEST_VERSION: 0.9.152
+  # The mise every `jdx/mise-action` step installs.
+  MISE_VERSION: 2026.11.14
 
 jobs:
   reuse-pr-ci:
@@ -155,19 +157,26 @@ jobs:
         run: shellcheck scripts/install-nextest.sh
       - name: Check requirements snapshot
         run: python3 scripts/adr_snapshot.py check --github
-      # No `version:` input on purpose — the action then reads `packageManager`
-      # from package.json, so the pin cannot drift between here and a laptop.
-      # Still true in v6, and still `action-setup`: its successor `pnpm/setup`
-      # requires pnpm v11 or newer and this repo pins pnpm 9.15.0.
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      # `cache: pnpm` is the explicit input and still supports pnpm. What v6
-      # narrowed to npm was the *automatic* caching behind `package-manager-cache`,
-      # which this never used. The `pnpm/action-setup` step above has to stay
-      # first, or `setup-node` has no `pnpm store path` to cache.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # Node and pnpm as `mise.toml` pins them, the one place a laptop reads
+      # too (ADR 0185). The action installs with `--locked` because
+      # `mise.lock` exists, so each download is checked against the checksum
+      # the lock records, and it caches mise's own install directory. `version`
+      # pins mise itself, from `MISE_VERSION` above.
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+      # mise's cache holds Node and pnpm, not the packages, so the pnpm store
+      # is cached here, keyed on the lockfile. Every job outside a container
+      # shares the key: same runner image, same `/home/runner/…` store path,
+      # same lockfile, so the archives would be byte-identical.
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       # `--frozen-lockfile` is what turns the committed lockfile into a gate
       # rather than documentation.
       - run: pnpm install --frozen-lockfile
@@ -185,8 +194,8 @@ jobs:
     # 193s, so this job — not that one, and no further split of it — is the
     # ~134s wall-clock cap the `e2e` shard arithmetic below is measured against.
     #
-    # It shares `static-checks`' pnpm cache deliberately, and the key is the one
-    # `setup-node`'s `cache: pnpm` derives from the lockfile: same runner image,
+    # It shares `static-checks`' pnpm cache deliberately, and the key is
+    # derived from the lockfile: same runner image,
     # same `/home/runner/…` store path, same lockfile hash, so the two archives
     # would be byte-identical and a second key would buy a second copy of the
     # same bytes against the repository's 10 GB limit. `postgres` below already
@@ -198,11 +207,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
       # The CRAP gate (`crap.config.ts`), scored from the coverage the step
@@ -220,11 +235,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       # Compose is deliberate here: CI exercises the exact image digest and
@@ -265,7 +286,7 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-postgres-cli-${{ hashFiles('rust-toolchain.toml') }}-
 
       - name: Migrate PostgreSQL with the Rust binary
-        run: cargo run -p infinity-cube --locked -q -- migrate --store postgres
+        run: mise run migrate postgres
 
       # What holds the Prisma Next contract the TypeScript runtime queries
       # through to the schema `sqlx` made (ADR 0174). `--schema-only`, because
@@ -342,11 +363,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       - name: Configure ephemeral SQLite
@@ -375,7 +402,7 @@ jobs:
           restore-keys: cargo-${{ runner.os }}-sqlite-cli-${{ hashFiles('rust-toolchain.toml') }}-
 
       - name: Migrate SQLite with the Rust binary
-        run: cargo run -p infinity-cube --locked -q -- migrate --store sqlite
+        run: mise run migrate sqlite
 
       # `--schema-only` and not `--strict`, for the reasons the `postgres`
       # job's step records.
@@ -507,9 +534,8 @@ jobs:
     #
     # **There are two copies of this pin.** The `ladle-mount` job below carries
     # the same tag and digest. A bump moves both, or that job silently keeps
-    # running the old image: the `.node-version` check will not catch it, since
-    # it compares the Node major and that is identical across Playwright image
-    # versions. What surfaces instead is `pnpm e2e:ladle` failing on the
+    # running the old image: the Node pin will not catch it, since both jobs
+    # replace the image's Node whichever image version they run. What surfaces instead is `pnpm e2e:ladle` failing on the
     # version the lockfile requires, which points a reader at the lockfile
     # rather than at the pin they forgot to move.
     #
@@ -530,20 +556,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      # The image's Node is deliberately replaced from `.node-version`: ADR 0071
-      # admits native Typed Array codecs that its Node 24 does not carry. The
-      # image still owns the browsers and system libraries, and its exact tag
-      # stays paired with `@playwright/test`. `setup-node` has no `cache: pnpm`
+      # The image's Node is deliberately replaced with the one `mise.toml` pins:
+      # ADR 0071 admits native Typed Array codecs that its Node 24 does not
+      # carry. The image still owns the browsers and system libraries, and its
+      # exact tag stays paired with `@playwright/test`. These two jobs keep
+      # `setup-node` rather than `mise-action`, as ADR 0071 decides; it reads
+      # `mise.toml` from v7.1.0 on (ADR 0185). `setup-node` has no `cache: pnpm`
       # because that would key a store resolved
       # under the container's `HOME` — `/github/home`, which Actions mounts and
       # sets for every `container:` job — against the key the non-container jobs
       # use for `/home/runner/…`, restoring each job's archive into the other's
       # wrong path. pnpm is the one tool the image lacks, so `action-setup`
-      # stays and the store is cached below under a key that cannot collide.
-      #
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # stays, reading `packageManager`, and the store is cached below under a
+      # key that cannot collide.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .node-version
+          node-version-file: mise.toml
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Resolve the pnpm store
         id: pnpm-store
@@ -594,9 +622,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .node-version
+          node-version-file: mise.toml
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
       - name: Resolve the pnpm store
         id: pnpm-store
@@ -662,7 +690,7 @@ jobs:
     # The shell is built here, not only the crates: its build script demands the
     # files `tauri.conf.json` names, so the browser application it bundles,
     # `packages/app/dist`, is built first, which needs the pinned Node
-    # (`setup-node` below); the CLI embeds the same build further down. The
+    # (`mise-action` below); the CLI embeds the same build further down. The
     # shell serves it through the Rust host; its own pages (`frontendDist`, the
     # Start window and the close question) are a second build beside it.
     # The toolchain is whatever `rust-toolchain.toml` pins; `rustup toolchain
@@ -676,19 +704,27 @@ jobs:
     # previous `target/`, builds beside it and saves the union; nothing prunes
     # that within one toolchain pin, and a toolchain change starts afresh.
     #
-    # `cargo fmt` runs straight after the toolchain is installed, so a
-    # formatting slip fails before the install, the apt packages and the build.
+    # The Rust checks are mise tasks (`mise.toml`), so a laptop runs what this
+    # job runs. `rust:fmt` runs straight after the toolchain is installed, so a
+    # formatting slip fails before the install, the apt packages and the build;
+    # mise comes first only because the task runs through it.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: ${{ env.MISE_VERSION }}
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - run: cargo fmt --all --check
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - run: mise run rust:fmt
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       # The packages Tauri v2 links against on Linux.
       - name: Install WebKitGTK and its build dependencies
@@ -714,10 +750,10 @@ jobs:
       # The shell's own pages (`frontendDist`): the Start window and the close question.
       - name: Build the desktop shell's frontend
         run: pnpm --filter @project/app desktop-shell:build
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: mise run rust:clippy
       # nextest runs no doctests, so the examples in the crates' docs run here.
-      - run: cargo test --workspace --doc --locked
-      - run: cargo nextest run --workspace --locked
+      - run: mise run rust:doctest
+      - run: mise run rust:test
       # PostgreSQL is started through Compose with a generated password, as
       # the `postgres` job starts it, on the same image digest.
       - name: Configure ephemeral PostgreSQL
@@ -761,25 +797,15 @@ jobs:
         run: pnpm postgres:down
       # The Rust CLI (`crates/cli`) held to the HTTP conformance suite
       # (`conformance/http/README.md`), the same process cases the `postgres`
-      # job runs against the production Node host. Built with the browser
-      # application built above embedded, as a release is; then
-      # run twice: carrying that build, and handed the suite's stand-in build
-      # through `--built {built}`, which adds the cases that check the built
-      # files byte for byte. The intake corpus through `check` is a nextest
-      # test (`crates/cli/tests/check.rs`), run above.
-      - name: Build the Rust CLI with the browser application embedded
-        run: cargo build -p infinity-cube --locked
-        env:
-          INFINITY_CUBE_BUILT_APPLICATION: packages/app/dist
+      # job runs against the production Node host. The `rust:conformance` task
+      # builds it with the browser application built above embedded, as a
+      # release is; then runs the suite twice: carrying that build, and handed
+      # the suite's stand-in build through `--built {built}`, which adds the
+      # cases that check the built files byte for byte. The intake corpus
+      # through `check` is a nextest test (`crates/cli/tests/check.rs`), run
+      # above.
       - name: HTTP conformance suite against the Rust CLI
-        run: |
-          binary="$GITHUB_WORKSPACE/target/debug/infinity-cube"
-          for built in no yes; do
-            extra=''
-            if [ "$built" = yes ]; then extra=',"--built","{built}"'; fi
-            INFINITY_CUBE_HTTP_CONFORMANCE_HOST="{\"name\":\"Rust CLI\",\"argv\":[\"$binary\",\"run\",\"{directory}\",\"--port\",\"{port}\",\"--no-open\"$extra],\"stopsOnStdinClose\":false}" \
-              pnpm exec vitest run --config vitest.integration.config.ts test/integration/http-conformance.test.ts
-          done
+        run: mise run rust:conformance
 
   crap-rust:
     needs: reuse-pr-ci
@@ -805,10 +831,9 @@ jobs:
         run: |
           rustup toolchain install
           rustup component add llvm-tools-preview
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
+          version: ${{ env.MISE_VERSION }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

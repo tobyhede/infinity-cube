@@ -213,3 +213,19 @@ describe('release/build.sh CLI archive README', () => {
     expect(readme).toContain('./infinity-cube run my-space');
   });
 });
+
+// ADR 0185: a person who builds needs only the pinned tools, however
+// installed, and a tester who installs needs nothing. So neither script runs
+// mise or reads `mise.toml`; `build.sh` reads `.node-version`, which
+// `toolchain-pins.test.ts` holds equal to `mise.toml`. Comments and the
+// quoted messages that tell a person what to install may name mise.
+describe('release scripts without mise', () => {
+  it.each(['build.sh', 'install.sh'])('%s neither runs mise nor reads mise.toml', async (name) => {
+    const commands = (await readFile(join(release, name), 'utf8'))
+      .split('\n')
+      .filter((line) => !/^\s*#/.test(line))
+      .map((line) => line.replace(/"(?:[^"\\]|\\.)*"/g, '""'));
+
+    expect(commands.filter((line) => /\bmise\b/.test(line))).toEqual([]);
+  });
+});

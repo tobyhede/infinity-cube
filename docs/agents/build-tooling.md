@@ -6,9 +6,30 @@ The TypeScript 7 compiler and its TypeScript 6 bridge, Vite config gotchas, Pret
 
 - **TypeScript 7 is the compiler and TypeScript 6 is a bridge (ADR 0061).** `@typescript/typescript7` owns the `tsc` binary, and `tsc` is the only type-checking truth here. The package name `typescript` deliberately resolves to `@typescript/typescript6`, which owns `tsc6` and the `createProgram` API `typescript-eslint` and `prisma-next` consume. So `package.json`'s TypeScript entries look wrong and are not: a TypeScript 6 diagnostic is not a defect to fix, `tsc6` is a migration aid rather than a gate, and no TypeScript 6 typecheck is added. Keep the two names apart: pointing `typescript` at 7 breaks typed linting. `pnpm typecheck:toolchain` asserts the arrangement and runs first in `verify`, because a typecheck against the wrong compiler still passes. The ADR states when the bridge is removed: a stable release exposing the replacement compiler API, `typescript-eslint` and the other programmatic consumers supporting it, and `verify` green with `typescript` pointing at 7. The one known casualty is the `pnpm` patch on `@ladle/react` (`patches/`): its bundled `.tsx` carries a `//@ts-ignore` that TypeScript 7's relocated diagnostic no longer sits under.
 
+## Toolchain pins
+
+- **`mise.toml` wins for Node and pnpm (ADR 0185).** It is the one place their versions are changed. Each other file that names them repeats it for a reader that cannot read `mise.toml`, and `test/unit/toolchain-pins.test.ts` fails when one disagrees:
+
+  | File | Pins | Read by |
+  | --- | --- | --- |
+  | `mise.toml` `[tools]` | Node and pnpm, exactly | mise and its shims on a laptop or in an agent's shell; `jdx/mise-action` in CI and release jobs; `actions/setup-node` (`node-version-file: mise.toml`) in the `e2e` and `ladle-mount` container jobs |
+  | `mise.lock` | each tool's download URL and checksum for linux-x64, linux-arm64, macos-x64 and macos-arm64 | `mise install --locked`, which `mise-action` runs because the lock exists |
+  | `package.json` `packageManager` | `pnpm@<version>` | pnpm itself, `pnpm/action-setup` in the container jobs, Cloudflare Workers Builds |
+  | `package.json` `engines.node` | `>=<version>` | pnpm, which refuses a wrong Node under `engine-strict` |
+  | `.node-version` | Node | Cloudflare Workers Builds, which cannot read `mise.toml`; `release/build.sh`, so a build needs no mise; `requirePinnedNode()` |
+  | `rust-toolchain.toml` | Rust | rustup and cargo, wherever they run, under mise too; `mise.toml` pins no Rust (ADR 0179 holds this pin) |
+
+- **A bump** changes `mise.toml` and the three files that repeat it in one change, then refreshes the lock with `mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64`. CI installs with `--locked`, so a lock without the new version fails the install.
+- **The mise version** CI installs is `MISE_VERSION` at the top of each workflow that runs `jdx/mise-action`.
+
 ## Platform APIs and formatting
 
-- **Native `Uint8Array` codecs set the platform floor (ADR 0071).** Node is pinned exactly (`.node-version`, `engines` in `package.json`), and the browser floor is any current evergreen browser that implements `Uint8Array.fromBase64`, `toBase64`, `fromHex` and `toHex` natively, or, for the desktop application, its declared minimum system (ADR 0157; UI-110). Code uses those codecs directly, with no fallback, polyfill, string round-trip or Node `Buffer` in browser-safe code (`packages/core/src/compact-uuid.ts`, `packages/persistence/src/assets.ts`). `tsconfig.base.json` therefore checks against the `ES2025` library plus `ESNext.TypedArrays`, while `target` stays `ES2024`. `ESNext.TypedArrays` is a deliberate, narrow exception: do not widen `lib` to all of `ESNext`, and another newer platform API needs its own decision before code relies on it.
+- **Native `Uint8Array` codecs set the platform floor (ADR 0071).** `mise.toml` names the exact Node to install (`.node-version` repeats it, as [Toolchain pins](#toolchain-pins) describes), `engines.node` in `package.json` sets it as a minimum, and the browser floor is any current evergreen browser that implements `Uint8Array.fromBase64`, `toBase64`, `fromHex` and `toHex` natively, or, for the desktop application, its declared minimum system (ADR 0157; UI-110). Code uses those codecs directly, with no fallback, polyfill, string round-trip or Node `Buffer` in browser-safe code (`packages/core/src/compact-uuid.ts`, `packages/persistence/src/assets.ts`). `tsconfig.base.json` therefore checks against the `ES2025` library plus `ESNext.TypedArrays`, while `target` stays `ES2024`. `ESNext.TypedArrays` is a deliberate, narrow exception: do not widen `lib` to all of `ESNext`, and another newer platform API needs its own decision before code relies on it.
+- **A Node older than `.node-version` fails, by name, instead of warning.** Two checks cover it, and neither installs the right Node; `mise install`, with mise's shims on `PATH`, does.
+  - `engine-strict=true` in `.npmrc` makes pnpm refuse when the running Node does not satisfy `engines.node` in `package.json`. That covers `pnpm install`, `pnpm run <script>` and `pnpm test`, and every script started through them. It also turns a dependency's own `engines` mismatch into an install error.
+  - `pnpm exec` does not check `engines`. On pnpm 9.15.0 under Node 24.15.0, with `engine-strict=true` set, `pnpm install --frozen-lockfile`, `pnpm run typecheck:toolchain` and `pnpm test` each exited 1 with pnpm's unsupported-engine error, while `pnpm exec node -e "…"` ran and exited 0. `npx` and a bare `node` do not read `.npmrc` at all.
+  - So every Vitest and Playwright config (`vitest*.config.ts`, `playwright*.config.ts`, and the benchmark's `scripts/space-resource-drag-benchmark/playwright.config.ts`) imports `scripts/check-pinned-node.ts` first, which calls `requirePinnedNode()` from `scripts/require-pinned-node.ts` as it loads, before any repository module the config imports is evaluated. That covers anything that starts Vitest or Playwright, including through `pnpm exec` or `npx`: under Node 24.15.0, `pnpm exec vitest run`, `npx vitest run --config vitest.integration.config.ts`, `pnpm exec playwright test --list` and `npx playwright test -c playwright.ladle.config.ts --list` each stopped with the message naming the running Node, the pinned Node and `.node-version`.
+  - The check refuses only an older Node, as `engines.node` (`>=`) does: the pinned Node or a newer one passes, including a newer major. A new runner config imports the check first too; `test/unit/require-pinned-node.test.ts` fails one that does not. A bare `node` or `tsx` that starts no test runner is not checked.
 - **Markdown is excluded from Prettier** (`.prettierignore`) — don't rely on `format` to touch `*.md`.
 
 ## Vite configuration and hosts
@@ -36,7 +57,7 @@ To bump:
 
 1. Run `pnpm toolchain:rust:stale` and take the stable release it names.
 2. Set the `rust-toolchain.toml` channel to it and `rust-version` to its `major.minor`, in one change.
-3. Run `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` on the new release, and fix what they raise; do not allow a new lint or stay on the older release to avoid it.
+3. Run `mise run rust:fmt` and `mise run rust:clippy`, the tasks CI's `rust` job runs, on the new release, and fix what they raise; do not allow a new lint or stay on the older release to avoid it.
 4. Open the pull request with the bump alone. CI's Cargo caches are keyed on `rust-toolchain.toml`, so its first run starts cold and is slower than usual.
 
 ## Database contracts

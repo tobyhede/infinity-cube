@@ -1,0 +1,50 @@
+# The one place the Node and pnpm versions are changed (ADR 0185). Three files
+# repeat them for tools that cannot read this one: `package.json`
+# (`packageManager`, `engines.node`) and `.node-version`.
+# `test/unit/toolchain-pins.test.ts` fails when they disagree with it. Rust is
+# pinned by `rust-toolchain.toml`, which rustup reads, and not here.
+#
+# Only plain versions and tasks, so the file needs no `mise trust`. After a
+# version changes, refresh the lock for every CI and release runner:
+#   mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64
+
+[tools]
+node = "26.13.1"
+pnpm = "9.15.0"
+
+# Commands with no `package.json` script. A command that has one stays there,
+# `verify` among them, and is not repeated here.
+
+[tasks.migrate]
+description = "Apply the plain-SQL migrations to a PostgreSQL database (postgres, DATABASE_URL) or a SQLite file (sqlite, SQLITE_PATH)"
+usage = 'arg "<store>" help="postgres or sqlite, as infinity-cube migrate --store takes it"'
+run = 'cargo run -p infinity-cube --locked -q -- migrate --store "${usage_store?}"'
+
+[tasks."rust:fmt"]
+description = "Check the Rust workspace's formatting"
+run = "cargo fmt --all --check"
+
+[tasks."rust:clippy"]
+description = "Lint every Rust target, warnings as errors"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks."rust:doctest"]
+description = "Run the examples in the Rust crates' docs, which nextest skips"
+run = "cargo test --workspace --doc --locked"
+
+[tasks."rust:test"]
+description = "Run the Rust workspace's tests through nextest"
+run = "cargo nextest run --workspace --locked"
+
+[tasks."rust:conformance"]
+description = "Hold the Rust CLI, with the built browser application embedded, to the HTTP conformance suite"
+run = '''
+INFINITY_CUBE_BUILT_APPLICATION=packages/app/dist cargo build -p infinity-cube --locked
+binary="$PWD/target/debug/infinity-cube"
+for built in no yes; do
+  extra=''
+  if [ "$built" = yes ]; then extra=',"--built","{built}"'; fi
+  INFINITY_CUBE_HTTP_CONFORMANCE_HOST="{\"name\":\"Rust CLI\",\"argv\":[\"$binary\",\"run\",\"{directory}\",\"--port\",\"{port}\",\"--no-open\"$extra],\"stopsOnStdinClose\":false}" \
+    pnpm exec vitest run --config vitest.integration.config.ts test/integration/http-conformance.test.ts
+done
+'''
