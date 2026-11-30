@@ -1,3 +1,4 @@
+import { branchOffset } from '../presenting-branch-offset';
 import { titleName } from '@project/core';
 import {
   Alert,
@@ -91,7 +92,7 @@ function Presenting({ view, onAdvance, onRetreat, onSelectBranch }: PresentingPr
   const selectedIndex = view.moves.findIndex((move) => move.selected);
   const go = (move: NotesMove, index: number) => () => {
     if (move.selected) onAdvance();
-    else onSelectBranch(index - selectedIndex);
+    else onSelectBranch(branchOffset(index, selectedIndex));
   };
   return (
     <>
