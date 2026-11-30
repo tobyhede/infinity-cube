@@ -11,7 +11,7 @@ publish.workspace = true
 # depends on it, and `host` and the desktop shell only for test setup, so
 # neither builds a migrator into what it ships (ADR 0174, ADR 0181). Built on
 # its own, neither compiles the macros; a build that also selects the CLI, as
-# a workspace build does, unifies the `sqlx` features and compiles them.
+# a build of every crate does, unifies the `sqlx` features and compiles them.
 
 [dependencies]
 host = { workspace = true }
