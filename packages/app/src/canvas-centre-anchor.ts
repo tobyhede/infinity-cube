@@ -1,5 +1,5 @@
 import type { MapPosition } from '@project/core';
-import { RESOURCE_SIZE } from './resource';
+import { centredAnchor } from './resource';
 
 interface CanvasViewport {
   readonly width: number;
@@ -11,8 +11,5 @@ export function canvasCentreAnchor({ width, height, transform }: CanvasViewport)
   const [panX, panY, zoom] = transform;
   // A zero zoom would place the Resource at Infinity.
   const scale = zoom === 0 ? 1 : zoom;
-  return {
-    x: (-panX + width / 2) / scale - RESOURCE_SIZE.width / 2,
-    y: (-panY + height / 2) / scale - RESOURCE_SIZE.height / 2,
-  };
+  return centredAnchor({ x: (-panX + width / 2) / scale, y: (-panY + height / 2) / scale });
 }

@@ -12,7 +12,7 @@ import {
   type ObservableState,
 } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
-import { RESOURCE_SIZE } from './resource';
+import { centredAnchor } from './resource';
 import type { ConnectionCompletion, ConnectionResult } from './connection-completion';
 import type { Continuation, ContinuationTarget } from './continuation';
 import type { DeleteConfirmation, DeleteQuestionWords } from './delete-confirmation';
@@ -155,22 +155,11 @@ export function newResourceDrop(
   gesture: ConnectionGesture,
   accepts: (from: string) => boolean,
 ): NewResourceDrop | null {
-  const candidate = newResourceDropCandidate(gesture);
-  return candidate !== null && accepts(candidate.sourceId) ? candidate : null;
-}
-
-/** The release geometry and its gesture requirements, before checking domain eligibility. */
-export function newResourceDropCandidate(gesture: ConnectionGesture): NewResourceDrop | null {
   if (gesture.kind !== 'dragging') return null;
   if (gesture.over !== 'empty-canvas') return null;
   if (!gesture.modifierHeld) return null;
-  return {
-    sourceId: gesture.sourceId,
-    position: {
-      x: gesture.point.x - RESOURCE_SIZE.width / 2,
-      y: gesture.point.y - RESOURCE_SIZE.height / 2,
-    },
-  };
+  if (!accepts(gesture.sourceId)) return null;
+  return { sourceId: gesture.sourceId, position: centredAnchor(gesture.point) };
 }
 
 /** An Edge's other end from the Connect list: a placed Resource, or a new Markdown Resource beside the source. */
