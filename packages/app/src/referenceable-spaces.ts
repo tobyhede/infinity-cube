@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UUID } from '@project/core';
 import type { ObserverErrorReporter, SpaceSummary } from '@project/persistence';
+import { referenceableReadStep, type ReferenceableReadState } from './referenceable-read-step';
 import type { SpaceResourceAuthoring } from './space-resource-lifecycle';
 
 export type ReferenceableSpacesSource = Pick<
@@ -37,46 +38,36 @@ export function useReferenceableSpaces(
   reportBreak: ObserverErrorReporter,
 ): readonly SpaceSummary[] {
   const [spaces, setSpaces] = useState<readonly SpaceSummary[]>([]);
-  // Last read wins, by token rather than by a cancelled flag: two reads can be
-  // in flight across a quick pair of Edits, and the one that started first may
-  // answer last.
-  const latestRead = useRef(0);
-  /**
-   * The epoch `spaces` answers, or `null` for a list never read.
-   *
-   * A ref rather than state, because it decides whether to read and never what
-   * to draw.
-   */
-  const readEpoch = useRef<number | null>(null);
+  const current = useRef<ReferenceableReadState>({ epoch: null, token: 0 });
   useEffect(() => {
     // Not subscribed at all while hidden, rather than subscribed and returning
     // early: a subscriber that decides to do nothing has still woken every
     // hidden Space on every Edit.
     if (!active) return;
     const read = (): void => {
-      const epoch = source.spaceSet.getState();
-      if (readEpoch.current === epoch) return;
-      readEpoch.current = epoch;
-      const token = latestRead.current + 1;
-      latestRead.current = token;
+      const requested = referenceableReadStep(current.current, {
+        kind: 'read',
+        epoch: source.spaceSet.getState(),
+      });
+      if (requested.kind !== 'request') return;
+      current.current = requested.state;
+      const { token } = requested.state;
       void (async () => {
         try {
-          const answered = await source.referenceableSpaces(containingSpaceId());
-          if (latestRead.current === token) setSpaces(answered);
+          const spaces = await source.referenceableSpaces(containingSpaceId());
+          const answered = referenceableReadStep(current.current, {
+            kind: 'answered',
+            token,
+            spaces,
+          });
+          if (answered.kind === 'install') setSpaces(answered.spaces);
         } catch (failure) {
-          // Reported rather than drawn: the list's own empty state says what it
-          // has, and a Spaces read that failed is not a refusal of anything the
-          // reader asked for. An overtaken read is still reported, because it
-          // still failed, but it changes nothing a later read answered.
+          // Report even an overtaken read. Only the current read may clear the list.
           reportBreak(failure);
-          if (latestRead.current !== token) return;
-          // The epoch goes back, so this Space's next showing retries rather
-          // than standing on an empty list until the Space set changes. While
-          // it stays shown nothing retries; Meta's row does not depend on it
-          // (`space-set-freshness.test.tsx`, "lists a closed Meta by its title
-          // when the Space list read fails").
-          readEpoch.current = null;
-          setSpaces([]);
+          const failed = referenceableReadStep(current.current, { kind: 'failed', token });
+          if (failed.kind !== 'install') return;
+          current.current = failed.state;
+          setSpaces(failed.spaces);
         }
       })();
     };
