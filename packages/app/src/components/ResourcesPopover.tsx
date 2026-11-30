@@ -59,8 +59,6 @@ import {
 import { membershipMarks, resourcesList, type ResourcesFilter } from '../resources-list';
 import './resources-popover.css';
 
-export type { ResourcesFilter } from '../resources-list';
-
 export const RESOURCE_DRAG_TYPE = 'application/x-infinity-cube-resource-id';
 /**
  * A Space row's drag carries the Space's id under its own type, so the canvas

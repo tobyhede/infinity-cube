@@ -1,5 +1,5 @@
 import type { MapPosition, ResourceId } from '@project/core';
-import { dropTarget, edgeGestureAction, newResourceDropCandidate } from './edge-authoring';
+import { dropTarget, edgeGestureAction, newResourceDrop } from './edge-authoring';
 import type { EdgeDraft, ElementDropTarget, NewResourceDrop } from './edge-authoring';
 
 type MouseRelease = Pick<MouseEvent, 'altKey' | 'clientX' | 'clientY'>;
@@ -29,17 +29,22 @@ export interface EdgeReleaseDrawing {
   readonly element: ElementDropTarget;
 }
 
+/** The release asks the same `newResourceDrop` the preview does, so a ghost never shows where a release would refuse. */
 export function edgeReleaseDrop(
   release: EdgeReleasePointer,
   drawing: EdgeReleaseDrawing,
+  accepts: (from: string) => boolean,
 ): NewResourceDrop | null {
-  return newResourceDropCandidate({
-    kind: 'dragging',
-    sourceId: release.sourceId,
-    point: drawing.point,
-    over: dropTarget(drawing),
-    modifierHeld: release.modifierHeld,
-  });
+  return newResourceDrop(
+    {
+      kind: 'dragging',
+      sourceId: release.sourceId,
+      point: drawing.point,
+      over: dropTarget(drawing),
+      modifierHeld: release.modifierHeld,
+    },
+    accepts,
+  );
 }
 
 /** Over anything else, keep the modifier value recorded by the key listeners. */

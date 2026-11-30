@@ -1,10 +1,6 @@
 import type { EdgeDraft } from './edge-authoring';
 import type { EdgeSubject } from './render-adapter';
 
-export function activeEdgeDraft(enabled: boolean, draft: EdgeDraft | null): EdgeDraft | null {
-  return enabled ? draft : null;
-}
-
 interface EdgeControlState {
   readonly editingTitle: EdgeSubject | null;
   readonly hovered: string | null;
@@ -15,7 +11,7 @@ export function edgeControlState(
   draft: EdgeDraft | null,
   hovered: string | null,
 ): EdgeControlState {
-  const visibleDraft = activeEdgeDraft(enabled, draft);
+  const visibleDraft = enabled ? draft : null;
   return {
     editingTitle:
       visibleDraft?.kind === 'title'

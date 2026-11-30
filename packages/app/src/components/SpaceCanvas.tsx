@@ -1,6 +1,6 @@
 import { canvasPastePoint, drawnDropDestination } from '../canvas-drop-destination';
-import { embeddedWindowRect } from '../embedded-window-geometry';
-import { topmostEmbeddedWindow } from '../embedded-window-hit-test';
+import { centredAnchor } from '../canvas-centre-anchor';
+import { embeddedWindowRect, topmostEmbeddedWindow } from '../embedded-window-geometry';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
 import { surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
@@ -64,7 +64,6 @@ import type { MapSurfaceReading } from '../use-map-surface';
 import { useEdgeAuthoring } from '../edge-authoring-react';
 import { edgeSelectionOf, sameSelection } from '../render-adapter';
 import { MAX_ZOOM, OVERVIEW_FIT } from '../camera';
-import { RESOURCE_SIZE } from '../resource';
 import { RESOURCE_DRAG_TYPE, SPACE_DRAG_TYPE } from './ResourcesPopover';
 import { ResourceConnect, type Connecting } from './ResourceConnect';
 import { OpeningFramingCamera } from './cameras';
@@ -122,8 +121,8 @@ import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
   canStartFramingPan,
-  framingPan,
   framingPanForPointer,
+  moveFramingPan,
   type FramingPan,
 } from '../framing-pointer-geometry';
 import { framingFromFit, wheelFraming, type SpaceResourceFraming } from '../space-resource-framing';
@@ -331,12 +330,6 @@ const embeddingChainOf = (
 /** The Resource a drawn node shows, by the node's id in one drawing. */
 const resourceOfNode = (nodes: readonly ResourceFlowNode[], id: string): ResourceId | undefined =>
   nodes.find((node) => node.id === id)?.data.resourceId;
-
-/** The top-left of a collapsed Resource centred on a point, in that point's units. */
-const centredAnchor = (point: { readonly x: number; readonly y: number }) => ({
-  x: point.x - RESOURCE_SIZE.width / 2,
-  y: point.y - RESOURCE_SIZE.height / 2,
-});
 
 /** Where an Edge drawn inside an embedded Map began: the embedding node's id, and the Resource dragged from. */
 interface EmbeddedConnectionStart {
@@ -1298,15 +1291,12 @@ export function SpaceCanvas({
       if (framing === undefined) return;
       mapEmbedding.beginPan(embedNodeId);
       event.preventDefault();
-      pan = framingPan(pan, {
-        kind: 'start',
-        pan: {
-          pointerId: event.pointerId,
-          embedNodeId,
-          lastPoint: { x: event.clientX, y: event.clientY },
-          framing,
-        },
-      });
+      pan = {
+        pointerId: event.pointerId,
+        embedNodeId,
+        lastPoint: { x: event.clientX, y: event.clientY },
+        framing,
+      };
       root.setPointerCapture(event.pointerId);
     };
 
@@ -1315,13 +1305,7 @@ export function SpaceCanvas({
       if (active === null) return;
       const point = { x: event.clientX, y: event.clientY };
       const { screenToFlowPosition: toFlowPoint } = embedGestureSnapshot.current;
-      const next = framingPan(active, {
-        kind: 'move',
-        pointerId: event.pointerId,
-        point,
-        from: toFlowPoint(active.lastPoint),
-        to: toFlowPoint(point),
-      });
+      const next = moveFramingPan(active, point, toFlowPoint(active.lastPoint), toFlowPoint(point));
       pan = next;
       mapEmbedding.draft(next.embedNodeId, next.framing);
     };
@@ -1329,9 +1313,8 @@ export function SpaceCanvas({
     const onPointerUp = (event: PointerEvent) => {
       const active = framingPanForPointer(pan, event.pointerId);
       if (active === null) return;
-      const next = framingPan(active, { kind: 'release', pointerId: event.pointerId });
       mapEmbedding.frame(active.embedNodeId, active.framing);
-      pan = next;
+      pan = null;
     };
 
     const onWheel = (event: WheelEvent) => {

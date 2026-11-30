@@ -18,31 +18,12 @@ export function framingPanForPointer(pan: FramingPan | null, pointerId: number):
   return pan?.pointerId === pointerId ? pan : null;
 }
 
-interface FramingPanMove {
-  readonly kind: 'move';
-  readonly pointerId: number;
-  readonly point: MapPosition;
-  readonly from: MapPosition;
-  readonly to: MapPosition;
-}
-
-type FramingPanEvent =
-  | { readonly kind: 'start'; readonly pan: FramingPan }
-  | FramingPanMove
-  | { readonly kind: 'release'; readonly pointerId: number };
-
-export function framingPan(last: FramingPan, event: FramingPanMove): FramingPan;
-export function framingPan(last: FramingPan | null, event: FramingPanEvent): FramingPan | null;
-export function framingPan(last: FramingPan | null, event: FramingPanEvent): FramingPan | null {
-  if (event.kind === 'start') return event.pan;
-  const pan = framingPanForPointer(last, event.pointerId);
-  if (pan === null) return last;
-  if (event.kind === 'release') return null;
-  const framing = panFramingBetween(pan.framing, event.from, event.to);
-  return Object.is(event.point.x, pan.lastPoint.x) &&
-    Object.is(event.point.y, pan.lastPoint.y) &&
-    Object.is(framing.centreX, pan.framing.centreX) &&
-    Object.is(framing.centreY, pan.framing.centreY)
-    ? pan
-    : { ...pan, lastPoint: event.point, framing };
+/** The owning pointer moved: pan the framing by the Flow distance it covered. */
+export function moveFramingPan(
+  pan: FramingPan,
+  point: MapPosition,
+  from: MapPosition,
+  to: MapPosition,
+): FramingPan {
+  return { ...pan, lastPoint: point, framing: panFramingBetween(pan.framing, from, to) };
 }
