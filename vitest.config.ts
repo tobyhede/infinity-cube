@@ -1,3 +1,6 @@
+// A Node older than `.node-version` fails here, by name. Imported first, it runs before
+// every repository module this config imports.
+import './scripts/check-pinned-node';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
@@ -6,10 +9,6 @@ import {
   PLUGIN_VIEW_SPECIFIER,
   pluginReplacement,
 } from './packages/app/plugin-specifiers';
-import { requirePinnedNode } from './scripts/require-pinned-node';
-
-// Before any test runs, a Node older than `.node-version` fails here, by name.
-requirePinnedNode();
 
 const resolve = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 

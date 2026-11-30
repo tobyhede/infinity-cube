@@ -7,12 +7,11 @@ import {
   pinnedNodeFailure,
   requirePinnedNode,
 } from '../../scripts/require-pinned-node';
-import { captureError } from '../support/capture-error';
 
 /*
- * The comparison behind ticket 03 (toolchain): a Node older than the version
- * `.node-version` names fails before any test runs, and the same or a newer
- * one passes. `engines.node` is a minimum (`>=`), so a newer major passes too.
+ * A Node older than the version `.node-version` names fails before any test
+ * runs, and the same or a newer one passes. `engines.node` is a minimum (`>=`),
+ * so a newer major passes too.
  */
 describe('pinnedNodeFailure', () => {
   it.each([
@@ -72,14 +71,10 @@ describe('requirePinnedNode', () => {
     'utf8',
   ).trim();
 
-  it('throws for a Node older than the repository pin, naming both versions and the file', async () => {
-    const error = await captureError(() =>
-      Promise.resolve().then(() => requirePinnedNode('1.0.0')),
-    );
-
-    expect(error?.message).toContain('Node 1.0.0');
-    expect(error?.message).toContain(`Node ${pinned} or newer`);
-    expect(error?.message).toContain('.node-version');
+  it('throws for a Node older than the repository pin, naming both versions and the file', () => {
+    expect(() => requirePinnedNode('1.0.0')).toThrow('Node 1.0.0');
+    expect(() => requirePinnedNode('1.0.0')).toThrow(`Node ${pinned} or newer`);
+    expect(() => requirePinnedNode('1.0.0')).toThrow('.node-version');
   });
 
   it('passes for the pinned Node itself', () => {
@@ -87,11 +82,24 @@ describe('requirePinnedNode', () => {
   });
 });
 
+describe('scripts/check-pinned-node', () => {
+  it('runs the check as it loads', () => {
+    const source = readFileSync(
+      new URL('../../scripts/check-pinned-node.ts', import.meta.url),
+      'utf8',
+    );
+
+    expect(source).toContain(`import { requirePinnedNode } from './require-pinned-node';`);
+    expect(source).toMatch(/^requirePinnedNode\(\);$/m);
+  });
+});
+
 /*
  * `engine-strict` does not reach `pnpm exec` or `npx`, so the configs are the
- * one place every Vitest and Playwright run passes through. Each calls the
- * check at module scope, before `export default`, and a config added without
- * the call fails here.
+ * one place every Vitest and Playwright run passes through. Each config's first
+ * import is `scripts/check-pinned-node`, which runs the check as it loads, so a
+ * wrong Node fails before any other module the config imports is evaluated. A
+ * config added without that import, or with it after another, fails here.
  */
 describe('every Vitest and Playwright config', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -127,17 +135,15 @@ describe('every Vitest and Playwright config', () => {
     );
   });
 
-  it.each(configs)('%s requires the pinned Node before defining anything', (config) => {
+  it.each(configs)('%s requires the pinned Node before importing anything else', (config) => {
     const source = readFileSync(join(root, config), 'utf8');
     const specifier = relative(
       dirname(join(root, config)),
-      join(root, 'scripts/require-pinned-node'),
+      join(root, 'scripts/check-pinned-node'),
     );
     const expected = specifier.startsWith('.') ? specifier : `./${specifier}`;
+    const firstImport = /^import\b.*$/m.exec(source)?.[0];
 
-    expect(source).toContain(`import { requirePinnedNode } from '${expected}';`);
-    const call = source.search(/^requirePinnedNode\(\);$/m);
-    expect(call, 'a top-level `requirePinnedNode();` statement').toBeGreaterThan(-1);
-    expect(call).toBeLessThan(source.indexOf('export default'));
+    expect(firstImport).toBe(`import '${expected}';`);
   });
 });

@@ -1,8 +1,7 @@
+// A Node older than `.node-version` fails here, by name. Imported first, it runs before
+// every repository module this config imports.
+import '../check-pinned-node';
 import { defineConfig, devices } from '@playwright/test';
-import { requirePinnedNode } from '../require-pinned-node';
-
-// Before any test runs, a Node older than `.node-version` fails here, by name.
-requirePinnedNode();
 
 export default defineConfig({
   testDir: '.',

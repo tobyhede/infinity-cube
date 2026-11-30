@@ -1,12 +1,10 @@
 /**
  * Refuses to run a test runner on a Node older than the repository pins.
  *
- * On a wrong Node, pnpm warned "Unsupported engine" and carried on, and
- * Playwright and part of the unit suite then failed with errors that did not
- * name the cause. `engine-strict=true` in `.npmrc` stops `pnpm install`,
- * `pnpm run` and `pnpm test`, but not `pnpm exec`, `npx` or a bare `node`, so
- * every Vitest and Playwright config calls `requirePinnedNode()` at module
- * scope, before it defines anything. `test/unit/require-pinned-node.test.ts`
+ * `engine-strict=true` in `.npmrc` stops `pnpm install`, `pnpm run` and
+ * `pnpm test`, but not `pnpm exec`, `npx` or a bare `node`, so every Vitest and
+ * Playwright config imports `scripts/check-pinned-node` first, which calls
+ * `requirePinnedNode()` as it loads. `test/unit/require-pinned-node.test.ts`
  * fails a config that does not.
  *
  * `.node-version` is the pin. Like `engines.node` (`>=`), the check refuses
