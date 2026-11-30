@@ -125,7 +125,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/ui/src/MapTitle.tsx': { branch: 3 },
     'packages/ui/src/MarkdownSourceEditor.tsx': { branch: 4, calculation: 4 },
     'packages/ui/src/PaletteColorPicker.tsx': { branch: 4 },
-    'packages/ui/src/PersistenceIndicator.tsx': { branch: 3, 'render write': 2 },
+    'packages/ui/src/PersistenceIndicator.tsx': { branch: 3 },
     'packages/ui/src/PluginResource.tsx': { branch: 8, calculation: 3 },
     'packages/ui/src/RailChoiceMenu.tsx': { branch: 2 },
     'packages/ui/src/ResourceEmbedding.tsx': { branch: 10 },
