@@ -50,12 +50,15 @@ describe('pinnedNodeFailure', () => {
     expect(pinnedNodeFailure('26.8.0-rc.1', '26.8.1')).not.toBeNull();
   });
 
-  it('names the running Node, the pinned Node and the file', () => {
+  it('names the running Node, the pinned Node, the file it read and how to install the pin', () => {
     const message = pinnedNodeFailure('24.15.0', '26.8.1\n');
 
     expect(message).toContain('24.15.0');
     expect(message).toContain('26.8.1');
     expect(message).toContain('.node-version');
+    // ADR 0185: mise.toml is where the pin is changed, and `mise install` installs it.
+    expect(message).toContain('mise.toml');
+    expect(message).toContain('mise install');
   });
 
   it('refuses a pin it cannot read as a version, naming the file', () => {

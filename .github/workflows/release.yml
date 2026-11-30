@@ -30,6 +30,8 @@ on:
       - release/**
       - crates/cli/**
       - packages/desktop/**
+      - mise.toml
+      - mise.lock
   workflow_dispatch:
   workflow_run: # zizmor: ignore[dangerous-triggers] the version job only accepts successful pushes to this repository's main
     workflows: [CI]
@@ -41,6 +43,8 @@ permissions:
 
 env:
   INFINITY_CUBE_MAIN_BUILD: ${{ github.event_name == 'workflow_run' && '1' || '' }}
+  # The mise `jdx/mise-action` installs, as `ci.yml` pins it.
+  MISE_VERSION: 2026.11.14
 
 concurrency:
   group: release-${{ github.event.workflow_run.head_sha || github.ref }}
@@ -169,11 +173,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # Node and pnpm as `mise.toml` pins them, checked against `mise.lock`
+      # (ADR 0185). mise's own cache is off, as `mise-action`'s README advises
+      # for a job that publishes artifacts, so no cached download reaches a
+      # release; the pnpm store below stays cached, and pnpm checks each
+      # package against the integrity `pnpm-lock.yaml` records.
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -265,11 +281,19 @@ jobs:
           ref: ${{ needs.version.outputs.source }}
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      # Node and pnpm as the `build` job gets them, mise's cache off.
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          node-version-file: .node-version
-          cache: pnpm
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+      - name: Resolve the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 /*
  * The Playwright image pin lives in more than one job — `e2e` and
  * `ladle-mount` each declare it — and nothing in the workflow makes the copies agree. The
- * `.node-version` guard cannot: it compares the Node major, and that is
- * identical across Playwright image versions. So a bump that moves one pin and
+ * Node pin cannot: both jobs replace the image's Node with the one `mise.toml`
+ * pins, whichever image version they run. So a bump that moves one pin and
  * forgets the other leaves the second job silently running the old image, and
  * what finally surfaces is a browser/`@playwright/test` mismatch that reads as
  * a lockfile problem rather than as the pin nobody moved.
@@ -62,6 +62,17 @@ const containerJobs = ((): readonly ContainerJob[] => {
   return found;
 })();
 
+/** One job's lines, from its header to the next job's, or '' when it has none. */
+const jobText = (job: string): string => {
+  const lines = workflow.split('\n');
+  const start = lines.indexOf(`  ${job}:`);
+  if (start === -1) return '';
+  const end = lines.findIndex(
+    (line, index) => index > start && /^ {2}[a-z][a-z0-9_-]*:$/.test(line),
+  );
+  return lines.slice(start, end === -1 ? undefined : end).join('\n');
+};
+
 describe('ci.yml container jobs', () => {
   // Not a count assertion on purpose. Consolidating the browser jobs behind a
   // `strategy.matrix` would leave exactly one container block and every
@@ -89,14 +100,28 @@ describe('ci.yml container jobs', () => {
     }
   });
 
-  it('overlay the repository Node pin without replacing the Playwright image', () => {
-    const nodeVersionConsumers = workflow.match(/node-version-file: \.node-version/g) ?? [];
+  // ADR 0071 keeps the Playwright image and overlays the pinned Node with
+  // `actions/setup-node`, which reads the pin from `mise.toml` from v7.1.0 on.
+  // The jobs without a container install Node through `jdx/mise-action`
+  // instead (ADR 0185).
+  it('overlay the Node mise.toml pins without replacing the Playwright image', () => {
+    for (const job of ['e2e', 'ladle-mount']) {
+      const steps = jobText(job);
+      const setupNode =
+        /- uses: actions\/setup-node@[0-9a-f]{40} # v(\d+)\.(\d+)\.\d+\n {8}with:\n {10}node-version-file: (\S+)\n/.exec(
+          steps,
+        );
 
-    // static-checks, coverage, postgres, sqlite, e2e, ladle-mount, rust and crap-rust
-    // each consume the one exact runtime pin. The first two are the halves `pnpm verify` is
-    // split into for CI, so splitting it added a consumer rather than moving one.
-    expect(nodeVersionConsumers).toHaveLength(8);
-    expect(workflow).not.toContain("The image's Node must satisfy .node-version");
+      expect(setupNode, `${job} must run actions/setup-node`).not.toBeNull();
+      const major = Number(setupNode?.[1]);
+      const minor = Number(setupNode?.[2]);
+      expect(
+        major > 7 || (major === 7 && minor >= 1),
+        `${job} needs setup-node v7.1.0 or later, which reads mise.toml`,
+      ).toBe(true);
+      expect(setupNode?.[3], `${job} must read the Node pin from mise.toml`).toBe('mise.toml');
+      expect(steps, `${job} must not install Node a second time`).not.toContain('jdx/mise-action');
+    }
   });
 
   // `--ipc=host` because the default 64MB `/dev/shm` makes Chromium run out of

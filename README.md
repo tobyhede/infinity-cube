@@ -37,7 +37,7 @@ Before editing work you plan to keep, [commit the new Space to git](#keep-a-reco
 This takes you from a fresh clone to the desktop application open on a Space of your own; the first build takes a few minutes. It is how you get the desktop application on Linux. These steps have been followed on Linux, not yet on macOS, and Windows is not built yet. On a Mac with Apple silicon, [install a preview build](#install) instead. For a browser on an Intel Mac or Linux, [install the standalone command](release/README.md#install).
 
 1. **Install the tools.**
-   - Node ≥ 26.8.1 and pnpm 9. Node no longer bundles corepack, so install pnpm with `npm install -g pnpm@9` if `pnpm --version` does not print `9.x`.
+   - [mise](https://mise.jdx.dev/getting-started.html), which installs the Node and pnpm versions `mise.toml` pins, in step 2. Put its shims directory first on `PATH` in a file every shell reads, so scripts and coding agents find the pinned versions too: in zsh, add `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"` to `~/.zshenv`; in bash, add the same line to the file `$BASH_ENV` names. If `~/.zshrc` or `~/.bashrc` loads nvm, which puts its own Node first, repeat the line at the end of that file. Without mise, install the Node and pnpm versions `mise.toml` names by any other means.
    - Rust through [rustup](https://rustup.rs). The repository pins its toolchain in `rust-toolchain.toml`, and rustup installs it on the first `cargo` command.
    - [Tauri's system prerequisites](https://v2.tauri.app/start/prerequisites/). On Debian or Ubuntu:
 
@@ -48,17 +48,18 @@ This takes you from a fresh clone to the desktop application open on a Space of 
 
      On macOS, the Xcode command line tools: `xcode-select --install`.
 
-   Done when `node --version` prints `v26.8.1` or later, `pnpm --version` prints `9.x`, and `cargo --version` prints a version. The pinned toolchain downloads on the first `cargo` command inside the clone, in step 3.
+   Done when `mise --version` and `cargo --version` each print a version. The pinned Rust toolchain downloads on the first `cargo` command inside the clone, in step 3.
 
 2. **Install InfinityCube.**
 
    ```sh
    git clone https://github.com/tobyhede/infinity-cube.git
    cd infinity-cube
+   mise install
    pnpm install
    ```
 
-   Done when `pnpm install` exits zero.
+   Done when `node --version` and `pnpm --version` print the versions in `mise.toml`, and `pnpm install` exits zero.
 
 3. **Build the desktop application.** Build the browser application and the desktop application's own pages (the Start window and the close question) first: the desktop build copies in `packages/app/dist` and `packages/app/dist-desktop-shell`, and fails if either is missing.
 
@@ -76,7 +77,7 @@ To build an installable bundle instead (a `.deb` on Linux), see [`packages/deskt
 
 ### Or run it in the browser
 
-Install Node and pnpm (step 1) and the project dependencies (step 2). From the clone, run `pnpm cube init "<dir>"` to create a Space in a missing folder or one containing only dot-entries such as `.git`. Run `pnpm cube run "<dir>"` to print the address and open the Space in your browser. You can then [edit and present the Space](#use-a-space). When you finish, [stop the run with Ctrl-C](#stopping-and-lost-edits).
+Install mise (the first item of step 1) and the project dependencies (step 2). From the clone, run `pnpm cube init "<dir>"` to create a Space in a missing folder or one containing only dot-entries such as `.git`. Run `pnpm cube run "<dir>"` to print the address and open the Space in your browser. You can then [edit and present the Space](#use-a-space). When you finish, [stop the run with Ctrl-C](#stopping-and-lost-edits).
 
 Run every `pnpm cube` verb from the InfinityCube clone, pointing at whichever directory you are working on. A relative path is relative to where you ran pnpm. `pnpm cube help` lists the verbs.
 
@@ -92,7 +93,7 @@ From a clone, one command builds the archive for this machine's platform, the sa
 pnpm release:build
 ```
 
-It installs the JavaScript dependencies, builds the browser application, builds the release `infinity-cube` binary with that application embedded, runs it once (`--version`, `init`, `check`), and packs `target/preview-build/infinity-cube-<version>-<target>.tar.gz` with a `SHA256SUMS`. It needs Node (the version in `.node-version`), pnpm 9 and [rustup](https://rustup.rs); on Linux it builds the static musl binary, which needs `musl-gcc` (`apt-get install musl-tools`). `--target <triple>` picks another target and `--out <dir>` another folder. It prints the line that installs the archive with the install script; the binary alone is `target/<target>/release/infinity-cube`. Each build job in `.github/workflows/release.yml` runs this same script (`release/build.sh`).
+It installs the JavaScript dependencies, builds the browser application, builds the release `infinity-cube` binary with that application embedded, runs it once (`--version`, `init`, `check`), and packs `target/preview-build/infinity-cube-<version>-<target>.tar.gz` with a `SHA256SUMS`. It needs Node and pnpm at the versions in `mise.toml`, however installed (it does not need mise), and [rustup](https://rustup.rs); on Linux it builds the static musl binary, which needs `musl-gcc` (`apt-get install musl-tools`). `--target <triple>` picks another target and `--out <dir>` another folder. It prints the line that installs the archive with the install script; the binary alone is `target/<target>/release/infinity-cube`. Each build job in `.github/workflows/release.yml` runs this same script (`release/build.sh`).
 
 On a Mac, `pnpm release:build --desktop` builds the desktop application instead: `InfinityCube-<version>-<target>.dmg`, ad-hoc signed, which it installs from the disk image and opens once with a Space. With the updater's key in `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` it also writes the signed update bundle and the `latest.json` that offers it. The release workflow's `desktop` job runs the same command.
 
@@ -202,7 +203,7 @@ The Playwright commands need the Chromium browser once: `pnpm exec playwright in
 
 ### Local PostgreSQL
 
-Local PostgreSQL is opt-in; `pnpm verify` and `pnpm e2e` do not need it. Migrating either database needs the Rust toolchain [`rust-toolchain.toml`](rust-toolchain.toml) pins: the Rust binary's `infinity-cube migrate` is the one migrator (ADR 0174), run from a clone as `cargo run -p infinity-cube --locked -q -- migrate --store <postgres|sqlite>`.
+Local PostgreSQL is opt-in; `pnpm verify` and `pnpm e2e` do not need it. Migrating either database needs the Rust toolchain [`rust-toolchain.toml`](rust-toolchain.toml) pins: the Rust binary's `infinity-cube migrate` is the one migrator (ADR 0174), run from a clone as `mise run migrate <postgres|sqlite>`, a task in `mise.toml` that runs `cargo run -p infinity-cube --locked -q -- migrate --store <postgres|sqlite>`, which works without mise too.
 
 1. Copy the credential-free template: `cp .env.example .env`. In `.env`, choose a URL-safe password and use it in both blank values:
 

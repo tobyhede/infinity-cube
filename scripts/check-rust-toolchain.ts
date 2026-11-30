@@ -60,7 +60,7 @@ const format = (release: Release): string =>
  * The string value of `key` inside `[table]`, or null. The table runs from its
  * header to the next header, so a same-named key in another table is not read.
  */
-const readTableValue = (text: string, table: string, key: string): string | null => {
+export const readTableValue = (text: string, table: string, key: string): string | null => {
   let inTable = false;
   for (const line of text.split('\n')) {
     // `[table]` or `[[array]]`, either followed by a comment: each ends the table before it.

@@ -57,10 +57,18 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Task | Read |
 | --- | --- |
 | Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](README.md#developing-infinitycube), [package scripts](package.json) |
-| Migrate a PostgreSQL database or SQLite file | `cargo run -p infinity-cube --locked -q -- migrate --store <postgres\|sqlite>`, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
+| Migrate a PostgreSQL database or SQLite file | `mise run migrate <postgres\|sqlite>`, which runs `infinity-cube migrate --store` through cargo, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or serve an Aggregate over MCP | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Building from source](README.md#building-from-source), [release workflow](.github/workflows/release.yml) |
+
+**Toolchain.** [`mise.toml`](mise.toml) pins Node and pnpm, and Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then put its shims directory first on `PATH` in a file every shell reads, interactive or not, so an agent's shell finds the pinned `node` and `pnpm` ahead of nvm's:
+
+- zsh, in `~/.zshenv`: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"`
+- bash, in the file `$BASH_ENV` names (set `BASH_ENV` in your login environment): the same line.
+- If an interactive rc file (`~/.zshrc`, `~/.bashrc`) loads nvm, which puts its Node first, repeat the line at the end of that file too.
+
+Then run `mise install`, then `pnpm install`. Check with `command -v node` (a path under `mise/shims`) and `node --version`. Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them. Every other command stays a `pnpm` script.
 
 ## Package layout & boundaries
 

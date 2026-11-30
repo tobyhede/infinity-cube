@@ -7,7 +7,9 @@
  * `requirePinnedNode()` as it loads. `test/unit/require-pinned-node.test.ts`
  * fails a config that does not.
  *
- * `.node-version` is the pin. Like `engines.node` (`>=`), the check refuses
+ * `mise.toml` pins Node (ADR 0185); the check reads the copy in
+ * `.node-version`, which `test/unit/toolchain-pins.test.ts` holds equal to
+ * it, so a config needs no TOML parser. Like `engines.node` (`>=`), the check refuses
  * only an older Node: the pinned one or a newer one passes, including a newer
  * major.
  *
@@ -57,7 +59,8 @@ export const pinnedNodeFailure = (running: string, pinned: string): string | nul
   if (have !== null && !isOlder(have, want)) return null;
   return (
     `This is Node ${running.trim()}, but this repository needs Node ${pinned.trim()} or newer ` +
-    `(pinned in ${NODE_VERSION_FILE}). Switch to the pinned Node and run the command again.`
+    `(pinned in mise.toml, and read here from ${NODE_VERSION_FILE}). Run \`mise install\` with ` +
+    `mise's shims on PATH, or otherwise switch to the pinned Node, and run the command again.`
   );
 };
 

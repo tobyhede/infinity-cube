@@ -11,8 +11,8 @@ Work from the root of the InfinityCube clone. With no clone at hand, as when thi
 
 ## Steps
 
-1. **Tools.** Run `node --version` and `pnpm --version`. Node must be at least the version in `.node-version` (`package.json` `engines`), and pnpm must be 9 (`packageManager`). If either is missing or too old, tell the person what to install and wait for them; a Node version manager that reads `.node-version` is the usual route for Node, and `npm install -g pnpm@9` for pnpm, since Node no longer bundles corepack (`corepack enable` works only where corepack has been installed separately).
-   Done when both commands print versions that meet those bounds.
+1. **Tools.** mise is the one tool to install: it installs the Node and pnpm versions the clone's `mise.toml` pins. Run `mise --version`. If it is missing, tell the person to install [mise](https://mise.jdx.dev/getting-started.html) and to put its shims directory first on `PATH` in a file every shell reads, so your commands find the pinned versions too: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"` in `~/.zshenv` for zsh, or in the file `$BASH_ENV` names for bash. Then wait for them. Then run `mise install` in the clone, and `node --version` and `pnpm --version`.
+   Done when `node --version` and `pnpm --version` print the versions in `mise.toml`. If they print other versions, the shims are not first on `PATH` in your shell: say so, and wait for the person to fix it.
 
 2. **Install.** Run `pnpm install`.
    Done when it exits zero.

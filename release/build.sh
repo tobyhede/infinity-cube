@@ -27,8 +27,11 @@
 # `latest.json` that offers it. `INFINITY_CUBE_SCREENSHOT` names a PNG file
 # the screen is captured to while that Space is open.
 #
-# It needs Node (the version `.node-version` names), pnpm, and rustup, which
-# installs the toolchain `rust-toolchain.toml` pins on first use.
+# It needs Node and pnpm at the versions `mise.toml` pins, however they are
+# installed (`mise install` is one way; the script does not need mise), and
+# rustup, which installs the toolchain `rust-toolchain.toml` pins on first use.
+# It reads the Node version from `.node-version`, which a unit test holds equal
+# to `mise.toml`, so it needs no TOML parser.
 # `INFINITY_CUBE_COMMIT` names the commit `--version` reports (default: the
 # checkout's HEAD), and `GITHUB_REPOSITORY` the repository the packed README
 # installs from (default: tobyhede/infinity-cube).
@@ -132,8 +135,8 @@ out="$(cd "$out" && pwd)"
 cd "$root"
 
 wanted_node="$(cat .node-version)"
-need node "install the Node version .node-version names ($wanted_node)"
-need pnpm "install pnpm 9 (corepack enable, or npm install -g pnpm@9)"
+need node "install the Node version mise.toml pins ($wanted_node), with mise install or otherwise"
+need pnpm "install the pnpm version mise.toml pins, with mise install or otherwise"
 need cargo "install rustup from https://rustup.rs"
 case "$target" in
 *-linux-musl)
@@ -143,7 +146,7 @@ esac
 
 running_node="$(node --version)"
 if [ "${running_node#v}" != "$wanted_node" ]; then
-	say "release/build.sh: Node is $running_node; .node-version names $wanted_node, which CI uses" >&2
+	say "release/build.sh: Node is $running_node; mise.toml pins $wanted_node, which CI uses" >&2
 fi
 
 version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
