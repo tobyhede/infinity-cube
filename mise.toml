@@ -16,7 +16,7 @@ pnpm = "9.15.0"
 # `verify` among them, and is not repeated here.
 
 [tasks.migrate]
-description = "Apply the plain-SQL migrations to a store: postgres (DATABASE_URL) or sqlite (SQLITE_PATH)"
+description = "Apply the plain-SQL migrations to a PostgreSQL database (postgres, DATABASE_URL) or a SQLite file (sqlite, SQLITE_PATH)"
 usage = 'arg "<store>" help="postgres or sqlite, as infinity-cube migrate --store takes it"'
 run = 'cargo run -p infinity-cube --locked -q -- migrate --store "${usage_store?}"'
 
