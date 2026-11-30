@@ -22,7 +22,7 @@ import { stubResizeObserver } from './resize-observer';
 /**
  * Keeping an editor in view inside an Open Space Resource (ADR 0178, ADR 0182),
  * through the wiring `EmbeddedMapAuthoring` holds around `embeddedEditorInView`:
- * the embedded camera pans to show an editor and returns when the edit ends,
+ * its framing shifts to show an editor and returns when the edit ends,
  * and holds its identity while nothing it is made of changes, so the embedded
  * Map does not publish again on every canvas zoom frame.
  *
@@ -226,7 +226,7 @@ afterEach(() => {
 
 afterAll(() => vi.unstubAllGlobals());
 
-describe('the camera of a Map embedded in an Open Space Resource', () => {
+describe('the framing of a Map embedded in an Open Space Resource', () => {
   it('publishes nothing again when only the canvas zoom changes', async () => {
     vi.stubEnv('MODE', 'benchmark');
     await mount();
@@ -243,7 +243,7 @@ describe('the camera of a Map embedded in an Open Space Resource', () => {
 
   it('pans to show an editor reaching past its window, and returns when the edit ends', async () => {
     await mount();
-    // The authored camera draws Intake at the window's top-left edge, inside the
+    // The authored framing draws Intake at the window's top-left edge, inside the
     // margin a shown editor keeps clear (ADR 0178).
     const authored = translation(embeddedNode(DRAWN_A));
     const canvasBefore = canvasCamera();
@@ -256,7 +256,7 @@ describe('the camera of a Map embedded in an Open Space Resource', () => {
     await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', {
       name: /Close Resource/,
     });
-    // Opening is not editing: the camera has not moved.
+    // Opening is not editing: the framing has not shifted.
     expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
     fireEvent.click(
       await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', {
@@ -268,7 +268,7 @@ describe('the camera of a Map embedded in an Open Space Resource', () => {
         within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Save/ }),
       ).toHaveAttribute('aria-disabled', 'false'),
     );
-    // The embedded camera pans the least distance that brings the editor's
+    // The framing shifts the least distance that brings the editor's
     // top-left the margin inside the window.
     await waitFor(() =>
       expect(translation(embeddedNode(DRAWN_A))).toEqual({

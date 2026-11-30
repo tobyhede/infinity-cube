@@ -205,7 +205,7 @@ export function EmbeddedMapAuthoring({
       y: positions.length === 0 ? 0 : Math.min(...positions.map((at) => at.y)),
     };
   });
-  const authoredCamera = useMemo(
+  const authoredFraming = useMemo(
     () => spaceResourceEmbedCamera({ left, top, right, bottom }, origin, framing),
     [origin, left, top, right, bottom, framing],
   );
@@ -227,9 +227,9 @@ export function EmbeddedMapAuthoring({
     () => ({
       bounds: { left, top, right, bottom },
       absolute: { x: absoluteX, y: absoluteY },
-      authored: authoredCamera,
+      authored: authoredFraming,
     }),
-    [left, top, right, bottom, absoluteX, absoluteY, authoredCamera],
+    [left, top, right, bottom, absoluteX, absoluteY, authoredFraming],
   );
   const { drawnPlacement, editors, visibleCanvas: drawnVisibleCanvas } = canvasRendering;
   const editorShown = useMemo(
@@ -243,14 +243,14 @@ export function EmbeddedMapAuthoring({
     [editorView, editorShown, drawnVisibleCanvas, embeddedWindow, flowZoom],
   );
   if (inView.view !== editorView) setEditorView(inView.view);
-  // Held on its numbers, so a canvas zoom that leaves the camera where it is publishes nothing.
+  // Held on its numbers, so a canvas zoom that leaves the framing where it is publishes nothing.
   const {
-    zoom: cameraZoom,
-    offset: { x: cameraX, y: cameraY },
-  } = inView.camera;
-  const camera = useMemo(
-    () => ({ zoom: cameraZoom, offset: { x: cameraX, y: cameraY } }),
-    [cameraZoom, cameraX, cameraY],
+    zoom: framingZoom,
+    offset: { x: framingX, y: framingY },
+  } = inView.framing;
+  const drawnFraming = useMemo(
+    () => ({ zoom: framingZoom, offset: { x: framingX, y: framingY } }),
+    [framingZoom, framingX, framingY],
   );
   useKeepEditorInView({
     editor: inView.editorOnCanvas,
@@ -303,8 +303,8 @@ export function EmbeddedMapAuthoring({
     }),
     [parentId, parentWidth, parentHeight, parentZIndex],
   );
-  const offsetX = camera.offset.x;
-  const offsetY = camera.offset.y;
+  const offsetX = drawnFraming.offset.x;
+  const offsetY = drawnFraming.offset.y;
   // Held apart from the request so the projection is rebuilt per pointer frame
   // of a drag and not per render: the centre moves with the Resource, and these
   // numbers are the whole of what the lean depends on.
@@ -327,7 +327,7 @@ export function EmbeddedMapAuthoring({
         parent: projectionParent,
         projection: drawingProjection,
         offset: { x: offsetX, y: offsetY },
-        zoom: camera.zoom,
+        zoom: drawnFraming.zoom,
         policy,
         bounds: { left, top, right, bottom },
         tilt,
@@ -337,7 +337,7 @@ export function EmbeddedMapAuthoring({
       drawingProjection,
       offsetX,
       offsetY,
-      camera.zoom,
+      drawnFraming.zoom,
       policy,
       left,
       top,
@@ -350,7 +350,7 @@ export function EmbeddedMapAuthoring({
     (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
     [parentId],
   );
-  const cameraOffset = camera.offset;
+  const framingOffset = drawnFraming.offset;
   const edgeDrawing = useMemo(
     (): EdgeDrawing => ({
       resourceOf: (nodeId) => {
@@ -360,8 +360,8 @@ export function EmbeddedMapAuthoring({
       toMap: (point) =>
         authoredFromDrawn(
           { x: point.x - absoluteX, y: point.y - absoluteY },
-          cameraOffset,
-          camera.zoom,
+          framingOffset,
+          drawnFraming.zoom,
         ),
       dropTargetOf: (element, point) => {
         const within =
@@ -374,9 +374,9 @@ export function EmbeddedMapAuthoring({
         if (under === undefined || under === parentId) return 'empty-canvas';
         return parseEmbeddedNodeId(under)?.parentId === parentId ? 'resource' : 'off-canvas';
       },
-      previewScale: camera.zoom,
+      previewScale: drawnFraming.zoom,
     }),
-    [parentId, absoluteX, absoluteY, cameraOffset, camera.zoom, left, right, top, bottom],
+    [parentId, absoluteX, absoluteY, framingOffset, drawnFraming.zoom, left, right, top, bottom],
   );
   const edgeSurface = useEdgeAuthoring({
     authoring: composition.edgeAuthoring,
@@ -409,8 +409,8 @@ export function EmbeddedMapAuthoring({
       toAuthored: (point) =>
         authoredFromDrawn(
           { x: point.x - absoluteX, y: point.y - absoluteY },
-          camera.offset,
-          camera.zoom,
+          drawnFraming.offset,
+          drawnFraming.zoom,
         ),
       surface: composition,
       edgeSurface,
@@ -446,7 +446,7 @@ export function EmbeddedMapAuthoring({
               {
                 ...change,
                 id,
-                position: authoredFromDrawn(held, camera.offset, camera.zoom),
+                position: authoredFromDrawn(held, drawnFraming.offset, drawnFraming.zoom),
               },
             ];
           }
@@ -470,7 +470,7 @@ export function EmbeddedMapAuthoring({
     authoring.bodyEditing,
     authoring.titleEditing,
     nodes,
-    camera,
+    drawnFraming,
     origin,
     composition,
     entry,

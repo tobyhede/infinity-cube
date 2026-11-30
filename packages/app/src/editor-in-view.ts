@@ -10,8 +10,9 @@ import type { EmbeddedBounds } from './embedded-map';
 
 /**
  * Keeping an editor in view (ADR 0178, ADR 0182): the visible canvas an editor
- * is drawn within, and when and how far the camera pans to show it. Every
- * decision is here, for the canvas and for a Map embedded in it; the canvas
+ * is drawn within, and when and how far the canvas camera pans, or an embedded
+ * Map's framing shifts, to show it. Every decision is here, for the canvas and
+ * for a Map embedded in it; the canvas
  * reads React Flow, calls these, and applies what they return. A pan is not an
  * Edit.
  */
@@ -137,29 +138,29 @@ export function panToShowEditor(
   return pan.x === 0 && pan.y === 0 ? { shown: next } : { shown: next, pan };
 }
 
-/** An embedded Map's camera: its offset and zoom inside its window. */
-export interface EmbeddedCamera {
+/** Where a framing draws an embedded Map: its offset and zoom inside its window. */
+export interface DrawnFraming {
   readonly offset: MapPosition;
   readonly zoom: number;
 }
 
-/** A Map drawn inside a Space Resource: the window it is clipped to, where that sits, and its authored camera. */
+/** A Map drawn inside a Space Resource: the window it is clipped to, where that sits, and where its authored framing draws it. */
 export interface EmbeddedWindow {
   /** The window, in the canvas's Map units. */
   readonly bounds: EmbeddedBounds;
   /** Where the embedded Map's origin is drawn on the canvas. */
   readonly absolute: MapPosition;
-  /** The camera its framing gives it, before any pan to an editor. */
-  readonly authored: EmbeddedCamera;
+  /** Where its authored framing draws it, before any shift to show an editor. */
+  readonly authored: DrawnFraming;
 }
 
-/** What an embedded Map's camera last showed an editor for, and the offset it panned by, in Map units. */
+/** What an embedded Map last showed an editor for, and how far its framing is shifted, in Map units. */
 export interface EmbeddedEditorView {
   readonly shown: EditorShown | undefined;
   readonly offset: MapPosition;
 }
 
-/** An embedded Map showing no editor: its authored camera, not panned. */
+/** An embedded Map showing no editor: its authored framing, not shifted. */
 export const EMBEDDED_AT_AUTHORED: EmbeddedEditorView = { shown: undefined, offset: ORIGIN };
 
 /** An embedded Map's window, in screen pixels at the canvas `zoom`. */
@@ -174,17 +175,17 @@ export function embeddedWindowSize(bounds: EmbeddedBounds, zoom: number): Resour
 export interface EmbeddedEditorInView {
   /** The next view; the same object as the previous one when nothing changed. */
   readonly view: EmbeddedEditorView;
-  /** The embedded Map's camera: its authored camera, panned to show the editor. */
-  readonly camera: EmbeddedCamera;
+  /** Where the embedded Map is drawn: its authored framing, shifted to show the editor. */
+  readonly framing: DrawnFraming;
   /** The editor's rect on the canvas, for the canvas camera to keep in view, or none. */
   readonly editorOnCanvas: EditorToShow | undefined;
 }
 
 /**
- * Keeping an editor in view inside an embedded Map. Its camera pans within its
- * window when an edit begins or the visible canvas changes (`panToShowEditor`),
- * and goes back to its authored camera when the edit ends; the canvas camera
- * then keeps the editor's rect on the canvas in view, as it does any editor.
+ * Keeping an editor in view inside an embedded Map. Its framing shifts within
+ * its window when an edit begins or the visible canvas changes
+ * (`panToShowEditor`), and goes back to its authored framing when the edit ends;
+ * the canvas camera then keeps the editor's rect on the canvas in view, as it does any editor.
  * `editor` is in the embedded Map's coordinates, at the rect it is drawn at.
  */
 export function embeddedEditorInView(
@@ -220,7 +221,7 @@ export function embeddedEditorInView(
   const { offset } = view;
   return {
     view,
-    camera: {
+    framing: {
       zoom: authored.zoom,
       offset: { x: authored.offset.x + offset.x, y: authored.offset.y + offset.y },
     },

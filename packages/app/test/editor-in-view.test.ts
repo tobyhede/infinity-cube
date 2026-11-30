@@ -176,9 +176,9 @@ describe('keeping an editor in view inside a Space Resource', () => {
     expect(visible).toEqual({ width: 404, height: 304 });
   });
 
-  it('pans within the clipped window, and the canvas keeps the panned editor in view', () => {
+  it('shifts its framing within the clipped window, and the canvas keeps the panned editor in view', () => {
     const inView = embeddedEditorInView(EMBEDDED_AT_AUTHORED, drawnEditor, visible, window, 1);
-    expect(inView.camera).toEqual({ zoom: 2, offset: { x: -332, y: -302 } });
+    expect(inView.framing).toEqual({ zoom: 2, offset: { x: -332, y: -302 } });
     expect(inView.editorOnCanvas).toEqual(editor({ x: 68, y: 78, width: 404, height: 304 }));
   });
 
@@ -188,10 +188,10 @@ describe('keeping an editor in view inside a Space Resource', () => {
     expect(embeddedEditorInView(view, resized, visible, window, 1).view).toBe(view);
   });
 
-  it('restores its authored camera when editing ends', () => {
+  it('restores its authored framing when editing ends', () => {
     const { view } = embeddedEditorInView(EMBEDDED_AT_AUTHORED, drawnEditor, visible, window, 1);
     const ended = embeddedEditorInView(view, undefined, visible, window, 1);
-    expect(ended.camera).toEqual(authored);
+    expect(ended.framing).toEqual(authored);
     expect(ended.editorOnCanvas).toBeUndefined();
   });
 });
