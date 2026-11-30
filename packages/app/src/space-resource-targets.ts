@@ -1,4 +1,4 @@
-import { spaceReferences, spaceSelection } from '@project/core';
+import { spaceSelection } from '@project/core';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Resource, ResourceId, UUID } from '@project/core';
 import {
@@ -18,6 +18,7 @@ import {
   type TargetRead,
   type TargetReadState,
 } from './space-target-read-step';
+import { liveSpaceTargets, referencedComposedSpaces } from './live-space-targets';
 import { useOpenSpaces } from './open-spaces-context';
 
 export { NO_SPACE_RESOURCE_TARGETS } from './space-target-read-step';
@@ -93,14 +94,12 @@ export const useSpaceResourceTargets = (
   }, [ids, read, entries]);
 
   return useMemo(() => {
-    const live = new Map(targets);
-    for (const entry of entries) {
-      if (resources.some((resource) => spaceReferences(resource).includes(entry.id))) {
-        live.set(entry.id, spaceResourceTarget(entry.app.currentSpace()));
-      }
-    }
-    return live;
-  }, [targets, entries, resources]);
+    const live = referencedComposedSpaces(ids, entries).map((entry) => ({
+      id: entry.id,
+      target: spaceResourceTarget(entry.app.currentSpace()),
+    }));
+    return liveSpaceTargets(next, live);
+  }, [next, entries, ids]);
 };
 
 /** The Title of each referenced Space, by its id. */
