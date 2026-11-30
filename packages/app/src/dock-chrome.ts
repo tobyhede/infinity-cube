@@ -14,6 +14,7 @@ import type { ObserverErrorReporter, SpaceSessionState } from '@project/persiste
 import { FALLBACK_GRAPH_COLOR, type EntityActionGroup } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
 import { describeAuthoringRefusal } from './authoring-refusal';
+import { dockExitOutcome } from './dock-exit-outcome';
 import type { BrowserLocation } from './browser-location';
 import type { PendingCanvasProjection } from './canvas-projection';
 import type {
@@ -269,20 +270,7 @@ export function useDockChrome(
       setExitReport(null);
       void commandOutcomes
         .run('space-exit', async () => spaces.exit(spaceId, confirmation), { subject: title })
-        .then((result) => {
-          switch (result.kind) {
-            case 'warning':
-            case 'refused':
-              setExitReport({ spaceId, title, outcome: result });
-              return;
-            // A discarded exit has nothing to say, and a broken one is the
-            // standing notice's.
-            case 'exited':
-            case 'broke':
-            case 'discarded':
-              return;
-          }
-        })
+        .then((result) => setExitReport((last) => dockExitOutcome(last, result, spaceId, title)))
         .finally(() => setExiting(null));
     },
     [spaces, space.title, exiting, commandOutcomes],
