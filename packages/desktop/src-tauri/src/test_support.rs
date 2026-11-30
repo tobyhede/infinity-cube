@@ -48,30 +48,12 @@ pub fn stand_in_build(temporary: &TempDir) -> PathBuf {
     http_conformance::write_stand_in_build(temporary.path())
 }
 
-fn migrations(kind: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../migrations-sql")
-        .join(kind)
-}
-
-/// A SQLite file at `file`, created and migrated from `migrations-sql/sqlite/`
-/// by `sqlx`'s migrator, as `infinity-cube migrate --store sqlite` would leave it. Test
-/// setup only: the shell migrates nothing.
+/// A SQLite file at `file`, created and migrated by `migrations`, as
+/// `infinity-cube migrate --store sqlite` leaves it. Test setup only: the
+/// shell migrates nothing.
 pub async fn migrated_sqlite_file(file: &Path) {
-    use sqlx::ConnectOptions as _;
-    let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
-        .filename(file)
-        .create_if_missing(true)
-        .connect()
-        .await
-        .unwrap();
-    sqlx::migrate::Migrator::new(migrations("sqlite"))
-        .await
-        .unwrap()
-        .run(&mut connection)
-        .await
-        .unwrap();
-    sqlx::Connection::close(connection).await.unwrap();
+    let path = host::SqlitePath::from_variable(file.to_str()).unwrap();
+    migrations::migrate_sqlite(&path).await.unwrap();
 }
 
 /// The variable naming the PostgreSQL server the ignored tests run against,
@@ -132,12 +114,7 @@ impl FreshPostgres {
         let url = naming(&server, &name);
         if migrated {
             let mut connection = sqlx::PgConnection::connect(url.as_str()).await.unwrap();
-            sqlx::migrate::Migrator::new(migrations("postgres"))
-                .await
-                .unwrap()
-                .run(&mut connection)
-                .await
-                .unwrap();
+            migrations::POSTGRES.run(&mut connection).await.unwrap();
             connection.close().await.unwrap();
         }
         Self { name, url }

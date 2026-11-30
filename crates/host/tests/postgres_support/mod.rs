@@ -13,7 +13,6 @@
 
 pub mod stand_in;
 
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -118,8 +117,6 @@ async fn administer() -> PgConnection {
     PgConnection::connect(server().as_str()).await.unwrap()
 }
 
-/// The template's name: one per set of migrations, so a changed migration
-/// gets a fresh template.
 /// PostgreSQL's `object_in_use` (55006), which two clones of one template
 /// at the same moment can meet.
 fn is_object_in_use(error: &sqlx::Error) -> bool {
@@ -129,19 +126,18 @@ fn is_object_in_use(error: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "55006")
 }
 
+/// The template's name: one per set of migrations, so a changed migration
+/// gets a fresh template.
 fn template_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
         use sha2::Digest as _;
+        // The embedded history, as `migrate` applies it, so the name always
+        // names the schema the template holds.
         let mut hash = sha2::Sha256::new();
-        let mut files: Vec<_> = std::fs::read_dir(migrations())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        files.sort();
-        for file in files {
-            hash.update(file.file_name().unwrap().as_encoded_bytes());
-            hash.update(std::fs::read(&file).unwrap());
+        for migration in migrations::POSTGRES.iter() {
+            hash.update(migration.version.to_be_bytes());
+            hash.update(&*migration.checksum);
         }
         let digest = hash.finalize();
         let hex: String = digest[..6]
@@ -152,19 +148,10 @@ fn template_name() -> &'static str {
     })
 }
 
-fn migrations() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations-sql/postgres")
-}
-
 /// Migrate `url`'s database with `sqlx`'s migrator.
 pub async fn migrate(url: &url::Url) {
     let mut connection = PgConnection::connect(url.as_str()).await.unwrap();
-    sqlx::migrate::Migrator::new(migrations())
-        .await
-        .unwrap()
-        .run(&mut connection)
-        .await
-        .unwrap();
+    migrations::POSTGRES.run(&mut connection).await.unwrap();
     connection.close().await.unwrap();
 }
 

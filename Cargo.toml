@@ -4,6 +4,7 @@ members = [
     "crates/intake",
     "crates/host",
     "crates/http-conformance",
+    "crates/migrations",
     "crates/cli",
     "packages/desktop/src-tauri",
 ]
@@ -19,6 +20,7 @@ publish = false
 host = { path = "crates/host" }
 http-conformance = { path = "crates/http-conformance" }
 intake = { path = "crates/intake" }
+migrations = { path = "crates/migrations" }
 bytes = "1"
 http = "1"
 http-body-util = "0.1"

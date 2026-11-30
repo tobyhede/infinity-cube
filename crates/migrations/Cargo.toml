@@ -1,0 +1,26 @@
+[package]
+name = "migrations"
+description = "The InfinityCube schema history, embedded, and the migration `infinity-cube migrate` runs over it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Its own crate so that only what migrates compiles `sqlx`'s macros: the CLI
+# depends on it, and `host` and the desktop shell only for test setup, so
+# neither builds a migrator into what it ships (ADR 0174, ADR 0181). Built on
+# its own, neither compiles the macros; a build that also selects the CLI, as
+# a build of every crate does, unifies the `sqlx` features and compiles them.
+
+[dependencies]
+host = { workspace = true }
+sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio", "sqlite-bundled"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+url = { workspace = true }
+
+[lints]
+workspace = true

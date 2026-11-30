@@ -41,22 +41,10 @@ impl Migrated {
     fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("cube.db");
-        runtime().block_on(async {
-            let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
-                .filename(&file)
-                .create_if_missing(true)
-                .connect()
-                .await
-                .unwrap();
-            let migrations = common::repository().join("migrations-sql/sqlite");
-            sqlx::migrate::Migrator::new(migrations)
-                .await
-                .unwrap()
-                .run(&mut connection)
-                .await
-                .unwrap();
-            sqlx::Connection::close(connection).await.unwrap();
-        });
+        let path = SqlitePath::from_variable(file.to_str()).unwrap();
+        runtime()
+            .block_on(migrations::migrate_sqlite(&path))
+            .unwrap();
         Self {
             _directory: directory,
             file,

@@ -651,7 +651,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Cargo workspace at the repository root: `crates/intake`, `crates/host`,
-    # `crates/http-conformance`, `crates/cli` and the desktop shell,
+    # `crates/http-conformance`, `crates/migrations`, `crates/cli` and the
+    # desktop shell,
     # `packages/desktop/src-tauri`. Its own job because a
     # Rust toolchain, WebKitGTK and a `target/` directory share nothing with the
     # pnpm jobs but the checkout and install, and a red clippy is a different
@@ -742,12 +743,12 @@ jobs:
       # `infinity-cube serve --store postgres` as a process; and of
       # `migrate_postgres`, which drives `infinity-cube migrate --store
       # postgres` as one (ADR 0174); and the ignored unit tests of
-      # `infinity-cube` itself, which run `migrate`'s catalog queries against
-      # a database of their own. Their support
+      # `migrations`, which run its catalog queries against a database of
+      # their own. Their support
       # panics without the server variable, and `--no-tests=fail` fails the
       # step if the filter finds none.
       - name: The PostgreSQL store's tests
-        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres) | binary(=migrate_postgres) | (package(infinity-cube) & kind(bin))' --locked
+        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres) | binary(=migrate_postgres) | (package(migrations) & kind(lib))' --locked
       # The desktop scheme handler over the PostgreSQL repository (ADR 0181):
       # the HTTP conformance table and the database refusals through a Space
       # window on a PostgreSQL database, ignored by the run above for the same

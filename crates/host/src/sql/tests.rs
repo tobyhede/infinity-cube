@@ -12,7 +12,6 @@
     reason = "a test fails by panicking"
 )]
 
-use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -278,19 +277,15 @@ struct File {
 async fn migrated() -> File {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("cube.db");
+    // The schema history `migrations` embeds; its `migrate_sqlite` takes
+    // the `SqlitePath` of the `host` it links, not this test build's.
     let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
         .filename(&file)
         .create_if_missing(true)
         .connect()
         .await
         .unwrap();
-    let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations-sql/sqlite");
-    sqlx::migrate::Migrator::new(migrations)
-        .await
-        .unwrap()
-        .run(&mut connection)
-        .await
-        .unwrap();
+    migrations::SQLITE.run(&mut connection).await.unwrap();
     sqlx::Connection::close(connection).await.unwrap();
     File {
         path: SqlitePath::from_variable(file.to_str()).unwrap(),

@@ -4,7 +4,7 @@
 
 use sqlx::{Connection as _, PgConnection};
 
-use super::{repository, runtime};
+use super::runtime;
 
 /// The variable naming the test server.
 pub const SERVER: &str = "INFINITY_CUBE_POSTGRES_TEST_URL";
@@ -49,12 +49,7 @@ impl Database {
         let database = Self::unmigrated();
         runtime().block_on(async {
             let mut connection = PgConnection::connect(database.url.as_str()).await.unwrap();
-            sqlx::migrate::Migrator::new(repository().join("migrations-sql/postgres"))
-                .await
-                .unwrap()
-                .run(&mut connection)
-                .await
-                .unwrap();
+            migrations::POSTGRES.run(&mut connection).await.unwrap();
             connection.close().await.unwrap();
         });
         database
