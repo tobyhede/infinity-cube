@@ -651,7 +651,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Cargo workspace at the repository root: `crates/intake`, `crates/host`,
-    # `crates/http-conformance`, `crates/cli` and the desktop shell,
+    # `crates/http-conformance`, `crates/migrations`, `crates/cli` and the
+    # desktop shell,
     # `packages/desktop/src-tauri`. Its own job because a
     # Rust toolchain, WebKitGTK and a `target/` directory share nothing with the
     # pnpm jobs but the checkout and install, and a red clippy is a different
