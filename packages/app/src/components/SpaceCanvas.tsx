@@ -1,8 +1,9 @@
+import { canvasPastePoint, drawnDropDestination } from '../canvas-drop-destination';
 import { embeddedWindowRect } from '../embedded-window-geometry';
 import { topmostEmbeddedWindow } from '../embedded-window-hit-test';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
-import { drawnDropRefusal, surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
+import { surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
 import {
   useCallback,
   useEffect,
@@ -271,7 +272,6 @@ const scheduleOnBrowserTimer: Schedule = (run, delayMs) => {
 };
 
 const ACROSS_DRAWINGS: CanvasGestureRefusal = { code: 'edge-across-drawings' };
-const UNAVAILABLE_DRAWING: CanvasGestureRefusal = { code: 'drawn-map-unavailable' };
 
 const ARROWS = [
   [CANVAS_KEYS.navigateLeft, 'left'],
@@ -1611,23 +1611,20 @@ export function SpaceCanvas({
       if (!createsFromData({ kind: 'url', url })) return;
       event.preventDefault();
       const rect = event.currentTarget.getBoundingClientRect();
-      const at = pointer.current ?? {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      };
+      const at = canvasPastePoint(pointer.current, rect);
       const point = screenToFlowPosition(at);
       const request = embeddingAt(point);
       if (request !== undefined) {
-        const drawing = embeddedPublications.get(request.parent.id);
-        const refusal = drawnDropRefusal(
+        const destination = drawnDropDestination(
           request.policy,
           request.depth,
-          drawing?.availability.addResource === true,
+          embeddedPublications.get(request.parent.id),
         );
-        if (refusal !== null || drawing === undefined) {
-          setCommandRefusal(describeCanvasGestureRefusal(refusal ?? UNAVAILABLE_DRAWING));
+        if (destination.kind === 'refused') {
+          setCommandRefusal(describeCanvasGestureRefusal(destination.refusal));
           return;
         }
+        const { drawing } = destination;
         drawing.placement.createFromData(
           { kind: 'url', url },
           centredAnchor(drawing.toAuthored(point)),
@@ -1688,16 +1685,16 @@ export function SpaceCanvas({
       const request = embeddingAt(point);
       if (request !== undefined) {
         event.preventDefault();
-        const drawing = embeddedPublications.get(request.parent.id);
-        const refusal = drawnDropRefusal(
+        const destination = drawnDropDestination(
           request.policy,
           request.depth,
-          drawing?.availability.addResource === true,
+          embeddedPublications.get(request.parent.id),
         );
-        if (refusal !== null || drawing === undefined) {
-          setCommandRefusal(describeCanvasGestureRefusal(refusal ?? UNAVAILABLE_DRAWING));
+        if (destination.kind === 'refused') {
+          setCommandRefusal(describeCanvasGestureRefusal(destination.refusal));
           return;
         }
+        const { drawing } = destination;
         const anchor = centredAnchor(drawing.toAuthored(point));
         if (event.dataTransfer.types.includes('Files')) {
           drawing.placement.createFromData(
