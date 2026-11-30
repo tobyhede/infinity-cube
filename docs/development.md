@@ -1,6 +1,6 @@
 # Developing InfinityCube
 
-From the InfinityCube clone, run `mise install` to install the Node and pnpm versions pinned in [mise.toml](../mise.toml). Then run `pnpm install`.
+From the InfinityCube clone, run `mise install` to install the Node and pnpm versions pinned in [mise.toml](../mise.toml). Follow [Set up mise shims](../AGENTS.md#set-up-mise-shims) so your shell uses the pinned tools. Then run `pnpm install`.
 
 Read [`AGENTS.md`](../AGENTS.md) before changing code. It routes coding agents to the relevant requirements and engineering guides and defines what "done" means here. The `shadcn-first-ui` and `shadcn` skills are for developing InfinityCube's own UI. The requirements in [`docs/requirements/`](requirements/) say what each area does and name the tests for each requirement.
 

@@ -18,31 +18,25 @@ export function framingPanForPointer(pan: FramingPan | null, pointerId: number):
   return pan?.pointerId === pointerId ? pan : null;
 }
 
-interface FramingPanMove {
-  readonly kind: 'move';
-  readonly pointerId: number;
-  readonly point: MapPosition;
-  readonly from: MapPosition;
-  readonly to: MapPosition;
-}
-
-type FramingPanEvent =
-  | { readonly kind: 'start'; readonly pan: FramingPan }
-  | FramingPanMove
-  | { readonly kind: 'release'; readonly pointerId: number };
-
-export function framingPan(last: FramingPan, event: FramingPanMove): FramingPan;
-export function framingPan(last: FramingPan | null, event: FramingPanEvent): FramingPan | null;
-export function framingPan(last: FramingPan | null, event: FramingPanEvent): FramingPan | null {
-  if (event.kind === 'start') return event.pan;
-  const pan = framingPanForPointer(last, event.pointerId);
-  if (pan === null) return last;
-  if (event.kind === 'release') return null;
-  const framing = panFramingBetween(pan.framing, event.from, event.to);
-  return Object.is(event.point.x, pan.lastPoint.x) &&
-    Object.is(event.point.y, pan.lastPoint.y) &&
-    Object.is(framing.centreX, pan.framing.centreX) &&
-    Object.is(framing.centreY, pan.framing.centreY)
-    ? pan
-    : { ...pan, lastPoint: event.point, framing };
+/**
+ * The pan after a pointer moves to the screen `point`, or `null` when that
+ * pointer does not own the pan. An unmoved pointer keeps the same pan, and so
+ * the same framing, which the embedding store skips rather than redraws.
+ */
+export function movedFramingPan(
+  pan: FramingPan | null,
+  pointerId: number,
+  point: MapPosition,
+  toFlow: (screen: MapPosition) => MapPosition,
+): FramingPan | null {
+  const owned = framingPanForPointer(pan, pointerId);
+  if (owned === null) return null;
+  if (Object.is(point.x, owned.lastPoint.x) && Object.is(point.y, owned.lastPoint.y)) {
+    return owned;
+  }
+  return {
+    ...owned,
+    lastPoint: point,
+    framing: panFramingBetween(owned.framing, toFlow(owned.lastPoint), toFlow(point)),
+  };
 }

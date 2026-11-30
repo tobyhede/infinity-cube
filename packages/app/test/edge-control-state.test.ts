@@ -12,7 +12,10 @@ const title: EdgeDraft = { kind: 'title', graphId, edge };
 describe('Edge control state', () => {
   it('gates a stale draft and hover before the store cancels authoring', () => {
     expect(activeEdgeDraft(false, title)).toBeNull();
-    expect(edgeControlState(false, title, 'edge')).toEqual({ editingTitle: null, hovered: null });
+    expect(edgeControlState(false, activeEdgeDraft(false, title), 'edge')).toEqual({
+      editingTitle: null,
+      hovered: null,
+    });
   });
 
   it('shows only Title drafts as editing and retains the current hover', () => {

@@ -11,8 +11,15 @@ Work from the root of the InfinityCube clone. With no clone at hand, as when thi
 
 ## Steps
 
-1. **Tools.** mise is the one tool to install: it installs the Node and pnpm versions the clone's `mise.toml` pins. Run `mise --version`. If it is missing, tell the person to install [mise](https://mise.jdx.dev/getting-started.html) and to put its shims directory first on `PATH` in a file every shell reads, so your commands find the pinned versions too: `export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"` in `~/.zshenv` for zsh, or in the file `$BASH_ENV` names for bash. On macOS, they also add the line at the end of `~/.zprofile`, after any `brew shellenv` line, because a zsh login shell puts `/usr/local/bin` and `/opt/homebrew/bin` back ahead of the shims after reading `~/.zshenv`. Then wait for them. Then run `mise install` in the clone, and `node --version` and `pnpm --version`.
-   Done when `node --version` and `pnpm --version` print the versions in `mise.toml`. If they print other versions, the shims are not first on `PATH` in your shell: say so, and wait for the person to fix it.
+1. **Tools.** For Node and pnpm, mise is the only tool the person needs to install. It installs the versions pinned in `mise.toml`. Run `mise --version` and check that the mise shims directory comes first on the `PATH` your commands use.
+   - If mise is missing, ask the person to [install mise](https://mise.jdx.dev/getting-started.html).
+   - If shims are not first on `PATH`, ask the person to update the startup files or launcher for the shell your commands use. Point them to **Set up mise shims** in the clone's `AGENTS.md`. If that section is missing, use [Set up mise shims on GitHub](https://github.com/tobyhede/infinity-cube/blob/main/AGENTS.md#set-up-mise-shims). The person makes the shell changes and starts a fresh shell or agent session.
+
+   If you asked the person to make a change, wait for them to finish. Recheck mise and `PATH` in the fresh shell or session.
+
+   Once mise is available and its shims come first, run `mise install` in the clone.
+
+   Done when `command -v node` and `command -v pnpm` print paths under `mise/shims`, and `node --version` and `pnpm --version` match `mise.toml`. If a check fails, report it and stop before installing dependencies.
 
 2. **Install.** Run `pnpm install`.
    Done when it exits zero.
