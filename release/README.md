@@ -1,6 +1,6 @@
 # InfinityCube preview build
 
-This is a **preview build** of InfinityCube: one `infinity-cube` binary that runs an Aggregate directory on your machine and opens it in your browser. It makes no compatibility promise. A directory this build writes may not open in a later preview build, so keep your directory in git and read it with the build that wrote it. `infinity-cube --version` names this build and the commit it was made from.
+This is a **preview build** of InfinityCube: one `infinity-cube` binary that runs an Aggregate directory on your machine and opens it in your browser. It makes no compatibility promise. A directory this build writes may not open in a later preview build, so open it with the build that wrote it. `infinity-cube --version` names this build and the commit it was made from.
 
 ## Install
 
@@ -12,12 +12,12 @@ curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release
 
 Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a particular build, and `INFINITY_CUBE_INSTALL_DIR` to install somewhere else. If the folder is not on your `PATH`, the script prints the line to add. Running it again replaces the binary, which is how you upgrade; a later build may refuse a directory an earlier one wrote, so read a directory with the build that wrote it. To uninstall, delete the binary: `rm ~/.local/bin/infinity-cube`.
 
-There are builds for Linux on x86_64 and arm64 and macOS on Apple silicon and Intel. There is no Windows build yet. This archive holds the command, which serves a Space in your browser. InfinityCube itself is the desktop application: on a Mac with Apple silicon it is the release's `.dmg`, and its New Space makes a Space for you; the [InfinityCube README](https://github.com/tobyhede/infinity-cube#install) says how to install it.
+The command runs on Linux (x86_64 and arm64) and macOS (Apple silicon and Intel). There is no Windows build yet. Mac users with Apple silicon can also [install the desktop application](https://github.com/tobyhede/infinity-cube#install).
 
 ## Start
 
 1. If you did not use the install script, put `infinity-cube` somewhere on your `PATH`, or run it from where you unpacked it as `./infinity-cube`.
-2. Make a new Space in an empty folder: `infinity-cube init my-space`
+2. Run `infinity-cube init my-space` to create a Space. The folder can be missing, empty or contain only dot-entries such as `.git`. Before editing work you plan to keep, [commit the new Space to git](https://github.com/tobyhede/infinity-cube#keep-a-recoverable-copy).
 3. Run it: `infinity-cube run my-space`
 
 Your browser opens on the Space. Edits are written back to `my-space` about a second after you stop editing. Stop the run with Ctrl-C, which writes any Edit not yet on disk before it exits.
