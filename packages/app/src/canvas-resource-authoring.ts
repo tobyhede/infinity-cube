@@ -1,3 +1,9 @@
+import { canvasEditors, editingPluginBody } from './canvas-editors';
+import {
+  canvasTitleState,
+  setCanvasTitleResource,
+  type CanvasTitleState,
+} from './canvas-title-state';
 import type { Continuation } from './continuation';
 import {
   useCallback,
@@ -7,18 +13,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  RESOURCE_TITLE_REQUIRED,
-  resourceDocumentSchema,
-  uuidSchema,
-  type ResourceId,
-} from '@project/core';
+import type { ResourceId } from '@project/core';
+import { titleCompletion } from './resource-title-completion';
 import type { Size } from '@project/resource-api/domain';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { usePluginAssets, type EntityActionGroup } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { authoringRefusalMessage } from './authoring-refusal';
 import type { ResourceResize } from './render-adapter';
 import type { SurfaceAuthoring } from './space-authoring';
 import { useOpenSpaces } from './open-spaces-context';
@@ -34,7 +36,7 @@ import {
 import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-commands';
 import type { Embedding } from './plugin-host/claim-chain';
 import type { PluginHost } from './plugin-host/plugin-commits';
-import { editorsOn, type PluginGate } from './plugin-host/plugin-gate';
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import type { MapEmbedEntry } from './map-embedding/map-embeddings';
 import type { MapEmbedding } from './map-embedding/map-embedding';
@@ -46,8 +48,6 @@ const NO_MAP_EMBEDS = () => NONE_EMBEDDED;
 /** Off a canvas: nothing is said about an embedding, and no rail is editing. */
 const NO_NOTICES: ReadonlyMap<string, string> = new Map();
 const NO_RAIL_EDITING: ReadonlySet<string> = new Set();
-
-type Caret = { readonly resourceId: string; readonly field: 'title' } | null;
 
 /** What this canvas's plugin surfaces claim on, and where what they throw is reported. */
 export interface CanvasPlugins {
@@ -154,8 +154,11 @@ export function useCanvasResourceAuthoring({
   mapEmbedding: ownMapEmbedding,
 }: CanvasResourceAuthoringInput): CanvasResourceAuthoring {
   const spaces = useOpenSpaces();
-  const [caret, setCaret] = useState<Caret>(null);
-  const editingTitleResourceId = caret?.field === 'title' ? caret.resourceId : null;
+  const [lastTitle, setLastTitle] = useState<CanvasTitleState>({
+    editingResource: null,
+    authoringEnabled: availability.authorOnCanvas,
+    lastCreated: nameOnCreation,
+  });
   /**
    * Where a plugin surface's commits go (ADR 0142): this canvas's Edits, each
    * answering how it settled, withdrawn by the application's one gate and by
@@ -176,10 +179,16 @@ export function useCanvasResourceAuthoring({
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = claimChain.holders.some((held) => {
-    const drawing = held.at(-1);
-    return drawing !== undefined && !lent.has(drawing.key);
-  });
+  const bodyEditing = editingPluginBody(claimChain, lent);
+  const nextTitle = canvasTitleState(
+    lastTitle,
+    availability.authorOnCanvas,
+    nameOnCreation,
+    bodyEditing,
+  );
+  if (nextTitle !== lastTitle) setLastTitle(nextTitle);
+  const editingTitleResourceId = nextTitle.editingResource;
+
   // A plugin that took its Claim to edit is drawn at its Edit size,
   // and resized as an editor, until the Claim ends (ADR 0178). The render
   // adapter is told in a layout effect. The canvas then lays the new placement
@@ -188,15 +197,10 @@ export function useCanvasResourceAuthoring({
   // Edit size.
   const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.editors);
   const embeddedIn = plugins?.embeddedIn;
-  const editors = useMemo(() => {
-    const editing = editorsOn(claimChain, editingDrawings, embeddedIn ?? []);
-    return new Map(
-      nodes.flatMap((node) => {
-        const edit = editing.get(node.data.resourceId);
-        return edit === undefined ? [] : [[node.data.resourceId, edit] as const];
-      }),
-    );
-  }, [claimChain, editingDrawings, embeddedIn, nodes]);
+  const editors = useMemo(
+    () => canvasEditors(claimChain, editingDrawings, embeddedIn, nodes),
+    [claimChain, editingDrawings, embeddedIn, nodes],
+  );
   const drawEditors = resourceResize.drawEditors;
   useLayoutEffect(() => {
     drawEditors(editors, visibleCanvas);
@@ -242,22 +246,6 @@ export function useCanvasResourceAuthoring({
     return () => onTitleEditingChange?.(false);
   }, [editingTitleResourceId, contextEditing, onTitleEditingChange]);
 
-  const [canvasAuthoringWasEnabled, setCanvasAuthoringWasEnabled] = useState(
-    availability.authorOnCanvas,
-  );
-  if (canvasAuthoringWasEnabled !== availability.authorOnCanvas) {
-    setCanvasAuthoringWasEnabled(availability.authorOnCanvas);
-    if (!availability.authorOnCanvas && caret?.field === 'title') setCaret(null);
-  }
-
-  const [lastCreatedResourceId, setLastCreatedResourceId] = useState(nameOnCreation);
-  if (lastCreatedResourceId !== nameOnCreation) {
-    setLastCreatedResourceId(nameOnCreation);
-    if (nameOnCreation !== null && !bodyEditing) {
-      setCaret({ resourceId: nameOnCreation, field: 'title' });
-    }
-  }
-
   const pluginHost = useMemo(
     (): PluginHost => ({
       gate: pluginGate,
@@ -283,40 +271,20 @@ export function useCanvasResourceAuthoring({
 
   const completeResourceTitle = useCallback(
     (resourceIdInput: string, title: string): string | null => {
-      const resourceId = uuidSchema.safeParse(resourceIdInput);
-      if (!resourceId.success) return 'This Resource is no longer available.';
-      const stored = spaceSession
-        .getState()
-        .working.resources.find((resource) => resource.id === resourceId.data);
-      if (stored === undefined) return 'This Resource is no longer available.';
-      // The draft goes to the schema as it was typed: normalization is that
-      // boundary's (ADR 0083), and a `trim()` here would be the rule written a
-      // second time and disagreeing about the line breaks the author meant.
-      // Which refusal this is comes off the issue the schema raised rather than
-      // being re-derived from the draft — the domain owns the code and this
-      // composes its sentence (ADR 0057), and re-deciding it here would be the
-      // same rule kept in two places, free to drift apart.
-      const parsed = resourceDocumentSchema.safeParse({ ...stored.document, title });
-      if (!parsed.success) {
-        const titleRequired = parsed.error.issues.some(
-          (issue) => issue.code === 'custom' && issue.params?.['code'] === RESOURCE_TITLE_REQUIRED,
-        );
-        return titleRequired
-          ? describeAuthoringRefusal({ code: RESOURCE_TITLE_REQUIRED })
-          : (parsed.error.issues[0]?.message ?? 'The Resource title is invalid.');
-      }
-      const result = authoring.complete({
-        kind: 'edited-resource',
-        resourceId: resourceId.data,
-        document: parsed.data,
-      });
-      return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+      const planned = titleCompletion(
+        resourceIdInput,
+        title,
+        spaceSession.getState().working.resources,
+      );
+      if (planned.kind === 'invalid') return planned.message;
+      const result = authoring.complete(planned.completion);
+      return authoringRefusalMessage(result);
     },
     [authoring, spaceSession],
   );
 
   const beginTitleEditing = useCallback((resourceId: string) => {
-    setCaret({ resourceId, field: 'title' });
+    setLastTitle((last) => setCanvasTitleResource(last, resourceId));
   }, []);
   const getWorking = useCallback(() => spaceSession.getState().working, [spaceSession]);
   const working = useSyncExternalStore(spaceSession.subscribe, getWorking);
@@ -328,7 +296,7 @@ export function useCanvasResourceAuthoring({
   );
   /* eslint-enable react-hooks/exhaustive-deps */
   const clearCaret = useCallback(() => {
-    setCaret(null);
+    setLastTitle((last) => setCanvasTitleResource(last, null));
   }, []);
   const onContextEditingChange = useCallback(
     (nodeId: string, editing: boolean) => {

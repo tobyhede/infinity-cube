@@ -10,15 +10,11 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  contentTarget,
   isMissingKind,
   PLUGIN_KINDS,
   lifetimeSpaceReferences,
-  spaceReferences,
-  titleName,
   type Resource,
   type ResourceId,
-  type ResourceKind,
   type UUID,
 } from '@project/core';
 import { describeSpaceResourceBreak, type SpaceResourceBreak } from '../authoring-refusal';
@@ -60,7 +56,10 @@ import {
   kindNaming,
   missingKindNaming,
 } from '@project/ui';
+import { membershipMarks, resourcesList, type ResourcesFilter } from '../resources-list';
 import './resources-popover.css';
+
+export type { ResourcesFilter } from '../resources-list';
 
 export const RESOURCE_DRAG_TYPE = 'application/x-infinity-cube-resource-id';
 /**
@@ -81,19 +80,6 @@ type Activation = 'keyboard' | 'pointer';
  * OPEN mark for the collection; Space Resources and individual Space rows keep
  * their cube glyph.
  */
-/**
- * A filter of the Resources list: a plugin's kind, every kind no plugin in
- * this build draws (`unavailable`), or the Meta Space's Spaces (`spaces`).
- */
-export type ResourcesFilter = string;
-
-/**
- * The filter a Resource is listed under: its kind's, or, for every kind no
- * plugin in this build draws, the one `unavailable` filter.
- */
-const filterOfKind = (kind: ResourceKind): ResourcesFilter =>
-  isMissingKind(kind) ? 'unavailable' : kind;
-
 /**
  * Every filter exactly once, in the order they are drawn: each plugin's, in
  * the build's list order (ADR 0142), then `spaces`. Every kind no plugin in
@@ -333,39 +319,40 @@ const MAX_MARKS = 3;
  */
 function MembershipCapsules({ memberships }: { readonly memberships: readonly MapMembership[] }) {
   if (memberships.length === 0) return null;
-  const hidden = memberships.length - MAX_MARKS;
+  const maps = membershipMarks(memberships, MAX_MARKS);
   return (
     <span
       className="resources-popover__capsules ml-auto flex shrink-0 items-center gap-1"
       aria-hidden="true"
     >
-      {memberships.slice(0, MAX_MARKS).map((membership) => (
-        <Badge
-          key={membership.mapId}
-          variant="outline"
-          className="h-4 gap-0.5 bg-card px-1"
-          data-map-id={membership.mapId}
-        >
-          {membership.graphs.length === 0 ? (
-            <span
-              className="size-2 shrink-0 rounded-full ring-1 ring-muted-foreground ring-inset"
-              data-no-graph=""
-            />
-          ) : (
-            <>
-              {membership.graphs.slice(0, MAX_MARKS).map((graph) => (
-                <GraphDot key={graph.id} graph={graph} />
-              ))}
-              {membership.graphs.length > MAX_MARKS ? (
-                <span data-more-graphs="">+{membership.graphs.length - MAX_MARKS}</span>
-              ) : null}
-            </>
-          )}
-        </Badge>
-      ))}
-      {hidden > 0 ? (
+      {maps.shown.map((membership) => {
+        const graphs = membershipMarks(membership.graphs, MAX_MARKS);
+        return (
+          <Badge
+            key={membership.mapId}
+            variant="outline"
+            className="h-4 gap-0.5 bg-card px-1"
+            data-map-id={membership.mapId}
+          >
+            {membership.graphs.length === 0 ? (
+              <span
+                className="size-2 shrink-0 rounded-full ring-1 ring-muted-foreground ring-inset"
+                data-no-graph=""
+              />
+            ) : (
+              <>
+                {graphs.shown.map((graph) => (
+                  <GraphDot key={graph.id} graph={graph} />
+                ))}
+                {graphs.hidden !== null ? <span data-more-graphs="">+{graphs.hidden}</span> : null}
+              </>
+            )}
+          </Badge>
+        );
+      })}
+      {maps.hidden !== null ? (
         <Badge variant="outline" className="h-4 bg-card px-1" data-more-maps="">
-          +{hidden}
+          +{maps.hidden}
         </Badge>
       ) : null}
     </span>
@@ -403,32 +390,6 @@ function MembershipDetail({ memberships }: { readonly memberships: readonly MapM
     </span>
   );
 }
-
-/**
- * The Resource's own Title plus the Title of whatever it refers to, so a reader who
- * recalls a Resource by its Target or its Space finds it.
- *
- * Whole Titles on both sides, and wider than what the row shows on purpose, the
- * way `ResourceSearchCombobox` filters on a whole Title and displays the name (ADR
- * 0083): an author's recall does not respect which line they typed a word on,
- * and a Resource findable here by a word from its subtitle and nowhere else reads as
- * broken search. A Space's own title is one line under that ADR, so there the
- * Title and the name are the same string.
- */
-const searchableText = (
-  resource: Resource,
-  titleById: ReadonlyMap<ResourceId, string>,
-  spaceTitleById: ReadonlyMap<UUID, string>,
-): string => {
-  // A Target's title is `''` for the intake-guaranteed-unreachable case a
-  // Target does not resolve, the same convention `ResourceNode` draws (ADR 0009).
-  const target = contentTarget(resource);
-  return [
-    resource.title,
-    ...(target === undefined ? [] : [titleById.get(target) ?? '']),
-    ...spaceReferences(resource).map((spaceId) => spaceTitleById.get(spaceId) ?? ''),
-  ].join(' ');
-};
 
 /**
  * The Spaces a Space row may be offered for: those no listed Space Resource
@@ -712,58 +673,10 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
    * hidden: "none of these match" is the answer most worth having, and a
    * control that vanishes when empty teaches nothing.
    */
-  const countOf = useMemo(() => {
-    const matched = (text: string) => text.toLocaleLowerCase().includes(needle);
-    // Answered for every filter by its kind, so no filter can go uncounted.
-    return (filter: ResourcesFilter): number =>
-      filter === 'spaces'
-        ? spaces.filter((space) => matched(space.title)).length
-        : resources.filter(
-            (resource) =>
-              filterOfKind(resource.kind) === filter &&
-              matched(searchableText(resource, titleById, spaceTitles)),
-          ).length;
-  }, [resources, spaces, titleById, spaceTitles, needle]);
-
-  /**
-   * One list of rows over two sources, ordered by the name the reader scans.
-   *
-   * The Resources and the Spaces are interleaved rather than sectioned. A section
-   * per source is a second region to reason about and a place for the two to
-   * disagree about ordering, and the reader is not looking for "a Resource" or "a
-   * Space" — they are looking for a *name*. Each row carries the glyph that
-   * says which it is, which is the same pair the filter above draws.
-   */
-  const visible = useMemo(() => {
-    const matched = (text: string) => text.toLocaleLowerCase().includes(needle);
-    const resourceRows = resources
-      .map((resource, index) => ({ resource, index }))
-      .filter(
-        ({ resource }) =>
-          shown.includes(filterOfKind(resource.kind)) &&
-          matched(searchableText(resource, titleById, spaceTitles)),
-      )
-      .map(({ resource, index }) => ({
-        key: resource.id,
-        // Ordered by name, which is the string the reader is scanning down
-        // (ADR 0083): a Resource's later Title Lines would sort it by prose nobody
-        // is reading in this list.
-        name: titleName(resource.title),
-        index,
-        row: { kind: 'resource' as const, resource },
-      }));
-    const spaceRows = (shown.includes('spaces') ? spaces : [])
-      .filter((space) => matched(space.title))
-      .map((space, index) => ({
-        key: space.id,
-        name: space.title,
-        index: resources.length + index,
-        row: { kind: 'space' as const, space },
-      }));
-    return [...resourceRows, ...spaceRows].sort(
-      (left, right) => left.name.localeCompare(right.name) || left.index - right.index,
-    );
-  }, [titleById, spaceTitles, resources, spaces, shown, needle]);
+  const { countOf, visible } = useMemo(
+    () => resourcesList({ resources, spaces, titleById, spaceTitles, shown, needle }),
+    [resources, spaces, titleById, spaceTitles, shown, needle],
+  );
 
   /**
    * What a Space placement or a dropped Resource answered, drawn only on the

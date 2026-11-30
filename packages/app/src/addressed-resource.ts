@@ -1,3 +1,4 @@
+import { addressedResourceAction } from './addressed-resource-action';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { MapId, ResourceId } from '@project/core';
 import type { BrowserLocation, BrowserLocationState } from './browser-location';
@@ -35,20 +36,29 @@ export function useAddressedResource(
   const addressed = useSyncExternalStore(location.subscribe, location.getState);
   const { addressedResourceId } = addressed;
   useEffect(() => {
-    const adapter = selection.getState();
-    if (addressedResourceId === null) {
-      adapter.clearSelection();
-      return;
-    }
-    adapter.selectResource(addressedResourceId);
-    // Centred and focused once its projection exists — the one member that
-    // touches the camera, because a Resource arrived at by URL is somewhere the
-    // reader has never been. The wait is the canvas continuation's.
-    continuation.request({
-      target: { kind: 'resource', resourceId: addressedResourceId },
-      select: false,
-      then: 'reveal',
-    });
+    applyAddressedResource(
+      addressedResourceAction(addressedResourceId),
+      selection.getState(),
+      continuation,
+    );
   }, [addressedResourceId, selectedMapId, selection, continuation]);
   return addressed;
+}
+
+function applyAddressedResource(
+  action: ReturnType<typeof addressedResourceAction>,
+  adapter: ReturnType<AddressedSelection['getState']>,
+  continuation: Pick<Continuation, 'request'>,
+): void {
+  if (action.kind === 'clear') {
+    adapter.clearSelection();
+    return;
+  }
+  adapter.selectResource(action.resourceId);
+  // The canvas continuation centres and focuses the Resource once its projection exists.
+  continuation.request({
+    target: { kind: 'resource', resourceId: action.resourceId },
+    select: false,
+    then: 'reveal',
+  });
 }

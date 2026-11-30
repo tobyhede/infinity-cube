@@ -3,6 +3,7 @@ import { newEmptyResourceDocument, resolvedMapContent, resourceOutline } from '@
 import { ViewportPortal, useConnection } from '@xyflow/react';
 import { PluginResource } from '@project/ui';
 import { RESOURCE_SIZE } from '../resource';
+import { newResourcePreviewTransform } from '../new-resource-preview-geometry';
 import { dropTarget, newResourceDrop, type ElementDropTarget } from '../edge-authoring';
 
 export interface NewResourcePreviewProps {
@@ -73,7 +74,7 @@ export function NewResourcePreview({
         // announced before there is a Resource.
         aria-hidden="true"
         style={{
-          transform: `translate(${drop.position.x + (RESOURCE_SIZE.width * (1 - scale)) / 2}px, ${drop.position.y + (RESOURCE_SIZE.height * (1 - scale)) / 2}px) scale(${scale})`,
+          transform: newResourcePreviewTransform(drop.position, scale),
           transformOrigin: 'top left',
           width: RESOURCE_SIZE.width,
         }}

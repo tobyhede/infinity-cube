@@ -437,3 +437,25 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
     embeddedMapEdit,
   };
 }
+
+export interface ChromeTitleEditState {
+  readonly replacementEpoch: number;
+  readonly editing: boolean;
+}
+
+export function chromeTitleEditing(
+  last: ChromeTitleEditState,
+  replacementEpoch: number,
+  available: boolean,
+): ChromeTitleEditState {
+  const editing = last.replacementEpoch === replacementEpoch && available && last.editing;
+  if (last.replacementEpoch === replacementEpoch && last.editing === editing) return last;
+  return { replacementEpoch, editing };
+}
+
+export function reportChromeTitleEditing(
+  last: ChromeTitleEditState,
+  editing: boolean,
+): ChromeTitleEditState {
+  return last.editing === editing ? last : { ...last, editing };
+}

@@ -1,3 +1,4 @@
+import { dockCommandAvailability } from './dock-command-availability';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   graphHeadShape,
@@ -13,7 +14,8 @@ import type { Space } from '@project/graph';
 import type { ObserverErrorReporter, SpaceSessionState } from '@project/persistence';
 import { FALLBACK_GRAPH_COLOR, type EntityActionGroup } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { authoringRefusalMessage } from './authoring-refusal';
+import { dockExitOutcome } from './dock-exit-outcome';
 import type { BrowserLocation } from './browser-location';
 import type { PendingCanvasProjection } from './canvas-projection';
 import type {
@@ -236,7 +238,7 @@ export function useDockChrome(
       // No id: the Edit writes `document.title` on the session this
       // composition is closed over, which is the Space the Dock draws.
       const result = authoring.complete(CANVAS, { kind: 'renamed-space', title });
-      return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+      return authoringRefusalMessage(result);
     },
     [authoring],
   );
@@ -269,20 +271,7 @@ export function useDockChrome(
       setExitReport(null);
       void commandOutcomes
         .run('space-exit', async () => spaces.exit(spaceId, confirmation), { subject: title })
-        .then((result) => {
-          switch (result.kind) {
-            case 'warning':
-            case 'refused':
-              setExitReport({ spaceId, title, outcome: result });
-              return;
-            // A discarded exit has nothing to say, and a broken one is the
-            // standing notice's.
-            case 'exited':
-            case 'broke':
-            case 'discarded':
-              return;
-          }
-        })
+        .then((result) => setExitReport((last) => dockExitOutcome(last, result, spaceId, title)))
         .finally(() => setExiting(null));
     },
     [spaces, space.title, exiting, commandOutcomes],
@@ -312,6 +301,19 @@ export function useDockChrome(
   const { placement } = resources;
   const { centreAnchor } = placement;
 
+  const commands = dockCommandAvailability(
+    {
+      availability,
+      spaceId: space.id,
+      metaSpaceId: spaces?.metaSpaceId ?? null,
+      exiting,
+      presenting,
+      hasEdges: activeGraph.edges.length !== 0,
+    },
+    renameSpace,
+    app.resourceDeletion.askToDelete,
+  );
+
   const chrome: DockChrome = {
     onRenamingChange,
     // ADR 0042's epoch, handed down rather than acted on here: the editor a
@@ -327,7 +329,7 @@ export function useDockChrome(
       // Behind `chromeTitleEdit` exactly as the Map and Graph names are: all
       // three are withdrawn together while something else owns the caret or the
       // canvas has no placement to edit against.
-      onRename: availability.chromeTitleEdit ? renameSpace : null,
+      onRename: commands.rename,
       onCopyLink: runEntityCommand({ kind: 'space' }, COPY_LINK_ACTION_ID),
       // Named by the title the Dock drew for the row: neither `select`'s own
       // refusal nor a thrown load failure carries one.
@@ -342,11 +344,7 @@ export function useDockChrome(
       // them: Meta is permanent, and navigation may be withheld. With no
       // session there is nothing to exit into, so the command is unavailable
       // rather than absent.
-      exitDisabled:
-        spaces === null ||
-        space.id === spaces.metaSpaceId ||
-        exiting !== null ||
-        !availability.navigate,
+      exitDisabled: commands.exitDisabled,
       exitReport,
       onDismissExitReport: () => setExitReport(null),
     },
@@ -440,7 +438,7 @@ export function useDockChrome(
       // An empty Graph has nothing to traverse, which is a fact about the Graph
       // rather than about authoring availability; `availability.present` covers
       // a live content edit or chrome rename owning the keyboard.
-      presentDisabled: !presenting && (!availability.present || activeGraph.edges.length === 0),
+      presentDisabled: commands.presentDisabled,
     },
     resources: {
       // The Dock draws this list and owns whether it is open, so what crosses
@@ -462,7 +460,7 @@ export function useDockChrome(
         onAdd: (resource) => placement.addExistingResource(resource.id, centreAnchor(), false),
         // The confirmation the Resource's own Actions menu arms: a Resource no
         // Map places has no toolbar, and this list is where it is still named.
-        onDelete: availability.deleteResource ? app.resourceDeletion.askToDelete : undefined,
+        onDelete: commands.deleteResource,
         onDragStart: placement.startResourceDrag,
         onSpaceDragStart: placement.startSpaceDrag,
         onDragEnd: placement.endDrag,

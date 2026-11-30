@@ -725,3 +725,11 @@ export function createMapEmbedding({
     },
   };
 }
+
+export function drawnEmbeddingReport(
+  nodes: readonly Pick<ResourceFlowNode, 'id'>[],
+  requests: readonly MapEmbeddingDrawnRequest[],
+  ready: boolean,
+): MapEmbeddingDrawn {
+  return { nodeIds: nodes.map(({ id }) => id), requests, ready };
+}

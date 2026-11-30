@@ -1,4 +1,4 @@
-import { Position } from '@xyflow/react';
+import { Position, type InternalNode, type Node } from '@xyflow/react';
 
 import { AUTHORING_HANDLE_DIAMETER } from './authoring-handle';
 
@@ -151,4 +151,42 @@ export function selfEdgeAttachment(rect: AnchorRect): EdgeAttachment {
     targetY: to.y,
     targetPosition: Position.Top,
   };
+}
+
+/**
+ * The rect React Flow currently holds for a Resource: where it is now, which is
+ * what a drag moves and the projection does not.
+ *
+ * The size is read the way React Flow's own `getNodeDimensions` reads it —
+ * measured first, then what the projection declared — so a Resource whose rect the
+ * Map placed attaches correctly before anything has been measured.
+ */
+const rectOf = (node: AttachmentNode): AnchorRect => ({
+  x: node.internals.positionAbsolute.x,
+  y: node.internals.positionAbsolute.y,
+  width: node.measured.width ?? node.width ?? 0,
+  height: node.measured.height ?? node.height ?? 0,
+});
+
+interface AttachmentNode extends Pick<InternalNode<Node>, 'measured' | 'width' | 'height'> {
+  readonly internals: Pick<InternalNode<Node>['internals'], 'positionAbsolute'>;
+}
+
+interface ProjectedAttachment extends EdgeAttachment {
+  readonly source: string;
+  readonly target: string;
+}
+
+export function resolveEdgeAttachment(
+  projected: ProjectedAttachment,
+  source: AttachmentNode | undefined,
+  target: AttachmentNode | undefined,
+): EdgeAttachment {
+  if (source === undefined || target === undefined) {
+    const { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition } = projected;
+    return { sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition };
+  }
+  // A self-Edge attaches to one rect rather than using the facing rule (ADR 0032).
+  if (projected.source === projected.target) return selfEdgeAttachment(rectOf(source));
+  return edgeAttachment(rectOf(source), rectOf(target));
 }

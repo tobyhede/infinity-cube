@@ -5,7 +5,9 @@ import { Button, type ButtonProps } from './Button';
 import { Spinner } from './components/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
 
-export type PersistenceIndicatorState = 'settled' | 'pending' | 'failed' | 'rejected';
+import { expireSavedCue, savedCue, type PersistenceIndicatorState } from './saved-cue';
+
+export type { PersistenceIndicatorState } from './saved-cue';
 
 export interface PersistenceIndicatorProps {
   readonly state: PersistenceIndicatorState;
@@ -93,18 +95,15 @@ export function PersistenceIndicator({ state }: PersistenceIndicatorProps) {
  * instead of needing to be re-checked against `state` at the point of use.
  */
 function useJustSaved(state: PersistenceIndicatorState): boolean {
-  const [observed, setObserved] = useState(state);
-  const [justSaved, setJustSaved] = useState(false);
-
-  if (state !== observed) {
-    setObserved(state);
-    setJustSaved(observed === 'pending' && state === 'settled');
-  }
+  const [last, setLast] = useState({ observed: state, justSaved: false });
+  const next = savedCue(last, state);
+  if (next !== last) setLast(next);
+  const { justSaved } = next;
 
   useEffect(() => {
     if (!justSaved) return;
 
-    const timer = window.setTimeout(() => setJustSaved(false), SAVED_CUE_MS);
+    const timer = window.setTimeout(() => setLast(expireSavedCue), SAVED_CUE_MS);
     return () => window.clearTimeout(timer);
   }, [justSaved]);
 

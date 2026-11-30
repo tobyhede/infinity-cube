@@ -1,3 +1,12 @@
+import { sourceDrawingState, type Drawn } from './source-drawing-state';
+import {
+  READING,
+  sourceTextShouldRead,
+  sourceTextState,
+  type SourceText,
+  type SourceTextRead,
+  type TextAnswer,
+} from './source-text-state';
 import {
   useCallback,
   useEffect,
@@ -135,15 +144,6 @@ const INSET = 12;
 /** The room a Closed Title keeps below it, which an Open one does not. */
 const CLOSED_FOOT = 8;
 
-/** The text of the asset at a URL, as far as it has been read. */
-type TextAnswer =
-  | { readonly state: 'read'; readonly text: string }
-  | { readonly state: 'refused'; readonly refused: string };
-
-type Text = TextAnswer | { readonly state: 'reading' };
-
-const READING: Text = { state: 'reading' };
-
 /** What a note says where reading the text failed rather than being refused. */
 const UNREAD = 'Reading it failed.';
 
@@ -157,22 +157,19 @@ function useText(
   known: KnownText,
   open: boolean,
   answerEdit?: (answer: TextAnswer) => void,
-): Text {
+): SourceText {
   const wanted = open || answerEdit !== undefined;
   const currentEdit = useRef(answerEdit);
   useLayoutEffect(() => {
     currentEdit.current = answerEdit;
   }, [answerEdit]);
-  const [read, setRead] = useState<{ readonly url: string; readonly text: Text }>(() => ({
-    url,
-    text: READING,
-  }));
+  const [read, setRead] = useState<SourceTextRead>(() => ({ url, text: READING }));
   const readAsset = assets.read;
-  // A refusal answers the read that was wanted: once the text is not wanted,
-  // the next time it is reads again rather than answering with that refusal.
-  if (!wanted && read.text.state === 'refused') setRead({ url, text: READING });
+  const state = sourceTextState(read, url, wanted, known.text(url));
+  const nextRead = state.read;
+  if (nextRead !== read) setRead(nextRead);
   useLayoutEffect(() => {
-    if (!wanted || known.text(url) !== undefined) return undefined;
+    if (!sourceTextShouldRead(wanted, known.text(url))) return undefined;
     let live = true;
     const finish = (text: TextAnswer): void => {
       if (!live) return;
@@ -191,9 +188,7 @@ function useText(
       live = false;
     };
   }, [url, readAsset, known, wanted]);
-  const already = known.text(url);
-  if (already !== undefined) return { state: 'read', text: already };
-  return read.url === url ? read.text : READING;
+  return state.visible;
 }
 
 /** What a reader asked for text answers. */
@@ -277,18 +272,6 @@ function useScheme(at: RefObject<Element | null>, wanted: boolean): SourceScheme
   return scheme;
 }
 
-/** A drawing and the text and scheme it was drawn from. */
-interface Drawn<A> {
-  readonly text: string;
-  readonly scheme: SourceScheme;
-  readonly drawing: A;
-}
-
-const drawnFrom = <A,>(drawn: Drawn<A> | null, text: string, scheme: SourceScheme): A | null =>
-  drawn !== null && drawn.text === text && drawn.scheme === scheme ? drawn.drawing : null;
-
-const DRAWING = { state: 'drawing' } as const;
-
 /**
  * Open content for `text` in `scheme`, or `null` while there is no text to
  * draw. For a text `atOnce` answers, that answer is drawn in the same render.
@@ -307,36 +290,43 @@ function useDrawing<D>(
 ): SourceDrawing<D> | null {
   const [kept, setKept] = useState<Drawn<SourceDrawing<D>> | null>(null);
   const [failed, setFailed] = useState<Drawn<SourceDrawing<D>> | null>(null);
-  if (text === null && failed !== null) setFailed(null);
-  const keptNow = text === null ? null : drawnFrom(kept, text, scheme);
   const atOnce = text === null ? undefined : drawer.atOnce(text);
-  const drawnAtOnce = atOnce !== undefined;
+  const {
+    failed: nextFailure,
+    visible,
+    drawText,
+  } = sourceDrawingState({
+    text,
+    scheme,
+    kept,
+    failed,
+    atOnce,
+  });
+  if (nextFailure !== failed) setFailed(nextFailure);
   const { draw } = drawer;
   useEffect(() => {
-    if (text === null || draw === undefined || drawnAtOnce || keptNow !== null) return undefined;
+    if (drawText === null || draw === undefined) return undefined;
     const container = scratch.current;
     if (container === null) return undefined;
     let live = true;
     const drawNow = async (): Promise<SourceDrawing<D>> => {
       try {
-        return { state: 'drawn', drawn: await draw(text, { scheme, scratch: container }) };
+        return { state: 'drawn', drawn: await draw(drawText, { scheme, scratch: container }) };
       } catch (error) {
         return { state: 'failed', error };
       }
     };
     void drawNow().then((drawing) => {
       if (!live) return;
-      const next = { text, scheme, drawing };
+      const next = { text: drawText, scheme, drawing };
       if (drawing.state === 'drawn') setKept(next);
       else setFailed(next);
     });
     return () => {
       live = false;
     };
-  }, [text, scheme, draw, scratch, drawnAtOnce, keptNow]);
-  if (text === null) return null;
-  if (atOnce !== undefined) return { state: 'drawn', drawn: atOnce };
-  return keptNow ?? drawnFrom(failed, text, scheme) ?? DRAWING;
+  }, [drawText, scheme, draw, scratch]);
+  return visible;
 }
 
 /**

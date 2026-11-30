@@ -1,3 +1,6 @@
+import { authoredPointInEmbeddedWindow } from '../embedded-window-geometry';
+import { embeddedConnectionState } from '../embedded-connection-state';
+import { pointInEmbeddedWindow } from '../embedded-window-hit-test';
 import { ChromeContinuation } from './ChromeContinuation';
 import { GraphIcon } from '@project/ui';
 import { ResourceConnect, type Connecting } from './ResourceConnect';
@@ -156,12 +159,12 @@ export function EmbeddedMapAuthoring({
   });
   const selectResource = state.selectResource;
   const [connecting, setConnecting] = useState<Connecting | null>(null);
-  if (
-    connecting !== null &&
-    (!availability.connectOnCanvas ||
-      !view.placedResources.some((resource) => resource.id === connecting.from.id))
-  )
-    setConnecting(null);
+  const nextConnecting = embeddedConnectionState(
+    connecting,
+    availability.connectOnCanvas,
+    view.placedResources,
+  );
+  if (nextConnecting !== connecting) setConnecting(nextConnecting);
   const resourceEntityActions = useCallback(
     (resourceId: ResourceId) =>
       resourceRailActions(resourceId, [
@@ -358,18 +361,22 @@ export function EmbeddedMapAuthoring({
         return parsed?.parentId === parentId ? parsed.resourceId : undefined;
       },
       toMap: (point) =>
-        authoredFromDrawn(
-          { x: point.x - absoluteX, y: point.y - absoluteY },
-          framingOffset,
-          drawnFraming.zoom,
+        authoredPointInEmbeddedWindow(
+          point,
+          { x: absoluteX, y: absoluteY },
+          {
+            offset: framingOffset,
+            zoom: drawnFraming.zoom,
+          },
         ),
       dropTargetOf: (element, point) => {
-        const within =
-          point.x >= absoluteX + left &&
-          point.x <= absoluteX + right &&
-          point.y >= absoluteY + top &&
-          point.y <= absoluteY + bottom;
-        if (!within) return 'off-canvas';
+        if (
+          !pointInEmbeddedWindow(point, {
+            absolute: { x: absoluteX, y: absoluteY },
+            bounds: { left, right, top, bottom },
+          })
+        )
+          return 'off-canvas';
         const under = element?.closest<HTMLElement>('.react-flow__node[data-id]')?.dataset['id'];
         if (under === undefined || under === parentId) return 'empty-canvas';
         return parseEmbeddedNodeId(under)?.parentId === parentId ? 'resource' : 'off-canvas';
@@ -407,11 +414,7 @@ export function EmbeddedMapAuthoring({
       entry,
       placement,
       toAuthored: (point) =>
-        authoredFromDrawn(
-          { x: point.x - absoluteX, y: point.y - absoluteY },
-          drawnFraming.offset,
-          drawnFraming.zoom,
-        ),
+        authoredPointInEmbeddedWindow(point, { x: absoluteX, y: absoluteY }, drawnFraming),
       surface: composition,
       edgeSurface,
       availability,

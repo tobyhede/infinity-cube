@@ -30,7 +30,11 @@ import { AUTHORING_HANDLE_DIAMETER } from './authoring-handle';
 import { useConnectionEndEligible } from './connection-end-eligibility';
 import { useConnectionTargetProximity } from './connection-target-proximity';
 import { offersConnectionEnd } from './connection-target-reveal';
-import { proportionalSize, type ResizeSize } from './proportional-resize';
+import {
+  resizeMarkStyle,
+  resizeProposal,
+  type ProportionalResizeStart,
+} from './proportional-resize';
 
 type GesturePoint = { readonly x: number; readonly y: number };
 
@@ -239,7 +243,7 @@ export function ResourceNode({
   }, [resize]);
   const resizing = useRef(false);
   /* The rect and pointer a proportional Resize started from; none for a free one. */
-  const resizeStart = useRef<{ size: ResizeSize; pointer: GesturePoint }>();
+  const resizeStart = useRef<ProportionalResizeStart>();
   /* The stored rect, which a proportional Resize takes its ratio from (ADR 0173):
      React Flow's start is the measured DOM box, which can differ from it. */
   const placedSize = useRef(size);
@@ -343,16 +347,9 @@ export function ResourceNode({
     const operation = resizeOperation.current;
     const source: unknown = event.sourceEvent;
     const pointer = source instanceof Event ? gesturePoint(source) : undefined;
-    if (start === undefined || operation === undefined || pointer === undefined) {
-      operation?.onResize({ width: next.width, height: next.height });
-    } else {
-      const scale = zoomRef.current;
-      const dragged = {
-        width: start.size.width + (pointer.x - start.pointer.x) / scale,
-        height: start.size.height + (pointer.y - start.pointer.y) / scale,
-      };
+    if (operation !== undefined) {
       operation.onResize(
-        proportionalSize(start.size, dragged, {
+        resizeProposal(next, start, pointer, zoomRef.current, {
           width: operation.minWidth,
           height: operation.minHeight,
         }),
@@ -360,7 +357,6 @@ export function ResourceNode({
     }
     return false;
   }, []);
-  const resizeScale = Math.max(1 / zoom, 1);
 
   /**
    * Whether React Flow holds some other Resource selected. The toolbar is one
@@ -455,11 +451,7 @@ export function ResourceNode({
           )}
           <span
             className="rf-resource-node__resize-mark"
-            style={{
-              right: `${-4 * resizeScale}px`,
-              bottom: `${-4 * resizeScale}px`,
-              scale: String(resizeScale),
-            }}
+            style={resizeMarkStyle(zoom)}
             aria-hidden="true"
           />
           {/*

@@ -18,7 +18,8 @@ import {
   usePluginCatalog,
   type EntityActionOutcome,
 } from '@project/ui';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { placementOffer } from './placement-offer';
+import { placementCompletion } from './placement-completion';
 import type { OpenSpace } from './open-spaces';
 import {
   createCreationFlights,
@@ -31,8 +32,7 @@ import {
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import { RESOURCE_HEIGHT, RESOURCE_WIDTH } from './resource';
 import {
-  completedResourceDrag,
-  completedSpaceDrag,
+  completePlacementDrag,
   type ResourcesDrag,
   type ResourcesPopoverSpace,
   type SettlePlacement,
@@ -208,16 +208,16 @@ export function useResourcePlacement(
    */
   const runAtCentre = useCallback(
     (kind: string, flight: boolean, available?: () => boolean): void => {
-      const offered = creations.dock.find((creation) => creation.kind === kind);
-      if (offered === undefined) return;
-      void host.run(offered, {
-        place: () => ({
-          anchor: centreAnchor(),
-          placement: 'avoidingOverlap',
-          mapId: drawnMapId.current,
-        }),
-        available,
-        flight,
+      applyPlacementOffer(placementOffer(creations.dock, kind), (offered) => {
+        void host.run(offered, {
+          place: () => ({
+            anchor: centreAnchor(),
+            placement: 'avoidingOverlap',
+            mapId: drawnMapId.current,
+          }),
+          available,
+          flight,
+        });
       });
     },
     [host, centreAnchor, creations],
@@ -234,9 +234,9 @@ export function useResourcePlacement(
   /** Data aimed at a point keeps it exactly. Data no plugin takes creates nothing. */
   const createFromData = useCallback(
     (data: CreationData, anchor: MapPosition): void => {
-      const offered = dataCreation(creations.all, data);
-      if (offered === undefined) return;
-      void host.run(offered, { place: () => ({ anchor, placement: 'exact' }) });
+      applyPlacementOffer(dataCreation(creations.all, data), (offered) => {
+        void host.run(offered, { place: () => ({ anchor, placement: 'exact' }) });
+      });
     },
     [host, creations],
   );
@@ -249,7 +249,7 @@ export function useResourcePlacement(
    */
   const createFromResource = useCallback(
     (kind: string, resource: Resource): EntityActionOutcome => {
-      const offered = creations.resource.find((creation) => creation.kind === kind);
+      const offered = placementOffer(creations.resource, kind);
       if (offered === undefined) return 'failed';
       void host.run(
         { ...offered, run: (creationHost) => offered.run(creationHost, resource) },
@@ -307,19 +307,11 @@ export function useResourcePlacement(
   const addExistingResource = useCallback(
     (resourceId: ResourceId, anchor: MapPosition, focus: boolean): string | null => {
       const result = authoring.complete({ kind: 'added-resource-to-map', resourceId, anchor });
-      if (result.kind === 'refused') return describeAuthoringRefusal(result.refusal);
-      if (result.kind !== 'completed') return null;
-      adapter.getState().selectResource(resourceId);
-      // The Resource is not drawn yet — the projection carrying this Edit
-      // arrives a strategy later — so the continuation waits for it.
-      if (focus) {
-        continuation.request({
-          target: { kind: 'resource', resourceId },
-          select: false,
-          then: 'focus',
-        });
-      }
-      return null;
+      const applied = placementCompletion(result, resourceId, focus);
+      if (applied.selected !== null) adapter.getState().selectResource(applied.selected);
+      // The continuation waits until a projection draws the newly placed Resource.
+      if (applied.continuation !== null) continuation.request(applied.continuation);
+      return applied.message;
     },
     [authoring, adapter, continuation],
   );
@@ -345,29 +337,21 @@ export function useResourcePlacement(
     resourcesDrag.current = null;
   }, []);
 
-  const dropExistingResource = useCallback(
-    (resourceId: ResourceId, anchor: MapPosition): void => {
-      const drag = completedResourceDrag(resourcesDrag.current, resourceId, mapId);
+  const drop = useCallback(
+    (kind: ResourcesDrag['kind'], id: UUID, anchor: MapPosition): void => {
+      const completed = completePlacementDrag(resourcesDrag.current, { kind, id, mapId });
       resourcesDrag.current = null;
-      if (drag === null) return;
-      drag.settle(addExistingResource(resourceId, anchor, false));
+      settlePlacementDrop(completed, anchor, addExistingResource, addSpaceResourceFor);
     },
-    [addExistingResource, mapId],
+    [addExistingResource, addSpaceResourceFor, mapId],
   );
-
-  /**
-   * The same placement a press spends, at the drop point, with its answer
-   * settled on the list that started the drag. `addSpaceResourceFor` answers
-   * rather than rejects, so the settlement is all that is left to do here.
-   */
+  const dropExistingResource = useCallback(
+    (resourceId: ResourceId, anchor: MapPosition) => drop('resource', resourceId, anchor),
+    [drop],
+  );
   const dropSpace = useCallback(
-    (spaceId: UUID, anchor: MapPosition): void => {
-      const drag = completedSpaceDrag(resourcesDrag.current, spaceId, mapId);
-      resourcesDrag.current = null;
-      if (drag === null) return;
-      drag.settle(addSpaceResourceFor(drag.space, anchor));
-    },
-    [addSpaceResourceFor, mapId],
+    (spaceId: UUID, anchor: MapPosition) => drop('space', spaceId, anchor),
+    [drop],
   );
 
   return useMemo(
@@ -404,4 +388,18 @@ export function useResourcePlacement(
       dropSpace,
     ],
   );
+}
+
+function applyPlacementOffer<T>(offer: T | undefined, apply: (offer: T) => void): void {
+  if (offer !== undefined) apply(offer);
+}
+
+function settlePlacementDrop(
+  drag: ResourcesDrag | null,
+  anchor: MapPosition,
+  addResource: ResourcePlacementCommands['addExistingResource'],
+  addSpace: ResourcePlacementCommands['addSpaceResourceFor'],
+): void {
+  if (drag?.kind === 'resource') drag.settle(addResource(drag.resourceId, anchor, false));
+  if (drag?.kind === 'space') drag.settle(addSpace(drag.space, anchor));
 }

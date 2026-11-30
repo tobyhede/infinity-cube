@@ -1,21 +1,9 @@
 import type { ComponentProps } from 'react';
-import {
-  BaseEdge,
-  useInternalNode,
-  type Edge,
-  type EdgeProps,
-  type InternalNode,
-  type Node,
-} from '@xyflow/react';
+import { BaseEdge, useInternalNode, type Edge, type EdgeProps } from '@xyflow/react';
 import type { GraphHeadShape, GraphId } from '@project/core';
 import type { GraphHeadSize } from '@project/ui';
 
-import {
-  edgeAttachment,
-  selfEdgeAttachment,
-  type AnchorRect,
-  type EdgeAttachment,
-} from './edge-attachment';
+import { resolveEdgeAttachment, type EdgeAttachment } from './edge-attachment';
 import { laneBezier, type LaneSide } from './edge-lanes';
 
 /**
@@ -179,21 +167,6 @@ export function RoutedEdge(props: EdgeProps<RoutedFlowEdge>) {
 }
 
 /**
- * The rect React Flow currently holds for a Resource: where it is now, which is
- * what a drag moves and the projection does not.
- *
- * The size is read the way React Flow's own `getNodeDimensions` reads it —
- * measured first, then what the projection declared — so a Resource whose rect the
- * Map placed attaches correctly before anything has been measured.
- */
-const rectOf = (node: InternalNode<Node>): AnchorRect => ({
-  x: node.internals.positionAbsolute.x,
-  y: node.internals.positionAbsolute.y,
-  width: node.measured.width ?? node.width ?? 0,
-  height: node.measured.height ?? node.height ?? 0,
-});
-
-/**
  * Where this Edge attaches, decided from where its two Resources are at this
  * moment (ADR 0087).
  *
@@ -207,18 +180,5 @@ const rectOf = (node: InternalNode<Node>): AnchorRect => ({
 export function useEdgeAttachment(props: EdgeProps<RoutedFlowEdge>): EdgeAttachment {
   const source = useInternalNode(props.source);
   const target = useInternalNode(props.target);
-  if (source === undefined || target === undefined) {
-    return {
-      sourceX: props.sourceX,
-      sourceY: props.sourceY,
-      sourcePosition: props.sourcePosition,
-      targetX: props.targetX,
-      targetY: props.targetY,
-      targetPosition: props.targetPosition,
-    };
-  }
-  // A Graph may hold an Edge from a Resource to itself (ADR 0032), and the facing
-  // rule has nothing to say about one rect. Taken first, before the geometry.
-  if (props.source === props.target) return selfEdgeAttachment(rectOf(source));
-  return edgeAttachment(rectOf(source), rectOf(target));
+  return resolveEdgeAttachment(props, source, target);
 }

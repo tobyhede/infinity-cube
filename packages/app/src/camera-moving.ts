@@ -1,5 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import type { OnMove, Viewport } from '@xyflow/react';
+import { viewportStillMoving } from './viewport-motion';
 
 /** Whether the camera moves, and the React Flow move handlers that say so. */
 export interface CameraMoving {
@@ -22,32 +23,33 @@ export interface CameraMoving {
  * earlier move's, and the camera is still moving (`camera-moving.test.tsx`).
  */
 export function useCameraMoving(getViewport: () => Viewport): CameraMoving {
-  const [motion] = useState(() => {
-    let moving = false;
-    const listeners = new Set<() => void>();
-    return {
-      get: () => moving,
-      set: (next: boolean) => {
-        if (next === moving) return;
-        moving = next;
-        for (const listener of listeners) listener();
-      },
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
-  });
+  const [motion] = useState(createMotionObservation);
   const moving = useSyncExternalStore(motion.subscribe, motion.get);
   const onMoveStart = useCallback<OnMove>(() => motion.set(true), [motion]);
   const onMoveEnd = useCallback<OnMove>(
     (_event, ended) => {
-      const now = getViewport();
-      motion.set(now.x !== ended.x || now.y !== ended.y || now.zoom !== ended.zoom);
+      motion.set(viewportStillMoving(getViewport(), ended));
     },
     [motion, getViewport],
   );
   return { moving, onMoveStart, onMoveEnd };
+}
+
+function createMotionObservation() {
+  let moving = false;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => moving,
+    set: (next: boolean) => {
+      if (next === moving) return;
+      moving = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

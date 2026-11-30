@@ -1,4 +1,9 @@
-import type { PlacementRenderingState } from './placement-rendering';
+import type {
+  CanvasInteraction,
+  CanvasNodesAndEdges,
+  PendingCanvasProjection,
+} from './canvas-projection';
+import type { PlacementRenderingState } from './placement-rendering-result';
 
 /** What the canvas draws, given the placement and whether Resources are on screen. */
 export type CanvasContent =
@@ -21,4 +26,14 @@ export function canvasContent(
   if (placement.kind === 'failed') return { kind: 'failure', error: placement.error };
   if (hasResourcesOnCanvas) return { kind: 'resources' };
   return { kind: 'placeholder' };
+}
+
+export function projectReadyCanvas(
+  placement: PlacementRenderingState,
+  projection: Pick<PendingCanvasProjection, 'project'>,
+  interaction: CanvasInteraction,
+): CanvasNodesAndEdges | null {
+  return placement.kind === 'ready'
+    ? projection.project(placement.strategyGraph, interaction)
+    : null;
 }

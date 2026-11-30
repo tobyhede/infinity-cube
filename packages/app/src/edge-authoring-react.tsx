@@ -21,25 +21,28 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import type { Resource, ResourceId, Graph, GraphId, MapPosition } from '@project/core';
-import { shortTitle, uuidSchema } from '@project/core';
+import { uuidSchema } from '@project/core';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import {
   ConnectionEndEligibilityContext,
   ConnectionTargetProximityProvider,
   ROUTED_EDGE_TYPE,
 } from '@project/react-flow-adapter';
+import { activeEdgeDraft, edgeControlState } from './edge-control-state';
+import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from './edge-decoration';
 import { describeAuthoringRefusal } from './authoring-refusal';
+import { edgeGestureAction } from './edge-authoring';
+import type { ElementDropTarget, EdgeAuthoring, EdgeCaretTarget } from './edge-authoring';
 import {
-  dropTarget,
-  newResourceDrop,
-  type ElementDropTarget,
-  type EdgeAuthoring,
-  type EdgeCaretTarget,
-} from './edge-authoring';
+  edgeDraftConnection,
+  edgeKeyModifier,
+  edgePointerModifier,
+  edgeReleaseDrop,
+  edgeReleasePointer,
+} from './edge-gesture-action';
 import {
   edgeSelectionOf,
   sameEdgeSubject,
-  sameSelection,
   type CanvasSelection,
   type EdgeSubject,
 } from './render-adapter';
@@ -208,6 +211,13 @@ const toolbarOf = (from: Element, edgeId: string): Element | null =>
  */
 const HOVER_RELEASE_MS = 150;
 
+function selectFocusedEdge(
+  subject: EdgeSubject | null,
+  select: (subject: EdgeSubject) => void,
+): void {
+  if (subject !== null) select(subject);
+}
+
 export function useEdgeAuthoring({
   authoring,
   edges,
@@ -256,7 +266,8 @@ export function useEdgeAuthoring({
 
   useEffect(() => {
     const updateModifier = (event: KeyboardEvent) => {
-      if (connecting.current && event.key === 'Alt') setModifierHeld(event.type === 'keydown');
+      const modifier = edgeKeyModifier(connecting.current, event.key, event.type);
+      if (modifier !== null) setModifierHeld(modifier);
     };
     window.addEventListener('keydown', updateModifier);
     window.addEventListener('keyup', updateModifier);
@@ -288,16 +299,18 @@ export function useEdgeAuthoring({
   const mayOfferConnectionEnd = useCallback((resourceId: ResourceId): boolean => {
     if (latest.current.mayOfferAlso?.(resourceId) === true) return true;
     const { draft } = latest.current.authoring.getState();
-    if (draft?.kind !== 'pointer-connect') return false;
-    return latest.current.authoring.accepts({ kind: 'connect', from: draft.from, to: resourceId });
+    const action = edgeDraftConnection(draft, resourceId);
+    return action !== null && latest.current.authoring.accepts(action);
   }, []);
 
   /** Whether the drag currently under the pointer may be released here. */
   const isValidConnection = useCallback<IsValidConnection>((connection) => {
-    const from = latest.current.drawing.resourceOf(connection.source);
-    const to = latest.current.drawing.resourceOf(connection.target);
-    if (from === undefined || to === undefined) return false;
-    return latest.current.authoring.accepts({ kind: 'connect', from, to });
+    const drawing = latest.current.drawing;
+    const action = edgeGestureAction(
+      drawing.resourceOf(connection.source),
+      drawing.resourceOf(connection.target),
+    );
+    return action !== null && latest.current.authoring.accepts(action);
   }, []);
 
   const handleConnectStart = useCallback<OnConnectStart>((event, params) => {
@@ -309,48 +322,40 @@ export function useEdgeAuthoring({
   }, []);
 
   const handleConnect = useCallback<OnConnect>((connection) => {
-    const from = latest.current.drawing.resourceOf(connection.source);
-    const to = latest.current.drawing.resourceOf(connection.target);
-    if (from === undefined || to === undefined) return;
-    latest.current.authoring.connect(from, to, latest.current.projectedNodes);
+    const drawing = latest.current.drawing;
+    const action = edgeGestureAction(
+      drawing.resourceOf(connection.source),
+      drawing.resourceOf(connection.target),
+    );
+    if (action === null) return;
+    latest.current.authoring.connect(action.from, action.to, latest.current.projectedNodes);
   }, []);
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
       const { drawing: reading } = latest.current;
-      let drop: ReturnType<typeof newResourceDrop> = null;
-      if (connection.fromNode !== null && 'altKey' in event && 'clientX' in event) {
-        const point = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-        drop = newResourceDrop(
-          {
-            kind: 'dragging',
-            sourceId: connection.fromNode.id,
-            point: reading.toMap(point),
-            over: dropTarget({
-              connectionTarget: connection.toNode !== null,
-              // Resolved from the point rather than read off the event:
-              // `event.target` is only the released-over element because
-              // `XYHandle` happens not to capture the pointer, which is an
-              // implementation detail rather than a documented guarantee.
-              // `elementFromPoint` is what React Flow itself uses to resolve
-              // a drop target.
-              element: reading.dropTargetOf(
-                document.elementFromPoint(event.clientX, event.clientY),
-                point,
-              ),
-            }),
-            modifierHeld: event.altKey,
-          },
-          acceptsEmptyDrop,
-        );
-      }
-      const from = drop === null ? undefined : reading.resourceOf(drop.sourceId);
-      if (drop !== null && from !== undefined) {
-        latest.current.authoring.createConnectedResource(
-          from,
-          drop.position,
-          latest.current.projectedNodes,
-        );
+      const release = edgeReleasePointer(connection.fromNode?.id ?? null, event);
+      if (release !== null) {
+        const point = screenToFlowPosition(release.point);
+        const drop = edgeReleaseDrop(release, {
+          point: reading.toMap(point),
+          connectionTarget: connection.toNode !== null,
+          // Resolved at release rather than from the element where the event started.
+          element: reading.dropTargetOf(
+            document.elementFromPoint(release.point.x, release.point.y),
+            point,
+          ),
+        });
+        if (drop !== null && acceptsEmptyDrop(drop.sourceId)) {
+          const from = reading.resourceOf(drop.sourceId);
+          if (from !== undefined) {
+            latest.current.authoring.createConnectedResource(
+              from,
+              drop.position,
+              latest.current.projectedNodes,
+            );
+          }
+        }
       }
       // The Resource a completed connection reached is published as a continuation
       // rather than selected here: selecting during the release would be undone
@@ -374,7 +379,8 @@ export function useEdgeAuthoring({
         screenToFlowPosition({ x: event.clientX, y: event.clientY }),
       );
       setPointerOver(over);
-      if (over === 'empty-canvas') setModifierHeld(event.altKey);
+      const modifier = edgePointerModifier(over, event.altKey);
+      if (modifier !== null) setModifierHeld(modifier);
     },
     [screenToFlowPosition],
   );
@@ -445,14 +451,8 @@ export function useEdgeAuthoring({
 
   // Names rather than Titles: these are read into an Edge's accessible name
   // below, and a name is one line (ADR 0083).
-  const resourceTitles = useMemo(
-    () => new Map(placedResources.map((resource) => [resource.id, shortTitle(resource.title)])),
-    [placedResources],
-  );
-  const graphTitles = useMemo(
-    () => new Map(graphs.map((graph) => [graph.id, graph.title])),
-    [graphs],
-  );
+  const resourceTitles = useMemo(() => edgeResourceTitles(placedResources), [placedResources]);
+  const graphTitles = useMemo(() => edgeGraphTitles(graphs), [graphs]);
 
   /**
    * Decorate the projected Edges with the authoring facts React Flow reads.
@@ -462,63 +462,36 @@ export function useEdgeAuthoring({
    * in the tab order would place inert stops between a keyboard author and the
    * Edges they can act on. An Edge's toolbar is entered with Enter, not Tab.
    */
-  const decorated = useMemo(
-    () =>
-      edges.map((edge): Edge => {
-        const subject = edgeSelectionOf(edge);
-        // An Edge this projection cannot name is drawn and nothing more: not
-        // selectable, not focusable, and never a deletion subject.
-        if (subject === null) {
-          return {
-            ...edge,
-            selected: false,
-            selectable: false,
-            focusable: false,
-            deletable: false,
-          };
-        }
-        const interactive = enabled && subject.graphId === activeGraphId;
-        // **Conjoined with `interactive`, not merely compared with the stored
-        // subject.** An Edge outside the Active Graph cannot remain selected
-        // (CONTEXT.md), and this Edge draws its own controls from `selected` — so
-        // reading the union alone would keep Delete live on an Edge activation
-        // has just stopped offering, for as long as the union still named it.
-        const selected = interactive && sameSelection(selection, subject);
-        return {
-          ...edge,
-          selected,
-          selectable: interactive,
-          focusable: interactive,
-          deletable: interactive,
-          ariaLabel: `Edge from ${resourceTitles.get(subject.edge.from) ?? subject.edge.from} to ${
-            resourceTitles.get(subject.edge.to) ?? subject.edge.to
-          } in ${graphTitles.get(subject.graphId) ?? 'this Graph'}`,
-          domAttributes: {
-            // React Flow does not select an Edge when it receives focus, so Tab
-            // to an Edge followed by Delete would act on whatever was selected
-            // before. This is the bridge that makes the two agree.
-            onFocus: () => {
-              if (interactive) onSelectEdge(subject);
-            },
-            onBlur: repairFocus,
-            // Captured so React Flow's handler keeps its other keys (Escape
-            // deselects); its Enter would only re-select the Edge.
-            onKeyDownCapture: interactive ? enterToolbar(edge.id) : undefined,
-          },
-        };
-      }),
-    [
-      edges,
-      activeGraphId,
-      selection,
-      enabled,
-      resourceTitles,
-      graphTitles,
-      onSelectEdge,
-      repairFocus,
-      enterToolbar,
-    ],
-  );
+  const decorated = useMemo(() => {
+    const context = { enabled, activeGraphId, selection, resourceTitles, graphTitles };
+    return edges.map((edge): Edge => {
+      const { edge: drawn, subject, focusSubject } = decorateEdgeFacts(edge, context);
+      if (subject === null) return drawn;
+      return {
+        ...drawn,
+        domAttributes: {
+          // React Flow does not select an Edge when it receives focus, so Tab
+          // to an Edge followed by Delete would act on whatever was selected
+          // before. This is the bridge that makes the two agree.
+          onFocus: () => selectFocusedEdge(focusSubject, onSelectEdge),
+          onBlur: repairFocus,
+          // Captured so React Flow's handler keeps its other keys (Escape
+          // deselects); its Enter would only re-select the Edge.
+          onKeyDownCapture: drawn.focusable ? enterToolbar(edge.id) : undefined,
+        },
+      };
+    });
+  }, [
+    edges,
+    activeGraphId,
+    selection,
+    enabled,
+    resourceTitles,
+    graphTitles,
+    onSelectEdge,
+    repairFocus,
+    enterToolbar,
+  ]);
 
   /**
    * Which Edge the pointer is over, released {@link HOVER_RELEASE_MS} after it
@@ -576,7 +549,7 @@ export function useEdgeAuthoring({
   // **Every Edge surface is gated on `enabled`, not on the draft alone.** The
   // module cancels a draft the moment authoring is withdrawn, but that lands on
   // a notification and this renders before it.
-  const draft = enabled ? state.draft : null;
+  const draft = activeEdgeDraft(enabled, state.draft);
 
   // `editingTitle` is derived *inside* the memo: outside it, a fresh object each
   // render would defeat the memo and re-render every Edge. `hovered` is gated on
@@ -585,9 +558,8 @@ export function useEdgeAuthoring({
     () => ({
       forEdge: (edgeId): EdgeAuthoringCommands => commandsByEdge?.get(edgeId) ?? commands,
       activeGraphId,
-      editingTitle: draft?.kind === 'title' ? { graphId: draft.graphId, edge: draft.edge } : null,
+      ...edgeControlState(enabled, draft, hovered),
       refusal: state.refusal,
-      hovered: enabled ? hovered : null,
       hover,
       unhover,
       resourceName,

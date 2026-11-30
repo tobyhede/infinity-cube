@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   authoringAvailability,
+  chromeTitleEditing,
+  reportChromeTitleEditing,
+  type ChromeTitleEditState,
   type AuthoringAvailability,
   type AuthoringInProgress,
 } from './authoring-availability';
@@ -48,7 +51,11 @@ export function useAuthoringAvailability(
 ): AuthoringAvailabilityState {
   const [editingResourceBody, setEditingResourceBody] = useState(false);
   const [editingResourceTitle, setEditingResourceTitle] = useState(false);
-  const [editingChromeTitle, setEditingChromeTitle] = useState(false);
+  const [last, setLast] = useState<ChromeTitleEditState>({ replacementEpoch, editing: false });
+  const editingChromeTitle = last.editing;
+  const setEditingChromeTitle = useCallback((editing: boolean) => {
+    setLast((current) => reportChromeTitleEditing(current, editing));
+  }, []);
   const availability = useMemo(
     () =>
       authoringAvailability({
@@ -72,13 +79,8 @@ export function useAuthoringAvailability(
       editingChromeTitle,
     ],
   );
-  const [renameEpoch, setRenameEpoch] = useState(replacementEpoch);
-  if (renameEpoch !== replacementEpoch) {
-    setRenameEpoch(replacementEpoch);
-    if (editingChromeTitle) setEditingChromeTitle(false);
-  } else if (editingChromeTitle && !availability.chromeTitleEdit) {
-    setEditingChromeTitle(false);
-  }
+  const next = chromeTitleEditing(last, replacementEpoch, availability.chromeTitleEdit);
+  if (next !== last) setLast(next);
   return {
     availability,
     editingResourceBody,

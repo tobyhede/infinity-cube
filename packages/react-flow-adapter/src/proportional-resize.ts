@@ -22,3 +22,45 @@ export function proportionalSize(
   const width = Math.max(Math.round(driven), floor.width, Math.round(floor.height * ratio));
   return { width, height: Math.max(Math.round(width / ratio), floor.height) };
 }
+
+interface ResizePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ProportionalResizeStart {
+  readonly size: ResizeSize;
+  readonly pointer: ResizePoint;
+}
+
+export function resizeProposal(
+  next: ResizeSize,
+  start: ProportionalResizeStart | undefined,
+  pointer: ResizePoint | undefined,
+  zoom: number,
+  floor: ResizeSize,
+): ResizeSize {
+  if (start === undefined || pointer === undefined) {
+    return { width: next.width, height: next.height };
+  }
+  return proportionalSize(
+    start.size,
+    {
+      width: start.size.width + (pointer.x - start.pointer.x) / zoom,
+      height: start.size.height + (pointer.y - start.pointer.y) / zoom,
+    },
+    floor,
+  );
+}
+
+interface ResizeMarkStyle {
+  readonly right: string;
+  readonly bottom: string;
+  readonly scale: string;
+}
+
+export function resizeMarkStyle(zoom: number): ResizeMarkStyle {
+  const scale = Math.max(1 / zoom, 1);
+  const offset = `${-4 * scale}px`;
+  return { right: offset, bottom: offset, scale: String(scale) };
+}

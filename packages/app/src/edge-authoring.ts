@@ -155,10 +155,15 @@ export function newResourceDrop(
   gesture: ConnectionGesture,
   accepts: (from: string) => boolean,
 ): NewResourceDrop | null {
+  const candidate = newResourceDropCandidate(gesture);
+  return candidate !== null && accepts(candidate.sourceId) ? candidate : null;
+}
+
+/** The release geometry and its gesture requirements, before checking domain eligibility. */
+export function newResourceDropCandidate(gesture: ConnectionGesture): NewResourceDrop | null {
   if (gesture.kind !== 'dragging') return null;
   if (gesture.over !== 'empty-canvas') return null;
   if (!gesture.modifierHeld) return null;
-  if (!accepts(gesture.sourceId)) return null;
   return {
     sourceId: gesture.sourceId,
     position: {
@@ -768,4 +773,11 @@ export function createEdgeAuthoring({
       observable.clearSubscribers();
     },
   };
+}
+
+export function edgeGestureAction(
+  from: ResourceId | undefined,
+  to: ResourceId | undefined,
+): Extract<EdgeProposal, { readonly kind: 'connect' }> | null {
+  return from === undefined || to === undefined ? null : { kind: 'connect', from, to };
 }

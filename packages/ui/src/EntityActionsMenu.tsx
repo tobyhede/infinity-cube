@@ -1,3 +1,4 @@
+import { confirmationReport, type ActionReport } from './confirmation-report';
 import {
   useCallback,
   useEffect,
@@ -164,10 +165,11 @@ export type EntityActionGroup = readonly EntityAction[];
  */
 const MENU_WIDTH = 'w-80';
 
-/** Which item is reporting, and the one word it is reporting in place of its label. */
-interface ActionReport {
-  readonly id: string;
-  readonly word: string;
+function presentConfirmation(
+  report: ActionReport | null,
+  apply: (report: ActionReport) => void,
+): void {
+  if (report !== null) apply(report);
 }
 
 /** Whether an item has anything to say after the press, either way it goes. */
@@ -232,14 +234,14 @@ function useConfirmation() {
     const words = action.report;
     const pressed = (press.current += 1);
     const confirm = (answered: EntityActionOutcome) => {
-      // Two ways there is no confirmation left to make: the author has pressed
-      // something since — or unmounted the menu, which counts as pressing
-      // something since — and an item that names no words has nothing to swap
-      // its label for either way it goes.
-      if (pressed !== press.current || words === undefined) return;
-      window.clearTimeout(clearTimer.current);
-      setReport({ id: action.id, word: words[answered] });
-      clearTimer.current = window.setTimeout(() => setReport(null), 1600);
+      presentConfirmation(
+        confirmationReport(pressed, press.current, words, action.id, answered),
+        (report) => {
+          window.clearTimeout(clearTimer.current);
+          setReport(report);
+          clearTimer.current = window.setTimeout(() => setReport(null), 1600);
+        },
+      );
     };
     /*
      * The call sits *inside* the async body rather than in front of it, which

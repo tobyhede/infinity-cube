@@ -1,3 +1,4 @@
+import { branchOffset } from '../presenting-branch-offset';
 import { useEffect, useRef } from 'react';
 import { Button, Kbd, KbdGroup } from '@project/ui';
 import { bindingOf } from '../key-bindings';
@@ -240,7 +241,7 @@ export function PresentingChrome({
                       onClick={
                         move.selected
                           ? traversed(onAdvance)
-                          : () => onSelectBranch(index - selectedIndex)
+                          : () => onSelectBranch(branchOffset(index, selectedIndex))
                       }
                     >
                       {/* Truncation belongs on this span rather than on the

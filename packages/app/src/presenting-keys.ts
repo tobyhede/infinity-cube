@@ -1,10 +1,6 @@
 import { useMemo } from 'react';
 import { useKeyAnswers, useKeyCover } from './key-dispatcher';
-import {
-  presentingCommands,
-  presentingKeyAnswer,
-  type TraversalCommands,
-} from './presenting-commands';
+import { presentingKeyAnswers, type TraversalCommands } from './presenting-commands';
 
 export type { TraversalCommands } from './presenting-commands';
 
@@ -20,9 +16,6 @@ export type { TraversalCommands } from './presenting-commands';
  */
 export function usePresentingKeys(presenting: boolean, traversal: TraversalCommands): void {
   useKeyCover('presenting', presenting);
-  const answers = useMemo(
-    () => presentingCommands(traversal).map(presentingKeyAnswer),
-    [traversal],
-  );
+  const answers = useMemo(() => presentingKeyAnswers(traversal), [traversal]);
   useKeyAnswers(answers, 'presenting');
 }

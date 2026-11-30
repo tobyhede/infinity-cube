@@ -206,7 +206,8 @@ jobs:
     # archive into a path they read.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        # The React decision gate compares ceilings with the PR merge's base parent.
+        with: { persist-credentials: false, fetch-depth: 2 }
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ env.MISE_VERSION }}
@@ -220,6 +221,8 @@ jobs:
           restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
+        env:
+          REACT_DECISION_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       # The CRAP gate (`crap.config.ts`), scored from the coverage the step
       # above wrote: one `::error` per problem, and the verdict and worst
       # functions in the job summary, written whether or not it passes.

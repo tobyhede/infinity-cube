@@ -1,6 +1,9 @@
+import { canvasPastePoint, drawnDropDestination } from '../canvas-drop-destination';
+import { embeddedWindowRect } from '../embedded-window-geometry';
+import { topmostEmbeddedWindow } from '../embedded-window-hit-test';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
-import { drawnDropRefusal, surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
+import { surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
 import {
   useCallback,
   useEffect,
@@ -118,11 +121,12 @@ import { editorToShow, visibleCanvas } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
-  framingFromFit,
-  panFraming,
-  zoomFraming,
-  type SpaceResourceFraming,
-} from '../space-resource-framing';
+  canStartFramingPan,
+  framingPan,
+  framingPanForPointer,
+  type FramingPan,
+} from '../framing-pointer-geometry';
+import { framingFromFit, wheelFraming, type SpaceResourceFraming } from '../space-resource-framing';
 
 /**
  * What the graph tells assistive technology it can do.
@@ -269,7 +273,6 @@ const scheduleOnBrowserTimer: Schedule = (run, delayMs) => {
 };
 
 const ACROSS_DRAWINGS: CanvasGestureRefusal = { code: 'edge-across-drawings' };
-const UNAVAILABLE_DRAWING: CanvasGestureRefusal = { code: 'drawn-map-unavailable' };
 
 const ARROWS = [
   [CANVAS_KEYS.navigateLeft, 'left'],
@@ -750,15 +753,7 @@ export function SpaceCanvas({
 
   const embeddingAt = useCallback(
     (point: { readonly x: number; readonly y: number }) =>
-      [...embeddedRequests]
-        .reverse()
-        .find(
-          ({ absolute, bounds }) =>
-            point.x >= absolute.x + bounds.left &&
-            point.x <= absolute.x + bounds.right &&
-            point.y >= absolute.y + bounds.top &&
-            point.y <= absolute.y + bounds.bottom,
-        ),
+      topmostEmbeddedWindow(embeddedRequests, point),
     [embeddedRequests],
   );
 
@@ -1242,13 +1237,7 @@ export function SpaceCanvas({
     const root = canvasRef.current;
     if (root === null) return;
 
-    let pan: {
-      pointerId: number;
-      embedNodeId: string;
-      lastX: number;
-      lastY: number;
-      framing: SpaceResourceFraming;
-    } | null = null;
+    let pan: FramingPan | null = null;
 
     const framingOf = (parentId: string): SpaceResourceFraming | undefined => {
       const session = embedGestureSnapshot.current;
@@ -1299,8 +1288,7 @@ export function SpaceCanvas({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return;
-      if (!embedGestureSnapshot.current.authorOnCanvas) return;
+      if (!canStartFramingPan(event.button, embedGestureSnapshot.current.authorOnCanvas)) return;
       const parent = embedParent(event.target);
       if (parent === undefined) return;
       const embedNodeId = parent.id;
@@ -1310,36 +1298,40 @@ export function SpaceCanvas({
       if (framing === undefined) return;
       mapEmbedding.beginPan(embedNodeId);
       event.preventDefault();
-      pan = {
-        pointerId: event.pointerId,
-        embedNodeId,
-        lastX: event.clientX,
-        lastY: event.clientY,
-        framing,
-      };
+      pan = framingPan(pan, {
+        kind: 'start',
+        pan: {
+          pointerId: event.pointerId,
+          embedNodeId,
+          lastPoint: { x: event.clientX, y: event.clientY },
+          framing,
+        },
+      });
       root.setPointerCapture(event.pointerId);
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (pan?.pointerId !== event.pointerId) return;
-      const from = embedGestureSnapshot.current.screenToFlowPosition({
-        x: pan.lastX,
-        y: pan.lastY,
+      const active = framingPanForPointer(pan, event.pointerId);
+      if (active === null) return;
+      const point = { x: event.clientX, y: event.clientY };
+      const { screenToFlowPosition: toFlowPoint } = embedGestureSnapshot.current;
+      const next = framingPan(active, {
+        kind: 'move',
+        pointerId: event.pointerId,
+        point,
+        from: toFlowPoint(active.lastPoint),
+        to: toFlowPoint(point),
       });
-      const to = embedGestureSnapshot.current.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-      const next = panFraming(pan.framing, { x: to.x - from.x, y: to.y - from.y });
-      const embedNodeId = pan.embedNodeId;
-      pan = { ...pan, lastX: event.clientX, lastY: event.clientY, framing: next };
-      mapEmbedding.draft(embedNodeId, next);
+      pan = next;
+      mapEmbedding.draft(next.embedNodeId, next.framing);
     };
 
     const onPointerUp = (event: PointerEvent) => {
-      if (pan?.pointerId !== event.pointerId) return;
-      mapEmbedding.frame(pan.embedNodeId, pan.framing);
-      pan = null;
+      const active = framingPanForPointer(pan, event.pointerId);
+      if (active === null) return;
+      const next = framingPan(active, { kind: 'release', pointerId: event.pointerId });
+      mapEmbedding.frame(active.embedNodeId, active.framing);
+      pan = next;
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -1351,7 +1343,7 @@ export function SpaceCanvas({
       const embedNodeId = parent.id;
       const current = framingOf(embedNodeId);
       if (current === undefined) return;
-      mapEmbedding.zoom(embedNodeId, zoomFraming(current, event.deltaY < 0 ? 1.1 : 1 / 1.1));
+      mapEmbedding.zoom(embedNodeId, wheelFraming(current, event.deltaY));
     };
 
     root.addEventListener('pointerdown', onPointerDown);
@@ -1617,23 +1609,20 @@ export function SpaceCanvas({
       if (!createsFromData({ kind: 'url', url })) return;
       event.preventDefault();
       const rect = event.currentTarget.getBoundingClientRect();
-      const at = pointer.current ?? {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      };
+      const at = canvasPastePoint(pointer.current, rect);
       const point = screenToFlowPosition(at);
       const request = embeddingAt(point);
       if (request !== undefined) {
-        const drawing = embeddedPublications.get(request.parent.id);
-        const refusal = drawnDropRefusal(
+        const destination = drawnDropDestination(
           request.policy,
           request.depth,
-          drawing?.availability.addResource === true,
+          embeddedPublications.get(request.parent.id),
         );
-        if (refusal !== null || drawing === undefined) {
-          setCommandRefusal(describeCanvasGestureRefusal(refusal ?? UNAVAILABLE_DRAWING));
+        if (destination.kind === 'refused') {
+          setCommandRefusal(describeCanvasGestureRefusal(destination.refusal));
           return;
         }
+        const { drawing } = destination;
         drawing.placement.createFromData(
           { kind: 'url', url },
           centredAnchor(drawing.toAuthored(point)),
@@ -1694,16 +1683,16 @@ export function SpaceCanvas({
       const request = embeddingAt(point);
       if (request !== undefined) {
         event.preventDefault();
-        const drawing = embeddedPublications.get(request.parent.id);
-        const refusal = drawnDropRefusal(
+        const destination = drawnDropDestination(
           request.policy,
           request.depth,
-          drawing?.availability.addResource === true,
+          embeddedPublications.get(request.parent.id),
         );
-        if (refusal !== null || drawing === undefined) {
-          setCommandRefusal(describeCanvasGestureRefusal(refusal ?? UNAVAILABLE_DRAWING));
+        if (destination.kind === 'refused') {
+          setCommandRefusal(describeCanvasGestureRefusal(destination.refusal));
           return;
         }
+        const { drawing } = destination;
         const anchor = centredAnchor(drawing.toAuthored(point));
         if (event.dataTransfer.types.includes('Files')) {
           drawing.placement.createFromData(
@@ -1884,10 +1873,7 @@ export function SpaceCanvas({
                 clipPathUnits="userSpaceOnUse"
               >
                 <rect
-                  x={absolute.x + bounds.left}
-                  y={absolute.y + bounds.top}
-                  width={Math.max(0, bounds.right - bounds.left)}
-                  height={Math.max(0, bounds.bottom - bounds.top)}
+                  {...embeddedWindowRect(absolute, bounds)}
                   // The window leans with the Resource it is cut out of. Written as
                   // SVG's own `rotate(angle cx cy)`, which carries its centre and
                   // so needs none of the `transform-box` reasoning the Edge layer
