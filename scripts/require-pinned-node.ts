@@ -1,17 +1,18 @@
 /**
  * Refuses to run a test runner on a Node older than the repository pins.
  *
- * `engine-strict=true` in `.npmrc` stops `pnpm install`, `pnpm run` and
- * `pnpm test`, but not `pnpm exec`, `npx` or a bare `node`, so every Vitest and
- * Playwright config imports `scripts/check-pinned-node` first, which calls
- * `requirePinnedNode()` as it loads. `test/unit/require-pinned-node.test.ts`
- * fails a config that does not.
+ * It guards the test runners that `engine-strict=true` in `.npmrc` does not
+ * reach, such as a run through `pnpm exec` or `npx`; docs/agents/build-tooling.md
+ * records which commands pnpm checked, measured with the pnpm and Node it names.
+ * Every Vitest and Playwright config imports `scripts/check-pinned-node` first,
+ * which calls `requirePinnedNode()` as it loads.
+ * `test/unit/require-pinned-node.test.ts` fails a config that does not.
  *
  * `mise.toml` pins Node (ADR 0185); the check reads the copy in
  * `.node-version`, which `test/unit/toolchain-pins.test.ts` holds equal to
  * it, so a config needs no TOML parser. Like `engines.node` (`>=`), the check refuses
- * only an older Node: the pinned one or a newer one passes, including a newer
- * major.
+ * only an older Node, counting a pre-release of the pinned version as older: the
+ * pinned one or a newer one passes, including a newer major.
  *
  * Imported by Vite and Playwright configs, so it imports only Node built-ins.
  */
@@ -20,26 +21,34 @@ import { readFileSync } from 'node:fs';
 /** The file that names the pinned Node, at the repository root. */
 export const NODE_VERSION_FILE = '.node-version';
 
-// A nightly or release-candidate Node reports a suffix (`27.0.0-nightly…`);
-// only the numbers are compared.
-const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+]\S*)?$/;
+// A nightly or release-candidate Node reports a pre-release suffix
+// (`27.0.0-nightly…`, `26.13.1-rc.1`), and a build may report a `+…` suffix.
+// The numbers are compared first; when they are equal, a pre-release ranks
+// below its release, as semver and so `engines.node` rank it. A `+` build
+// suffix is not a pre-release and does not change the order.
+const VERSION = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:([-+])\S*)?$/;
 
-const parse = (version: string): readonly [number, number, number] | null => {
+interface Version {
+  readonly numbers: readonly [number, number, number];
+  readonly preRelease: boolean;
+}
+
+const parse = (version: string): Version | null => {
   const match = VERSION.exec(version.trim());
   if (match === null) return null;
-  return [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)];
+  return {
+    numbers: [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)],
+    preRelease: match[4] === '-',
+  };
 };
 
-const isOlder = (
-  running: readonly [number, number, number],
-  pinned: readonly [number, number, number],
-): boolean => {
+const isOlder = (running: Version, pinned: Version): boolean => {
   for (let index = 0; index < 3; index += 1) {
-    const have = running[index] ?? 0;
-    const want = pinned[index] ?? 0;
+    const have = running.numbers[index] ?? 0;
+    const want = pinned.numbers[index] ?? 0;
     if (have !== want) return have < want;
   }
-  return false;
+  return running.preRelease && !pinned.preRelease;
 };
 
 /**
