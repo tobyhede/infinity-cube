@@ -34,7 +34,6 @@ import {
   resizeMarkStyle,
   resizeProposal,
   type ProportionalResizeStart,
-  type ResizeSize,
 } from './proportional-resize';
 
 type GesturePoint = { readonly x: number; readonly y: number };
