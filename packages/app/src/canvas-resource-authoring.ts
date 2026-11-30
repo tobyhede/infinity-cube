@@ -13,12 +13,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  RESOURCE_TITLE_REQUIRED,
-  resourceDocumentSchema,
-  uuidSchema,
-  type ResourceId,
-} from '@project/core';
+import type { ResourceId } from '@project/core';
+import { titleCompletion } from './resource-title-completion';
 import type { Size } from '@project/resource-api/domain';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -275,33 +271,13 @@ export function useCanvasResourceAuthoring({
 
   const completeResourceTitle = useCallback(
     (resourceIdInput: string, title: string): string | null => {
-      const resourceId = uuidSchema.safeParse(resourceIdInput);
-      if (!resourceId.success) return 'This Resource is no longer available.';
-      const stored = spaceSession
-        .getState()
-        .working.resources.find((resource) => resource.id === resourceId.data);
-      if (stored === undefined) return 'This Resource is no longer available.';
-      // The draft goes to the schema as it was typed: normalization is that
-      // boundary's (ADR 0083), and a `trim()` here would be the rule written a
-      // second time and disagreeing about the line breaks the author meant.
-      // Which refusal this is comes off the issue the schema raised rather than
-      // being re-derived from the draft — the domain owns the code and this
-      // composes its sentence (ADR 0057), and re-deciding it here would be the
-      // same rule kept in two places, free to drift apart.
-      const parsed = resourceDocumentSchema.safeParse({ ...stored.document, title });
-      if (!parsed.success) {
-        const titleRequired = parsed.error.issues.some(
-          (issue) => issue.code === 'custom' && issue.params?.['code'] === RESOURCE_TITLE_REQUIRED,
-        );
-        return titleRequired
-          ? describeAuthoringRefusal({ code: RESOURCE_TITLE_REQUIRED })
-          : (parsed.error.issues[0]?.message ?? 'The Resource title is invalid.');
-      }
-      const result = authoring.complete({
-        kind: 'edited-resource',
-        resourceId: resourceId.data,
-        document: parsed.data,
-      });
+      const planned = titleCompletion(
+        resourceIdInput,
+        title,
+        spaceSession.getState().working.resources,
+      );
+      if (planned.kind === 'invalid') return planned.message;
+      const result = authoring.complete(planned.completion);
       return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
     },
     [authoring, spaceSession],
