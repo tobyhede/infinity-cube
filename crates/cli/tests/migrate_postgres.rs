@@ -1,7 +1,8 @@
 //! `infinity-cube migrate --store postgres`, run as a process (ADR 0174):
 //! the plain-SQL files under `migrations-sql/postgres/` applied by `sqlx`'s
 //! migrator to the database `DATABASE_URL` names; a second run applying
-//! nothing; a database holding tables but no `_sqlx_migrations` refused,
+//! nothing; a legacy Entry Space bootstrapping `repository_state`; a
+//! database holding tables but no `_sqlx_migrations` refused,
 //! saying to reset it; and an unset or blank `DATABASE_URL` refused.
 //!
 //! The refusal of `DATABASE_URL` needs no server. The rest need the server
@@ -113,6 +114,13 @@ mod given_an_empty_database {
         let database = Database::unmigrated();
         let output = database.migrate();
         assert!(output.status.success(), "migrated: {}", stderr(&output));
+        let total = versions_on_disk().len();
+        assert_eq!(
+            stderr(&output).trim_end(),
+            format!(
+                "Applied {total} migrations to the PostgreSQL database DATABASE_URL names; all {total} are applied."
+            ),
+        );
         let versions: Vec<i64> = database
             .applied()
             .into_iter()
@@ -141,7 +149,100 @@ mod given_a_migrated_database {
             "the second run: {}",
             stderr(&output)
         );
+        assert_eq!(
+            stderr(&output).trim_end(),
+            "Every migration is already applied to the PostgreSQL database DATABASE_URL names; applied nothing.",
+        );
         assert_eq!(database.applied(), before, "nothing applied again");
+    }
+}
+
+mod given_a_database_lacking_only_the_last_migration {
+    use super::*;
+
+    #[test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    fn applies_it_saying_one_migration_in_the_singular() {
+        let database = Database::unmigrated();
+        let versions = versions_on_disk();
+        let [.., penultimate, last] = versions[..] else {
+            panic!("two migrations at least: {versions:?}");
+        };
+        runtime().block_on(async {
+            let mut connection = PgConnection::connect(database.url.as_str()).await.unwrap();
+            sqlx::migrate::Migrator::new(common::repository().join("migrations-sql/postgres"))
+                .await
+                .unwrap()
+                .run_to(penultimate, &mut connection)
+                .await
+                .unwrap();
+            connection.close().await.unwrap();
+        });
+        let output = database.migrate();
+        assert!(output.status.success(), "migrated: {}", stderr(&output));
+        assert_eq!(
+            stderr(&output).trim_end(),
+            format!(
+                "Applied 1 migration to the PostgreSQL database DATABASE_URL names; all {} are applied.",
+                versions.len()
+            ),
+        );
+        assert_eq!(
+            database.applied().last().map(|(version, _)| *version),
+            Some(last),
+            "the last applied"
+        );
+    }
+}
+
+mod given_a_database_holding_a_legacy_entry_space {
+    use super::*;
+
+    /// The migration that adds `repository_state` and fills it from the
+    /// Space marked `entry`.
+    const REPOSITORY_STATE: i64 = 202_608_310_159;
+
+    // migrations-sql/postgres/202608310159_add_repository_state.sql: the
+    // singleton row names the legacy Entry Space as the Meta Space.
+    #[test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    fn bootstraps_singleton_repository_state_from_it() {
+        let database = Database::unmigrated();
+        let versions = versions_on_disk();
+        let at = versions
+            .iter()
+            .position(|version| *version == REPOSITORY_STATE)
+            .unwrap();
+        let before = versions[at.checked_sub(1).unwrap()];
+        runtime().block_on(async {
+            let mut connection = PgConnection::connect(database.url.as_str()).await.unwrap();
+            sqlx::migrate::Migrator::new(common::repository().join("migrations-sql/postgres"))
+                .await
+                .unwrap()
+                .run_to(before, &mut connection)
+                .await
+                .unwrap();
+            connection.close().await.unwrap();
+        });
+        let entry = "00000000-0000-4000-8000-000000000001";
+        database.execute(&format!(
+            "INSERT INTO spaces (id, document, entry, updated_at) VALUES \
+             ('00000000-0000-4000-8000-000000000002', '{{}}', NULL, now()), \
+             ('{entry}', '{{}}', TRUE, now())"
+        ));
+        let output = database.migrate();
+        assert!(output.status.success(), "migrated: {}", stderr(&output));
+        let rows: Vec<(String, i32)> = runtime().block_on(async {
+            let mut connection = PgConnection::connect(database.url.as_str()).await.unwrap();
+            let rows =
+                sqlx::query_as("SELECT meta_space_id::text, singleton_id FROM repository_state")
+                    .fetch_all(&mut connection)
+                    .await
+                    .unwrap();
+            connection.close().await.unwrap();
+            rows
+        });
+        assert_eq!(rows, [(entry.to_owned(), 1)]);
     }
 }
 

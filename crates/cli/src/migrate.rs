@@ -33,7 +33,10 @@ struct History {
     migrator: &'static Migrator,
     /// Whether the database holds `sqlx`'s record, `_sqlx_migrations`.
     recorded: &'static str,
-    /// Whether the database holds any table of its own.
+    /// Whether the database holds any table of its own. `_sqlx_migrations`
+    /// is not counted: a run started alongside another can read `recorded`
+    /// as false and then see the record the other made under `sqlx`'s lock,
+    /// a lock SQLite's migrator does not take at all.
     tables: &'static str,
     /// How a database holding tables but no record is reset.
     reset: &'static str,
@@ -44,8 +47,10 @@ const SQLITE: History = History {
     migrator: &sqlx::migrate!("../../migrations-sql/sqlite"),
     recorded: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
                AND name = '_sqlx_migrations')",
+    // `_` is a wildcard to LIKE, and SQLite's LIKE ignores case.
     tables: "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' \
-             AND name NOT LIKE 'sqlite_%')",
+             AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' \
+             AND name <> '_sqlx_migrations')",
     reset: "deleting the file",
 };
 
@@ -56,7 +61,8 @@ const POSTGRES: History = History {
     migrator: &sqlx::migrate!("../../migrations-sql/postgres"),
     recorded: "SELECT to_regclass('_sqlx_migrations') IS NOT NULL",
     tables: "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_tables \
-             WHERE schemaname NOT IN ('pg_catalog', 'information_schema'))",
+             WHERE schemaname NOT IN ('pg_catalog', 'information_schema') \
+             AND tablename <> '_sqlx_migrations')",
     reset: "dropping and recreating the database or every table in it",
 };
 
@@ -158,10 +164,13 @@ where
         Ok(if after == before {
             format!("Every migration is already applied to {named}; applied nothing.")
         } else {
-            format!(
-                "Applied {} migrations to {named}; all {total} are applied.",
-                after - before
-            )
+            let applied = after - before;
+            let migrations = if applied == 1 {
+                "migration"
+            } else {
+                "migrations"
+            };
+            format!("Applied {applied} {migrations} to {named}; all {total} are applied.")
         })
     }
     .await;
@@ -182,4 +191,91 @@ fn unrecorded(named: &str, reset: &str) -> String {
     format!(
         "{named} holds tables but no _sqlx_migrations, so infinity-cube migrate did not migrate it, and nothing adopts it. Reset it, {reset}, then migrate again."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What `SQLITE.tables` answers of a database holding only `tables`.
+    async fn sqlite_holds_tables(tables: &[&str]) -> bool {
+        let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+            .in_memory(true)
+            .connect()
+            .await
+            .unwrap();
+        for table in tables {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "CREATE TABLE \"{table}\" (id INTEGER)"
+            )))
+            .execute(&mut connection)
+            .await
+            .unwrap();
+        }
+        let held: bool = sqlx::query_scalar(SQLITE.tables)
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+        connection.close().await.unwrap();
+        held
+    }
+
+    // Two runs started together: the second reads `recorded` as false, then
+    // the first takes the lock and makes `_sqlx_migrations`, which the
+    // second's `tables` must not count as a table of the database's own.
+    #[tokio::test(flavor = "current_thread")]
+    async fn counts_no_sqlx_record_among_a_sqlite_files_tables() {
+        assert!(!sqlite_holds_tables(&["_sqlx_migrations"]).await);
+    }
+
+    // `_` is a wildcard to LIKE and SQLite's LIKE ignores case, so only the
+    // `sqlite_` prefix itself names SQLite's own tables.
+    #[tokio::test(flavor = "current_thread")]
+    async fn counts_a_table_whose_name_merely_resembles_sqlites_own() {
+        for table in ["sqlitex", "sqlite3_cache", "SQLiteData"] {
+            assert!(sqlite_holds_tables(&[table]).await, "{table}");
+        }
+    }
+
+    // As `counts_no_sqlx_record_among_a_sqlite_files_tables`, on the
+    // PostgreSQL server `INFINITY_CUBE_POSTGRES_TEST_URL` names, in a
+    // database of its own.
+    #[tokio::test(flavor = "current_thread")]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn counts_no_sqlx_record_among_a_postgres_databases_tables() {
+        let server = url::Url::parse(
+            std::env::var("INFINITY_CUBE_POSTGRES_TEST_URL")
+                .unwrap()
+                .trim(),
+        )
+        .unwrap();
+        let name = format!("cube_cli_unit_{}", std::process::id());
+        let mut database = server.clone();
+        database.set_path(&format!("/{name}"));
+        let mut administer = sqlx::PgConnection::connect(server.as_str()).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+            .execute(&mut administer)
+            .await
+            .unwrap();
+        let held = async {
+            let mut connection = sqlx::PgConnection::connect(database.as_str()).await?;
+            sqlx::raw_sql("CREATE TABLE _sqlx_migrations (version int8)")
+                .execute(&mut connection)
+                .await?;
+            let held: bool = sqlx::query_scalar(POSTGRES.tables)
+                .fetch_one(&mut connection)
+                .await?;
+            connection.close().await?;
+            Ok::<bool, sqlx::Error>(held)
+        }
+        .await;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+        )))
+        .execute(&mut administer)
+        .await
+        .unwrap();
+        administer.close().await.unwrap();
+        assert!(!held.unwrap());
+    }
 }

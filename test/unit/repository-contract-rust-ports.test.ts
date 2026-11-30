@@ -741,7 +741,7 @@ const POSTGRES_EXEMPT = {
 
   // test/unit/prisma-foundation.test.ts
   'bootstraps singleton repository state from the legacy Entry Space': ownedElsewhere(
-    'rust-host 16: the plain-SQL migration history, which `infinity-cube migrate` applies (`crates/cli/tests/migrate_postgres.rs`)',
+    'rust-host 16: the plain-SQL migration history, which `infinity-cube migrate` applies (`crates/cli/tests/migrate_postgres.rs`, `bootstraps_singleton_repository_state_from_it`)',
   ),
 
   // test/e2e/postgres-persistence.spec.ts
