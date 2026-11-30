@@ -99,6 +99,28 @@ describe('workflow setup', () => {
       );
     }
   });
+
+  // A store restored by a `restore-keys` prefix misses the exact key, so it is
+  // saved again under the new lockfile's key with every old package still in
+  // it: each lockfile change grows the archive against the repository's 10 GB
+  // cache limit. A pnpm store cache restores only its exact key, or prunes the
+  // store when it restores a near miss.
+  it('restore a pnpm store only by its exact key, or prune a near miss', () => {
+    const storeCaches = allJobs.flatMap(({ workflow, job, text }) =>
+      text
+        .split('\n      - ')
+        .filter((step) => step.includes('path: ${{ steps.pnpm-store.outputs.path }}'))
+        .map((step) => ({ name: `${workflow} ${job}`, step, job: text })),
+    );
+    expect(storeCaches.length).toBeGreaterThan(0);
+    for (const { name, step, job } of storeCaches) {
+      if (!step.includes('restore-keys:')) continue;
+      expect(
+        job,
+        `${name} restores a pnpm store by a restore-keys prefix without pruning it; drop restore-keys or run pnpm store prune`,
+      ).toMatch(/\n {6}(?:- | {2})run: pnpm store prune\n/);
+    }
+  });
 });
 
 describe('the rust job', () => {

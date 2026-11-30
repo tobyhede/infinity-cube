@@ -176,7 +176,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       # `--frozen-lockfile` is what turns the committed lockfile into a gate
       # rather than documentation.
       - run: pnpm install --frozen-lockfile
@@ -218,7 +217,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
         env:
@@ -248,7 +246,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       # Compose is deliberate here: CI exercises the exact image digest and
@@ -376,7 +373,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       - name: Configure ephemeral SQLite
@@ -588,7 +584,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-e2e-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
 
       # Nothing about a shard changes a host's port: `packages/app/e2e` starts
@@ -638,7 +633,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-ladle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-ladle-${{ runner.os }}-
       - name: Install dependencies
         id: install
         run: pnpm install --frozen-lockfile
@@ -727,7 +721,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       # The packages Tauri v2 links against on Linux.
       - name: Install WebKitGTK and its build dependencies
