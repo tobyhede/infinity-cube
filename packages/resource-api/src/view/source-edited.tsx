@@ -1,3 +1,4 @@
+import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import {
   READING,
   sourceTextState,
@@ -270,18 +271,6 @@ function useScheme(at: RefObject<Element | null>, wanted: boolean): SourceScheme
   return scheme;
 }
 
-/** A drawing and the text and scheme it was drawn from. */
-interface Drawn<A> {
-  readonly text: string;
-  readonly scheme: SourceScheme;
-  readonly drawing: A;
-}
-
-const drawnFrom = <A,>(drawn: Drawn<A> | null, text: string, scheme: SourceScheme): A | null =>
-  drawn !== null && drawn.text === text && drawn.scheme === scheme ? drawn.drawing : null;
-
-const DRAWING = { state: 'drawing' } as const;
-
 /**
  * Open content for `text` in `scheme`, or `null` while there is no text to
  * draw. For a text `atOnce` answers, that answer is drawn in the same render.
@@ -300,9 +289,19 @@ function useDrawing<D>(
 ): SourceDrawing<D> | null {
   const [kept, setKept] = useState<Drawn<SourceDrawing<D>> | null>(null);
   const [failed, setFailed] = useState<Drawn<SourceDrawing<D>> | null>(null);
-  if (text === null && failed !== null) setFailed(null);
-  const keptNow = text === null ? null : drawnFrom(kept, text, scheme);
   const atOnce = text === null ? undefined : drawer.atOnce(text);
+  const {
+    failed: nextFailure,
+    keptNow,
+    visible,
+  } = sourceDrawingState({
+    text,
+    scheme,
+    kept,
+    failed,
+    atOnce,
+  });
+  if (nextFailure !== failed) setFailed(nextFailure);
   const drawnAtOnce = atOnce !== undefined;
   const { draw } = drawer;
   useEffect(() => {
@@ -327,9 +326,7 @@ function useDrawing<D>(
       live = false;
     };
   }, [text, scheme, draw, scratch, drawnAtOnce, keptNow]);
-  if (text === null) return null;
-  if (atOnce !== undefined) return { state: 'drawn', drawn: atOnce };
-  return keptNow ?? drawnFrom(failed, text, scheme) ?? DRAWING;
+  return visible;
 }
 
 /**
