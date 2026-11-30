@@ -1,29 +1,53 @@
 # 05 — Upgrade pnpm from 9
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 **Category:** enhancement
 
 **Blocked by:** [01](01-adopt-mise.md).
 
-**What to build:** Move the pnpm pin off 9.15.0 to a supported release, in `mise.toml`, `mise.lock` and `packageManager`, with `pnpm-lock.yaml` regenerated. Which major to move to is the first decision, so the ticket starts at triage.
+**What to build:** Move the pnpm pin from 9.15.0 to pnpm 12, the current major, in `mise.toml`, `mise.lock` and `packageManager`, and regenerate `pnpm-lock.yaml`. Pin the newest 12.x release that ships both `pnpm-darwin-arm64` and `pnpm-darwin-x64` among its GitHub release files. On 2026-11-30 that was 12.23.0. Before pinning a newer one, check its files with `gh release view v<version> -R pnpm/pnpm --json assets`.
 
-What is known (from 02, 2026-11-29):
+The jump crosses the breaking changes of 10, 11 and 12. Those that reach this repository:
 
-- pnpm 9 is out of support. Its last release is 9.15.9 (2025-03-10), and the [compatibility table](https://pnpm.io/installation#compatibility) lists only 10, 11 and 12.
-- pnpm 11.0.0 declares `engines.node` `>=22.13`. pnpm 11.29.0 ships no `darwin-x64` binary, and mise installs pnpm from its GitHub release binaries first, so pnpm 11 on the `macos-15-intel` release runner needs checking. 10.34.9 and 12.23.0 ship that binary.
-- pnpm 10.0, 11.0 and 12.0 each have breaking changes. pnpm 11 removed `use-node-version` and the `managePackageManagerVersions` family. pnpm 12 is a rewrite in Rust.
-- `.npmrc`'s `auto-install-peers`, `strict-peer-dependencies` and `engine-strict` (from [03](03-make-a-wrong-node-fail.md)) need checking against the new major.
-- The `ci.yml` comment that says `pnpm/setup` needs pnpm 11 or later "and this repo pins pnpm 9.15.0" goes out of date. 01 may have removed it.
-- `release/build.sh`'s "install pnpm 9" hint, `README.md` and the plugin skills name pnpm 9, unless 01 has pointed them at `mise.toml`.
+- **Settings move from `.npmrc` to `pnpm-workspace.yaml`.** Since 11.0.0, pnpm reads only auth and registry settings from `.npmrc`. Move `auto-install-peers=true` and `strict-peer-dependencies=false` to `pnpm-workspace.yaml` as `autoInstallPeers: true` and `strictPeerDependencies: false`. Then remove `.npmrc` if nothing is left in it.
+- **`engine-strict` from [03](03-make-a-wrong-node-fail.md) moves too.** 03 puts `engine-strict=true` in `.npmrc`. pnpm 11 and later ignore it there without saying so, and a wrong Node would be back to a warning. Move it to `engineStrict: true` in `pnpm-workspace.yaml`. Update 03's note in `docs/agents/build-tooling.md` so it names the new file. Check that `pnpm install` still fails on a Node older than `engines.node`, and that 03's own startup check still passes.
+- **The `pnpm` field in `package.json` is ignored since 11.0.0.** Move its `overrides` (`vite: ^6.4.3`) and `patchedDependencies` (`@ladle/react@5.1.1`) to `pnpm-workspace.yaml`, and delete the field. Check that the vite override still applies and the Ladle patch is still applied after install: a frozen install that quietly drops either one still passes.
+- **Dependency install scripts need an `allowBuilds` list.** Since 10.0.0 pnpm runs no dependency's install script unless it is allowed, and 11.0.0 replaced `onlyBuiltDependencies` with `allowBuilds`, a map of package name to `true` or `false`. List every dependency whose script the repository needs, and set the rest to `false` so that pnpm reports none as unlisted. Candidates from the lockfile are `esbuild`, `@swc/core`, `sharp`, `workerd` and `@tailwindcss/oxide`. Find the full list by running a fresh install and reading which scripts pnpm reports it skipped. Don't work from this list alone.
+- **12.0.0 fails on an unknown setting in `pnpm-workspace.yaml`** when the project pins a pnpm version that the running pnpm satisfies. A misspelled key fails the install with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Spell each key as the pnpm 12 docs do.
+- **`pnpm install --frozen-lockfile false` no longer works in 12.0.0.** Search the scripts, workflows and docs for it, and for any other `--<flag> false` spelling of it. The release notes don't say whether 12 dropped other such spellings.
+- **CI's pnpm setup.** Four `pnpm/action-setup` steps in `ci.yml` and `release.yml` read the pin, unless 01 has replaced them. Check that the pinned action version installs pnpm 12. The `ci.yml` comment saying that `pnpm/setup` needs pnpm 11 or later "and this repo pins pnpm 9.15.0" goes out of date. Rewrite or remove it unless 01 has already done so. Decide whether to move to `pnpm/setup`, and give the reason in the PR.
+- **Docs that name pnpm 9.** `release/build.sh`'s "install pnpm 9" hint, `README.md` and the plugin skills name pnpm 9, unless 01 has pointed them at `mise.toml`. Point them at `mise.toml`, not at a version number.
 
-**Why:** The repository pins a pnpm with no support and no security fixes. The upgrade is the riskiest of the toolchain changes, so it is kept apart from 01 and from the Node bump ([04](04-bump-node-to-the-current-26-lts-release.md)), as the maintainer decided (2026-11-29).
+**Why:** The repository pins a pnpm that gets no support and no security fixes. pnpm 9's last release is 9.15.9 (2025-03-10), and the [compatibility table](https://pnpm.io/installation#compatibility) lists only 10, 11 and 12. The maintainer chose 12 on 2026-11-30:
+
+- Any move past 10 takes on 10's breaking changes, and stopping at 10 or 11 only puts off the rest.
+- 10 is the oldest supported line.
+- 11.29.0 ships no `darwin-x64` binary, so mise can't install it on the `macos-15-intel` release runner.
+- 12's own breaking changes (git dependencies, cycle breaking, the hardlink default, `--frozen-lockfile false`) barely touch this repository.
+
+The upgrade is the riskiest of the toolchain changes, so it stays apart from 01 and from the Node bump ([04](04-bump-node-to-the-current-26-lts-release.md)).
 
 ## Acceptance criteria
 
-To be confirmed at triage. At least:
-
-- [ ] The chosen major and release, and the reason, are recorded in the PR.
-- [ ] The pin-equality test from 01 passes with `packageManager` moved.
+- [ ] `mise.toml`, `mise.lock` and `packageManager` pin the same pnpm 12 release, and the pin-equality test from 01 passes.
 - [ ] `mise.lock` has a pnpm entry for all four platforms, and the release workflow's dry run passes on `macos-15-intel`.
+- [ ] `pnpm-lock.yaml` is regenerated by the pinned pnpm, and `pnpm install --frozen-lockfile` passes in every CI job and in the Cloudflare Workers Builds preview on the PR.
+- [ ] `package.json` has no `pnpm` field, and `.npmrc` holds no pnpm setting other than auth or registry settings, or is removed.
+- [ ] `pnpm-workspace.yaml` holds `autoInstallPeers`, `strictPeerDependencies`, `engineStrict`, the vite override, the `@ladle/react` patch and `allowBuilds`, and an install reports no unknown setting and no unlisted install script.
+- [ ] After install, the vite override still applies and the `@ladle/react` patch is applied. The PR says how this was checked.
+- [ ] `pnpm install` on a Node older than `engines.node` still fails. The PR says how this was checked.
+- [ ] The PR records the chosen release, and that it ships both `darwin` binaries.
+- [ ] No file in the repository still names pnpm 9 as the version to install.
 - [ ] `CI passed` is green.
+
+## Out of scope
+
+- The Node version: [04](04-bump-node-to-the-current-26-lts-release.md).
+- The new features in pnpm 12 (`globalShims`, `pnpm shim`, `remoteSideEffectsCache`), and `minimumReleaseAge` or other supply-chain settings. Turning any of these on is a separate decision.
+
+## Comments
+
+> _This was generated by AI during triage._
+
+Triaged with the maintainer on 2026-11-30. They chose pnpm 12 over 10. The brief above records that decision and the migration it implies. Sources: the [v11.0.0](https://github.com/pnpm/pnpm/releases/tag/v11.0.0) and [v12.0.0](https://github.com/pnpm/pnpm/releases/tag/v12.0.0) release notes, `npm view pnpm dist-tags` and each release's `engines.node` (10: `>=18.12`, 11: `>=22.13`, 12: `>=18`), and the GitHub release files of v10.34.9 (`macos-arm64`, `macos-x64`), v11.29.0 (`darwin-arm64` only) and v12.23.0 (`darwin-arm64`, `darwin-x64`). This triage added the `allowBuilds` list, the moves into `pnpm-workspace.yaml` and the `engineStrict` follow-up for 03, none of which the first draft of the ticket named.
