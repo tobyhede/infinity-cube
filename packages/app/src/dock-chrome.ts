@@ -13,7 +13,7 @@ import type { Space } from '@project/graph';
 import type { ObserverErrorReporter, SpaceSessionState } from '@project/persistence';
 import { FALLBACK_GRAPH_COLOR, type EntityActionGroup } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { authoringRefusalMessage } from './authoring-refusal';
 import { dockExitOutcome } from './dock-exit-outcome';
 import type { BrowserLocation } from './browser-location';
 import type { PendingCanvasProjection } from './canvas-projection';
@@ -237,7 +237,7 @@ export function useDockChrome(
       // No id: the Edit writes `document.title` on the session this
       // composition is closed over, which is the Space the Dock draws.
       const result = authoring.complete(CANVAS, { kind: 'renamed-space', title });
-      return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+      return authoringRefusalMessage(result);
     },
     [authoring],
   );

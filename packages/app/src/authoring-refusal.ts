@@ -10,7 +10,7 @@ import {
   type SpaceSessionState,
 } from '@project/persistence';
 import type { ConnectionResult } from './connection-completion';
-import type { AuthoringRefusal, StoredSpaceRefusal } from './space-authoring';
+import type { AuthoringRefusal, AuthoringResult, StoredSpaceRefusal } from './space-authoring';
 import type {
   SpaceResourceRefusal,
   SpaceResourceTargetUnavailableReason,
@@ -490,3 +490,7 @@ export const describeAssetRefusal = (code: AssetRefusalCode): string => {
       return 'This file is not stored here.';
   }
 };
+
+export function authoringRefusalMessage(result: AuthoringResult): string | null {
+  return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+}

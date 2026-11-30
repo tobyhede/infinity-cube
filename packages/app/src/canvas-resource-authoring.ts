@@ -20,7 +20,7 @@ import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { usePluginAssets, type EntityActionGroup } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { authoringRefusalMessage } from './authoring-refusal';
 import type { ResourceResize } from './render-adapter';
 import type { SurfaceAuthoring } from './space-authoring';
 import { useOpenSpaces } from './open-spaces-context';
@@ -278,7 +278,7 @@ export function useCanvasResourceAuthoring({
       );
       if (planned.kind === 'invalid') return planned.message;
       const result = authoring.complete(planned.completion);
-      return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+      return authoringRefusalMessage(result);
     },
     [authoring, spaceSession],
   );
