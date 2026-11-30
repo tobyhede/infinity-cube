@@ -8,7 +8,9 @@
 //! [`SQLITE`] and [`POSTGRES`] are otherwise read only by test setup, which
 //! leaves a database as the command would. It is a crate of its own so that
 //! only the CLI builds it into what it ships: `host` and the desktop shell
-//! depend on it for test setup alone, and compile no `sqlx` macro.
+//! depend on it for test setup alone, and built on their own compile no
+//! `sqlx` macro. A build that also selects the CLI, as a workspace build
+//! does, unifies their `sqlx` features, so it compiles the macros for all.
 //!
 //! A database holding tables but no `_sqlx_migrations`, as one Prisma Next
 //! migrated does, is refused: nothing adopts it, since applying every

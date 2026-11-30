@@ -117,8 +117,6 @@ async fn administer() -> PgConnection {
     PgConnection::connect(server().as_str()).await.unwrap()
 }
 
-/// The template's name: one per set of migrations, so a changed migration
-/// gets a fresh template.
 /// PostgreSQL's `object_in_use` (55006), which two clones of one template
 /// at the same moment can meet.
 fn is_object_in_use(error: &sqlx::Error) -> bool {
@@ -128,6 +126,8 @@ fn is_object_in_use(error: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "55006")
 }
 
+/// The template's name: one per set of migrations, so a changed migration
+/// gets a fresh template.
 fn template_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
