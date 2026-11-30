@@ -1,3 +1,4 @@
+import { authoredPointInEmbeddedWindow } from '../embedded-window-geometry';
 import { pointInEmbeddedWindow } from '../embedded-window-hit-test';
 import { ChromeContinuation } from './ChromeContinuation';
 import { GraphIcon } from '@project/ui';
@@ -359,10 +360,13 @@ export function EmbeddedMapAuthoring({
         return parsed?.parentId === parentId ? parsed.resourceId : undefined;
       },
       toMap: (point) =>
-        authoredFromDrawn(
-          { x: point.x - absoluteX, y: point.y - absoluteY },
-          framingOffset,
-          drawnFraming.zoom,
+        authoredPointInEmbeddedWindow(
+          point,
+          { x: absoluteX, y: absoluteY },
+          {
+            offset: framingOffset,
+            zoom: drawnFraming.zoom,
+          },
         ),
       dropTargetOf: (element, point) => {
         if (
@@ -409,11 +413,7 @@ export function EmbeddedMapAuthoring({
       entry,
       placement,
       toAuthored: (point) =>
-        authoredFromDrawn(
-          { x: point.x - absoluteX, y: point.y - absoluteY },
-          drawnFraming.offset,
-          drawnFraming.zoom,
-        ),
+        authoredPointInEmbeddedWindow(point, { x: absoluteX, y: absoluteY }, drawnFraming),
       surface: composition,
       edgeSurface,
       availability,

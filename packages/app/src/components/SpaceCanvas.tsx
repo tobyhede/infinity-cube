@@ -1,3 +1,4 @@
+import { embeddedWindowRect } from '../embedded-window-geometry';
 import { topmostEmbeddedWindow } from '../embedded-window-hit-test';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
@@ -1877,10 +1878,7 @@ export function SpaceCanvas({
                 clipPathUnits="userSpaceOnUse"
               >
                 <rect
-                  x={absolute.x + bounds.left}
-                  y={absolute.y + bounds.top}
-                  width={Math.max(0, bounds.right - bounds.left)}
-                  height={Math.max(0, bounds.bottom - bounds.top)}
+                  {...embeddedWindowRect(absolute, bounds)}
                   // The window leans with the Resource it is cut out of. Written as
                   // SVG's own `rotate(angle cx cy)`, which carries its centre and
                   // so needs none of the `transform-box` reasoning the Edge layer
