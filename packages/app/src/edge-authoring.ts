@@ -769,3 +769,10 @@ export function createEdgeAuthoring({
     },
   };
 }
+
+export function edgeGestureAction(
+  from: ResourceId | undefined,
+  to: ResourceId | undefined,
+): Extract<EdgeProposal, { readonly kind: 'connect' }> | null {
+  return from === undefined || to === undefined ? null : { kind: 'connect', from, to };
+}

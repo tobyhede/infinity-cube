@@ -79,7 +79,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/cameras.tsx': { branch: 1 },
     'packages/app/src/components/command-dock-shared.ts': { branch: 1 },
     'packages/app/src/dock-chrome.ts': { branch: 5 },
-    'packages/app/src/edge-authoring-react.tsx': { branch: 24 },
+    'packages/app/src/edge-authoring-react.tsx': { branch: 23 },
     'packages/app/src/embedded-editor-camera.ts': { calculation: 24, branch: 3, 'render write': 1 },
     'packages/app/src/keep-editor-in-view.ts': { branch: 2, calculation: 2 },
     'packages/app/src/key-dispatcher.ts': { branch: 1 },

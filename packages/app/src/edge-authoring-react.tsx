@@ -33,6 +33,7 @@ import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from './edge-d
 import { describeAuthoringRefusal } from './authoring-refusal';
 import {
   dropTarget,
+  edgeGestureAction,
   newResourceDrop,
   type ElementDropTarget,
   type EdgeAuthoring,
@@ -302,10 +303,12 @@ export function useEdgeAuthoring({
 
   /** Whether the drag currently under the pointer may be released here. */
   const isValidConnection = useCallback<IsValidConnection>((connection) => {
-    const from = latest.current.drawing.resourceOf(connection.source);
-    const to = latest.current.drawing.resourceOf(connection.target);
-    if (from === undefined || to === undefined) return false;
-    return latest.current.authoring.accepts({ kind: 'connect', from, to });
+    const drawing = latest.current.drawing;
+    const action = edgeGestureAction(
+      drawing.resourceOf(connection.source),
+      drawing.resourceOf(connection.target),
+    );
+    return action !== null && latest.current.authoring.accepts(action);
   }, []);
 
   const handleConnectStart = useCallback<OnConnectStart>((event, params) => {
@@ -317,10 +320,13 @@ export function useEdgeAuthoring({
   }, []);
 
   const handleConnect = useCallback<OnConnect>((connection) => {
-    const from = latest.current.drawing.resourceOf(connection.source);
-    const to = latest.current.drawing.resourceOf(connection.target);
-    if (from === undefined || to === undefined) return;
-    latest.current.authoring.connect(from, to, latest.current.projectedNodes);
+    const drawing = latest.current.drawing;
+    const action = edgeGestureAction(
+      drawing.resourceOf(connection.source),
+      drawing.resourceOf(connection.target),
+    );
+    if (action === null) return;
+    latest.current.authoring.connect(action.from, action.to, latest.current.projectedNodes);
   }, []);
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
