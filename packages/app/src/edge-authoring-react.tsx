@@ -28,6 +28,7 @@ import {
   ConnectionTargetProximityProvider,
   ROUTED_EDGE_TYPE,
 } from '@project/react-flow-adapter';
+import { activeEdgeDraft, edgeControlState } from './edge-control-state';
 import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from './edge-decoration';
 import { describeAuthoringRefusal } from './authoring-refusal';
 import {
@@ -550,7 +551,7 @@ export function useEdgeAuthoring({
   // **Every Edge surface is gated on `enabled`, not on the draft alone.** The
   // module cancels a draft the moment authoring is withdrawn, but that lands on
   // a notification and this renders before it.
-  const draft = enabled ? state.draft : null;
+  const draft = activeEdgeDraft(enabled, state.draft);
 
   // `editingTitle` is derived *inside* the memo: outside it, a fresh object each
   // render would defeat the memo and re-render every Edge. `hovered` is gated on
@@ -559,9 +560,8 @@ export function useEdgeAuthoring({
     () => ({
       forEdge: (edgeId): EdgeAuthoringCommands => commandsByEdge?.get(edgeId) ?? commands,
       activeGraphId,
-      editingTitle: draft?.kind === 'title' ? { graphId: draft.graphId, edge: draft.edge } : null,
+      ...edgeControlState(enabled, draft, hovered),
       refusal: state.refusal,
-      hovered: enabled ? hovered : null,
       hover,
       unhover,
       resourceName,
