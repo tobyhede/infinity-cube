@@ -31,7 +31,9 @@
 # installed (`mise install` is one way; the script does not need mise), and
 # rustup, which installs the toolchain `rust-toolchain.toml` pins on first use.
 # It reads the Node version from `.node-version`, which a unit test holds equal
-# to `mise.toml`, so it needs no TOML parser.
+# to `mise.toml`, so it needs no TOML parser. It stops on a Node older than
+# that, which `pnpm install` would refuse (`engine-strict=true` in `.npmrc`),
+# and only warns on a newer one.
 # `INFINITY_CUBE_COMMIT` names the commit `--version` reports (default: the
 # checkout's HEAD), and `GITHUB_REPOSITORY` the repository the packed README
 # installs from (default: tobyhede/infinity-cube).
@@ -51,6 +53,37 @@ fail() {
 	exit 1
 }
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is not on PATH; $2"; }
+
+# The numbers of version $1 (`X[.Y[.Z]]`), as `X Y Z`, missing ones 0; it
+# fails when $1 is not such a version.
+version_numbers() {
+	case "$1" in
+	'' | *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;;
+	esac
+	printf '%s\n' "$1" | awk -F. '{ print $1 + 0, $2 + 0, $3 + 0 }'
+}
+
+# Whether Node version $1 is older than $2, as `engines.node` (`>=`) and
+# scripts/require-pinned-node.ts compare: a `+build` suffix is ignored, and a
+# pre-release (`-rc.1`, `-nightly…`) is older than the release of its numbers.
+# A running version that cannot be read counts as older.
+node_is_older() {
+	have="${1%%+*}"
+	want="${2%%+*}"
+	have_pre=0
+	case "$have" in *-*) have_pre=1 have="${have%%-*}" ;; esac
+	want_pre=0
+	case "$want" in *-*) want_pre=1 want="${want%%-*}" ;; esac
+	want_numbers="$(version_numbers "$want")" ||
+		fail ".node-version must name a Node version such as 26.8.1, but it reads '$2'"
+	have_numbers="$(version_numbers "$have")" || return 0
+	# shellcheck disable=SC2086 # split into the three numbers
+	set -- $have_numbers $want_numbers
+	[ "$1" -ne "$4" ] && { [ "$1" -lt "$4" ]; return; }
+	[ "$2" -ne "$5" ] && { [ "$2" -lt "$5" ]; return; }
+	[ "$3" -ne "$6" ] && { [ "$3" -lt "$6" ]; return; }
+	[ "$have_pre" -gt "$want_pre" ]
+}
 
 default_target() {
 	arch="$(uname -m)"
@@ -145,7 +178,9 @@ case "$target" in
 esac
 
 running_node="$(node --version)"
-if [ "${running_node#v}" != "$wanted_node" ]; then
+if node_is_older "${running_node#v}" "$wanted_node"; then
+	fail "Node is $running_node, but mise.toml pins $wanted_node (read from .node-version), and pnpm refuses an older Node; install the pinned Node, with mise install or otherwise"
+elif [ "${running_node#v}" != "$wanted_node" ]; then
 	say "release/build.sh: Node is $running_node; mise.toml pins $wanted_node, which CI uses" >&2
 fi
 

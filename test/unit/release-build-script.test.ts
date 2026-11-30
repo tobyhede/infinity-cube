@@ -145,7 +145,11 @@ describe('release/build.sh --desktop', () => {
   });
 });
 
-async function cliBuild(mainBuild: boolean) {
+async function cliRun(
+  mainBuild: boolean,
+  pinnedNode = process.version.slice(1),
+  pnpmRefusesNode = false,
+) {
   const version = /^version = "([^"]+)"$/m.exec(await readFile(manifest, 'utf8'))?.[1];
   if (!version) throw new Error('Cargo.toml does not declare a release version');
 
@@ -165,13 +169,20 @@ async function cliBuild(mainBuild: boolean) {
     copyFile(join(release, 'build.sh'), join(scripts, 'build.sh')),
     copyFile(join(release, 'README.md'), join(scripts, 'README.md')),
     copyFile(manifest, join(root, 'Cargo.toml')),
-    writeFile(join(root, '.node-version'), process.version.slice(1)),
+    writeFile(join(root, '.node-version'), pinnedNode),
     writeFile(join(root, 'LICENSE-MIT'), 'MIT license'),
     writeFile(join(root, 'LICENSE-APACHE'), 'Apache license'),
     writeFile(join(binary, 'infinity-cube'), 'built CLI binary'),
     executable(tools, 'uname', 'case "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; esac'),
     executable(tools, 'sysctl', 'exit 1'),
-    executable(tools, 'pnpm', 'exit 0'),
+    // As pnpm does under `engine-strict` when Node is older than the pin.
+    executable(
+      tools,
+      'pnpm',
+      pnpmRefusesNode
+        ? 'if [ "$1" = install ]; then echo ERR_PNPM_UNSUPPORTED_ENGINE >&2; exit 1; fi'
+        : 'exit 0',
+    ),
     executable(tools, 'cargo', 'exit 0'),
     executable(tools, 'rustup', 'exit 0'),
   ]);
@@ -187,6 +198,11 @@ async function cliBuild(mainBuild: boolean) {
       INFINITY_CUBE_MAIN_BUILD: mainBuild ? '1' : '',
     },
   });
+  return { run, out, version, packedName };
+}
+
+async function cliBuild(mainBuild: boolean) {
+  const { run, out, version, packedName } = await cliRun(mainBuild);
   expect(run.status, run.stderr).toBe(0);
   const unpack = spawnSync(
     'tar',
@@ -211,6 +227,33 @@ describe('release/build.sh CLI archive README', () => {
     expect(readme).not.toContain('releases/download/');
     expect(readme).toContain('./infinity-cube init my-space');
     expect(readme).toContain('./infinity-cube run my-space');
+  });
+});
+
+// With `engine-strict=true` in `.npmrc`, pnpm refuses a Node older than
+// `engines.node`, so build.sh stops there itself, naming both versions; a newer
+// Node still only warns.
+describe('release/build.sh Node version', () => {
+  const running = process.version.slice(1);
+  const [major = '0'] = running.split('.');
+
+  it('fails with its own message on a Node older than .node-version', async () => {
+    const pinned = `${Number(major) + 1}.0.0`;
+    const { run, out } = await cliRun(false, pinned, true);
+
+    expect(run.status, run.stdout).toBe(1);
+    expect(run.stderr).toContain('release/build.sh:');
+    expect(run.stderr).toContain(running);
+    expect(run.stderr).toContain(pinned);
+    expect(run.stderr).not.toContain('ERR_PNPM_UNSUPPORTED_ENGINE');
+    expect(await readdir(out)).toEqual([]);
+  });
+
+  it('warns and builds on a Node newer than .node-version', async () => {
+    const { run } = await cliRun(false, '1.0.0');
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain(`Node is v${running}; mise.toml pins 1.0.0`);
   });
 });
 
