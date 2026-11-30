@@ -113,3 +113,7 @@ export const presentingKeyAnswer = (command: PresentingCommand): KeyAnswer => ({
     return true;
   },
 });
+
+export function presentingKeyAnswers(traversal: TraversalCommands): readonly KeyAnswer[] {
+  return presentingCommands(traversal).map(presentingKeyAnswer);
+}
