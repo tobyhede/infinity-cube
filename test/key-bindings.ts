@@ -171,7 +171,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     behaviour: 'cancel the title edit and restore surface focus',
   },
   {
-    module: 'packages/app/src/edge-authoring-react.tsx',
+    module: 'packages/app/src/edge-gesture-action.ts',
     sourceKey: 'Alt',
     occurrence: 1,
     key: 'Alt',
