@@ -54,35 +54,51 @@ fail() {
 }
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is not on PATH; $2"; }
 
-# The numbers of version $1 (`X[.Y[.Z]]`), as `X Y Z`, missing ones 0; it
-# fails when $1 is not such a version.
-version_numbers() {
-	case "$1" in
-	'' | *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;;
-	esac
-	printf '%s\n' "$1" | awk -F. '{ print $1 + 0, $2 + 0, $3 + 0 }'
+trim_version() {
+	text="${1#"${1%%[![:space:]]*}"}"
+	say "${text%"${text##*[![:space:]]}"}"
 }
 
-# Whether Node version $1 is older than $2, as `engines.node` (`>=`) and
-# scripts/require-pinned-node.ts compare: a `+build` suffix is ignored, and a
-# pre-release (`-rc.1`, `-nightly…`) is older than the release of its numbers.
-# A running version that cannot be read counts as older.
-node_is_older() {
-	have="${1%%+*}"
-	want="${2%%+*}"
+# Print `X Y Z` for a release, with missing components set to zero. Limit each
+# component to nine digits so awk and the shell compare the integers exactly.
+version_numbers() {
+	case "$1" in *[[:space:]]*) return 1 ;; esac
+	numbers="${1%%+*}"
+	case "$numbers" in
+	'' | *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;;
+	esac
+	printf '%s\n' "$numbers" | awk -F. '{
+		if (length($1) > 9 || length($2) > 9 || length($3) > 9) exit 1
+		printf "%d %d %d\n", $1, $2, $3
+	}'
+}
+
+# The pin must be a release. Ignore build metadata and compare the numbers
+# first. A pre-release with the same numbers as the pin counts as older.
+node_version_order() {
+	have="${1#v}"
+	want="${2#v}"
+	want_numbers="$(version_numbers "$want")" ||
+		fail ".node-version must name a stable Node version such as 26.8.1, but it reads '$2'"
+
+	case "$have" in *[[:space:]]*) say older; return ;; esac
+	have="${have%%+*}"
 	have_pre=0
 	case "$have" in *-*) have_pre=1 have="${have%%-*}" ;; esac
-	want_pre=0
-	case "$want" in *-*) want_pre=1 want="${want%%-*}" ;; esac
-	want_numbers="$(version_numbers "$want")" ||
-		fail ".node-version must name a Node version such as 26.8.1, but it reads '$2'"
-	have_numbers="$(version_numbers "$have")" || return 0
+	have_numbers="$(version_numbers "$have")" || { say older; return; }
 	# shellcheck disable=SC2086 # split into the three numbers
 	set -- $have_numbers $want_numbers
-	[ "$1" -ne "$4" ] && { [ "$1" -lt "$4" ]; return; }
-	[ "$2" -ne "$5" ] && { [ "$2" -lt "$5" ]; return; }
-	[ "$3" -ne "$6" ] && { [ "$3" -lt "$6" ]; return; }
-	[ "$have_pre" -gt "$want_pre" ]
+	for want_number in "$4" "$5" "$6"; do
+		if [ "$1" -lt "$want_number" ]; then
+			say older
+			return
+		elif [ "$1" -gt "$want_number" ]; then
+			say newer
+			return
+		fi
+		shift
+	done
+	if [ "$have_pre" = 1 ]; then say older; else say same; fi
 }
 
 default_target() {
@@ -168,6 +184,7 @@ out="$(cd "$out" && pwd)"
 cd "$root"
 
 wanted_node="$(cat .node-version)"
+wanted_node="$(trim_version "$wanted_node")"
 need node "install the Node version mise.toml pins ($wanted_node), with mise install or otherwise"
 need pnpm "install the pnpm version mise.toml pins, with mise install or otherwise"
 need cargo "install rustup from https://rustup.rs"
@@ -178,11 +195,16 @@ case "$target" in
 esac
 
 running_node="$(node --version)"
-if node_is_older "${running_node#v}" "$wanted_node"; then
+running_node="$(trim_version "$running_node")"
+node_order="$(node_version_order "$running_node" "$wanted_node")"
+case "$node_order" in
+older)
 	fail "Node is $running_node, but mise.toml pins $wanted_node (read from .node-version), and pnpm refuses an older Node; install the pinned Node, with mise install or otherwise"
-elif [ "${running_node#v}" != "$wanted_node" ]; then
+	;;
+newer)
 	say "release/build.sh: Node is $running_node; mise.toml pins $wanted_node, which CI uses" >&2
-fi
+	;;
+esac
 
 version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
 [ -n "$version" ] || fail "no version in Cargo.toml's [workspace.package]"

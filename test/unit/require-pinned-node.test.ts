@@ -41,18 +41,17 @@ describe('pinnedNodeFailure', () => {
     expect(pinnedNodeFailure('9.0.0', '26.8.1')).not.toBeNull();
   });
 
-  it('reads a pin written with a leading v and a trailing newline', () => {
-    expect(pinnedNodeFailure('26.8.0', 'v26.8.1\n')).not.toBeNull();
-    expect(pinnedNodeFailure('26.8.1', 'v26.8.1\n')).toBeNull();
+  it('reads a pin written with a leading v and surrounding whitespace', () => {
+    expect(pinnedNodeFailure('26.8.0', ' v26.8.1 \r\n')).not.toBeNull();
+    expect(pinnedNodeFailure('26.8.1', ' v26.8.1 \r\n')).toBeNull();
   });
 
-  it('reads a running Node with a pre-release or build suffix by its numbers', () => {
+  it('compares a running pre-release by its numbers before its suffix', () => {
     expect(pinnedNodeFailure('27.0.0-nightly20261130abcdef', '26.8.1')).toBeNull();
     expect(pinnedNodeFailure('26.8.0-rc.1', '26.8.1')).not.toBeNull();
   });
 
-  // Semver ranks a pre-release below its release, so `engines.node` (`>=`) refuses it.
-  it('refuses a pre-release of the pinned version, as engines.node does', () => {
+  it('refuses a pre-release with the same numbers as the pin', () => {
     expect(pinnedNodeFailure('26.13.1-rc.1', '26.13.1')).not.toBeNull();
     expect(pinnedNodeFailure('26.8.1-nightly20261130abcdef', '26.8.1')).not.toBeNull();
   });
@@ -75,6 +74,17 @@ describe('pinnedNodeFailure', () => {
   it('refuses a pin it cannot read as a version, naming the file', () => {
     expect(() => pinnedNodeFailure('26.8.1', 'lts/*')).toThrow(/\.node-version.*lts\/\*/);
     expect(() => pinnedNodeFailure('26.8.1', '')).toThrow(/\.node-version/);
+  });
+
+  it.each([
+    ['a pre-release pin', '26.13.1-rc.2', '26.13.1-rc.1'],
+    ['a pin with an oversized component', '9007199254740993.0.0', '9007199254740992.0.0'],
+  ])('rejects %s', (_case, pinned, running) => {
+    expect(() => pinnedNodeFailure(running, pinned)).toThrow(/\.node-version/);
+  });
+
+  it('rejects a running Node with an oversized component', () => {
+    expect(pinnedNodeFailure('9007199254740992.0.0', '26.13.1')).not.toBeNull();
   });
 });
 
@@ -110,8 +120,8 @@ describe('scripts/check-pinned-node', () => {
 
 /*
  * The configs are the one place every Vitest and Playwright run passes through,
- * including the runs `engine-strict` does not reach (docs/agents/build-tooling.md
- * records which commands pnpm checked, and with which versions). Each config's first
+ * including the runs `engine-strict` does not reach (see the measurement linked
+ * from docs/agents/build-tooling.md). Each config's first
  * import is `scripts/check-pinned-node`, which runs the check as it loads, so a
  * wrong Node fails before any other module the config imports is evaluated. A
  * config added without that import, or with it after another, fails here.
