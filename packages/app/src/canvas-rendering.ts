@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { GraphId, ResourceId } from '@project/core';
 import type { Placement } from '@project/graph';
-import { canvasContent, type CanvasContent } from './canvas-content';
+import { canvasContent, projectReadyCanvas, type CanvasContent } from './canvas-content';
 import type { EditorDrawing } from './editor-drawing';
 import type { CanvasNodesAndEdges, PendingCanvasProjection } from './canvas-projection';
 import { usePlacementRendering } from './placement-rendering';
@@ -88,16 +88,9 @@ export function useCanvasRendering(
     projection.strategyGraph,
     resizeDraft?.placement ?? drawnPlacement,
   );
-  const laidOut = placement.kind === 'ready' ? placement.strategyGraph : null;
   const projected = useMemo(
-    () =>
-      laidOut === null
-        ? null
-        : projection.project(laidOut, {
-            activeGraphId,
-            selectedResourceId,
-          }),
-    [projection, laidOut, activeGraphId, selectedResourceId],
+    () => projectReadyCanvas(placement, projection, { activeGraphId, selectedResourceId }),
+    [placement, projection, activeGraphId, selectedResourceId],
   );
   useEffect(() => {
     if (projected) syncProjection(projected.nodes, projected.edges);
