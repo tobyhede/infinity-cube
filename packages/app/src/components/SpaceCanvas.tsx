@@ -1,3 +1,4 @@
+import { topmostEmbeddedWindow } from '../embedded-window-hit-test';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
 import { drawnDropRefusal, surfaceAvailability, withSurfacePolicy } from '../map-surface-policy';
@@ -750,15 +751,7 @@ export function SpaceCanvas({
 
   const embeddingAt = useCallback(
     (point: { readonly x: number; readonly y: number }) =>
-      [...embeddedRequests]
-        .reverse()
-        .find(
-          ({ absolute, bounds }) =>
-            point.x >= absolute.x + bounds.left &&
-            point.x <= absolute.x + bounds.right &&
-            point.y >= absolute.y + bounds.top &&
-            point.y <= absolute.y + bounds.bottom,
-        ),
+      topmostEmbeddedWindow(embeddedRequests, point),
     [embeddedRequests],
   );
 

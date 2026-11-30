@@ -66,7 +66,7 @@ For state transitions, return the previous object when nothing changes. Direct u
 
 | Surface | Decisions to move out | Pure function boundary |
 | --- | --- | --- |
-| SpaceCanvas and EmbeddedMapAuthoring | Inclusive hit test for an embedded window. SpaceCanvas also chooses the first match in reverse draw order. | `pointInEmbeddedWindow(point, absolute origin, bounds)` → boolean. Keep search order at the caller. |
+| SpaceCanvas and EmbeddedMapAuthoring | Inclusive hit test for an embedded window. SpaceCanvas also chooses the first match in reverse draw order. | `pointInEmbeddedWindow(point, absolute origin, bounds)` → boolean. `topmostEmbeddedWindow(windows, point)` → last matching window or undefined. |
 | SpaceCanvas | Clip geometry, file drop/paste routing, framing gestures, viewport-dependent placement and stale gesture handling. | Clip rect from origin and bounds. Drop decision from DOM target facts, embedding and Availability. Framing transition from previous gesture and event coordinates. Keep editor-camera paths out of scope. |
 | EmbeddedMapAuthoring | Translates pointer coordinates and chooses gesture routes and editor draft handling. | Embedded pointer facts from coordinates and authored camera. Move gesture/draft decisions into shared pure transitions when they match the root surface. |
 | ResourceNode | Resize geometry and overlay coordinates. | Resize decision from pointer, initial/current rect, zoom and limits → draft or no change. |

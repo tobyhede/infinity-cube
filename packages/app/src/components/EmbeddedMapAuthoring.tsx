@@ -1,3 +1,4 @@
+import { pointInEmbeddedWindow } from '../embedded-window-hit-test';
 import { ChromeContinuation } from './ChromeContinuation';
 import { GraphIcon } from '@project/ui';
 import { ResourceConnect, type Connecting } from './ResourceConnect';
@@ -364,12 +365,13 @@ export function EmbeddedMapAuthoring({
           drawnFraming.zoom,
         ),
       dropTargetOf: (element, point) => {
-        const within =
-          point.x >= absoluteX + left &&
-          point.x <= absoluteX + right &&
-          point.y >= absoluteY + top &&
-          point.y <= absoluteY + bottom;
-        if (!within) return 'off-canvas';
+        if (
+          !pointInEmbeddedWindow(point, {
+            absolute: { x: absoluteX, y: absoluteY },
+            bounds: { left, right, top, bottom },
+          })
+        )
+          return 'off-canvas';
         const under = element?.closest<HTMLElement>('.react-flow__node[data-id]')?.dataset['id'];
         if (under === undefined || under === parentId) return 'empty-canvas';
         return parseEmbeddedNodeId(under)?.parentId === parentId ? 'resource' : 'off-canvas';

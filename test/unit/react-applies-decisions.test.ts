@@ -57,7 +57,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/EmbeddedMapAuthoring.tsx': {
       branch: 15,
       'render write': 2,
-      calculation: 14,
+      calculation: 6,
     },
     'packages/app/src/components/FullView.tsx': { branch: 1 },
     'packages/app/src/components/GitHubLocationForm.tsx': { branch: 2 },
@@ -82,7 +82,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/SpaceCanvas.tsx': {
       branch: 136,
       'render write': 5,
-      calculation: 22,
+      calculation: 14,
     },
     'packages/app/src/components/StagedResource.tsx': { branch: 1 },
     'packages/app/src/components/StartPage.tsx': { branch: 21 },
