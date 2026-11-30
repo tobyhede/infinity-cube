@@ -14,13 +14,13 @@ Node was pinned in `.node-version` and `engines.node`, and pnpm in `packageManag
 - **Commands with no `package.json` script are mise tasks**: `migrate`, which takes `postgres` or `sqlite` and runs `infinity-cube migrate --store` (ADR 0174), the `rust` job's four Rust checks, and the HTTP conformance run against the Rust CLI. A command with a script stays a script, `verify` among them, and no task repeats one.
 - **CI and release jobs get Node and pnpm through `jdx/mise-action`**, pinned by commit, with the mise version pinned in each workflow's `MISE_VERSION`. The pnpm store is cached by `actions/cache`, keyed on the lockfile. The release jobs turn `mise-action`'s cache off, as its README advises for jobs that publish artifacts.
 - **The two Playwright container jobs, `e2e` and `ladle-mount`, keep `actions/setup-node` and `pnpm/action-setup`**, as ADR 0071 decides. `setup-node` v7.1.0 and later reads `node-version-file: mise.toml`.
-- **A contributor puts mise's shims directory on `PATH` in a file every shell reads**, interactive or not: `~/.zshenv` in zsh, the file `$BASH_ENV` names in bash. A shim runs the version `mise.toml` pins, so every agent that runs a shell gets the pinned tools with no hook.
+- **Contributors put mise's shims first on `PATH`** so both interactive and non-interactive shells find the versions that `mise.toml` pins. [Set up mise shims](../../AGENTS.md#set-up-mise-shims) covers zsh and bash startup order, macOS login files, and nvm.
 - **`release/build.sh` and the install script do not need mise.** A person who builds needs only the pinned tools, however installed; a tester who installs a preview build needs nothing.
 - **Rust stays pinned by `rust-toolchain.toml`** (ADR 0179), which rustup and cargo read wherever they run, under mise too. `mise.toml` does not pin a second Rust version.
 
 ## Why
 
-One tool both pins the toolchains and runs the tasks, for a person, an agent and CI alike, so the version a laptop runs and the version CI runs come from one file. Shims work in any shell that reads `~/.zshenv` or `$BASH_ENV`, which covers non-interactive agent shells, where `mise activate` in an interactive rc file does not run. The lock makes every runner download the same bytes, checked.
+Mise pins the toolchains and runs the tasks. Contributors, agents, and CI use the same version pins. Shims work in non-interactive agent shells when the shell starts with the documented setup. Those shells do not run `mise activate` from an interactive rc file. The lock makes every runner download the same bytes, checked.
 
 ## Rejected
 

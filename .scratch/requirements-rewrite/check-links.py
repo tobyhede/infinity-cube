@@ -3,7 +3,9 @@
 
 Checks every relative Markdown link, and its #anchor when it has one, in the
 tracked Markdown under docs/, .agents/skills/ and plugins/, and in AGENTS.md,
-CONTEXT.md, README.md and CLAUDE.md. ADR bodies (docs/adr/NNNN-*.md and
+CONTEXT.md, README.md, CLAUDE.md and the desktop README. For published
+InfinityCube skills, check GitHub links to AGENTS.md headings against this
+checkout. ADR bodies (docs/adr/NNNN-*.md and
 docs/adr/superseded/) are skipped: they are append-only history and are not
 rewritten to repair a link. The archived guides under docs/adr/archive/ are
 byte-identical copies of the guides they replaced, moved two levels down, so
@@ -23,10 +25,16 @@ import sys
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", nargs="?", default=".")
-parser.add_argument("--agent-docs", action="store_true", help="Check only AGENTS.md and docs/agents/")
+parser.add_argument(
+    "--agent-docs", action="store_true",
+    help="Check AGENTS.md, docs/agents/, the setup READMEs and the published InfinityCube skills",
+)
 args = parser.parse_args()
 os.chdir(args.root)
 
+published_skills = "plugins/infinity-cube/skills/"
+github_agent_guide = "https://github.com/tobyhede/infinity-cube/blob/main/AGENTS.md#"
+setup_readmes = ("README.md", "packages/desktop/README.md")
 listed = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.md"]).decode().split("\n")
 adr_body = re.compile(r"^docs/adr/(superseded/)?\d{4}-")
 files = sorted(
@@ -34,12 +42,12 @@ files = sorted(
     for f in set(listed)
     if f
     and os.path.exists(f)
-    and (f.startswith(("docs/", ".agents/skills/", "plugins/")) or f in ("AGENTS.md", "CONTEXT.md", "README.md", "CLAUDE.md"))
+    and (f.startswith(("docs/", ".agents/skills/", "plugins/")) or f in ("AGENTS.md", "CONTEXT.md", "CLAUDE.md", *setup_readmes))
     and not adr_body.match(f)
 )
 
 if args.agent_docs:
-    files = [f for f in files if f == "AGENTS.md" or f.startswith("docs/agents/")]
+    files = [f for f in files if f in ("AGENTS.md", *setup_readmes) or f.startswith(("docs/agents/", published_skills))]
 
 anchor_cache = {}
 
@@ -121,11 +129,14 @@ broken = []
 checked = 0
 for f in files:
     for url in destinations(prose(f)):
-        if re.match(r"^[a-z][a-z0-9+.-]*:", url):
+        if f.startswith(published_skills) and url.startswith(github_agent_guide):
+            target, anchor = "AGENTS.md", url[len(github_agent_guide):]
+        elif re.match(r"^[a-z][a-z0-9+.-]*:", url):
             continue
+        else:
+            target_path, _, anchor = url.partition("#")
+            target = os.path.normpath(os.path.join(os.path.dirname(f), target_path)) if target_path else f
         checked += 1
-        target_path, _, anchor = url.partition("#")
-        target = os.path.normpath(os.path.join(os.path.dirname(f), target_path)) if target_path else f
         if not os.path.exists(target):
             broken.append((f, url, "missing file"))
             continue

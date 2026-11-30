@@ -21,7 +21,7 @@ Built in [PR #608](https://github.com/tobyhede/infinity-cube/pull/608), merged w
 Merged with two things open:
 
 - **The Claude Code session criterion was not met.** Only simulated shell checks ran. A fresh and a `--continue` session, under zsh and bash, on Linux and macOS, still need the maintainer.
-- **The shims setup has gaps** that review of #608 and of PR #599 found: interactive bash reads neither `$BASH_ENV` nor `~/.zshenv`, `~/.zshenv` comes before an nvm loaded in `~/.zshrc`, and macOS login shells reorder `PATH` after `~/.zshenv`. `AGENTS.md` on `main` covers the nvm case and says to set `BASH_ENV`, but not interactive bash or macOS. [07](07-close-the-gaps-in-the-shims-setup.md) closes them.
+- **The original shims setup had gaps.** Reviews of #608 and #599 found three cases: interactive bash, zsh with nvm, and macOS login shells. [07](07-close-the-gaps-in-the-shims-setup.md) records the fix and shell verification.
 
 Two points the brief left open, as built: the pin test requires `engines.node` to be exactly `>=` the version `mise.toml` pins (`scripts/toolchain-pins.ts`), and `release/build.sh` still reads `.node-version` while its messages name `mise.toml`.
 
