@@ -18,7 +18,7 @@ import {
   usePluginCatalog,
   type EntityActionOutcome,
 } from '@project/ui';
-import { describeAuthoringRefusal } from './authoring-refusal';
+import { placementCompletion } from './placement-completion';
 import type { OpenSpace } from './open-spaces';
 import {
   createCreationFlights,
@@ -307,19 +307,11 @@ export function useResourcePlacement(
   const addExistingResource = useCallback(
     (resourceId: ResourceId, anchor: MapPosition, focus: boolean): string | null => {
       const result = authoring.complete({ kind: 'added-resource-to-map', resourceId, anchor });
-      if (result.kind === 'refused') return describeAuthoringRefusal(result.refusal);
-      if (result.kind !== 'completed') return null;
-      adapter.getState().selectResource(resourceId);
-      // The Resource is not drawn yet — the projection carrying this Edit
-      // arrives a strategy later — so the continuation waits for it.
-      if (focus) {
-        continuation.request({
-          target: { kind: 'resource', resourceId },
-          select: false,
-          then: 'focus',
-        });
-      }
-      return null;
+      const applied = placementCompletion(result, resourceId, focus);
+      if (applied.selected !== null) adapter.getState().selectResource(applied.selected);
+      // The continuation waits until a projection draws the newly placed Resource.
+      if (applied.continuation !== null) continuation.request(applied.continuation);
+      return applied.message;
     },
     [authoring, adapter, continuation],
   );
