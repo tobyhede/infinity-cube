@@ -21,13 +21,14 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import type { Resource, ResourceId, Graph, GraphId, MapPosition } from '@project/core';
-import { shortTitle, uuidSchema } from '@project/core';
+import { uuidSchema } from '@project/core';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import {
   ConnectionEndEligibilityContext,
   ConnectionTargetProximityProvider,
   ROUTED_EDGE_TYPE,
 } from '@project/react-flow-adapter';
+import { decorateEdgeFacts, edgeGraphTitles, edgeResourceTitles } from './edge-decoration';
 import { describeAuthoringRefusal } from './authoring-refusal';
 import {
   dropTarget,
@@ -39,7 +40,6 @@ import {
 import {
   edgeSelectionOf,
   sameEdgeSubject,
-  sameSelection,
   type CanvasSelection,
   type EdgeSubject,
 } from './render-adapter';
@@ -207,6 +207,13 @@ const toolbarOf = (from: Element, edgeId: string): Element | null =>
  * line to the toolbar does not hide them.
  */
 const HOVER_RELEASE_MS = 150;
+
+function selectFocusedEdge(
+  subject: EdgeSubject | null,
+  select: (subject: EdgeSubject) => void,
+): void {
+  if (subject !== null) select(subject);
+}
 
 export function useEdgeAuthoring({
   authoring,
@@ -445,14 +452,8 @@ export function useEdgeAuthoring({
 
   // Names rather than Titles: these are read into an Edge's accessible name
   // below, and a name is one line (ADR 0083).
-  const resourceTitles = useMemo(
-    () => new Map(placedResources.map((resource) => [resource.id, shortTitle(resource.title)])),
-    [placedResources],
-  );
-  const graphTitles = useMemo(
-    () => new Map(graphs.map((graph) => [graph.id, graph.title])),
-    [graphs],
-  );
+  const resourceTitles = useMemo(() => edgeResourceTitles(placedResources), [placedResources]);
+  const graphTitles = useMemo(() => edgeGraphTitles(graphs), [graphs]);
 
   /**
    * Decorate the projected Edges with the authoring facts React Flow reads.
@@ -462,63 +463,36 @@ export function useEdgeAuthoring({
    * in the tab order would place inert stops between a keyboard author and the
    * Edges they can act on. An Edge's toolbar is entered with Enter, not Tab.
    */
-  const decorated = useMemo(
-    () =>
-      edges.map((edge): Edge => {
-        const subject = edgeSelectionOf(edge);
-        // An Edge this projection cannot name is drawn and nothing more: not
-        // selectable, not focusable, and never a deletion subject.
-        if (subject === null) {
-          return {
-            ...edge,
-            selected: false,
-            selectable: false,
-            focusable: false,
-            deletable: false,
-          };
-        }
-        const interactive = enabled && subject.graphId === activeGraphId;
-        // **Conjoined with `interactive`, not merely compared with the stored
-        // subject.** An Edge outside the Active Graph cannot remain selected
-        // (CONTEXT.md), and this Edge draws its own controls from `selected` — so
-        // reading the union alone would keep Delete live on an Edge activation
-        // has just stopped offering, for as long as the union still named it.
-        const selected = interactive && sameSelection(selection, subject);
-        return {
-          ...edge,
-          selected,
-          selectable: interactive,
-          focusable: interactive,
-          deletable: interactive,
-          ariaLabel: `Edge from ${resourceTitles.get(subject.edge.from) ?? subject.edge.from} to ${
-            resourceTitles.get(subject.edge.to) ?? subject.edge.to
-          } in ${graphTitles.get(subject.graphId) ?? 'this Graph'}`,
-          domAttributes: {
-            // React Flow does not select an Edge when it receives focus, so Tab
-            // to an Edge followed by Delete would act on whatever was selected
-            // before. This is the bridge that makes the two agree.
-            onFocus: () => {
-              if (interactive) onSelectEdge(subject);
-            },
-            onBlur: repairFocus,
-            // Captured so React Flow's handler keeps its other keys (Escape
-            // deselects); its Enter would only re-select the Edge.
-            onKeyDownCapture: interactive ? enterToolbar(edge.id) : undefined,
-          },
-        };
-      }),
-    [
-      edges,
-      activeGraphId,
-      selection,
-      enabled,
-      resourceTitles,
-      graphTitles,
-      onSelectEdge,
-      repairFocus,
-      enterToolbar,
-    ],
-  );
+  const decorated = useMemo(() => {
+    const context = { enabled, activeGraphId, selection, resourceTitles, graphTitles };
+    return edges.map((edge): Edge => {
+      const { edge: drawn, subject, focusSubject } = decorateEdgeFacts(edge, context);
+      if (subject === null) return drawn;
+      return {
+        ...drawn,
+        domAttributes: {
+          // React Flow does not select an Edge when it receives focus, so Tab
+          // to an Edge followed by Delete would act on whatever was selected
+          // before. This is the bridge that makes the two agree.
+          onFocus: () => selectFocusedEdge(focusSubject, onSelectEdge),
+          onBlur: repairFocus,
+          // Captured so React Flow's handler keeps its other keys (Escape
+          // deselects); its Enter would only re-select the Edge.
+          onKeyDownCapture: drawn.focusable ? enterToolbar(edge.id) : undefined,
+        },
+      };
+    });
+  }, [
+    edges,
+    activeGraphId,
+    selection,
+    enabled,
+    resourceTitles,
+    graphTitles,
+    onSelectEdge,
+    repairFocus,
+    enterToolbar,
+  ]);
 
   /**
    * Which Edge the pointer is over, released {@link HOVER_RELEASE_MS} after it
