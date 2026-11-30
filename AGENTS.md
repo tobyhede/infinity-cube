@@ -2,7 +2,7 @@
 
 Instructions for AI coding agents working in this repo.
 
-InfinityCube is a local prototype for organizing and exploring related ideas in a Space. People arrange Resources on Maps and use Graphs to describe relationships between them. They can also present a Graph by following its Edges.
+InfinityCube is a prototype you can run on your computer to organize ideas and explore how they fit together. In a Space, you arrange Resources, such as notes and diagrams, on a Map. Each Graph shows one set of relationships on that Map. Its Edges point from one Resource to another. You can also follow those Edges to present the Graph.
 
 ## Read before changing an area
 

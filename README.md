@@ -1,10 +1,12 @@
 # InfinityCube
 
-InfinityCube lets you arrange technical content on a Map and connect related ideas. A note, image, or diagram is a **Resource**. You choose where each Resource sits on the Map. An **Edge** points from one Resource to another. A **Graph** groups Edges on the same Map.
+Use InfinityCube to organize notes, images, and diagrams and explore how they fit together. You keep them in a **Space**. Each item is a **Resource**, and you choose where to place it on a **Map**.
 
-For example, put an architecture diagram on a Map alongside notes about the services it shows. Use one Graph to trace a request through those services. Use another to connect each service to the decisions behind its design. Both Graphs share the same Map, and each has its own colour.
+Suppose you have an architecture diagram and a note for each service it shows. Place them on the same Map. Draw an **Edge** from one service’s note to the next to show where a request goes. Those Edges form a **Graph**.
 
-A **Space** contains your Resources, Maps, and Graphs. When you open a Space from a folder, InfinityCube saves your edits there.
+On the same Map, you can use a second Graph to link each service to the decisions behind its design. Each Graph has its own colour.
+
+When you open a Space from a folder, InfinityCube saves your edits there.
 
 ## Install
 
