@@ -44,8 +44,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/CanvasMapEmbed.tsx': { branch: 3, calculation: 6 },
     'packages/app/src/components/ChromeContinuation.tsx': { branch: 11 },
     'packages/app/src/components/CommandDock.tsx': {
-      branch: 22,
-      'render write': 3,
+      branch: 19,
       calculation: 10,
     },
     'packages/app/src/components/CommandDockMapGraph.tsx': { branch: 4 },

@@ -1,3 +1,10 @@
+import {
+  dockRenameIsLive,
+  dockRenameState,
+  requestedDockRename,
+  type DockRenameState,
+  type RenameIdentities,
+} from '../dock-renaming';
 /**
  * The Command Dock: the Space's one command surface, floating over the canvas.
  *
@@ -85,7 +92,6 @@ import {
   DockRenamingContext,
   RESOURCES_DISCLOSURE_ID,
   useDockDisclosure,
-  type DockIdentity,
   type DockRenaming,
 } from './command-dock-shared';
 import { Divider } from './CommandDockParts';
@@ -98,12 +104,6 @@ import { ColorSchemeContext } from '../color-scheme';
 import './command-dock.css';
 
 /* ------------------------------------------------------------------ state */
-
-/** The one identity being renamed, and which entity it named when the rename began. */
-interface RenamingSubject {
-  readonly name: DockIdentity;
-  readonly subject: string;
-}
 
 /**
  * The bar's one rename: which name has the slot, and what the application is
@@ -154,18 +154,14 @@ function useDockRenaming(chrome: DockChrome): DockRenaming {
     Space: { subject: chrome.space.currentSpaceId, renameable: chrome.space.onRename !== null },
     Map: { subject: chrome.canvas.selected.id, renameable: chrome.canvas.onRename !== null },
     Graph: { subject: chrome.graph.active.id, renameable: chrome.graph.onRename !== null },
-  } satisfies Record<DockIdentity, { readonly subject: string; readonly renameable: boolean }>;
-
-  const [renaming, setRenaming] = useState<RenamingSubject | null>(null);
-  const [renamedUnder, setRenamedUnder] = useState(chrome.replacementEpoch);
-  if (renamedUnder !== chrome.replacementEpoch) {
-    setRenamedUnder(chrome.replacementEpoch);
-    if (renaming !== null) setRenaming(null);
-  } else if (renaming !== null && identities[renaming.name].subject !== renaming.subject) {
-    setRenaming(null);
-  }
-
-  const live = renaming !== null && identities[renaming.name].renameable;
+  } satisfies RenameIdentities;
+  const [last, setLast] = useState<DockRenameState>({
+    replacementEpoch: chrome.replacementEpoch,
+    renaming: null,
+  });
+  const next = dockRenameState(last, chrome.replacementEpoch, identities);
+  if (next !== last) setLast(next);
+  const live = dockRenameIsLive(next, identities);
   const { onRenamingChange } = chrome;
   useEffect(() => {
     if (!live) return undefined;
@@ -174,11 +170,9 @@ function useDockRenaming(chrome: DockChrome): DockRenaming {
   }, [live, onRenamingChange]);
 
   return {
-    renaming: renaming?.name ?? null,
+    renaming: next.renaming?.name ?? null,
     onRenaming: (identity) => {
-      setRenaming(
-        identity === null ? null : { name: identity, subject: identities[identity].subject },
-      );
+      setLast((current) => requestedDockRename(current, identity, identities));
     },
   };
 }
