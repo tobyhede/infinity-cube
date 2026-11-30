@@ -1,6 +1,6 @@
 import { EMPTY_ASSET_REF, uuidSchema, type Resource } from '@project/core';
 import { describe, expect, it } from 'vitest';
-import { resourcesList } from '../src/resources-list';
+import { membershipMarks, resourcesList } from '../src/resources-list';
 
 const first: Resource = {
   id: uuidSchema.parse('00000000-0000-4000-8000-000000000001'),
@@ -33,5 +33,13 @@ describe('Resources list', () => {
     expect(list.visible).toEqual([]);
     expect(list.countOf('markdown')).toBe(1);
     expect(list.countOf('spaces')).toBe(0);
+  });
+});
+
+describe('membership marks', () => {
+  it('shows all marks at the limit and counts only the overflow', () => {
+    expect(membershipMarks([], 3)).toEqual({ shown: [], hidden: null });
+    expect(membershipMarks([1, 2, 3], 3)).toEqual({ shown: [1, 2, 3], hidden: null });
+    expect(membershipMarks([1, 2, 3, 4, 5], 3)).toEqual({ shown: [1, 2, 3], hidden: 2 });
   });
 });

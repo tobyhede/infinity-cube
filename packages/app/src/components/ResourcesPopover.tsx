@@ -56,7 +56,7 @@ import {
   kindNaming,
   missingKindNaming,
 } from '@project/ui';
-import { resourcesList, type ResourcesFilter } from '../resources-list';
+import { membershipMarks, resourcesList, type ResourcesFilter } from '../resources-list';
 import './resources-popover.css';
 
 export type { ResourcesFilter } from '../resources-list';
@@ -319,39 +319,40 @@ const MAX_MARKS = 3;
  */
 function MembershipCapsules({ memberships }: { readonly memberships: readonly MapMembership[] }) {
   if (memberships.length === 0) return null;
-  const hidden = memberships.length - MAX_MARKS;
+  const maps = membershipMarks(memberships, MAX_MARKS);
   return (
     <span
       className="resources-popover__capsules ml-auto flex shrink-0 items-center gap-1"
       aria-hidden="true"
     >
-      {memberships.slice(0, MAX_MARKS).map((membership) => (
-        <Badge
-          key={membership.mapId}
-          variant="outline"
-          className="h-4 gap-0.5 bg-card px-1"
-          data-map-id={membership.mapId}
-        >
-          {membership.graphs.length === 0 ? (
-            <span
-              className="size-2 shrink-0 rounded-full ring-1 ring-muted-foreground ring-inset"
-              data-no-graph=""
-            />
-          ) : (
-            <>
-              {membership.graphs.slice(0, MAX_MARKS).map((graph) => (
-                <GraphDot key={graph.id} graph={graph} />
-              ))}
-              {membership.graphs.length > MAX_MARKS ? (
-                <span data-more-graphs="">+{membership.graphs.length - MAX_MARKS}</span>
-              ) : null}
-            </>
-          )}
-        </Badge>
-      ))}
-      {hidden > 0 ? (
+      {maps.shown.map((membership) => {
+        const graphs = membershipMarks(membership.graphs, MAX_MARKS);
+        return (
+          <Badge
+            key={membership.mapId}
+            variant="outline"
+            className="h-4 gap-0.5 bg-card px-1"
+            data-map-id={membership.mapId}
+          >
+            {membership.graphs.length === 0 ? (
+              <span
+                className="size-2 shrink-0 rounded-full ring-1 ring-muted-foreground ring-inset"
+                data-no-graph=""
+              />
+            ) : (
+              <>
+                {graphs.shown.map((graph) => (
+                  <GraphDot key={graph.id} graph={graph} />
+                ))}
+                {graphs.hidden !== null ? <span data-more-graphs="">+{graphs.hidden}</span> : null}
+              </>
+            )}
+          </Badge>
+        );
+      })}
+      {maps.hidden !== null ? (
         <Badge variant="outline" className="h-4 bg-card px-1" data-more-maps="">
-          +{hidden}
+          +{maps.hidden}
         </Badge>
       ) : null}
     </span>

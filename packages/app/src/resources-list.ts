@@ -110,3 +110,15 @@ export function resourcesList({
   visible.sort((left, right) => left.name.localeCompare(right.name));
   return { countOf: (filter) => counts.get(filter) ?? 0, visible };
 }
+
+interface MarkWindow<T> {
+  readonly shown: readonly T[];
+  readonly hidden: number | null;
+}
+
+export function membershipMarks<T>(items: readonly T[], limit: number): MarkWindow<T> {
+  return {
+    shown: items.slice(0, limit),
+    hidden: items.length > limit ? items.length - limit : null,
+  };
+}

@@ -69,7 +69,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/ResourceConnect.tsx': { branch: 6 },
     'packages/app/src/components/ResourcesPopover.tsx': {
       branch: 47,
-      calculation: 6,
+      calculation: 2,
       'render write': 4,
     },
     'packages/app/src/components/ShellNotice.tsx': { branch: 3 },
