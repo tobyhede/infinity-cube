@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@9.15.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": ">=26.13.1"
   },
@@ -65,14 +65,6 @@
     "verify:static": "pnpm typecheck:toolchain && pnpm typecheck && pnpm typecheck:packages && pnpm ui:catalog:check && pnpm lint && pnpm lint:anti-slop && pnpm format:check",
     "verify": "pnpm verify:static && pnpm test:coverage && pnpm crap:ts",
     "verify:local": "pnpm verify:static && pnpm test:coverage --maxWorkers=2 --minWorkers=1 && pnpm crap:ts"
-  },
-  "pnpm": {
-    "overrides": {
-      "vite": "^6.4.3"
-    },
-    "patchedDependencies": {
-      "@ladle/react@5.1.1": "patches/@ladle__react@5.1.1.patch"
-    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

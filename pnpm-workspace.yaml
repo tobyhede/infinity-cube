@@ -1,2 +1,19 @@
 packages:
   - 'packages/*'
+
+autoInstallPeers: true
+strictPeerDependencies: false
+engineStrict: true
+
+overrides:
+  vite: ^6.4.3
+
+patchedDependencies:
+  '@ladle/react@5.1.1': patches/@ladle__react@5.1.1.patch
+
+allowBuilds:
+  '@swc/core': true
+  esbuild: true
+  # No configured worker directory to update.
+  msw: false
+  workerd: true

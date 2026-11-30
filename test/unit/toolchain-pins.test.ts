@@ -5,7 +5,7 @@ import { judgeNodePins } from '../../scripts/toolchain-pins';
 /*
  * `mise.toml` pins Node and pnpm. Three other files repeat the pins for tools
  * that cannot read it: `package.json` `packageManager` (pnpm, Cloudflare
- * Workers Builds), `engines.node` (pnpm's `engine-strict`) and `.node-version`
+ * Workers Builds), `engines.node` (pnpm's `engineStrict`) and `.node-version`
  * (Cloudflare Workers Builds, `release/build.sh` and `requirePinnedNode`).
  */
 

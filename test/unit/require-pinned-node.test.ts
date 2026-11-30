@@ -119,12 +119,9 @@ describe('scripts/check-pinned-node', () => {
 });
 
 /*
- * The configs are the one place every Vitest and Playwright run passes through,
- * including the runs `engine-strict` does not reach (see the measurement linked
- * from docs/agents/build-tooling.md). Each config's first
- * import is `scripts/check-pinned-node`, which runs the check as it loads, so a
- * wrong Node fails before any other module the config imports is evaluated. A
- * config added without that import, or with it after another, fails here.
+ * Every Vitest and Playwright run loads a config. The first import must check
+ * the active Node before any other module loads, regardless of the command
+ * that started the runner.
  */
 const skipped = new Set([
   'node_modules',

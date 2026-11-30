@@ -6,7 +6,7 @@
  *
  * - `package.json` `packageManager`, `pnpm@<pnpm>`: pnpm and Cloudflare
  *   Workers Builds read it.
- * - `package.json` `engines.node`, `>=<node>`: pnpm's `engine-strict` reads it.
+ * - `package.json` `engines.node`, `>=<node>`: pnpm's `engineStrict` reads it.
  * - `.node-version`, `<node>`: Cloudflare Workers Builds, `release/build.sh`
  *   and `requirePinnedNode()` read it.
  *
