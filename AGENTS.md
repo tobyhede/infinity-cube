@@ -37,6 +37,7 @@ Accepted ADRs in [`docs/adr/`](docs/adr/README.md) are binding and append-only. 
 - **`eslint-suppressions.json` only shrinks:** it is generated, never hand-edited or regenerated to admit a new assertion. See [Anti-slop](docs/agents/anti-slop.md#the-suppressions-baseline).
 - **A module bundled into a Vite config imports `@project/*` by relative path**, or the dev server will not start. See [Build and tooling](docs/agents/build-tooling.md).
 - **When the chrome changes, search `test/e2e/` too:** the PostgreSQL and SQLite restart proofs drive it and run only in CI's database jobs.
+- **A schema change is a new plain-SQL file in each of `migrations-sql/postgres/` and `migrations-sql/sqlite/`.** `infinity-cube migrate` is the only migrator (ADR 0174); until rust-host 20 the same change updates the Prisma Next contract. See [Build and tooling](docs/agents/build-tooling.md#database-contracts).
 
 ## Before claiming done
 
@@ -56,6 +57,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Task | Read |
 | --- | --- |
 | Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](README.md#developing-infinitycube), [package scripts](package.json) |
+| Migrate a PostgreSQL database or SQLite file | `cargo run -p infinity-cube --locked -q -- migrate --store <postgres\|sqlite>`, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or serve an Aggregate over MCP | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Building from source](README.md#building-from-source), [release workflow](.github/workflows/release.yml) |

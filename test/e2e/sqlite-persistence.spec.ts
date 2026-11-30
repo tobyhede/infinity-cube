@@ -74,7 +74,7 @@ const startHost = (): Promise<StartedRestartProofHost> =>
 test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   // `SQLITE_PATH` as the job (or a developer's own export) provides it —
   // already migrated, by `test:integration:sqlite` in CI or by
-  // `pnpm db:migrate:sqlite` locally. `requireConfiguredSqlitePath` is the one
+  // `infinity-cube migrate --store sqlite` locally. `requireConfiguredSqlitePath` is the one
   // message a host and this proof both report for an unset path.
   const path = requireConfiguredSqlitePath();
   const spaceId = newUuid();

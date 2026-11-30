@@ -431,7 +431,7 @@ describe('infinity-cube CLI --store sqlite', () => {
     await expect(cube(path, ['import', 'unread'])).resolves.toEqual({
       status: 1,
       stdout: '',
-      stderr: `Database open failed: SQLite database file does not exist: ${path}. Run pnpm db:migrate:sqlite first.\n`,
+      stderr: `Database open failed: SQLite database file does not exist: ${path}. Run infinity-cube migrate --store sqlite first.\n`,
     });
     await expect(access(path)).rejects.toThrow();
   });

@@ -27,10 +27,6 @@
     "**/.worktrees/**",
     "**/src/prisma/contract.d.ts",
     "**/src/sqlite/contract.d.ts",
-    "**/migrations/**/end-contract.d.ts",
-    "**/migrations/**/start-contract.d.ts",
-    "**/migrations-sqlite/**/end-contract.d.ts",
-    "**/migrations-sqlite/**/start-contract.d.ts",
     "tools/oxlint/anti-slop/**",
     "tools/typing-fixtures/**"
   ],

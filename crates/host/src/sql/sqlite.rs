@@ -1,6 +1,6 @@
 //! SQLite's store of statements (`src/sqlite/sql-store.ts`), over the schema
-//! `migrations-sql/sqlite/` and Prisma Next's `migrations-sqlite/` both
-//! produce (Storage ST-125). It reads the rows the TypeScript host writes
+//! `migrations-sql/sqlite/` produces when `infinity-cube migrate` applies it
+//! (Storage ST-125). It reads the rows the TypeScript host writes
 //! (`tests/sqlite.rs` › `given_rows_the_typescript_host_wrote`) and writes
 //! rows of the same shape (`given_rows_the_typescript_host_reads`).
 //!

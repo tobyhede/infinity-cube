@@ -12,7 +12,9 @@
 //! happens to be lying around.
 //!
 //! It also has Cargo rebuild when `INFINITY_CUBE_COMMIT` changes, the commit
-//! `infinity-cube version` names.
+//! `infinity-cube version` names, and when a file under `migrations-sql/`
+//! changes, which `infinity-cube migrate` embeds with `sqlx::migrate!`: the
+//! macro cannot have Cargo watch a directory on stable Rust.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -68,6 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The commit `version` names, which the release workflow sets; read with
     // `option_env!` in `src/version.rs`.
     println!("cargo::rerun-if-env-changed=INFINITY_CUBE_COMMIT");
+    println!("cargo::rerun-if-changed=../../migrations-sql");
     let out = PathBuf::from(env::var("OUT_DIR")?).join("built.rs");
     let mut code = String::new();
     match env::var_os(VARIABLE).filter(|value| !value.is_empty()) {

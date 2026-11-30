@@ -3,7 +3,7 @@
 //! Content in the background (ST-10), serving a file seeded through the
 //! lifecycle doors across a restart, the `Host` check and the stop signals.
 //! Every file is migrated by `sqlx`'s migrator from `migrations-sql/sqlite/`
-//! as test setup, standing in for `pnpm db:migrate:sqlite`; `serve` migrates
+//! as test setup, standing in for `infinity-cube migrate --store sqlite`; `serve` migrates
 //! nothing.
 
 #![cfg(unix)]
@@ -23,20 +23,15 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use common::{Announcement, PATIENCE, Started, corpus, exchange, get, start_from, start_in};
+use common::{
+    Announcement, PATIENCE, Started, corpus, exchange, get, runtime, start_from, start_in,
+};
 use host::{RandomIds, SqlitePath, SqliteSpaceRepository, TokioFilesystem, import_directory};
 use serde_json::Value;
 use sqlx::ConnectOptions as _;
 
-fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
-
 /// A file in a temporary directory of its own, migrated as
-/// `pnpm db:migrate:sqlite` would leave it, holding no Spaces.
+/// `infinity-cube migrate --store sqlite` would leave it, holding no Spaces.
 struct Migrated {
     _directory: tempfile::TempDir,
     file: PathBuf,
@@ -247,7 +242,7 @@ mod given_a_sqlite_path_it_cannot_serve {
         assert_eq!(
             refusal(serve_file(&file)),
             format!(
-                "SQLite database file does not exist: {}. Run pnpm db:migrate:sqlite first.",
+                "SQLite database file does not exist: {}. Run infinity-cube migrate --store sqlite first.",
                 file.display()
             ),
             "a missing file"

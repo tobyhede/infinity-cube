@@ -135,7 +135,7 @@ mod given_a_postgresql_database_to_open {
             .await
             .expect_err("an unmigrated database is not served");
         assert!(
-            refused.contains("pnpm db:migrate,"),
+            refused.contains("infinity-cube migrate --store postgres,"),
             "the refusal names what to run: {refused}"
         );
         if let Some(password) = database.url.password() {

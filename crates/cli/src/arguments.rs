@@ -17,9 +17,11 @@ pub(crate) enum Command {
     Run(RunCommand),
     Check(CheckCommand),
     Serve(ServeCommand),
+    /// `migrate --store <sqlite|postgres>`: apply the plain-SQL migrations.
+    Migrate(Store),
 }
 
-/// The store `serve --store` names.
+/// The store `serve --store` or `migrate --store` names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Store {
     /// The SQLite file `SQLITE_PATH` names.
@@ -58,7 +60,7 @@ pub(crate) struct CheckCommand {
 }
 
 pub(crate) const USAGE: &str =
-    "Usage: infinity-cube <init|run|check|serve|version|help> [arguments]\n";
+    "Usage: infinity-cube <init|run|check|serve|migrate|version|help> [arguments]\n";
 
 pub(crate) const HELP: &str = "\
 Usage: infinity-cube <verb> [arguments]
@@ -73,6 +75,10 @@ Usage: infinity-cube <verb> [arguments]
       Serve the migrated SQLite file SQLITE_PATH names
   serve --store postgres [--port <port>] [--built <dir>]
       Serve the migrated PostgreSQL database DATABASE_URL names
+  migrate --store sqlite
+      Apply every migration to the SQLite file SQLITE_PATH names, creating it
+  migrate --store postgres
+      Apply every migration to the PostgreSQL database DATABASE_URL names
   version
       Show the version and the commit this build was made from
   help
@@ -161,6 +167,23 @@ fn check(args: &[OsString]) -> Option<CheckCommand> {
     })
 }
 
+/// `sqlite` or `postgres`.
+fn store_named(value: &OsStr) -> Option<Store> {
+    match value.to_str()? {
+        "sqlite" => Some(Store::Sqlite),
+        "postgres" => Some(Store::Postgres),
+        _ => None,
+    }
+}
+
+/// `--store <sqlite|postgres>` and nothing else.
+fn migrate(args: &[OsString]) -> Option<Store> {
+    match args {
+        [option, value] if option == "--store" => store_named(value),
+        _ => None,
+    }
+}
+
 fn serve(args: &[OsString]) -> Option<ServeCommand> {
     let mut store = None;
     let mut chosen_port = None;
@@ -172,11 +195,7 @@ fn serve(args: &[OsString]) -> Option<ServeCommand> {
                 if store.is_some() {
                     return None;
                 }
-                store = match rest.next()?.to_str()? {
-                    "sqlite" => Some(Store::Sqlite),
-                    "postgres" => Some(Store::Postgres),
-                    _ => return None,
-                };
+                store = Some(store_named(rest.next()?)?);
             }
             "--port" => {
                 if chosen_port.is_some() {
@@ -214,6 +233,7 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Command> {
         "run" => run(rest).map(Command::Run),
         "check" => check(rest).map(Command::Check),
         "serve" => serve(rest).map(Command::Serve),
+        "migrate" => migrate(rest).map(Command::Migrate),
         _ => None,
     }
 }
@@ -401,6 +421,36 @@ mod tests {
                 &["serve", "--store", "sqlite", "--port", "1", "--port", "2"],
                 &["serve", "--store", "sqlite", "--no-open"],
                 &["serve", "--store", "sqlite", "--built"],
+            ] {
+                assert_eq!(parsed(args), None, "{args:?}");
+            }
+        }
+    }
+
+    mod given_migrate {
+        use super::*;
+
+        #[test]
+        fn reads_either_store() {
+            assert_eq!(
+                parsed(&["migrate", "--store", "sqlite"]),
+                Some(Command::Migrate(Store::Sqlite))
+            );
+            assert_eq!(
+                parsed(&["migrate", "--store", "postgres"]),
+                Some(Command::Migrate(Store::Postgres))
+            );
+        }
+
+        #[test]
+        fn refuses_no_store_another_store_or_anything_more() {
+            for args in [
+                &["migrate"][..],
+                &["migrate", "--store"],
+                &["migrate", "--store", "memory"],
+                &["migrate", "--store", "sqlite", "--store", "sqlite"],
+                &["migrate", "--store", "sqlite", "--port", "5300"],
+                &["migrate", "sqlite"],
             ] {
                 assert_eq!(parsed(args), None, "{args:?}");
             }

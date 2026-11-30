@@ -9,8 +9,6 @@
     "packages/*/test",
     "packages/app/e2e",
     "packages/app/ladle-e2e",
-    "migrations/**/*.ts",
-    "migrations-sqlite/**/*.ts",
     "conformance",
     "src",
     "test/integration",

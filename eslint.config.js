@@ -300,10 +300,6 @@ export default tseslint.config(
       // typecheck but are not repository-authored lint targets.
       '**/src/prisma/contract.d.ts',
       '**/src/sqlite/contract.d.ts',
-      '**/migrations/**/end-contract.d.ts',
-      '**/migrations/**/start-contract.d.ts',
-      '**/migrations-sqlite/**/end-contract.d.ts',
-      '**/migrations-sqlite/**/start-contract.d.ts',
       // Vendored anti-slop Oxlint plugin (.scratch/anti-slop/). Third-party
       // source at a pinned commit, not repository-authored — not part of any
       // tsconfig project, and not ours to reformat or re-lint.
@@ -384,14 +380,6 @@ export default tseslint.config(
     files: ['packages/app/src/**/*.tsx'],
     rules: {
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
-    },
-  },
-  {
-    files: ['migrations/**/migration.ts', 'migrations-sqlite/**/migration.ts'],
-    rules: {
-      // Prisma Next renders this module-level self-emit bookend. It owns the
-      // call shape, and generated migration sources must not be patched.
-      '@typescript-eslint/no-floating-promises': 'off',
     },
   },
   // Tests assert presence with `find(...)!`; a wrong assumption throws and fails

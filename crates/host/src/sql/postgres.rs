@@ -110,15 +110,13 @@ impl SqlSpaceRepository<PostgresStore> {
         Self::open_with(url, PoolSettings::default())
     }
 
-    /// [`open`](Self::open), with the pool `settings` describes. `PGSSLMODE`
-    /// is read here, once, for a URL that names no TLS setting.
+    /// [`open`](Self::open), with the pool `settings` describes.
     ///
     /// # Errors
     ///
     /// [`PostgresUrlError`] when `url` cannot be connected to as written.
     pub fn open_with(url: &DatabaseUrl, settings: PoolSettings) -> Result<Self, PostgresUrlError> {
-        let pgsslmode = std::env::var("PGSSLMODE").ok();
-        let options = connect_options(url.as_str(), pgsslmode.as_deref())?;
+        let options = url.connect_options()?;
         let pool = PgPoolOptions::new()
             .max_connections(settings.max_connections)
             .min_connections(0)
@@ -130,6 +128,19 @@ impl SqlSpaceRepository<PostgresStore> {
     /// Close every connection once every operation under way has finished.
     pub async fn close(&self) {
         self.close_store().await;
+    }
+}
+
+impl DatabaseUrl {
+    /// The options this URL connects with, by [`connect_options`], with
+    /// `PGSSLMODE` read here, once, for a URL that names no TLS setting.
+    ///
+    /// # Errors
+    ///
+    /// [`PostgresUrlError`] when the URL cannot be connected to as written.
+    pub fn connect_options(&self) -> Result<PgConnectOptions, PostgresUrlError> {
+        let pgsslmode = std::env::var("PGSSLMODE").ok();
+        connect_options(self.as_str(), pgsslmode.as_deref())
     }
 }
 

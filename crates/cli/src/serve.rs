@@ -2,7 +2,7 @@
 //! and `pnpm dev` serve it, on `127.0.0.1` behind the listener and `Host`
 //! check `run` uses, announcing itself as `run` does. It runs no Import and
 //! no Export, takes no directory lock, and migrates nothing: the database is
-//! one `pnpm db:migrate:sqlite` or `pnpm db:migrate` has migrated.
+//! one `infinity-cube migrate` has migrated.
 //!
 //! `--store sqlite` serves the file `SQLITE_PATH` names, which is refused
 //! before any port is taken, by the host's rules (Storage ST-126) and by the
@@ -46,11 +46,11 @@ use crate::listener::{self, bind, own_host, serve as serve_on};
 use crate::output::{announce_listening, refuse, say};
 use crate::signals::Signals;
 
-/// The file `SQLITE_PATH` names, by the host's rules, which must exist and be
-/// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
-/// words (`src/sqlite/db.ts`). A value that is not UTF-8 is refused rather
-/// than read lossily, which could name another file.
-fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
+/// The path `value`, `SQLITE_PATH`'s value, names, by the host's rules
+/// (Storage ST-126), as `serve` and `migrate` both read it. A value that is
+/// not UTF-8 is refused rather than read lossily, which could name another
+/// file.
+pub(crate) fn sqlite_path(value: Option<&OsStr>) -> Result<SqlitePath, String> {
     let value = value
         .map(|value| {
             value
@@ -58,7 +58,14 @@ fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
                 .ok_or_else(|| format!("SQLITE_PATH must be UTF-8: {}", value.display()))
         })
         .transpose()?;
-    let path = SqlitePath::from_variable(value).map_err(|error| error.to_string())?;
+    SqlitePath::from_variable(value).map_err(|error| error.to_string())
+}
+
+/// The file `SQLITE_PATH` names, by [`sqlite_path`], which must exist and be
+/// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
+/// words (`src/sqlite/db.ts`).
+fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
+    let path = sqlite_path(value)?;
     match std::fs::metadata(path.as_path()) {
         Ok(metadata) if metadata.is_file() => Ok(path),
         Ok(_) => Err(format!(
@@ -66,7 +73,7 @@ fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
             path.as_path().display()
         )),
         Err(_) => Err(format!(
-            "SQLite database file does not exist: {}. Run pnpm db:migrate:sqlite first.",
+            "SQLite database file does not exist: {}. Run infinity-cube migrate --store sqlite first.",
             path.as_path().display()
         )),
     }
@@ -94,7 +101,7 @@ pub(crate) fn database(store: Store) -> Result<Database, ExitCode> {
 
 /// `DATABASE_URL` from the environment, then the nearest `.env` at or above
 /// where the process runs, trimmed and refused when blank.
-fn database_url() -> Result<DatabaseUrl, String> {
+pub(crate) fn database_url() -> Result<DatabaseUrl, String> {
     let resolved = match std::env::var(DATABASE_URL) {
         Ok(value) => DatabaseUrl::parse(Some(&value)),
         Err(std::env::VarError::NotPresent) => {

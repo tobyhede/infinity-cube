@@ -1,9 +1,14 @@
-import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import contractJson from '../../src/prisma/contract.json' with { type: 'json' };
-import repositoryStateOps from '../../migrations/app/20260831T0159_add_repository_state/ops.json' with { type: 'json' };
 
-const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
+/** The plain-SQL migration that adds repository state (ADR 0174: the one schema history). */
+const repositoryStateMigration = readFileSync(
+  fileURLToPath(
+    new URL('../../migrations-sql/postgres/202608310159_add_repository_state.sql', import.meta.url),
+  ),
+  'utf8',
+);
 
 interface MutationDefault {
   readonly onCreate: { readonly kind: string; readonly id: string };
@@ -77,62 +82,15 @@ describe('Prisma Next foundation', () => {
 
     expect(repositoryState).toEqual([]);
     expect(contractJson.domain.namespaces.public.models).toHaveProperty('RepositoryState');
-    expect(repositoryStateOps).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'table.repository_state' }),
-        expect.objectContaining({
-          id: 'checkConstraint.repository_state.repository_state_singleton_id_check',
-        }),
-      ]),
+    expect(repositoryStateMigration).toContain('CREATE TABLE "public"."repository_state"');
+    expect(repositoryStateMigration).toContain(
+      'ADD CONSTRAINT "repository_state_singleton_id_check"',
     );
-    const migrationSql = repositoryStateOps
-      .flatMap(({ execute }) => execute.map(({ sql }) => sql))
-      .join('\n');
-    expect(migrationSql).toContain(
+    expect(repositoryStateMigration).toContain(
       'INSERT INTO "public"."repository_state" ("meta_space_id", "singleton_id")',
     );
-    expect(migrationSql).toContain(
+    expect(repositoryStateMigration).toContain(
       'SELECT "id", 1 FROM "public"."spaces" WHERE "entry" = TRUE LIMIT 1',
     );
-  });
-
-  it('reaches the emitted contract from the existing migration head', () => {
-    const command = spawnSync(
-      'pnpm',
-      [
-        'exec',
-        'prisma-next',
-        'migrate',
-        '--show',
-        '--from',
-        '20260728T1242_initial',
-        '--to',
-        '@contract',
-        '--format',
-        'json',
-      ],
-      { cwd: repositoryRoot, encoding: 'utf8', timeout: 30_000 },
-    );
-    const diagnostic = [
-      `status: ${command.status ?? 'not launched'}`,
-      `signal: ${command.signal ?? 'none'}`,
-      `error: ${command.error?.message ?? 'none'}`,
-      `stdout: ${command.stdout || '<empty>'}`,
-      `stderr: ${command.stderr || '<empty>'}`,
-    ].join('\n');
-
-    expect(command.error, diagnostic).toBeUndefined();
-    expect(command.status, diagnostic).toBe(0);
-
-    let result: unknown;
-    try {
-      // SAFETY: `JSON.parse` returns `any`; narrowing the assignment to
-      // `unknown` keeps the caller from trusting it without checking.
-      result = JSON.parse(command.stdout) as unknown;
-    } catch (error) {
-      throw new Error(`prisma-next returned non-JSON output\n${diagnostic}`, { cause: error });
-    }
-
-    expect(result).toMatchObject({ ok: true });
   });
 });

@@ -1632,13 +1632,10 @@ describe('no value is bound to a local named after the Map (ADR 0101)', () => {
  * requires either a capital after the retired word, a word boundary before it,
  * or a key's colon after it, and none of the three offers any.
  *
- * **`migrations/` is excluded here and nowhere else; `migrations-sql/` is
- * excluded here and in `RETIRED_SCHEMA_TREES`.**
- * The files `migrations/` contributes are `start-contract` / `end-contract`
- * snapshots of a schema that really did have a Card model, and
- * `migrations-sql/postgres/` holds the same history's statements as plain SQL
- * (`test/unit/shared-migrations.test.ts`); ADR 0085 says migration snapshots
- * are history and are not rewritten. It is scoped to this block rather than added
+ * **`migrations-sql/` is excluded here and in `RETIRED_SCHEMA_TREES`.**
+ * `migrations-sql/postgres/` holds the plain-SQL statements of a schema that
+ * really did have a Card model, the one schema history `infinity-cube migrate`
+ * applies (ADR 0174); ADR 0085 says migration history is not rewritten. It is scoped to this block rather than added
  * to `HISTORICAL_TREES` because that list feeds `scannableFiles()`, which every
  * other block starts from, and none of them has been asked whether it wants the
  * tree gone. `src/prisma/` stays in scope: `contract.prisma` is authored and the
@@ -1852,7 +1849,7 @@ const RETIRED_RESOURCE_INITIAL_BINDING = new RegExp(
  * this block alone; see the block comment for why it is not a shared historical
  * tree.
  */
-const MIGRATION_SNAPSHOTS = ['migrations/', 'migrations-sql/'] as const;
+const MIGRATION_SNAPSHOTS = ['migrations-sql/'] as const;
 
 describe('a Resource is named once (ADR 0085, ADR 0101)', () => {
   const scanned = scannableFiles().filter(
@@ -2124,7 +2121,7 @@ const previousResourcePattern = retiredIdentifierPattern(PREVIOUS_RESOURCE);
 const previousMapBare = new RegExp(`\\b${PREVIOUS_MAP}\\b`);
 const previousResourceBare = new RegExp(`\\b${PREVIOUS_RESOURCE}\\b`);
 
-const RETIRED_SCHEMA_TREES = ['migrations/', 'migrations-sqlite/', 'migrations-sql/'] as const;
+const RETIRED_SCHEMA_TREES = ['migrations-sql/'] as const;
 
 const currentVocabularyFiles = (): readonly string[] =>
   scannableFiles().filter((file) => !RETIRED_SCHEMA_TREES.some((tree) => file.startsWith(tree)));
@@ -3456,12 +3453,6 @@ const RETIRED_PRODUCT = ['h', 'yper'].join('');
 const RETIRED_PRODUCT_NAME = new RegExp(RETIRED_PRODUCT, 'i');
 
 /**
- * Migration snapshots are history and are never rewritten; a rewritten one
- * passes against a migrated local database and fails against a fresh one.
- */
-const PRODUCT_HISTORY_TREES = ['migrations/', 'migrations-sqlite/'] as const;
-
-/**
  * The spellings that keep the earlier name, each for a reason outside this
  * repository's text. Each is removed from a line before the line is read, so a
  * second use of the name on the same line is still reported.
@@ -3517,7 +3508,7 @@ const productHits = (source: string, file = ''): string[] =>
 describe('the application is named InfinityCube', () => {
   const scanned = trackedFiles().filter(
     (file) =>
-      ![...HISTORICAL_TREES, ...PRODUCT_HISTORY_TREES].some((tree) => file.startsWith(tree)) &&
+      !HISTORICAL_TREES.some((tree) => file.startsWith(tree)) &&
       !/\.(png|jpe?g|gif|ico|icns|woff2?|pdf|webp)$/i.test(file),
   );
 
@@ -3527,6 +3518,7 @@ describe('the application is named InfinityCube', () => {
     expect(scanned).toContain('packages/persistence/src/http-protocol.ts');
     expect(scanned).toContain('plugins/infinity-cube/skills/infinity-cube-authoring/SKILL.md');
     expect(scanned).toContain('compose.yaml');
+    expect(scanned).toContain('migrations-sql/postgres/202607281242_initial.sql');
   });
 
   it('finds the earlier name nowhere it is not kept on purpose', () => {

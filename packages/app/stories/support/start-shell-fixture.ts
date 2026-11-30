@@ -42,7 +42,7 @@ export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
     connectPostgres: (url): Promise<string | null> => {
       if (url.endsWith('/unmigrated')) {
         return Promise.resolve(
-          `The PostgreSQL database ${url} could not be opened: relation "spaces" does not exist. InfinityCube migrates nothing: if it has not been migrated, run pnpm db:migrate, with DATABASE_URL naming the database, then open it again.`,
+          `The PostgreSQL database ${url} could not be opened: relation "spaces" does not exist. InfinityCube migrates nothing: if it has not been migrated, run infinity-cube migrate --store postgres, with DATABASE_URL naming the database, then open it again.`,
         );
       }
       return new Promise(() => undefined);

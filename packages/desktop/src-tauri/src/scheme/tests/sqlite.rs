@@ -119,7 +119,7 @@ mod given_a_sqlite_file_to_open {
             .await
             .expect_err("an unmigrated file is not served");
         assert!(
-            refused.contains("pnpm db:migrate:sqlite"),
+            refused.contains("infinity-cube migrate --store sqlite,"),
             "the refusal names what to run: {refused}"
         );
         assert_eq!(

@@ -94,7 +94,7 @@ export const configuredSqlitePath = (options: SqlitePathOptions = {}): string | 
   const absolute = requireWritableParent(selected);
   if (options.existing === true && !existsSync(absolute)) {
     throw new Error(
-      `SQLite database file does not exist: ${absolute}. Run pnpm db:migrate:sqlite first.`,
+      `SQLite database file does not exist: ${absolute}. Run infinity-cube migrate --store sqlite first.`,
     );
   }
   return absolute;
