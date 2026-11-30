@@ -80,7 +80,7 @@ fn tables(file: &Path) -> Vec<String> {
             .unwrap();
         let names = sqlx::query_scalar(
             "SELECT name FROM sqlite_master WHERE type = 'table' \
-             AND name NOT LIKE 'sqlite_%' ORDER BY name",
+             AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name",
         )
         .fetch_all(&mut connection)
         .await
@@ -99,6 +99,14 @@ mod given_a_missing_file {
         let file = directory.path().join("cube.db");
         let output = migrate_file(&file);
         assert!(output.status.success(), "migrated: {}", stderr(&output));
+        let total = versions_on_disk().len();
+        assert_eq!(
+            stderr(&output).trim_end(),
+            format!(
+                "Applied {total} migrations to the SQLite file {}; all {total} are applied.",
+                file.display()
+            ),
+        );
         let versions: Vec<i64> = applied(&file)
             .into_iter()
             .map(|(version, _)| version)
@@ -126,7 +134,58 @@ mod given_a_migrated_file {
             "the second run: {}",
             stderr(&output)
         );
+        assert_eq!(
+            stderr(&output).trim_end(),
+            format!(
+                "Every migration is already applied to the SQLite file {}; applied nothing.",
+                file.display()
+            ),
+        );
         assert_eq!(applied(&file), before, "nothing applied again");
+    }
+}
+
+mod given_a_file_lacking_only_the_last_migration {
+    use super::*;
+
+    #[test]
+    fn applies_it_saying_one_migration_in_the_singular() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("cube.db");
+        let versions = versions_on_disk();
+        let [.., penultimate, last] = versions[..] else {
+            panic!("two migrations at least: {versions:?}");
+        };
+        runtime().block_on(async {
+            let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(&file)
+                .create_if_missing(true)
+                .connect()
+                .await
+                .unwrap();
+            sqlx::migrate::Migrator::new(common::repository().join("migrations-sql/sqlite"))
+                .await
+                .unwrap()
+                .run_to(penultimate, &mut connection)
+                .await
+                .unwrap();
+            connection.close().await.unwrap();
+        });
+        let output = migrate_file(&file);
+        assert!(output.status.success(), "migrated: {}", stderr(&output));
+        assert_eq!(
+            stderr(&output).trim_end(),
+            format!(
+                "Applied 1 migration to the SQLite file {}; all {} are applied.",
+                file.display(),
+                versions.len()
+            ),
+        );
+        assert_eq!(
+            applied(&file).last().map(|(version, _)| *version),
+            Some(last),
+            "the last applied"
+        );
     }
 }
 
@@ -166,6 +225,39 @@ mod given_a_file_holding_tables_but_no_sqlx_record {
             ),
         );
         assert_eq!(tables(&file), ["spaces"], "nothing created");
+    }
+
+    // LIKE reads `_` as any one character and ignores case, so only the
+    // `sqlite_` prefix itself marks a table as SQLite's own.
+    #[test]
+    fn refuses_one_whose_only_table_merely_resembles_sqlites_own() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("cube.db");
+        runtime().block_on(async {
+            let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(&file)
+                .create_if_missing(true)
+                .connect()
+                .await
+                .unwrap();
+            sqlx::raw_sql("CREATE TABLE sqlitex (id TEXT PRIMARY KEY)")
+                .execute(&mut connection)
+                .await
+                .unwrap();
+            connection.close().await.unwrap();
+        });
+        let output = migrate_file(&file);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "refused: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("holds tables but no _sqlx_migrations"),
+            "{}",
+            stderr(&output)
+        );
     }
 }
 
@@ -218,6 +310,7 @@ mod given_sqlite_path_naming_no_file_migrate_may_create {
     }
 
     #[test]
+    #[expect(clippy::print_stderr, reason = "a skipped test says so")]
     fn refuses_an_unwritable_parent_directory() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().unwrap();
@@ -229,6 +322,7 @@ mod given_sqlite_path_naming_no_file_migrate_may_create {
         std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o755)).unwrap();
         if writable {
             // Running as root, every directory is writable.
+            eprintln!("skipped: {} is writable to this user", parent.display());
             return;
         }
         assert_eq!(

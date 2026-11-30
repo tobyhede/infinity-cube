@@ -16,5 +16,9 @@ host = { workspace = true }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio", "sqlite-bundled"] }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+url = { workspace = true }
+
 [lints]
 workspace = true

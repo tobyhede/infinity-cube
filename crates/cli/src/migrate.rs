@@ -52,12 +52,12 @@ struct Wording {
     reset: &'static str,
 }
 
-const SQLITE: Wording = Wording {
+const SQLITE_WORDING: Wording = Wording {
     connect: "open",
     reset: "deleting the file",
 };
 
-const POSTGRES: Wording = Wording {
+const POSTGRES_WORDING: Wording = Wording {
     connect: "connect to",
     reset: "dropping and recreating the database or every table in it",
 };
@@ -66,14 +66,14 @@ const POSTGRES: Wording = Wording {
 async fn sqlite() -> Result<String, String> {
     let path = sqlite_path(std::env::var_os("SQLITE_PATH").as_deref())?;
     let named = format!("the SQLite file {}", path.as_path().display());
-    said(migrate_sqlite(&path).await, &named, &SQLITE)
+    said(migrate_sqlite(&path).await, &named, &SQLITE_WORDING)
 }
 
 /// Migrate the database `DATABASE_URL` names.
 async fn postgres() -> Result<String, String> {
     let url = database_url()?;
     let named = format!("the PostgreSQL database {DATABASE_URL} names");
-    said(migrate_postgres(&url).await, &named, &POSTGRES)
+    said(migrate_postgres(&url).await, &named, &POSTGRES_WORDING)
 }
 
 /// What a migration of `named`, worded as `wording` says, says.
@@ -86,6 +86,9 @@ fn said(
     match outcome {
         Ok(Migrated { applied: 0, .. }) => Ok(format!(
             "Every migration is already applied to {named}; applied nothing."
+        )),
+        Ok(Migrated { applied: 1, total }) => Ok(format!(
+            "Applied 1 migration to {named}; all {total} are applied."
         )),
         Ok(Migrated { applied, total }) => Ok(format!(
             "Applied {applied} migrations to {named}; all {total} are applied."

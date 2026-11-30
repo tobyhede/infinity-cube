@@ -3453,12 +3453,6 @@ const RETIRED_PRODUCT = ['h', 'yper'].join('');
 const RETIRED_PRODUCT_NAME = new RegExp(RETIRED_PRODUCT, 'i');
 
 /**
- * Migration snapshots are history and are never rewritten; a rewritten one
- * passes against a migrated local database and fails against a fresh one.
- */
-const PRODUCT_HISTORY_TREES = ['migrations-sql/'] as const;
-
-/**
  * The spellings that keep the earlier name, each for a reason outside this
  * repository's text. Each is removed from a line before the line is read, so a
  * second use of the name on the same line is still reported.
@@ -3514,7 +3508,7 @@ const productHits = (source: string, file = ''): string[] =>
 describe('the application is named InfinityCube', () => {
   const scanned = trackedFiles().filter(
     (file) =>
-      ![...HISTORICAL_TREES, ...PRODUCT_HISTORY_TREES].some((tree) => file.startsWith(tree)) &&
+      !HISTORICAL_TREES.some((tree) => file.startsWith(tree)) &&
       !/\.(png|jpe?g|gif|ico|icns|woff2?|pdf|webp)$/i.test(file),
   );
 
@@ -3524,6 +3518,7 @@ describe('the application is named InfinityCube', () => {
     expect(scanned).toContain('packages/persistence/src/http-protocol.ts');
     expect(scanned).toContain('plugins/infinity-cube/skills/infinity-cube-authoring/SKILL.md');
     expect(scanned).toContain('compose.yaml');
+    expect(scanned).toContain('migrations-sql/postgres/202607281242_initial.sql');
   });
 
   it('finds the earlier name nowhere it is not kept on purpose', () => {

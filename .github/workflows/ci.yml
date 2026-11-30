@@ -742,11 +742,13 @@ jobs:
       # tests migrate; of `serve_postgres`, which drives
       # `infinity-cube serve --store postgres` as a process; and of
       # `migrate_postgres`, which drives `infinity-cube migrate --store
-      # postgres` as one (ADR 0174). Their support
+      # postgres` as one (ADR 0174); and the ignored unit tests of
+      # `migrations`, which run its catalog queries against a database of
+      # their own. Their support
       # panics without the server variable, and `--no-tests=fail` fails the
       # step if the filter finds none.
       - name: The PostgreSQL store's tests
-        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres) | binary(=migrate_postgres)' --locked
+        run: cargo nextest run --workspace --exclude infinity-cube-desktop --run-ignored only --no-tests=fail -E 'binary(/^postgres/) | binary(=serve_postgres) | binary(=migrate_postgres) | (package(migrations) & kind(lib))' --locked
       # The desktop scheme handler over the PostgreSQL repository (ADR 0181):
       # the HTTP conformance table and the database refusals through a Space
       # window on a PostgreSQL database, ignored by the run above for the same
