@@ -1,6 +1,6 @@
 # InfinityCube
 
-InfinityCube lets you arrange technical content on a Map and connect related ideas. A note, image, or diagram is a **Resource**. You choose where each Resource sits on the Map. A **Graph** groups connections between Resources, and each connection has a direction.
+InfinityCube lets you arrange technical content on a Map and connect related ideas. A note, image, or diagram is a **Resource**. You choose where each Resource sits on the Map. An **Edge** points from one Resource to another. A **Graph** groups Edges on the same Map.
 
 For example, put an architecture diagram on a Map alongside notes about the services it shows. Use one Graph to trace a request through those services. Use another to connect each service to the decisions behind its design. Both Graphs share the same Map, and each has its own colour.
 
@@ -50,21 +50,24 @@ git commit -m "New Space"
 
 **Write your first Resource.** Select the Resource on the Map. Choose **Edit** on its toolbar, then give it a Title and write some Markdown. Drag the Resource to position it.
 
-**Connect the next idea.** Choose a Graph in the floating toolbar (the Command Dock). Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and connects it to the first one. To connect two existing Resources, drag from a handle on the first to the second.
+**Connect the next idea.** Choose a Graph in the Command Dock above the canvas. Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and adds an Edge to it in the chosen Graph. To connect two existing Resources, drag from a handle on the first to the second.
 
-To follow one Graph in a full-window view, choose **Present**. Use the right arrow to follow a connection, the up and down arrows to choose at a fork, and the left arrow to go back. Press Esc to return to the Map. See the [navigation controls](docs/requirements/navigation.md).
+Choose **Present** to show one Resource at a time on the full-window **Stage**. Use the right arrow to follow an Edge, the up and down arrows to choose at a fork, and the left arrow to go back. Press Esc to return to the Map. See the [navigation controls](docs/requirements/navigation.md).
 
 ## Running a Space
 
-- InfinityCube saves changes to your Space’s folder about a second after you stop editing. **Persisted** means the edits are on disk. To keep a version you can return to, commit the files in Git.
-- Stop InfinityCube before editing files by hand, pulling changes or restoring a commit. A running Space can overwrite changes made outside the app.
+- The `run` command opens an existing Space folder. It refuses a missing, empty, or invalid folder. Use `init` for a new Space. The desktop app offers to create a Space when you open a missing or empty folder.
+- In the browser, `run` uses port 4173 or the next free port. Use `--port <port>` to pick a port. The command fails if that port is busy. Add `--no-open` to start without opening a browser.
+- **Persisted** means the host has accepted your edits. It writes them to the folder about a second after you stop editing and retries a failed write after another second.
+- InfinityCube writes `aggregate.json`, each Space’s `space.json` and Resource files, and the contents of `assets/`. You can keep other files, such as a README, alongside them.
+- Stop InfinityCube before editing files by hand, pulling changes, or restoring a commit. A running Space can overwrite changes made outside the app. The app has no Undo or Redo. Commit your work in Git to keep a version you can restore.
 - Only one copy of InfinityCube can run a given folder at a time. The lock ends when the process exits. The empty file `.infinity-cube.lock` can stay in the folder.
 
 ### Stopping and lost edits
 
-In the desktop app, close the Space window to save pending edits. If a save takes more than ten seconds, choose to keep waiting. Closing without saving discards pending edits. A dialog reports any write failure. If you launched the desktop app from a terminal, close the Space window before ending the terminal process.
-
-For a browser session, press Ctrl-C once in the terminal running the Space. Wait for `Stopped; <dir> holds every edit.` A second Ctrl-C or a power cut can lose pending edits. If the final message says the last edits were not written, it also gives the reason. A crash during a write can leave a mix of old and new files. Git can restore a committed version.
+- **Desktop app.** Close the Space window to save pending edits. If a save takes more than ten seconds, choose to keep waiting. Closing without saving discards pending edits. A dialog reports any write failure. If you launched the app from a terminal, close the Space window before ending the terminal process.
+- **Browser session.** Press Ctrl-C once in the terminal running the Space. Closing that terminal or sending SIGTERM also starts the final write. Wait for `Stopped; <dir> holds every edit.` If the write fails, the command reports the reason and exits with status 1.
+- **Interrupted write.** A second Ctrl-C or a power cut can lose pending edits. A crash during a write can leave a mix of old and new files. Stop InfinityCube before restoring a committed version.
 
 ## Downloading a build from main
 

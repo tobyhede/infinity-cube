@@ -56,11 +56,11 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 
 | Task | Read |
 | --- | --- |
-| Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](README.md#developing-infinitycube), [package scripts](package.json) |
+| Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
 | Migrate a PostgreSQL database or SQLite file | `mise run migrate <postgres\|sqlite>`, which runs `infinity-cube migrate --store` through cargo, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or serve an Aggregate over MCP | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
-| Build a preview archive or desktop bundle | [Building from source](README.md#building-from-source), [release workflow](.github/workflows/release.yml) |
+| Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |
 
 **Toolchain.** [`mise.toml`](mise.toml) pins Node and pnpm, and Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then put its shims directory first on `PATH` in a file every shell reads, interactive or not, so an agent's shell finds the pinned `node` and `pnpm` ahead of nvm's:
 

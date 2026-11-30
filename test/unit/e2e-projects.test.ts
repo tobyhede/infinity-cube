@@ -39,7 +39,7 @@ describe('e2e:fixture project selection', () => {
   it('selects one of the projects rather than all of them', () => {
     // The whole point of the script is to run less than `pnpm e2e` does. A
     // config down to a single project would make it a synonym, and the
-    // separation the README promises would be gone without the script changing.
+    // separation the development guide promises would be gone without the script changing.
     expect(declaredProjects().length).toBeGreaterThan(1);
   });
 });
