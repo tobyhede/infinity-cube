@@ -18,6 +18,7 @@ import {
   usePluginCatalog,
   type EntityActionOutcome,
 } from '@project/ui';
+import { placementOffer } from './placement-offer';
 import { placementCompletion } from './placement-completion';
 import type { OpenSpace } from './open-spaces';
 import {
@@ -208,16 +209,16 @@ export function useResourcePlacement(
    */
   const runAtCentre = useCallback(
     (kind: string, flight: boolean, available?: () => boolean): void => {
-      const offered = creations.dock.find((creation) => creation.kind === kind);
-      if (offered === undefined) return;
-      void host.run(offered, {
-        place: () => ({
-          anchor: centreAnchor(),
-          placement: 'avoidingOverlap',
-          mapId: drawnMapId.current,
-        }),
-        available,
-        flight,
+      applyPlacementOffer(placementOffer(creations.dock, kind), (offered) => {
+        void host.run(offered, {
+          place: () => ({
+            anchor: centreAnchor(),
+            placement: 'avoidingOverlap',
+            mapId: drawnMapId.current,
+          }),
+          available,
+          flight,
+        });
       });
     },
     [host, centreAnchor, creations],
@@ -234,9 +235,9 @@ export function useResourcePlacement(
   /** Data aimed at a point keeps it exactly. Data no plugin takes creates nothing. */
   const createFromData = useCallback(
     (data: CreationData, anchor: MapPosition): void => {
-      const offered = dataCreation(creations.all, data);
-      if (offered === undefined) return;
-      void host.run(offered, { place: () => ({ anchor, placement: 'exact' }) });
+      applyPlacementOffer(dataCreation(creations.all, data), (offered) => {
+        void host.run(offered, { place: () => ({ anchor, placement: 'exact' }) });
+      });
     },
     [host, creations],
   );
@@ -249,7 +250,7 @@ export function useResourcePlacement(
    */
   const createFromResource = useCallback(
     (kind: string, resource: Resource): EntityActionOutcome => {
-      const offered = creations.resource.find((creation) => creation.kind === kind);
+      const offered = placementOffer(creations.resource, kind);
       if (offered === undefined) return 'failed';
       void host.run(
         { ...offered, run: (creationHost) => offered.run(creationHost, resource) },
@@ -396,4 +397,8 @@ export function useResourcePlacement(
       dropSpace,
     ],
   );
+}
+
+function applyPlacementOffer<T>(offer: T | undefined, apply: (offer: T) => void): void {
+  if (offer !== undefined) apply(offer);
 }
