@@ -29,7 +29,7 @@ export interface EdgeReleaseDrawing {
   readonly element: ElementDropTarget;
 }
 
-/** The release asks the same `newResourceDrop` the preview does, so a ghost never shows where a release would refuse. */
+/** Decides the release drop with `newResourceDrop`. */
 export function edgeReleaseDrop(
   release: EdgeReleasePointer,
   drawing: EdgeReleaseDrawing,

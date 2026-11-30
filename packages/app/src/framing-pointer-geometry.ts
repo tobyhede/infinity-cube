@@ -18,12 +18,25 @@ export function framingPanForPointer(pan: FramingPan | null, pointerId: number):
   return pan?.pointerId === pointerId ? pan : null;
 }
 
-/** The owning pointer moved: pan the framing by the Flow distance it covered. */
-export function moveFramingPan(
-  pan: FramingPan,
+/**
+ * The pan after a pointer moves to the screen `point`, or `null` when that
+ * pointer does not own the pan. An unmoved pointer keeps the same pan, and so
+ * the same framing, which the embedding store skips rather than redraws.
+ */
+export function movedFramingPan(
+  pan: FramingPan | null,
+  pointerId: number,
   point: MapPosition,
-  from: MapPosition,
-  to: MapPosition,
-): FramingPan {
-  return { ...pan, lastPoint: point, framing: panFramingBetween(pan.framing, from, to) };
+  toFlow: (screen: MapPosition) => MapPosition,
+): FramingPan | null {
+  const owned = framingPanForPointer(pan, pointerId);
+  if (owned === null) return null;
+  if (Object.is(point.x, owned.lastPoint.x) && Object.is(point.y, owned.lastPoint.y)) {
+    return owned;
+  }
+  return {
+    ...owned,
+    lastPoint: point,
+    framing: panFramingBetween(owned.framing, toFlow(owned.lastPoint), toFlow(point)),
+  };
 }

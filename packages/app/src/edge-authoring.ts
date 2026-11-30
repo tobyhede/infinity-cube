@@ -12,7 +12,7 @@ import {
   type ObservableState,
 } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
-import { centredAnchor } from './canvas-centre-anchor';
+import { centredAnchor } from './resource';
 import type { ConnectionCompletion, ConnectionResult } from './connection-completion';
 import type { Continuation, ContinuationTarget } from './continuation';
 import type { DeleteConfirmation, DeleteQuestionWords } from './delete-confirmation';

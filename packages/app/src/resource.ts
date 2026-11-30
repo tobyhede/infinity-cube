@@ -28,12 +28,21 @@
 
 import type { CSSProperties } from 'react';
 import { COLLAPSED_RESOURCE_SIZE } from '@project/core';
+import type { MapPosition } from '@project/core';
 
 export const RESOURCE_WIDTH = COLLAPSED_RESOURCE_SIZE.width;
 export const RESOURCE_HEIGHT = COLLAPSED_RESOURCE_SIZE.height;
 
 /** The size a layout strategy arranges resources at. */
 export const RESOURCE_SIZE = { width: RESOURCE_WIDTH, height: RESOURCE_HEIGHT } as const;
+
+/** The top-left of a collapsed Resource centred on a point, in that point's units. */
+export function centredAnchor(point: MapPosition): MapPosition {
+  return {
+    x: point.x - RESOURCE_SIZE.width / 2,
+    y: point.y - RESOURCE_SIZE.height / 2,
+  };
+}
 
 /**
  * Handed to the graph container so the stylesheet draws resources at exactly the size

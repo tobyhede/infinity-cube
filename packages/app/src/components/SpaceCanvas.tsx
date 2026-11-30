@@ -1,5 +1,5 @@
 import { canvasPastePoint, drawnDropDestination } from '../canvas-drop-destination';
-import { centredAnchor } from '../canvas-centre-anchor';
+import { centredAnchor } from '../resource';
 import { embeddedWindowRect, topmostEmbeddedWindow } from '../embedded-window-geometry';
 import type { DrawnClipboardFailure } from '../map-embedding/embedded-publication';
 import { ChromeContinuation } from './ChromeContinuation';
@@ -122,7 +122,7 @@ import type { DeleteConfirmation } from '../delete-confirmation';
 import {
   canStartFramingPan,
   framingPanForPointer,
-  moveFramingPan,
+  movedFramingPan,
   type FramingPan,
 } from '../framing-pointer-geometry';
 import { framingFromFit, wheelFraming, type SpaceResourceFraming } from '../space-resource-framing';
@@ -1301,11 +1301,13 @@ export function SpaceCanvas({
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      const active = framingPanForPointer(pan, event.pointerId);
-      if (active === null) return;
-      const point = { x: event.clientX, y: event.clientY };
-      const { screenToFlowPosition: toFlowPoint } = embedGestureSnapshot.current;
-      const next = moveFramingPan(active, point, toFlowPoint(active.lastPoint), toFlowPoint(point));
+      const next = movedFramingPan(
+        pan,
+        event.pointerId,
+        { x: event.clientX, y: event.clientY },
+        embedGestureSnapshot.current.screenToFlowPosition,
+      );
+      if (next === null) return;
       pan = next;
       mapEmbedding.draft(next.embedNodeId, next.framing);
     };

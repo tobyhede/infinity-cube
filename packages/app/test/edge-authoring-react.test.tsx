@@ -1307,6 +1307,34 @@ describe('the React Flow properties', () => {
     ]);
   });
 
+  it('keeps the Edge commands while authoring is withdrawn and the draft changes', () => {
+    const composed = compose();
+    const { result } = renderHook(
+      () =>
+        useEdgeAuthoring({
+          authoring: composed.edgeAuthoring,
+          edges: EDGES,
+          projectedNodes: null,
+          selection: { kind: 'none' },
+          activeGraphId: GRAPH_ID,
+          graphs: composed.currentSpace().graphs,
+          placedResources: composed.currentSpace().resources,
+          newResourceTitle: 'Resource 4',
+          enabled: false,
+          onSelectEdge: NO_OP,
+        }),
+      { wrapper: ({ children }) => <ReactFlowProvider>{children}</ReactFlowProvider> },
+    );
+    const first = result.current.commands;
+
+    act(() => {
+      composed.edgeAuthoring.beginTitleEdit({ graphId: GRAPH_ID, edge: EDGE });
+    });
+
+    expect(composed.edgeAuthoring.getState().draft).not.toBeNull();
+    expect(result.current.commands).toBe(first);
+  });
+
   it('withdraws every Edge control while presenting', () => {
     const composed = compose();
     const { result } = renderHook(
