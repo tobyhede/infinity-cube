@@ -95,7 +95,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/referenceable-spaces.ts': { branch: 4, calculation: 1 },
     'packages/app/src/resource-placement.ts': { branch: 9 },
     'packages/app/src/resource-rail-actions.tsx': { branch: 5 },
-    'packages/app/src/resources-disclosure.ts': { branch: 3, 'render write': 3 },
+    'packages/app/src/resources-disclosure.ts': { branch: 1 },
     'packages/app/src/space-resource-targets.ts': { branch: 8, 'render write': 1 },
     'packages/app/src/use-authoring-availability.ts': { branch: 3, 'render write': 3 },
     'packages/plugin-image/src/view.tsx': { branch: 30, calculation: 2 },
