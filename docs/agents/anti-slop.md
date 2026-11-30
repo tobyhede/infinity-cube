@@ -68,3 +68,8 @@ A module that mints identities, reads time or otherwise depends on a nondetermin
 ## Sources of truth
 
 `.oxlintrc.json` is the live enabled-rule and exception list. `tools/oxlint/anti-slop/PROVENANCE.md` pins the upstream source; upgrading requires a manual re-diff. `.scratch/anti-slop/research.md`, `spec.md`, and resolved issues record the adoption and migration history, not current instructions.
+
+
+## React applies decisions
+
+The React decision ratchet in `test/unit/react-applies-decisions.test.ts` tracks calculations, branches, and render-time state writes in components and hooks. It reports syntax, not whether a function is pure. When a refactor lowers a count, lower that ceiling in the same commit. Remove entries at zero.
