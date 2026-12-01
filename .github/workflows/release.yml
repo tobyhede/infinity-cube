@@ -400,7 +400,9 @@ jobs:
           curl -fsSL https://github.com/$GH_REPO/releases/download/$TAG/install.sh | INFINITY_CUBE_VERSION=$TAG sh
           \`\`\`
 
-          Open **InfinityCube** from \`~/Applications\`. The Start window lets you open a folder or create a Space.
+          The installer puts the app in \`~/Applications\`. For a shared install, add \`INFINITY_CUBE_APP_DIR=/Applications\` before \`sh\` using an account that can write there. An upgrade replaces only the copy in the selected folder. If that copy is running, quit it and retry. Copies in other folders can stay open.
+
+          Open **InfinityCube** from the folder the installer prints. The Start window lets you open a folder or create a Space.
 
           To install from the disk image, open \`InfinityCube-$VERSION-aarch64-apple-darwin.dmg\` and drag InfinityCube to Applications. If macOS says it cannot verify the developer, open **System Settings → Privacy & Security**, choose **Open Anyway** for InfinityCube, and confirm. See [Apple's instructions](https://support.apple.com/en-us/102445).
 

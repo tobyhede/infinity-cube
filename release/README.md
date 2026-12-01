@@ -14,6 +14,8 @@ Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a partic
 
 The command runs on Linux (x86_64 and arm64) and macOS (Apple silicon and Intel). There is no Windows build yet. Mac users with Apple silicon can also [install the desktop application](https://github.com/tobyhede/infinity-cube#install).
 
+The desktop installer uses `~/Applications` by default. To install a shared copy, set `INFINITY_CUBE_APP_DIR=/Applications` on `sh` using an account that can write there. An upgrade replaces only the copy in the selected folder. If that copy is running, quit it and retry. Copies in other folders can stay open.
+
 ## Start
 
 1. If you did not use the install script, put `infinity-cube` somewhere on your `PATH`, or run it from where you unpacked it as `./infinity-cube`.
@@ -31,6 +33,12 @@ This build is not signed, so macOS quarantines it when a browser downloads it an
 ```sh
 xattr -d com.apple.quarantine infinity-cube
 ```
+
+## Download a build from main
+
+After CI passes for a push to `main`, open the **Build from main** run for that commit in the [Release workflow](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml). Under **Artifacts**, download the CLI archive for your platform or the desktop disk image for an Apple silicon Mac. Downloads expire after three days.
+
+For the CLI, extract the archive and run the included binary. For the desktop app, open the disk image and drag InfinityCube to Applications. This desktop build does not check for updates. Run the desktop installer to switch to a published preview build.
 
 ## Checking the download
 

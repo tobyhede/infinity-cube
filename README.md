@@ -10,38 +10,55 @@ When you open a Space from a folder, InfinityCube saves your edits there.
 
 ## Install
 
-Choose the desktop app or open a Space in your browser.
-
-### Desktop app for Apple silicon Macs
-
-Run the installer in Terminal.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
-```
-
-Open **InfinityCube** from `~/Applications` in Finder. Choose **New Space** and pick a name and location. Then select **Create Space**. To return to an existing Space, choose **Open Folder…**.
+Choose the desktop app or run InfinityCube in your browser.
 
 ### Browser on macOS or Linux
 
-Install the `infinity-cube` command on an Apple silicon or Intel Mac, or on x86_64 or arm64 Linux. The download includes everything you need to run the app.
+Run this command in a terminal on an Apple silicon or Intel Mac, or on x86_64 or arm64 Linux.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli
 ```
 
-If the installer prints a line to add to your `PATH`, follow that instruction first. Create a Space in a new folder and open it in your browser.
+If the installer prints an `export PATH` command, run it in this terminal first. Create a Space in a new folder. Run the second command to open it in your browser.
 
 ```sh
 infinity-cube init my-space
 infinity-cube run my-space
 ```
 
-For an existing Space, skip `init` and pass its folder to `run`. Linux desktop users can [build the app from source](#building-from-source). Preview downloads cover macOS and Linux. For version selection, upgrades and removal, see the [release guide](release/README.md).
+For an existing Space, skip `init` and pass its folder to `run`. For CLI versions and removal, see the [release guide](release/README.md).
+
+### Desktop app for Apple silicon Macs
+
+Run the installer in Terminal to install InfinityCube in `~/Applications`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
+```
+
+To share the app with other accounts on this Mac, use the following command from an account that can write to `/Applications`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_APP_DIR=/Applications sh
+```
+
+An upgrade replaces only the copy in the selected folder. If that copy is running, quit it and run the command again. Copies in other folders can stay open.
+
+Open **InfinityCube** from the folder the installer prints. Choose **New Space** to create a Space, or **Open Folder…** to open one.
+
+If your app shows only **Open…**, use the CLI from the same preview build to create your Space. For desktop preview `0.1.0-preview.1`, run these commands, then open `my-space` in the app.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_VERSION=v0.1.0-preview.1 sh -s -- --cli
+"$HOME/.local/bin/infinity-cube" init my-space
+```
 
 ## Use a Space
 
-**Save a starting point.** Preview versions can differ in which files they can open. Keep each Space in its own Git repository and use the build that created it. Before editing, open a terminal in the new Space’s folder and run these commands.
+### Keep a recoverable copy
+
+Preview versions can differ in which files they can open. Keep each Space in its own Git repository and use the build that created it. Before editing, open a terminal in the new Space’s folder and run these commands.
 
 ```sh
 git init
@@ -50,7 +67,9 @@ git add -A
 git commit -m "New Space"
 ```
 
-**Write your first Resource.** Select the Resource on the Map. Choose **Edit** on its toolbar, then give it a Title and write some Markdown. Drag the Resource to position it.
+### Write your first Resource
+
+Select the Resource on the Map. Choose **Edit** on its toolbar, then give it a Title and write some Markdown. Drag the Resource to position it.
 
 **Connect the next idea.** Choose a Graph in the Command Dock above the canvas. Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and adds an Edge to it in the chosen Graph. To connect two existing Resources, drag from a handle on the first to the second.
 
@@ -58,7 +77,7 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 
 ## Running a Space
 
-- The `run` command opens an existing Space folder. It refuses a missing, empty, or invalid folder. Use `init` for a new Space. The desktop app offers to create a Space when you open a missing or empty folder.
+- `run` opens an existing Space and refuses a missing, empty, or invalid folder. Use `init` to create a Space in a new or empty folder.
 - In the browser, `run` uses port 4173 or the next free port. Use `--port <port>` to pick a port. The command fails if that port is busy. Add `--no-open` to start without opening a browser.
 - **Persisted** means the host has accepted your edits. It writes them to the folder about a second after you stop editing and retries a failed write after another second.
 - InfinityCube writes `aggregate.json`, each Space’s `space.json` and Resource files, and the contents of `assets/`. You can keep other files, such as a README, alongside them.
@@ -71,13 +90,9 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 - **Browser session.** Press Ctrl-C once in the terminal running the Space. Closing that terminal or sending SIGTERM also starts the final write. Wait for `Stopped; <dir> holds every edit.` If the write fails, the command reports the reason and exits with status 1.
 - **Interrupted write.** A second Ctrl-C or a power cut can lose pending edits. A crash during a write can leave a mix of old and new files. Stop InfinityCube before restoring a committed version.
 
-## Downloading a build from main
-
-After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform.
-
-These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
-
 ## Building from source
+
+To try a CI build, [download a build from main](release/README.md#download-a-build-from-main).
 
 For a Linux desktop app or a local desktop build on macOS, follow the [desktop build instructions](packages/desktop/README.md#build). To build a preview archive, run `pnpm release:build` from the clone. On Linux this also requires `musl-gcc`. On macOS, `pnpm release:build --desktop` builds the disk image.
 

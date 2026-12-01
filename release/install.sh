@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 #
-# Open InfinityCube from ~/Applications when the install finishes.
+# Open InfinityCube from Applications when the install finishes.
 # Pass --cli (pipe to sh -s -- --cli) for the command-line build.
 # Both modes check the download against the release's SHA256SUMS.
 #
@@ -11,6 +11,7 @@
 #   INFINITY_CUBE_VERSION       the release to install, `v0.1.0-preview.1` or
 #                               `0.1.0-preview.1`; the newest published one
 #                               when unset
+#   INFINITY_CUBE_APP_DIR       where the desktop app goes; ~/Applications when unset
 #   INFINITY_CUBE_INSTALL_DIR   where --cli puts the binary; ~/.local/bin when unset
 #   INFINITY_CUBE_REPO          the GitHub repository; tobyhede/infinity-cube
 #   INFINITY_CUBE_DOWNLOAD_URL  the URL holding the archive and SHA256SUMS,
@@ -161,8 +162,11 @@ install_desktop() {
 	hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$work/$archive" >/dev/null ||
 		fail "could not open $archive"
 	mounted="$volume"
-	install_dir="${HOME:?HOME is not set}/Applications"
-	mkdir -p "$install_dir"
+	install_dir="${INFINITY_CUBE_APP_DIR:-${HOME:?HOME is not set}/Applications}"
+	mkdir -p "$install_dir" 2>/dev/null || fail "could not create $install_dir"
+	[ -w "$install_dir" ] ||
+		fail "cannot write to $install_dir. Run this from an administrator account, or set INFINITY_CUBE_APP_DIR to a folder you can write to"
+	install_dir="$(CDPATH="" cd -- "$install_dir" && pwd)"
 	destination="$install_dir/InfinityCube.app"
 	stage_dir="$install_dir/.infinity-cube-install"
 	if ! mkdir "$stage_dir"; then
@@ -188,11 +192,36 @@ install_desktop() {
 			fail "$destination already exists. Move it aside first"
 		[ "$identifier" = dev.infinitycube.desktop ] ||
 			fail "$destination belongs to another app. Move it aside first"
+		check_running_destination
+		# Renaming the previous bundle only needs access to its parent. Removing
+		# it after replacement also needs access to the directories inside it.
+		uid="$(id -u)"
+		owner_hint="Ask the owner of $destination to check its permissions and locked files, then upgrade it or move it aside"
+		obstacle="$(find "$destination" \( ! -user "$uid" -o -flags +uchg,schg,uappnd,sappnd -o \
+			\( -type d ! -exec test -w {} \; \) \) -print -quit)" ||
+			fail "could not inspect $destination. $owner_hint"
+		[ -z "$obstacle" ] || fail "cannot remove the previous app at $obstacle. $owner_hint"
 		mv "$destination" "$desktop_stage/previous.app"
 	fi
 	mv "$new_app" "$destination"
 	say "Installed InfinityCube $version to $destination"
-	say "Open InfinityCube from ~/Applications."
+	say "Open InfinityCube from $install_dir."
+}
+
+check_running_destination() {
+	# macOS ps reports the executable path in comm, without its arguments.
+	ps -axww -o comm= >"$work/executables" || fail "could not check whether $destination is running"
+	while IFS= read -r executable; do
+		case "$executable" in
+		*/Contents/MacOS/*)
+			# Compare bundle identity even through an aliased parent directory.
+			# shellcheck disable=SC3013
+			if [ "${executable%/Contents/MacOS/*}" -ef "$destination" ]; then
+				fail "$destination is running. Quit InfinityCube and rerun this installer"
+			fi
+			;;
+		esac
+	done <"$work/executables"
 }
 
 install_cli() {
