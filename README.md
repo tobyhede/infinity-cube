@@ -10,7 +10,24 @@ When you open a Space from a folder, InfinityCube saves your edits there.
 
 ## Install
 
-Choose the desktop app or open a Space in your browser.
+Choose the desktop app or run InfinityCube in your browser.
+
+### Browser on macOS or Linux
+
+Run this command in a terminal on an Apple silicon or Intel Mac, or on x86_64 or arm64 Linux.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli
+```
+
+If the installer prints an `export PATH` command, run it in this terminal first. Create a Space in a new folder. Run the second command to open it in your browser.
+
+```sh
+infinity-cube init my-space
+infinity-cube run my-space
+```
+
+For an existing Space, skip `init` and pass its folder to `run`. For CLI versions and removal, see the [release guide](release/README.md).
 
 ### Desktop app for Apple silicon Macs
 
@@ -20,28 +37,13 @@ Run the installer in Terminal.
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 ```
 
-Open **InfinityCube** from Applications. Choose **New Space** and pick a name and location. Then select **Create Space**. To return to an existing Space, choose **Open Folder…**.
-
-### Browser on macOS or Linux
-
-Install the `infinity-cube` command on an Apple silicon or Intel Mac, or on x86_64 or arm64 Linux. The download includes everything you need to run the app.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli
-```
-
-If the installer prints a line to add to your `PATH`, follow that instruction first. Create a Space in a new folder and open it in your browser.
-
-```sh
-infinity-cube init my-space
-infinity-cube run my-space
-```
-
-For an existing Space, skip `init` and pass its folder to `run`. Linux desktop users can [build the app from source](#building-from-source). Preview downloads cover macOS and Linux. For version selection, upgrades and removal, see the [release guide](release/README.md).
+Open **InfinityCube** from Applications. Select **Open…** or **Open Folder…** and choose your Space folder. To start your first Space, choose **New Space** if available. In preview 0.1.0-preview.1, create the folder with the CLI instructions above, then open it in the desktop app.
 
 ## Use a Space
 
-**Save a starting point.** Preview versions can differ in which files they can open. Keep each Space in its own Git repository and use the build that created it. Before editing, open a terminal in the new Space’s folder and run these commands.
+### Keep a recoverable copy
+
+Preview versions can differ in which files they can open. Keep each Space in its own Git repository and use the build that created it. Before editing, open a terminal in the new Space’s folder and run these commands.
 
 ```sh
 git init
@@ -50,7 +52,9 @@ git add -A
 git commit -m "New Space"
 ```
 
-**Write your first Resource.** Select the Resource on the Map. Choose **Edit** on its toolbar, then give it a Title and write some Markdown. Drag the Resource to position it.
+### Write your first Resource
+
+Select the Resource on the Map. Choose **Edit** on its toolbar, then give it a Title and write some Markdown. Drag the Resource to position it.
 
 **Connect the next idea.** Choose a Graph in the Command Dock above the canvas. Hold Option on macOS or Alt on Linux and drag from a Resource handle to an empty part of the canvas. InfinityCube creates a Resource and adds an Edge to it in the chosen Graph. To connect two existing Resources, drag from a handle on the first to the second.
 
@@ -58,7 +62,6 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 
 ## Running a Space
 
-- The `run` command opens an existing Space folder. It refuses a missing, empty, or invalid folder. Use `init` for a new Space. The desktop app offers to create a Space when you open a missing or empty folder.
 - In the browser, `run` uses port 4173 or the next free port. Use `--port <port>` to pick a port. The command fails if that port is busy. Add `--no-open` to start without opening a browser.
 - **Persisted** means the host has accepted your edits. It writes them to the folder about a second after you stop editing and retries a failed write after another second.
 - InfinityCube writes `aggregate.json`, each Space’s `space.json` and Resource files, and the contents of `assets/`. You can keep other files, such as a README, alongside them.
@@ -70,10 +73,6 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 - **Desktop app.** Close the Space window to save pending edits. If a save takes more than ten seconds, choose to keep waiting. Closing without saving discards pending edits. A dialog reports any write failure. If you launched the app from a terminal, close the Space window before ending the terminal process.
 - **Browser session.** Press Ctrl-C once in the terminal running the Space. Closing that terminal or sending SIGTERM also starts the final write. Wait for `Stopped; <dir> holds every edit.` If the write fails, the command reports the reason and exits with status 1.
 - **Interrupted write.** A second Ctrl-C or a power cut can lose pending edits. A crash during a write can leave a mix of old and new files. Stop InfinityCube before restoring a committed version.
-
-## Builds from main
-
-The install commands above install the newest build of `main`. After CI passes for a push to `main`, the Release workflow builds that commit and replaces the [`preview` release](https://github.com/tobyhede/infinity-cube/releases/tag/preview) with it. Run the install command again to update. A build from main does not check for updates. To install a tagged release instead, set `INFINITY_CUBE_VERSION`, for example `curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_VERSION=v0.1.0-preview.1 sh`.
 
 ## Building from source
 

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -255,6 +256,31 @@ describe('release/install.sh', () => {
   );
 
   it.runIf(process.platform === 'darwin')(
+    'keeps the installed app when its destination also names ~/Applications',
+    async () => {
+      const root = await temporaryDirectory();
+      const toolPath = await fakeDesktopRelease(root);
+      const applications = join(root, 'home', 'Applications');
+      await executable(
+        join(root, 'tools'),
+        'ditto',
+        [
+          'cp -R "$1" "$2"',
+          'mkdir -p "$2/Contents"',
+          'cp "$HOME/bundle.plist" "$2/Contents/Info.plist"',
+        ].join('\n'),
+      );
+      const old = await existingDesktopApp(join(root, 'home'), desktopIdentifier);
+      await copyFile(join(old, 'Contents', 'Info.plist'), join(root, 'home', 'bundle.plist'));
+
+      const result = installDesktop(toolPath, root, { INFINITY_CUBE_APP_DIR: applications + '/.' });
+
+      expect(result.status).toBe(0);
+      expect(await readFile(join(old, 'fixture'), 'utf8')).toBe('fake disk image');
+    },
+  );
+
+  it.runIf(process.platform === 'darwin')(
     'leaves another app in ~/Applications in place',
     async () => {
       const root = await temporaryDirectory();
@@ -390,55 +416,29 @@ describe('release/install.sh', () => {
     expect(await readdir(installDir)).toEqual([]);
   });
 
-  it('installs the newest build of main from the preview release when no version is set', async () => {
+  it('installs the newest release the GitHub API lists on one line', async () => {
     const root = await temporaryDirectory();
     const served = await fakeRelease(root, targets);
     const tools = join(root, 'tools');
     await mkdir(tools);
+    // GitHub's answer need not be pretty-printed; this one is a single line.
     await executable(
       tools,
       'curl',
       [
         'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
         'case "$url" in',
-        `https://github.com/owner/repo/releases/download/preview/*) cp "${served}/\${url##*/}" "$out" ;;`,
-        '*) exit 22 ;;',
-        'esac',
-      ].join('\n'),
-    );
-
-    const run = install(`${tools}:${realPath}`, root, {
-      INFINITY_CUBE_REPO: 'owner/repo',
-      INFINITY_CUBE_INSTALL_DIR: join(root, 'bin'),
-    });
-
-    expect(run.stderr).toBe('');
-    expect(run.status).toBe(0);
-    expect(run.stdout).toContain('from the newest build of main');
-    expect(run.stdout).toContain(`Installed infinity-cube ${version} (test)`);
-  });
-
-  it('installs the tagged release INFINITY_CUBE_VERSION names', async () => {
-    const root = await temporaryDirectory();
-    const served = await fakeRelease(root, targets);
-    const tools = join(root, 'tools');
-    await mkdir(tools);
-    await executable(
-      tools,
-      'curl',
-      [
-        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
-        'case "$url" in',
+        `https://api.github.com/repos/owner/repo/releases*) printf '%s' '[{"url":"https://api.github.com/x","tag_name":"v${version}","draft":false,"prerelease":true}]' > "$out" ;;`,
         `https://github.com/owner/repo/releases/download/v${version}/*) cp "${served}/\${url##*/}" "$out" ;;`,
         '*) exit 22 ;;',
         'esac',
       ].join('\n'),
     );
+    const installDir = join(root, 'bin');
 
     const run = install(`${tools}:${realPath}`, root, {
       INFINITY_CUBE_REPO: 'owner/repo',
-      INFINITY_CUBE_VERSION: `v${version}`,
-      INFINITY_CUBE_INSTALL_DIR: join(root, 'bin'),
+      INFINITY_CUBE_INSTALL_DIR: installDir,
     });
 
     expect(run.stderr).toBe('');
@@ -446,10 +446,40 @@ describe('release/install.sh', () => {
     expect(run.stdout).toContain(`Installed infinity-cube ${version} (test)`);
   });
 
-  it('says the newest build of main may not be published yet when the preview release is missing', async () => {
+  it('skips a release whose tag is not a version', async () => {
+    const root = await temporaryDirectory();
+    const served = await fakeRelease(root, targets);
+    const tools = join(root, 'tools');
+    await mkdir(tools);
+    await executable(
+      tools,
+      'curl',
+      [
+        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        'case "$url" in',
+        `https://api.github.com/repos/owner/repo/releases*) printf '%s' '[{"tag_name":"nightly","prerelease":true},{"tag_name":"v${version}","prerelease":true}]' > "$out" ;;`,
+        `https://github.com/owner/repo/releases/download/v${version}/*) cp "${served}/\${url##*/}" "$out" ;;`,
+        '*) exit 22 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    const installDir = join(root, 'bin');
+
+    const run = install(`${tools}:${realPath}`, root, {
+      INFINITY_CUBE_REPO: 'owner/repo',
+      INFINITY_CUBE_INSTALL_DIR: installDir,
+    });
+
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(`Installed infinity-cube ${version} (test)`);
+  });
+
+  it('names INFINITY_CUBE_VERSION when the GitHub API refuses to list the releases', async () => {
     const root = await temporaryDirectory();
     const tools = join(root, 'tools');
     await mkdir(tools);
+    // curl -f exits 22 on the 403 an exhausted unauthenticated limit answers.
     await executable(tools, 'curl', 'exit 22');
 
     const run = install(`${tools}:${realPath}`, root, {
@@ -458,19 +488,7 @@ describe('release/install.sh', () => {
     });
 
     expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('releases/download/preview/SHA256SUMS');
-    expect(run.stderr).toContain('the newest build of main may not be published yet');
-  });
-
-  it('installs the desktop app from a build of main, reading its version from SHA256SUMS', async () => {
-    const root = await temporaryDirectory();
-    const toolPath = await fakeDesktopRelease(root);
-
-    const result = installDesktop(toolPath, root, { INFINITY_CUBE_VERSION: '' });
-
-    expect(result.stderr).toBe('');
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`Installed InfinityCube ${version}`);
+    expect(run.stderr).toContain('INFINITY_CUBE_VERSION');
   });
 
   it('says the release may have no build for this platform when its archive is missing', async () => {

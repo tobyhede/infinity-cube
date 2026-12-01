@@ -52,7 +52,7 @@ async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuil
   // PlistBuddy's absolute system path bypasses PATH even in a simulated build.
   await writeFile(
     join(scripts, 'build.sh'),
-    build.replace('/usr/libexec/PlistBuddy', 'PlistBuddy'),
+    build.replaceAll('/usr/libexec/PlistBuddy', 'PlistBuddy'),
   );
   await copyFile(join(release, 'install.sh'), join(scripts, 'install.sh'));
   await writeFile(join(root, '.node-version'), process.version.slice(1));
@@ -77,6 +77,7 @@ async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuil
     tools,
     'PlistBuddy',
     `case "$2" in
+  'Print CFBundleExecutable') echo InfinityCube ;;
   'Print CFBundleShortVersionString') echo ${version} ;;
   'Print CFBundleIdentifier') echo dev.infinitycube.desktop ;;
   *) exit 1 ;;

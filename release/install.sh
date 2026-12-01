@@ -8,15 +8,16 @@
 # Both modes check the download against the release's SHA256SUMS.
 #
 # Settings, all optional:
-#   INFINITY_CUBE_VERSION       a tagged release to install, `v0.1.0-preview.1`
-#                               or `0.1.0-preview.1`; when unset, the newest
-#                               build of main, from the `preview` release
+#   INFINITY_CUBE_VERSION       the release to install, `v0.1.0-preview.1` or
+#                               `0.1.0-preview.1`; the newest published one
+#                               when unset
 #   INFINITY_CUBE_APP_DIR       where the desktop app goes; /Applications when unset
 #   INFINITY_CUBE_INSTALL_DIR   where --cli puts the binary; ~/.local/bin when unset
 #   INFINITY_CUBE_REPO          the GitHub repository; tobyhede/infinity-cube
 #   INFINITY_CUBE_DOWNLOAD_URL  the URL holding the archive and SHA256SUMS,
-#                               in place of the release's. The release
-#                               workflow tests this script with a file:// URL.
+#                               in place of the release's; it needs
+#                               INFINITY_CUBE_VERSION. The release workflow
+#                               tests this script with a file:// URL.
 #
 # Uninstall by removing the installed app or CLI binary.
 
@@ -95,6 +96,22 @@ fetch() {
 	curl --proto '=https,file' --proto-redir '=https' --tlsv1.2 -fsSL "$1" -o "$2"
 }
 
+# The tag of the newest published release whose tag is a version. It reads the
+# list rather than /releases/latest, which answers "the most recent
+# non-prerelease, non-draft release", so a release published as a pre-release
+# still installs; a release whose tag is not a version is skipped. GitHub's docs
+# state no order for the list; the first entry is taken as the newest. A
+# request without a token lists no draft: "Only users with push access will
+# receive listings for draft releases"
+# (https://docs.github.com/en/rest/releases/releases).
+latest_tag() {
+	fetch "https://api.github.com/repos/$1/releases?per_page=10" "$2/releases.json" ||
+		fail "could not ask GitHub for $1's releases. GitHub allows 60 such requests an hour from one address; set INFINITY_CUBE_VERSION (say v0.1.0-preview.1) to install a release without asking"
+	tag="$(grep -o '"tag_name" *: *"v[^"]*"' "$2/releases.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
+	[ -n "$tag" ] || fail "$1 has no published release yet"
+	say "$tag"
+}
+
 sha256_of() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d ' ' -f 1
@@ -105,23 +122,11 @@ sha256_of() {
 	fi
 }
 
-# The version of the build SHA256SUMS lists for <prefix>-<version>-<target><suffix>.
-# A build of main keeps the workspace version, so it is read, not assumed.
-listed_version() {
-	awk -v prefix="$1-" -v suffix="-$target$2" '{
-		file = $2
-		sub(/^\*/, "", file)
-		if (index(file, prefix) == 1 && length(file) > length(prefix) + length(suffix) &&
-			substr(file, length(file) - length(suffix) + 1) == suffix) {
-			print substr(file, length(prefix) + 1, length(file) - length(prefix) - length(suffix))
-			exit
-		}
-	}' "$work/SHA256SUMS"
-}
-
 download_checked() {
 	fetch "$download_url/$archive" "$work/$archive" ||
-		fail "could not download $download_url/$archive; $source may have no build for $target"
+		fail "could not download $download_url/$archive; release $tag may have no build for $target"
+	fetch "$download_url/SHA256SUMS" "$work/SHA256SUMS" ||
+		fail "could not download $download_url/SHA256SUMS"
 
 	expected="$(awk -v file="$archive" '$2 == file || $2 == "*" file { print $1 }' "$work/SHA256SUMS")"
 	[ -n "$expected" ] || fail "SHA256SUMS lists no $archive"
@@ -150,7 +155,7 @@ cleanup() {
 
 install_desktop() {
 	archive="InfinityCube-$version-$target.dmg"
-	say "Installing InfinityCube $version from $source"
+	say "Installing InfinityCube $version for Apple silicon"
 	download_checked
 
 	volume="$work/volume"
@@ -198,7 +203,9 @@ install_desktop() {
 # the one macOS launches, so remove it once the new app is in place.
 remove_user_copy() {
 	old="$HOME/Applications/InfinityCube.app"
-	[ "$old" != "$destination" ] || return 0
+	# macOS test compares device and inode, including through aliased parents.
+	# shellcheck disable=SC3013
+	[ "$old" -ef "$destination" ] && return 0
 	[ -d "$old" ] && [ ! -L "$old" ] || return 0
 	identifier="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$old/Contents/Info.plist" 2>/dev/null)" || return 0
 	[ "$identifier" = dev.infinitycube.desktop ] || return 0
@@ -208,7 +215,7 @@ remove_user_copy() {
 install_cli() {
 	name="infinity-cube-$version-$target"
 	archive="$name.tar.gz"
-	say "Installing infinity-cube $version for $target from $source"
+	say "Installing infinity-cube $version for $target"
 	download_checked
 	install_dir="${INFINITY_CUBE_INSTALL_DIR:-${HOME:?HOME is not set}/.local/bin}"
 
@@ -295,27 +302,15 @@ main() {
 	trap cleanup EXIT
 	trap 'exit 1' HUP INT TERM
 
-	# Without a version, the newest build of main: the release workflow
-	# replaces the `preview` release with each one.
 	if [ -n "$requested" ]; then
-		version="${requested#v}"
-		source="release v$version"
-		[ -n "$download_url" ] || download_url="https://github.com/$repo/releases/download/v$version"
+		tag="v${requested#v}"
+	elif [ -n "$download_url" ]; then
+		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	else
-		version=""
-		source="the newest build of main"
-		[ -n "$download_url" ] || download_url="https://github.com/$repo/releases/download/preview"
+		tag="$(latest_tag "$repo" "$work")"
 	fi
-	fetch "$download_url/SHA256SUMS" "$work/SHA256SUMS" ||
-		fail "could not download $download_url/SHA256SUMS; $source may not be published yet"
-	if [ -z "$version" ]; then
-		if [ "$mode" = desktop ]; then
-			version="$(listed_version InfinityCube .dmg)"
-		else
-			version="$(listed_version infinity-cube .tar.gz)"
-		fi
-		[ -n "$version" ] || fail "$source has no build for $target"
-	fi
+	version="${tag#v}"
+	[ -n "$download_url" ] || download_url="https://github.com/$repo/releases/download/$tag"
 
 	if [ "$mode" = desktop ]; then
 		install_desktop

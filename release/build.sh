@@ -332,7 +332,8 @@ if [ "$desktop" = 1 ]; then
 			mounted=""
 		fi
 		codesign --verify --deep --strict "$installed_app"
-		executable="$(find "$installed_app/Contents/MacOS" -type f -perm -u+x | head -n 1)"
+		bundle_executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$installed_app/Contents/Info.plist")"
+		executable="$installed_app/Contents/MacOS/$bundle_executable"
 		cp -R conformance/init/expected "$smoke/space"
 		"$executable" "$smoke/space" >"$smoke/log" 2>&1 &
 		pid=$!
@@ -452,10 +453,9 @@ Your browser opens the Space. Stop the run with Ctrl-C to write any pending edit
 EOF
 else
 	# A published preview's packed README installs that build, not the
-	# newest one (ADR 0166). The README on GitHub installs the newest build
-	# of main.
+	# newest one (ADR 0166). The README on GitHub installs the newest.
 	sed \
-		-e "s#from the newest build of main#from this preview build, v$version#" \
+		-e "s#from the newest published preview build#from this preview build, v$version#" \
 		-e "s#https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh#https://github.com/$repository/releases/download/v$version/install.sh | INFINITY_CUBE_VERSION=v$version sh#" \
 		-e 's#^Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a particular build, and#Change `INFINITY_CUBE_VERSION` to install another build (leave it out for the newest), and set#' \
 		release/README.md >"$stage/$name/README.md"
