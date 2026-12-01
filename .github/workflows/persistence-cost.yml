@@ -48,7 +48,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       # `infinity-cube migrate` migrates PostgreSQL below and each temporary
       # SQLite file the harness makes (ADR 0174), so the pinned toolchain is

@@ -145,7 +145,17 @@ describe('release/build.sh --desktop', () => {
   });
 });
 
-async function cliBuild(mainBuild: boolean) {
+async function cliRun({
+  mainBuild = false,
+  pinnedNode = process.version.slice(1),
+  pnpmRefusesNode = false,
+  runningNode = process.version,
+}: {
+  mainBuild?: boolean;
+  pinnedNode?: string;
+  pnpmRefusesNode?: boolean;
+  runningNode?: string;
+} = {}) {
   const version = /^version = "([^"]+)"$/m.exec(await readFile(manifest, 'utf8'))?.[1];
   if (!version) throw new Error('Cargo.toml does not declare a release version');
 
@@ -165,13 +175,25 @@ async function cliBuild(mainBuild: boolean) {
     copyFile(join(release, 'build.sh'), join(scripts, 'build.sh')),
     copyFile(join(release, 'README.md'), join(scripts, 'README.md')),
     copyFile(manifest, join(root, 'Cargo.toml')),
-    writeFile(join(root, '.node-version'), process.version.slice(1)),
+    writeFile(join(root, '.node-version'), pinnedNode),
     writeFile(join(root, 'LICENSE-MIT'), 'MIT license'),
     writeFile(join(root, 'LICENSE-APACHE'), 'Apache license'),
     writeFile(join(binary, 'infinity-cube'), 'built CLI binary'),
     executable(tools, 'uname', 'case "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; esac'),
     executable(tools, 'sysctl', 'exit 1'),
-    executable(tools, 'pnpm', 'exit 0'),
+    executable(
+      tools,
+      'node',
+      'if [ "$1" = --version ]; then printf "%s\\n" "$BUILD_FIXTURE_NODE"; else exit 1; fi',
+    ),
+    // As pnpm does under `engine-strict` when Node is older than the pin.
+    executable(
+      tools,
+      'pnpm',
+      pnpmRefusesNode
+        ? 'if [ "$1" = install ]; then echo ERR_PNPM_UNSUPPORTED_ENGINE >&2; exit 1; fi'
+        : 'exit 0',
+    ),
     executable(tools, 'cargo', 'exit 0'),
     executable(tools, 'rustup', 'exit 0'),
   ]);
@@ -183,10 +205,16 @@ async function cliBuild(mainBuild: boolean) {
     env: {
       PATH: `${tools}${delimiter}${process.env['PATH'] ?? '/usr/bin:/bin'}`,
       TMPDIR: root,
+      BUILD_FIXTURE_NODE: runningNode,
       INFINITY_CUBE_COMMIT: 'test-main-commit',
       INFINITY_CUBE_MAIN_BUILD: mainBuild ? '1' : '',
     },
   });
+  return { run, out, version, packedName };
+}
+
+async function cliBuild(mainBuild: boolean) {
+  const { run, out, version, packedName } = await cliRun({ mainBuild });
   expect(run.status, run.stderr).toBe(0);
   const unpack = spawnSync(
     'tar',
@@ -211,6 +239,79 @@ describe('release/build.sh CLI archive README', () => {
     expect(readme).not.toContain('releases/download/');
     expect(readme).toContain('./infinity-cube init my-space');
     expect(readme).toContain('./infinity-cube run my-space');
+  });
+});
+
+// With `engine-strict=true` in `.npmrc`, pnpm refuses a Node older than
+// `engines.node`, so build.sh stops there itself, naming both versions; a newer
+// Node still only warns.
+describe('release/build.sh Node version', () => {
+  const running = process.version.slice(1);
+  const [major = '0'] = running.split('.');
+
+  it('fails with its own message on a Node older than .node-version', async () => {
+    const pinned = `${Number(major) + 1}.0.0`;
+    const { run, out } = await cliRun({ pinnedNode: pinned, pnpmRefusesNode: true });
+
+    expect(run.status, run.stdout).toBe(1);
+    expect(run.stderr).toContain('release/build.sh:');
+    expect(run.stderr).toContain(running);
+    expect(run.stderr).toContain(pinned);
+    expect(run.stderr).not.toContain('ERR_PNPM_UNSUPPORTED_ENGINE');
+    expect(await readdir(out)).toEqual([]);
+  });
+
+  it('warns and builds on a Node newer than .node-version', async () => {
+    const { run } = await cliRun({ pinnedNode: '1.0.0' });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toContain(`Node is v${running}; mise.toml pins 1.0.0`);
+  });
+
+  it.each([
+    ['a leading v', 'v26.13.1\n'],
+    ['a CRLF line ending', '26.13.1\r\n'],
+    ['surrounding spaces', ' 26.13.1 \n'],
+  ])('builds without a warning when the pin has %s', async (_case, pinnedNode) => {
+    const { run } = await cliRun({ pinnedNode, runningNode: 'v26.13.1' });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).not.toContain('which CI uses');
+  });
+
+  it.each([
+    ['a pre-release pin', '26.13.1-rc.2', 'v26.13.1-rc.1'],
+    ['a pin with an oversized component', '9007199254740993.0.0', 'v9007199254740992.0.0'],
+  ])('rejects %s before building', async (_case, pinnedNode, runningNode) => {
+    const { run, out } = await cliRun({ pinnedNode, runningNode });
+
+    expect(run.status, run.stderr).toBe(1);
+    expect(run.stderr).toMatch(/\.node-version must name a .*Node version/);
+    expect(await readdir(out)).toEqual([]);
+  });
+
+  it('rejects a running Node with an oversized component', async () => {
+    const { run } = await cliRun({
+      pinnedNode: '26.13.1',
+      runningNode: 'v9007199254740992.0.0',
+    });
+
+    expect(run.status, run.stderr).toBe(1);
+    expect(run.stderr).toContain('9007199254740992.0.0');
+  });
+
+  it('builds without a warning when Node differs only in build metadata', async () => {
+    const { run } = await cliRun({ pinnedNode: '26.13.1', runningNode: 'v26.13.1+build.1' });
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).not.toContain('which CI uses');
+  });
+
+  it('rejects a running pre-release with the same numbers as the pin', async () => {
+    const { run } = await cliRun({ pinnedNode: '26.13.1', runningNode: 'v26.13.1-rc.1' });
+
+    expect(run.status, run.stderr).toBe(1);
+    expect(run.stderr).toContain('Node is v26.13.1-rc.1, but mise.toml pins 26.13.1');
   });
 });
 

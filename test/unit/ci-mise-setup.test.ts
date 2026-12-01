@@ -34,6 +34,112 @@ const miseActionSteps = workflows.flatMap(({ name, text }) =>
 
 const CONTAINER_JOBS = ['ci.yml e2e', 'ci.yml ladle-mount'];
 
+const STORE_PATH = 'path: ${{ steps.pnpm-store.outputs.path }}';
+const REQUIRED_STORE_CACHE_JOBS = [
+  ...CONTAINER_JOBS,
+  'ci.yml static-checks',
+  'ci.yml coverage',
+  'ci.yml postgres',
+  'ci.yml sqlite',
+  'ci.yml rust',
+  'persistence-cost.yml measure',
+  'release.yml build',
+  'release.yml desktop',
+  'rust-toolchain.yml stale',
+];
+
+const jobSteps = (text: string): string[] => {
+  const steps = text.split('\n    steps:\n', 2)[1]?.split(/\n {4}[\w-]+:/, 1)[0] ?? '';
+  const indent = /^( *)- /m.exec(steps)?.[1];
+  return indent === undefined ? [] : steps.split(new RegExp(`^${indent}- `, 'm')).slice(1);
+};
+
+// A prefix restore can carry old packages into the next cache. Lockfile
+// changes start a fresh cache so the archives do not accumulate those packages.
+const checkPnpmStoreCaches = (jobs: typeof allJobs): void => {
+  const required = new Set(REQUIRED_STORE_CACHE_JOBS);
+  const cached = new Set<string>();
+  for (const { workflow, job, text } of jobs) {
+    const name = `${workflow} ${job}`;
+    const steps = jobSteps(text);
+    if (
+      steps.some((step) =>
+        step
+          .split('\n')
+          .some((line) => !line.trimStart().startsWith('#') && line.includes('pnpm install')),
+      )
+    ) {
+      required.add(name);
+    }
+
+    for (const step of steps) {
+      if (!step.split('\n').some((line) => line.trim() === STORE_PATH)) continue;
+      cached.add(name);
+      const key = CONTAINER_JOBS.includes(name)
+        ? /key: pnpm-store-(e2e|ladle)-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/
+        : /key: pnpm-store-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/;
+      expect(step, `${name} should key its pnpm store cache on the lockfile`).toMatch(key);
+      expect(
+        step,
+        `${name} should restore its pnpm store only by the exact key; drop restore-keys`,
+      ).not.toMatch(/^ +restore-keys:/m);
+    }
+  }
+
+  for (const name of required) {
+    expect(cached.has(name), `${name} should have a pnpm store cache`).toBe(true);
+  }
+};
+
+const withChangedCacheJob = (change: (text: string) => string) =>
+  allJobs.map((job) =>
+    job.workflow === 'ci.yml' && job.job === 'static-checks'
+      ? { ...job, text: change(job.text) }
+      : job,
+  );
+
+describe('the pnpm store cache guard', () => {
+  it.each(['before', 'after'])(
+    'rejects a pnpm store restore prefix even with a prune %s install',
+    (position) => {
+      const jobs = withChangedCacheJob((text) => {
+        const prefixed = text.replace(
+          STORE_PATH,
+          `${STORE_PATH}\n          restore-keys: pnpm-store-`,
+        );
+        const anchor =
+          position === 'before' ? '    steps:' : '      - run: pnpm install --frozen-lockfile';
+        return prefixed.replace(anchor, `${anchor}\n      - run: pnpm store prune`);
+      });
+
+      expect(() => checkPnpmStoreCaches(jobs)).toThrow(/static-checks.*restore-keys/);
+    },
+  );
+
+  it('rejects a missing store cache even when other jobs cache the store', () => {
+    const jobs = withChangedCacheJob((text) => text.replace(STORE_PATH, 'path: other-cache'));
+
+    expect(() => checkPnpmStoreCaches(jobs)).toThrow(/static-checks.*pnpm store cache/);
+  });
+
+  it('ignores another cache’s restore prefix at a different step indent', () => {
+    const jobs = withChangedCacheJob((text) =>
+      [
+        text.trimEnd(),
+        '      - uses: actions/cache@v6',
+        '        with:',
+        '          path: other-cache',
+        '          key: other-key',
+        '          restore-keys: other-',
+      ]
+        .join('\n')
+        .replace(/^ {6}/gm, '        '),
+    );
+
+    expect(() => checkPnpmStoreCaches(jobs)).not.toThrow();
+  });
+});
+
 describe('workflow setup', () => {
   it('finds the jobs it judges', () => {
     const names = allJobs.map(({ workflow, job }) => `${workflow} ${job}`);
@@ -90,14 +196,8 @@ describe('workflow setup', () => {
     for (const { inputs } of release) expect(inputs).toMatch(/\n {10}cache: false\n/);
   });
 
-  it('cache the pnpm store keyed on the lockfile in the jobs that install', () => {
-    for (const { workflow, job, text } of allJobs) {
-      if (CONTAINER_JOBS.includes(`${workflow} ${job}`)) continue;
-      if (!text.includes('pnpm install')) continue;
-      expect(text, `${workflow} ${job}`).toMatch(
-        /key: pnpm-store-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/,
-      );
-    }
+  it('caches the pnpm store in the jobs that install and restores only the exact lockfile key', () => {
+    checkPnpmStoreCaches(allJobs);
   });
 });
 

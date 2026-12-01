@@ -1,5 +1,6 @@
-import { globSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -40,14 +41,23 @@ describe('pinnedNodeFailure', () => {
     expect(pinnedNodeFailure('9.0.0', '26.8.1')).not.toBeNull();
   });
 
-  it('reads a pin written with a leading v and a trailing newline', () => {
-    expect(pinnedNodeFailure('26.8.0', 'v26.8.1\n')).not.toBeNull();
-    expect(pinnedNodeFailure('26.8.1', 'v26.8.1\n')).toBeNull();
+  it('reads a pin written with a leading v and surrounding whitespace', () => {
+    expect(pinnedNodeFailure('26.8.0', ' v26.8.1 \r\n')).not.toBeNull();
+    expect(pinnedNodeFailure('26.8.1', ' v26.8.1 \r\n')).toBeNull();
   });
 
-  it('reads a running Node with a pre-release or build suffix by its numbers', () => {
+  it('compares a running pre-release by its numbers before its suffix', () => {
     expect(pinnedNodeFailure('27.0.0-nightly20261130abcdef', '26.8.1')).toBeNull();
     expect(pinnedNodeFailure('26.8.0-rc.1', '26.8.1')).not.toBeNull();
+  });
+
+  it('refuses a pre-release with the same numbers as the pin', () => {
+    expect(pinnedNodeFailure('26.13.1-rc.1', '26.13.1')).not.toBeNull();
+    expect(pinnedNodeFailure('26.8.1-nightly20261130abcdef', '26.8.1')).not.toBeNull();
+  });
+
+  it('accepts a build of the pinned version, which is not a pre-release', () => {
+    expect(pinnedNodeFailure('26.13.1+build.1', '26.13.1')).toBeNull();
   });
 
   it('names the running Node, the pinned Node, the file it read and how to install the pin', () => {
@@ -64,6 +74,17 @@ describe('pinnedNodeFailure', () => {
   it('refuses a pin it cannot read as a version, naming the file', () => {
     expect(() => pinnedNodeFailure('26.8.1', 'lts/*')).toThrow(/\.node-version.*lts\/\*/);
     expect(() => pinnedNodeFailure('26.8.1', '')).toThrow(/\.node-version/);
+  });
+
+  it.each([
+    ['a pre-release pin', '26.13.1-rc.2', '26.13.1-rc.1'],
+    ['a pin with an oversized component', '9007199254740993.0.0', '9007199254740992.0.0'],
+  ])('rejects %s', (_case, pinned, running) => {
+    expect(() => pinnedNodeFailure(running, pinned)).toThrow(/\.node-version/);
+  });
+
+  it('rejects a running Node with an oversized component', () => {
+    expect(pinnedNodeFailure('9007199254740992.0.0', '26.13.1')).not.toBeNull();
   });
 });
 
@@ -98,28 +119,79 @@ describe('scripts/check-pinned-node', () => {
 });
 
 /*
- * `engine-strict` does not reach `pnpm exec` or `npx`, so the configs are the
- * one place every Vitest and Playwright run passes through. Each config's first
+ * The configs are the one place every Vitest and Playwright run passes through,
+ * including the runs `engine-strict` does not reach (see the measurement linked
+ * from docs/agents/build-tooling.md). Each config's first
  * import is `scripts/check-pinned-node`, which runs the check as it loads, so a
  * wrong Node fails before any other module the config imports is evaluated. A
  * config added without that import, or with it after another, fails here.
  */
+const skipped = new Set([
+  'node_modules',
+  '.git',
+  '.claude',
+  '.scratch',
+  '.worktrees',
+  '.stryker-tmp',
+  'target',
+  'dist',
+]);
+
+const RUNNER_CONFIG = /^(?:vitest|playwright).*\.config\.(?:ts|mts|cts|js|mjs|cjs)$/;
+
+/**
+ * Every Vitest and Playwright config under `root`, relative to it and sorted.
+ *
+ * A walk rather than `fs.globSync`, whose `**` does not descend into dot
+ * directories such as `packages/app/.ladle/`; the walk enters every directory
+ * except those in `skipped`.
+ */
+const findRunnerConfigs = (root: string): string[] => {
+  const found: string[] = [];
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
+      const path = directory === '' ? entry.name : `${directory}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!skipped.has(entry.name)) walk(path);
+      } else if (entry.isFile() && RUNNER_CONFIG.test(entry.name)) {
+        found.push(path);
+      }
+    }
+  };
+  walk('');
+  return found.sort();
+};
+
+describe('findRunnerConfigs', () => {
+  it('finds a config under a dot directory, and skips the excluded directories', () => {
+    const root = mkdtempSync(join(tmpdir(), 'runner-configs-'));
+    for (const config of [
+      'vitest.config.ts',
+      'packages/app/.ladle/vitest.config.ts',
+      '.storybook/playwright.config.mjs',
+      '.git/vitest.config.ts',
+      '.claude/worktrees/copy/vitest.config.ts',
+      'node_modules/pkg/vitest.config.ts',
+    ]) {
+      mkdirSync(dirname(join(root, config)), { recursive: true });
+      writeFileSync(join(root, config), '');
+    }
+
+    try {
+      expect(findRunnerConfigs(root)).toEqual([
+        '.storybook/playwright.config.mjs',
+        'packages/app/.ladle/vitest.config.ts',
+        'vitest.config.ts',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('every Vitest and Playwright config', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const skipped = new Set([
-    'node_modules',
-    '.git',
-    '.claude',
-    '.scratch',
-    '.worktrees',
-    '.stryker-tmp',
-    'target',
-    'dist',
-  ]);
-  const configs = globSync('**/{vitest,playwright}*.config.{ts,mts,cts,js,mjs,cjs}', {
-    cwd: root,
-    exclude: (path) => skipped.has(basename(path)),
-  }).sort();
+  const configs = findRunnerConfigs(root);
 
   it('are all found', () => {
     // A literal floor, so a glob that silently matched nothing cannot pass the check below.

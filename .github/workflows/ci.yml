@@ -176,7 +176,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       # `--frozen-lockfile` is what turns the committed lockfile into a gate
       # rather than documentation.
       - run: pnpm install --frozen-lockfile
@@ -188,6 +187,8 @@ jobs:
     if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      REACT_DECISION_BASE_SHA: ${{ github.event.pull_request.base.sha }}
     # The last two commands of `pnpm verify`, and the whole of this job. Read
     # `static-checks` above for the split, the measured costs behind it, and
     # why it is two jobs and not three. `test:coverage` is ~106s of the chain's
@@ -206,8 +207,14 @@ jobs:
     # archive into a path they read.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # The React decision gate compares ceilings with the PR merge's base parent.
         with: { persist-credentials: false, fetch-depth: 2 }
+      # The event's base SHA can be older than the checked-out merge's base parent.
+      - name: Fetch the React decision baseline if missing
+        if: ${{ env.REACT_DECISION_BASE_SHA != '' }}
+        run: |
+          if ! git cat-file -e "${REACT_DECISION_BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$REACT_DECISION_BASE_SHA"
+          fi
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: ${{ env.MISE_VERSION }}
@@ -218,11 +225,8 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
-        env:
-          REACT_DECISION_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       # The CRAP gate (`crap.config.ts`), scored from the coverage the step
       # above wrote: one `::error` per problem, and the verdict and worst
       # functions in the job summary, written whether or not it passes.
@@ -248,7 +252,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       # Compose is deliberate here: CI exercises the exact image digest and
@@ -376,7 +379,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
 
       - name: Configure ephemeral SQLite
@@ -588,7 +590,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-e2e-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
 
       # Nothing about a shard changes a host's port: `packages/app/e2e` starts
@@ -638,7 +639,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-ladle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-ladle-${{ runner.os }}-
       - name: Install dependencies
         id: install
         run: pnpm install --frozen-lockfile
@@ -727,7 +727,6 @@ jobs:
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm install --frozen-lockfile
       # The packages Tauri v2 links against on Linux.
       - name: Install WebKitGTK and its build dependencies

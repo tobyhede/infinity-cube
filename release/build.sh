@@ -31,7 +31,9 @@
 # installed (`mise install` is one way; the script does not need mise), and
 # rustup, which installs the toolchain `rust-toolchain.toml` pins on first use.
 # It reads the Node version from `.node-version`, which a unit test holds equal
-# to `mise.toml`, so it needs no TOML parser.
+# to `mise.toml`, so it needs no TOML parser. It stops on a Node older than
+# that, which `pnpm install` would refuse (`engine-strict=true` in `.npmrc`),
+# and only warns on a newer one.
 # `INFINITY_CUBE_COMMIT` names the commit `--version` reports (default: the
 # checkout's HEAD), and `GITHUB_REPOSITORY` the repository the packed README
 # installs from (default: tobyhede/infinity-cube).
@@ -51,6 +53,53 @@ fail() {
 	exit 1
 }
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is not on PATH; $2"; }
+
+trim_version() {
+	text="${1#"${1%%[![:space:]]*}"}"
+	say "${text%"${text##*[![:space:]]}"}"
+}
+
+# Print `X Y Z` for a release, with missing components set to zero. Limit each
+# component to nine digits so awk and the shell compare the integers exactly.
+version_numbers() {
+	case "$1" in *[[:space:]]*) return 1 ;; esac
+	numbers="${1%%+*}"
+	case "$numbers" in
+	'' | *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;;
+	esac
+	printf '%s\n' "$numbers" | awk -F. '{
+		if (length($1) > 9 || length($2) > 9 || length($3) > 9) exit 1
+		printf "%d %d %d\n", $1, $2, $3
+	}'
+}
+
+# The pin must be a release. Ignore build metadata and compare the numbers
+# first. A pre-release with the same numbers as the pin counts as older.
+node_version_order() {
+	have="${1#v}"
+	want="${2#v}"
+	want_numbers="$(version_numbers "$want")" ||
+		fail ".node-version must name a stable Node version such as 26.8.1, but it reads '$2'"
+
+	case "$have" in *[[:space:]]*) say older; return ;; esac
+	have="${have%%+*}"
+	have_pre=0
+	case "$have" in *-*) have_pre=1 have="${have%%-*}" ;; esac
+	have_numbers="$(version_numbers "$have")" || { say older; return; }
+	# shellcheck disable=SC2086 # split into the three numbers
+	set -- $have_numbers $want_numbers
+	for want_number in "$4" "$5" "$6"; do
+		if [ "$1" -lt "$want_number" ]; then
+			say older
+			return
+		elif [ "$1" -gt "$want_number" ]; then
+			say newer
+			return
+		fi
+		shift
+	done
+	if [ "$have_pre" = 1 ]; then say older; else say same; fi
+}
 
 default_target() {
 	arch="$(uname -m)"
@@ -135,6 +184,7 @@ out="$(cd "$out" && pwd)"
 cd "$root"
 
 wanted_node="$(cat .node-version)"
+wanted_node="$(trim_version "$wanted_node")"
 need node "install the Node version mise.toml pins ($wanted_node), with mise install or otherwise"
 need pnpm "install the pnpm version mise.toml pins, with mise install or otherwise"
 need cargo "install rustup from https://rustup.rs"
@@ -145,9 +195,16 @@ case "$target" in
 esac
 
 running_node="$(node --version)"
-if [ "${running_node#v}" != "$wanted_node" ]; then
+running_node="$(trim_version "$running_node")"
+node_order="$(node_version_order "$running_node" "$wanted_node")"
+case "$node_order" in
+older)
+	fail "Node is $running_node, but mise.toml pins $wanted_node (read from .node-version), and pnpm refuses an older Node; install the pinned Node, with mise install or otherwise"
+	;;
+newer)
 	say "release/build.sh: Node is $running_node; mise.toml pins $wanted_node, which CI uses" >&2
-fi
+	;;
+esac
 
 version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)"
 [ -n "$version" ] || fail "no version in Cargo.toml's [workspace.package]"
