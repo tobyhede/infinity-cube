@@ -20,7 +20,7 @@ Run the installer in Terminal.
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 ```
 
-The installer puts the app in `/Applications`. Open **InfinityCube** from Applications in Finder. Choose **New Space** and pick a name and location. Then select **Create Space**. To return to an existing Space, choose **Open Folder…**.
+Open **InfinityCube** from Applications. Choose **New Space** and pick a name and location. Then select **Create Space**. To return to an existing Space, choose **Open Folder…**.
 
 ### Browser on macOS or Linux
 
