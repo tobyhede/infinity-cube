@@ -9,8 +9,8 @@
 #
 # Settings, all optional:
 #   INFINITY_CUBE_VERSION       the release to install, `v0.1.0-preview.1` or
-#                               `0.1.0-preview.1`; the newest published one
-#                               when unset
+#                               `0.1.0-preview.1`; a desktop build from main or the newest
+#                               versioned CLI release when unset
 #   INFINITY_CUBE_APP_DIR       where the desktop app goes; ~/Applications when unset
 #   INFINITY_CUBE_INSTALL_DIR   where --cli puts the binary; ~/.local/bin when unset
 #   INFINITY_CUBE_REPO          the GitHub repository; tobyhede/infinity-cube
@@ -91,25 +91,50 @@ detect_target() {
 	esac
 }
 
-# fetch <url> <file>
-fetch() {
-	curl --proto '=https,file' --proto-redir '=https' --tlsv1.2 -fsSL "$1" -o "$2"
+request() {
+	protocols="$1"
+	shift
+	curl --proto "$protocols" --proto-redir '=https' --tlsv1.2 -sSL "$@"
 }
 
-# The tag of the newest published release whose tag is a version. It reads the
-# list rather than /releases/latest, which answers "the most recent
-# non-prerelease, non-draft release", so a release published as a pre-release
-# still installs; a release whose tag is not a version is skipped. GitHub's docs
-# state no order for the list; the first entry is taken as the newest. A
-# request without a token lists no draft: "Only users with push access will
-# receive listings for draft releases"
-# (https://docs.github.com/en/rest/releases/releases).
+# fetch <url> <file>
+fetch() {
+	request '=https,file' -f "$1" -o "$2"
+}
+
+release_lookup_failed() {
+	fail "could not ask GitHub for $1's releases. GitHub allows 60 unauthenticated API requests an hour from one address; set INFINITY_CUBE_VERSION to install a tagged release"
+}
+
+# Anonymous release listings omit drafts but include versioned prereleases.
+# Usually the first page contains one. When main previews fill it, look up
+# only version tags and compare publication dates; a bare tag has no release.
 latest_tag() {
-	fetch "https://api.github.com/repos/$1/releases?per_page=10" "$2/releases.json" ||
-		fail "could not ask GitHub for $1's releases. GitHub allows 60 such requests an hour from one address; set INFINITY_CUBE_VERSION (say v0.1.0-preview.1) to install a release without asking"
+	api="https://api.github.com/repos/$1"
+	fetch "$api/releases?per_page=100" "$2/releases.json" || release_lookup_failed "$1"
 	tag="$(grep -o '"tag_name" *: *"v[^"]*"' "$2/releases.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
-	[ -n "$tag" ] || fail "$1 has no published release yet"
-	say "$tag"
+	if [ -n "$tag" ]; then
+		say "$tag"
+		return
+	fi
+	fetch "$api/git/matching-refs/tags/v" "$2/refs.json" || release_lookup_failed "$1"
+	grep -o '"ref" *: *"refs/tags/v[[:alnum:].+-]*"' "$2/refs.json" | sed 's|.*refs/tags/||;s/"$//' > "$2/tags"
+	: > "$2/published"
+	while IFS= read -r tag; do
+		status="$(request '=https' \
+			-o "$2/release.json" -w '%{http_code}' "$api/releases/tags/$tag")" || release_lookup_failed "$1"
+		case "$status" in
+		200)
+			published="$(grep -o '"published_at" *: *"[0-9T:Z-]*"' "$2/release.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
+			[ -n "$published" ] || release_lookup_failed "$1"
+			printf '%s %s\n' "$published" "$tag" >> "$2/published"
+			;;
+		404) ;;
+		*) release_lookup_failed "$1" ;;
+		esac
+	done < "$2/tags"
+	[ -s "$2/published" ] || fail "$1 has no published versioned release"
+	LC_ALL=C sort -r "$2/published" | head -n 1 | cut -d ' ' -f 2
 }
 
 sha256_of() {
@@ -318,10 +343,37 @@ main() {
 		tag="v${requested#v}"
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
+	elif [ "$mode" = desktop ]; then
+		status="$(request '=https' -H 'Accept: application/vnd.github.sha' \
+			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
+			fail "could not resolve the desktop preview"
+		case "$status" in
+		200)
+			source="$(cat "$work/source")"
+			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
+			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
+			tag="main-preview-$source"
+			download_url="https://github.com/$repo/releases/download/$tag"
+			fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
+			say "Desktop preview from main commit $source"
+			say "This build does not check for updates. Rerun this installer to upgrade, or set INFINITY_CUBE_VERSION to install a tagged release with the updater."
+			;;
+		404 | 422)
+			# The public commits/desktop-preview lookup returned 422 with “No commit
+			# found for SHA” before the first publication (2026-12-01, PR #648).
+			tag="$(latest_tag "$repo" "$work")"
+			say "No main preview is available yet. Installing tagged release $tag."
+			;;
+		*) fail "could not resolve the desktop preview (HTTP $status); set INFINITY_CUBE_VERSION to install a tagged release" ;;
+		esac
 	else
 		tag="$(latest_tag "$repo" "$work")"
 	fi
 	version="${tag#v}"
+	if [ -f "$work/VERSION" ]; then
+		version="$(cat "$work/VERSION")"
+		case "$version" in *[!0-9A-Za-z.+-]* | '') fail "invalid desktop preview version" ;; esac
+	fi
 	[ -n "$download_url" ] || download_url="https://github.com/$repo/releases/download/$tag"
 
 	if [ "$mode" = desktop ]; then

@@ -517,3 +517,11 @@ _Avoid_: publishing, deploying, hosting, loading; mount in the React sense.
 **Preview build**:
 A published, downloadable build of InfinityCube that makes no compatibility promise: an Aggregate directory is read with the preview build that wrote it.
 _Avoid_: release, version, stable build, distribution.
+
+**Desktop preview from main**:
+A Preview build of the Apple silicon desktop app, identified by its Git commit. The README installer selects the newest one whose disk image and checksum have been published and verified. Rerunning the installer updates this copy.
+_Avoid_: latest version, nightly.
+
+**Versioned preview**:
+A Preview build published by a maintainer under a version tag. The CLI installer selects a versioned preview. The desktop installer selects one when given that version explicitly. “Release” and “prerelease” describe how GitHub stores the downloads.
+_Avoid_: stable build, production release.
