@@ -37,7 +37,20 @@ Run the installer in Terminal.
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 ```
 
-Open **InfinityCube** from Applications. Select **Open…** or **Open Folder…** and choose your Space folder. To start your first Space, choose **New Space** if available. In preview 0.1.0-preview.1, create the folder with the CLI instructions above, then open it in the desktop app.
+If you cannot write to `/Applications`, install in your own Applications folder instead.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_APP_DIR="$HOME/Applications" sh
+```
+
+Open **InfinityCube** from the folder the installer prints. Choose **New Space** to create a Space, or **Open Folder…** to open one.
+
+If your app shows only **Open…**, use the CLI from the same preview build to create your Space. For desktop preview `0.1.0-preview.1`, run these commands, then open `my-space` in the app.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_VERSION=v0.1.0-preview.1 sh -s -- --cli
+"$HOME/.local/bin/infinity-cube" init my-space
+```
 
 ## Use a Space
 
@@ -62,6 +75,7 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 
 ## Running a Space
 
+- `run` opens an existing Space and refuses a missing, empty, or invalid folder. Use `init` to create a Space in a new or empty folder.
 - In the browser, `run` uses port 4173 or the next free port. Use `--port <port>` to pick a port. The command fails if that port is busy. Add `--no-open` to start without opening a browser.
 - **Persisted** means the host has accepted your edits. It writes them to the folder about a second after you stop editing and retries a failed write after another second.
 - InfinityCube writes `aggregate.json`, each Space’s `space.json` and Resource files, and the contents of `assets/`. You can keep other files, such as a README, alongside them.
@@ -75,6 +89,8 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 - **Interrupted write.** A second Ctrl-C or a power cut can lose pending edits. A crash during a write can leave a mix of old and new files. Stop InfinityCube before restoring a committed version.
 
 ## Building from source
+
+To try a CI build, [download a build from main](release/README.md#download-a-build-from-main).
 
 For a Linux desktop app or a local desktop build on macOS, follow the [desktop build instructions](packages/desktop/README.md#build). To build a preview archive, run `pnpm release:build` from the clone. On Linux this also requires `musl-gcc`. On macOS, `pnpm release:build --desktop` builds the disk image.
 

@@ -166,6 +166,7 @@ install_desktop() {
 	mkdir -p "$install_dir" 2>/dev/null || fail "could not create $install_dir"
 	[ -w "$install_dir" ] ||
 		fail "cannot write to $install_dir. Run this from an administrator account, or set INFINITY_CUBE_APP_DIR to a folder you can write to"
+	install_dir="$(CDPATH="" cd -- "$install_dir" && pwd)"
 	destination="$install_dir/InfinityCube.app"
 	stage_dir="$install_dir/.infinity-cube-install"
 	if ! mkdir "$stage_dir"; then
@@ -191,6 +192,14 @@ install_desktop() {
 			fail "$destination already exists. Move it aside first"
 		[ "$identifier" = dev.infinitycube.desktop ] ||
 			fail "$destination belongs to another app. Move it aside first"
+		# Renaming the previous bundle only needs access to its parent. Removing
+		# it after replacement also needs access to the directories inside it.
+		uid="$(id -u)"
+		owner_hint="Ask the owner of $destination to check its permissions and locked files, then upgrade it or move it aside"
+		obstacle="$(find "$destination" \( ! -user "$uid" -o -flags +uchg,schg,uappnd,sappnd -o \
+			\( -type d ! -exec test -w {} \; \) \) -print -quit)" ||
+			fail "could not inspect $destination. $owner_hint"
+		[ -z "$obstacle" ] || fail "cannot remove the previous app at $obstacle. $owner_hint"
 		mv "$destination" "$desktop_stage/previous.app"
 	fi
 	mv "$new_app" "$destination"
@@ -202,6 +211,7 @@ install_desktop() {
 # Earlier installers put the app in ~/Applications. A copy left there could be
 # the one macOS launches, so remove it once the new app is in place.
 remove_user_copy() {
+	[ -n "${HOME:-}" ] || return 0
 	old="$HOME/Applications/InfinityCube.app"
 	# macOS test compares device and inode, including through aliased parents.
 	# shellcheck disable=SC3013
@@ -209,7 +219,11 @@ remove_user_copy() {
 	[ -d "$old" ] && [ ! -L "$old" ] || return 0
 	identifier="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$old/Contents/Info.plist" 2>/dev/null)" || return 0
 	[ "$identifier" = dev.infinitycube.desktop ] || return 0
-	rm -rf "$old" && say "Removed the older copy at $old"
+	if rm -rf "$old"; then
+		say "Removed the older copy at $old"
+	else
+		say "Could not remove the older copy at $old. Move it aside so macOS opens the new app." >&2
+	fi
 }
 
 install_cli() {

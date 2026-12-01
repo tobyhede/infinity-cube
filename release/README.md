@@ -4,7 +4,7 @@ This is a **preview build** of InfinityCube: one `infinity-cube` binary that run
 
 ## Install
 
-On macOS or Linux, the install script picks this platform's archive from the newest published version, checks it against the release's `SHA256SUMS`, and puts `infinity-cube` in `~/.local/bin`, with no `sudo`:
+On macOS or Linux, the install script picks this platform's archive from the newest published preview build, checks it against the release's `SHA256SUMS`, and puts `infinity-cube` in `~/.local/bin`, with no `sudo`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli
@@ -31,6 +31,12 @@ This build is not signed, so macOS quarantines it when a browser downloads it an
 ```sh
 xattr -d com.apple.quarantine infinity-cube
 ```
+
+## Download a build from main
+
+After CI passes for a push to `main`, open the **Build from main** run for that commit in the [Release workflow](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml). Under **Artifacts**, download the CLI archive for your platform or the desktop disk image for an Apple silicon Mac. Downloads expire after three days.
+
+For the CLI, extract the archive and run the included binary. For the desktop app, open the disk image and drag InfinityCube to Applications. This desktop build does not check for updates. Run the desktop installer to switch to a published preview build.
 
 ## Checking the download
 
