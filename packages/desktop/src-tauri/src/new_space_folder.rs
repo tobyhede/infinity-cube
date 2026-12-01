@@ -1,8 +1,9 @@
-//! Where New Space would write (Storage ST-131): the folder `<location>/<name>`
-//! for a name that is a single folder name on the platform, in a location
-//! where that folder is missing or holds nothing but dot-entries, and the
-//! default name it offers. The decisions are pure; what a folder holds is
-//! asked of a [`Listing`], which a test fakes.
+//! Where New Space would write (Storage ST-131, ADR 0188): the folder
+//! `<location>/<folder name>`, the folder name being the Space's name made
+//! URL-friendly by [`folder_name`], in a location where that folder is
+//! missing or holds nothing but dot-entries, and the default name it offers.
+//! The decisions are pure; what a folder holds is asked of a [`Listing`],
+//! which a test fakes.
 
 use std::collections::HashSet;
 use std::io;
@@ -37,7 +38,8 @@ impl Listing for FolderListing {
     }
 }
 
-/// The platform whose folder names New Space holds a name to.
+/// The platform New Space writes on: only Windows reserves device names
+/// ([`Refused::Reserved`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
     /// macOS and Linux.
@@ -60,18 +62,12 @@ impl Platform {
 /// is shown only for [`Refused::Unlisted`].
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
-    /// Empty, `.` or `..`, or holding a path separator.
-    #[error("A name is one folder name: it can’t be empty, . or .., or hold / or \\.")]
-    NotAFolderName,
-    /// A character Windows forbids in a folder name.
-    #[error("A folder name on Windows cannot hold {0}.")]
-    ForbiddenCharacter(char),
-    /// A name Windows reserves for a device, such as `CON`.
+    /// A name holding no letter or digit, so its folder name is empty.
+    #[error("A name needs a letter or a digit to name its folder.")]
+    NoLettersOrDigits,
+    /// A folder name Windows reserves for a device, such as `con`.
     #[error("Windows reserves that name for a device.")]
     Reserved,
-    /// A name ending in a dot or a space, which Windows drops.
-    #[error("A folder name on Windows cannot end in a dot or a space.")]
-    TrailingDotOrSpace,
     /// The folder exists and holds something other than dot-entries.
     #[error(
         "{} is not empty. A new Space goes in an empty folder.",
@@ -115,21 +111,60 @@ fn unlisted(folder: &Path, source: io::Error) -> Refused {
     }
 }
 
-/// The characters Windows forbids in a folder name, past the separators.
-const WINDOWS_FORBIDDEN: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
+/// Characters a folder name leaves out without separating words there, so
+/// `Ada's notes` is `adas-notes`.
+const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 
-/// Whether Windows reserves `name` for a device: `CON`, `PRN`, `AUX`, `NUL`,
-/// `COM1`–`COM9` or `LPT1`–`LPT9`, in any case, alone or before an extension.
-fn is_reserved_on_windows(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
-    match stem.as_bytes() {
-        b"CON" | b"PRN" | b"AUX" | b"NUL" => true,
-        [b'C', b'O', b'M', digit] | [b'L', b'P', b'T', digit] => (b'1'..=b'9').contains(digit),
-        _ => false,
+/// The folder name New Space gives a Space named `name` (ADR 0188): the name
+/// in lower case, its letters and digits kept, apostrophes dropped, and each
+/// run of anything else between two kept characters made one `-`, so
+/// `Q3/Q4 Review!` is `q3-q4-review`. Letters and digits are Unicode's, so a
+/// name in any script keeps its words. The page previews the same rule
+/// (`packages/app/src/space-folder-name.ts`), and both are held to
+/// `new_space_folder/folder_names.json`.
+#[must_use]
+pub fn folder_name(name: &str) -> String {
+    let mut folder = String::with_capacity(name.len());
+    let mut separated = false;
+    for character in name.to_lowercase().chars() {
+        if APOSTROPHES.contains(&character) {
+            continue;
+        }
+        if character.is_alphabetic() || character.is_numeric() {
+            if separated && !folder.is_empty() {
+                folder.push('-');
+            }
+            separated = false;
+            folder.push(character);
+        } else {
+            separated = true;
+        }
     }
+    folder
 }
 
-/// The folder New Space would write for `name` in `location`.
+/// Whether Windows reserves the folder name `folder` for a device: `con`,
+/// `prn`, `aux`, `nul`, `com1`–`com9`, `com¹`–`com³`, `lpt1`–`lpt9` or
+/// `lpt¹`–`lpt³`. A folder name is in lower case and holds no dot, so no case
+/// or extension is weighed.
+fn is_reserved_on_windows(folder: &str) -> bool {
+    if matches!(folder, "con" | "prn" | "aux" | "nul") {
+        return true;
+    }
+    folder
+        .strip_prefix("com")
+        .or_else(|| folder.strip_prefix("lpt"))
+        .is_some_and(|digit| {
+            let mut characters = digit.chars();
+            matches!(
+                (characters.next(), characters.next()),
+                (Some('1'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
+            )
+        })
+}
+
+/// The folder New Space would write for a Space named `name` in `location`:
+/// `<location>/<folder name>` ([`folder_name`]).
 ///
 /// # Errors
 ///
@@ -140,25 +175,18 @@ pub fn new_space_folder(
     name: &str,
     platform: Platform,
 ) -> Result<PathBuf, Refused> {
-    if matches!(name, "" | "." | "..") || name.contains(['/', '\\']) {
-        return Err(Refused::NotAFolderName);
+    let folder_name = folder_name(name);
+    if folder_name.is_empty() {
+        return Err(Refused::NoLettersOrDigits);
     }
-    if platform == Platform::Windows {
-        if let Some(forbidden) = name.chars().find(|c| WINDOWS_FORBIDDEN.contains(c)) {
-            return Err(Refused::ForbiddenCharacter(forbidden));
-        }
-        if is_reserved_on_windows(name) {
-            return Err(Refused::Reserved);
-        }
-        if name.ends_with(['.', ' ']) {
-            return Err(Refused::TrailingDotOrSpace);
-        }
+    if platform == Platform::Windows && is_reserved_on_windows(&folder_name) {
+        return Err(Refused::Reserved);
     }
-    let folder = location.join(name);
+    let folder = location.join(folder_name);
     match is_free(listing, &folder) {
         Ok(true) => Ok(folder),
         Ok(false) => Err(Refused::NotEmpty(folder)),
-        // Listing `<location>/<name>` also fails so when the location is a
+        // Listing `<location>/<folder name>` also fails so when the location is a
         // file, which the location's own listing tells apart.
         Err(Refused::Unlisted { source, .. })
             if source.kind() == io::ErrorKind::NotADirectory
@@ -171,9 +199,12 @@ pub fn new_space_folder(
 }
 
 /// The name New Space offers in `location`: `Untitled Space`, or the first of
-/// `Untitled Space 2`, `Untitled Space 3`, … whose folder is free, free as
-/// [`new_space_folder`] decides it. A file holding a candidate's name takes
-/// that name, as a folder holding something does.
+/// `Untitled Space 2`, `Untitled Space 3`, … whose folder (`untitled-space`,
+/// `untitled-space-2`, …) is free, free as [`new_space_folder`] decides it. A
+/// file holding a candidate's folder name takes that name, as a folder
+/// holding something does. The location's names are compared in lower case:
+/// a folder name is in lower case, and a case-insensitive volume finds a
+/// folder whose name differs from it only in case, which is then looked in.
 ///
 /// # Errors
 ///
@@ -186,15 +217,17 @@ pub fn default_name(listing: &impl Listing, location: &Path) -> Result<String, R
         .map_err(|source| unlisted(location, source))?
         .unwrap_or_default()
         .into_iter()
+        .map(|entry| entry.to_lowercase())
         .collect();
     let mut name = String::from(UNTITLED);
     let mut number: u64 = 1;
     loop {
-        // A name the location does not list is free without looking.
-        if !taken.contains(&name) {
+        let folder = folder_name(&name);
+        // A folder the location does not list is free without looking.
+        if !taken.contains(&folder) {
             return Ok(name);
         }
-        let candidate = location.join(&name);
+        let candidate = location.join(folder);
         match listing.names(&candidate) {
             Ok(names) if holds_nothing(names.as_deref()) => return Ok(name),
             Ok(_) => {}

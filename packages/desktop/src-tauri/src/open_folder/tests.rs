@@ -273,15 +273,16 @@ mod given_a_new_space {
         let created = create_space(&shell, &registry, &location, "Rust");
 
         assert_eq!(created, Ok(()));
-        let written = location.join("Rust");
+        let written = location.join("rust");
         assert!(written.join("aggregate.json").is_file());
         assert_eq!(
             shell.calls(),
             [
                 Call::Start(written),
+                // A Space window is titled by its folder's name.
                 Call::OpenWindow {
                     label: "space-0".to_owned(),
-                    title: "Rust".to_owned(),
+                    title: "rust".to_owned(),
                 },
                 Call::CloseStart,
             ]
@@ -324,7 +325,7 @@ mod given_a_folder_another_request_is_still_starting {
     fn a_new_space_written_there_comes_back_written_and_not_opened() {
         let (_temporary, location) = folder("spaces");
         let registry: Mutex<Registry<Server>> = Mutex::default();
-        let written = location.join("Rust");
+        let written = location.join("rust");
         let _label = reserved_elsewhere(&registry, &written);
         let shell = Fake::new(&registry);
 
@@ -572,7 +573,7 @@ mod given_a_quit {
         let created = create_space(&shell, &registry, &location, "Rust");
 
         assert_eq!(created, Ok(()));
-        assert!(location.join("Rust").join("aggregate.json").is_file());
+        assert!(location.join("rust").join("aggregate.json").is_file());
         assert!(!shell.asked(&Call::CloseStart));
         assert!(shell.errors().is_empty());
     }

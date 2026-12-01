@@ -165,7 +165,7 @@ pub fn open<S: OpenFolderPort>(
     }
 }
 
-/// New Space's Create Space: write `<location>/<name>` and open it, closing
+/// New Space's Create Space: write `<location>/<folder name>` and open it, closing
 /// the Start window once its window shows. A folder another request is
 /// still starting has no window to close on, so it comes back as written
 /// and not opened, which the page offers to open again.

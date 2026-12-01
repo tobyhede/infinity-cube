@@ -27,8 +27,8 @@ export const WithRecentSpaces: Story = () => (
   <Window>
     <StartPage
       shell={storyStartShell([
-        { title: 'Quarterly review', folder: '/Users/ada/Documents/Quarterly review', open: true },
-        { title: 'Untitled Space', folder: '/Users/ada/Documents/Untitled Space' },
+        { title: 'Quarterly review', folder: '/Users/ada/Documents/quarterly-review', open: true },
+        { title: 'Untitled Space', folder: '/Users/ada/Documents/untitled-space' },
         {
           title: 'Design system tour',
           folder: '/Users/ada/Projects/design-system-tour',

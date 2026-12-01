@@ -57,12 +57,11 @@ describe('the Start window’s shell over invoke', () => {
     }
   });
 
-  it('answers each name refusal by its stable code, with the character a forbidden one names', async () => {
+  it('answers each name refusal by its stable code', async () => {
     const answers: readonly JsonValue[] = [
-      { of: 'name', rule: 'not-a-folder-name' },
-      { of: 'name', rule: 'forbidden-character', character: ':' },
+      { of: 'name', rule: 'no-letters-or-digits' },
       { of: 'name', rule: 'reserved' },
-      { of: 'name', rule: 'trailing-dot-or-space' },
+      { of: 'name', rule: 'taken-by-a-file' },
     ];
     for (const answer of answers) {
       const { shell } = invoking({ start_create_space: () => Promise.resolve(answer) });

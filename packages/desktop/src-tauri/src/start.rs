@@ -7,9 +7,10 @@
 //! commands here. It shows at launch when nothing else opens and for File ›
 //! New Space…, and closes when a Space window opens from it.
 //!
-//! New Space writes `<location>/<name>` through the host's `init_directory`,
-//! its Meta Space titled with the name, refusing a name and defaulting one by
-//! [`crate::new_space_folder`]'s rules.
+//! New Space writes `<location>/<folder name>` through the host's
+//! `init_directory`, the folder name the Space's name made URL-friendly and
+//! its Meta Space titled with the name as typed, refusing a name and
+//! defaulting one by [`crate::new_space_folder`]'s rules (ADR 0188).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -62,7 +63,7 @@ pub struct NewSpaceDefaults {
     /// The name offered: `Untitled Space`, or the first free one after it.
     pub name: String,
     /// This platform's path separator, so the page can name
-    /// `<location>/<name>` before anything is written.
+    /// `<location>/<folder name>` before anything is written.
     pub separator: String,
 }
 
@@ -171,15 +172,11 @@ pub fn cause_of(error: &(dyn std::error::Error + 'static), location_present: boo
 /// one by its code (`packages/app/src/start-refusal.ts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameRule {
-    /// Empty, `.` or `..`, or holding a path separator.
-    NotAFolderName,
-    /// Holding a character Windows forbids in a folder name.
-    ForbiddenCharacter(char),
-    /// A name Windows reserves for a device.
+    /// Holding no letter or digit, so its folder name is empty.
+    NoLettersOrDigits,
+    /// A folder name Windows reserves for a device.
     Reserved,
-    /// Ending in a dot or a space, which Windows drops.
-    TrailingDotOrSpace,
-    /// A file, not a folder, holds the name in the Location.
+    /// A file, not a folder, holds the folder name in the Location.
     TakenByAFile,
 }
 
@@ -188,10 +185,8 @@ impl NameRule {
     #[must_use]
     pub fn code(self) -> &'static str {
         match self {
-            Self::NotAFolderName => "not-a-folder-name",
-            Self::ForbiddenCharacter(_) => "forbidden-character",
+            Self::NoLettersOrDigits => "no-letters-or-digits",
             Self::Reserved => "reserved",
-            Self::TrailingDotOrSpace => "trailing-dot-or-space",
             Self::TakenByAFile => "taken-by-a-file",
         }
     }
@@ -202,8 +197,8 @@ impl NameRule {
 pub enum NotCreated {
     /// The name breaks one of New Space's rules: shown beside Name.
     Name { rule: NameRule },
-    /// The folder `<location>/<name>` holds something: shown beside Name,
-    /// worded by the page from the name and Location it sent.
+    /// The folder `<location>/<folder name>` holds something: shown beside
+    /// Name, worded by the page from the name and Location it sent.
     Folder,
     /// The name and Location were accepted, and listing the folder or the
     /// write failed: shown where [`Cause`] says, with the system's words in
@@ -219,20 +214,12 @@ pub enum NotCreated {
 }
 
 impl NotCreated {
-    /// As the page reads it: `{ of }`, with `rule` (and a forbidden
-    /// `character`) for a name, `detail`
-    /// for a failure, `kept` for a failure no field fixes, and `folder` for
+    /// As the page reads it: `{ of }`, with `rule` for a name, `detail` for a
+    /// failure, `kept` for a failure no field fixes, and `folder` for
     /// a Space written and not opened.
     #[must_use]
     pub fn to_page(&self) -> Value {
         match self {
-            Self::Name {
-                rule: NameRule::ForbiddenCharacter(character),
-            } => json!({
-                "of": "name",
-                "rule": NameRule::ForbiddenCharacter(*character).code(),
-                "character": character.to_string(),
-            }),
             Self::Name { rule } => json!({ "of": "name", "rule": rule.code() }),
             Self::Folder => json!({ "of": "folder" }),
             Self::Failed {
@@ -259,10 +246,8 @@ impl NotCreated {
 fn refused(listing: &impl Listing, location: &Path, refused: Refused) -> NotCreated {
     let name = |rule| NotCreated::Name { rule };
     match refused {
-        Refused::NotAFolderName => name(NameRule::NotAFolderName),
-        Refused::ForbiddenCharacter(character) => name(NameRule::ForbiddenCharacter(character)),
+        Refused::NoLettersOrDigits => name(NameRule::NoLettersOrDigits),
         Refused::Reserved => name(NameRule::Reserved),
-        Refused::TrailingDotOrSpace => name(NameRule::TrailingDotOrSpace),
         Refused::IsAFile(_) => name(NameRule::TakenByAFile),
         Refused::NotEmpty(_) => NotCreated::Folder,
         Refused::Unlisted { ref source, .. } => NotCreated::Failed {
@@ -278,8 +263,8 @@ fn location_present(listing: &impl Listing, location: &Path) -> bool {
     !matches!(listing.names(location), Ok(None))
 }
 
-/// Write a new Space to `<location>/<name>`, its Meta Space titled `name`,
-/// answering the folder written.
+/// Write a new Space to `<location>/<folder name>`, its Meta Space titled
+/// `name`, answering the folder written.
 ///
 /// # Errors
 ///
@@ -391,7 +376,7 @@ pub async fn start_browse(app: AppHandle, location: String) -> Option<Value> {
     Some(defaults(&FolderListing, &folder).to_page())
 }
 
-/// New Space's Create Space: write `<location>/<name>` and open it, closing
+/// New Space's Create Space: write `<location>/<folder name>` and open it, closing
 /// the Start window once its window shows ([`crate::open_folder::create_space`]).
 /// Answers nothing then, or why not ([`NotCreated`], as the page reads it):
 /// a refusal is an answer the page draws, not a failed invoke. A folder

@@ -1,3 +1,4 @@
+import { spaceFolderName } from './space-folder-name';
 import type { NewSpaceDefaults, NotCreated } from './start-shell';
 
 /**
@@ -60,34 +61,25 @@ const notice = (sentence: string, detail: string): StartRefusalWords => ({
 });
 
 /**
- * The sentence for a name that is not one folder name, by the case the name
- * meets: empty, only dots, or holding a separator (`new_space_folder`'s
- * `NotAFolderName`).
+ * The sentence for a name the shell refused by one of its rules, on Name,
+ * worded from the name typed and its `folder` name.
  */
-function notAFolderName(name: string): string {
-  if (name === '') return 'Give your Space a name.';
-  if (name === '.' || name === '..') return 'A name can’t be only dots. Add a word.';
-  const separator = name.includes('/') ? '/' : '\\';
-  return `A name can’t hold “${separator}”, because it separates folders. Try a dash instead.`;
-}
-
-/** The sentence for a name the shell refused by one of its rules, on Name. */
 function nameSentence(
   refused: Extract<NotCreated, { of: 'name' }>,
   location: string,
   name: string,
+  folder: string,
 ): string {
   switch (refused.rule) {
-    case 'not-a-folder-name':
-      return notAFolderName(name);
-    case 'forbidden-character':
-      return `A name can’t hold “${refused.character}” on Windows. Remove it, or try a dash instead.`;
+    case 'no-letters-or-digits':
+      // Blank, or holding no letter or digit to name its folder.
+      return name.trim() === ''
+        ? 'Give your Space a name.'
+        : 'A name needs a letter or a number, to name its folder. Add a word.';
     case 'reserved':
-      return `Windows keeps “${name}” for a device. Add a word to it, or choose another name.`;
-    case 'trailing-dot-or-space':
-      return 'A name can’t end in a dot or a space on Windows. Remove it.';
+      return `Windows keeps “${folder}” for a device. Add a word to the name, or choose another.`;
     case 'taken-by-a-file':
-      return `${location} already has a file called “${name}”. Choose another name.`;
+      return `${location} already has a file called “${folder}”. Choose another name.`;
   }
 }
 
@@ -97,12 +89,13 @@ export function describeNotCreated(
   attempt: NewSpaceDefaults,
 ): StartRefusalWords {
   const location = lastFolder(attempt.location, attempt.separator);
+  const folder = spaceFolderName(attempt.name);
   switch (notCreated.of) {
     case 'name':
-      return onName(nameSentence(notCreated, location, attempt.name));
+      return onName(nameSentence(notCreated, location, attempt.name, folder));
     case 'folder':
       return onName(
-        `${location} already has a folder called “${attempt.name}” with files in it. Choose another name.`,
+        `${location} already has a folder called “${folder}” with files in it. Choose another name.`,
       );
     case 'no-permission':
       return onLocation(
@@ -119,14 +112,14 @@ export function describeNotCreated(
     case 'disk-full':
       return notice(
         notCreated.kept
-          ? `The disk is full, so the Space wasn’t finished. Part of it is in the folder “${attempt.name}”. Free up some space and choose another name.`
+          ? `The disk is full, so the Space wasn’t finished. Part of it is in the folder “${folder}”. Free up some space and choose another name.`
           : 'The disk is full, so the Space wasn’t created. Free up some space and try again.',
         notCreated.detail,
       );
     case 'failed':
       return notice(
         notCreated.kept
-          ? `The Space couldn’t be finished. Part of it is in the folder “${attempt.name}”. Choose another name or location.`
+          ? `The Space couldn’t be finished. Part of it is in the folder “${folder}”. Choose another name or location.`
           : 'The Space couldn’t be created. Try again, or choose another name or location.',
         notCreated.detail,
       );

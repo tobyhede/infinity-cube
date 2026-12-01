@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-11-23
 Refines: 0167
-Refined by: 0181
+Refined by: 0181, 0188
 Related: 0124, 0155, 0168
 
 ADR 0167 removed the home window, a web page holding an Open button that opened beside the Space a person named, and made the question asked at launch a bare folder chooser. That leaves a person who has just downloaded the application facing a folder chooser titled "Open a Space" with no Space to open: a new Space is offered only if they already know to make and choose an empty folder, and File › New Space… asks for the same empty folder. The goal is that a person downloads the application, runs it, and is presenting from a new Space without knowing what an Aggregate directory is. 0167 weighed a home window that was a page beside a Space; it did not weigh a window that appears only when no Space is open, which is how folder-based desktop applications (Obsidian's vault chooser, VS Code's and Xcode's welcome windows) start.

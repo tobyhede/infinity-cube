@@ -16,26 +16,22 @@ async function fromShell(answer: JsonValue): Promise<NotCreated> {
 }
 
 describe('the Start window’s sentences for Create Space', () => {
-  it('shows a file holding the name on Name, naming the Location’s last folder and the name', () => {
+  it('shows a file holding the folder name on Name, naming the Location’s last folder and the folder', () => {
     expect(describeNotCreated({ of: 'name', rule: 'taken-by-a-file' }, AT)).toEqual({
       place: 'name',
-      sentence: 'Documents already has a file called “Untitled Space”. Choose another name.',
+      sentence: 'Documents already has a file called “untitled-space”. Choose another name.',
       detail: null,
       openFolder: null,
     });
   });
 
-  it('words a name that is not one folder name by the case the name meets, on Name', async () => {
-    const refused = await fromShell({ of: 'name', rule: 'not-a-folder-name' });
+  it('words a name with no letter or digit by whether anything was typed, on Name', async () => {
+    const refused = await fromShell({ of: 'name', rule: 'no-letters-or-digits' });
     const cases: readonly [string, string][] = [
       ['', 'Give your Space a name.'],
-      ['.', 'A name can’t be only dots. Add a word.'],
-      ['..', 'A name can’t be only dots. Add a word.'],
-      ['Q3/Q4 review', 'A name can’t hold “/”, because it separates folders. Try a dash instead.'],
-      [
-        'Q3\\Q4 review',
-        'A name can’t hold “\\”, because it separates folders. Try a dash instead.',
-      ],
+      ['   ', 'Give your Space a name.'],
+      ['..', 'A name needs a letter or a number, to name its folder. Add a word.'],
+      ['?! /', 'A name needs a letter or a number, to name its folder. Add a word.'],
     ];
     for (const [name, sentence] of cases) {
       expect(describeNotCreated(refused, { ...AT, name })).toEqual({
@@ -47,39 +43,24 @@ describe('the Start window’s sentences for Create Space', () => {
     }
   });
 
-  it('words each Windows name rule on Name, quoting what was typed, then what to do', async () => {
-    const windows: readonly JsonValue[] = [
-      { of: 'name', rule: 'forbidden-character', character: ':' },
-      { of: 'name', rule: 'reserved' },
-      { of: 'name', rule: 'trailing-dot-or-space' },
-    ];
-    const sentences = new Set<string>();
-    for (const answer of windows) {
-      const words = describeNotCreated(await fromShell(answer), AT);
-      expect(words.place).toBe('name');
-      expect(words.detail).toBeNull();
-      // A reason, then what to do: a sentence of its own after it.
-      expect(words.sentence).toMatch(/\. \p{Lu}[^.]*\.$/u);
-      sentences.add(words.sentence);
-    }
-    expect(sentences.size).toBe(windows.length);
-    expect(
-      describeNotCreated(
-        await fromShell({ of: 'name', rule: 'forbidden-character', character: ':' }),
-        AT,
-      ).sentence,
-    ).toBe('A name can’t hold “:” on Windows. Remove it, or try a dash instead.');
-    expect(
-      describeNotCreated(await fromShell({ of: 'name', rule: 'reserved' }), { ...AT, name: 'CON' })
-        .sentence,
-    ).toBe('Windows keeps “CON” for a device. Add a word to it, or choose another name.');
+  it('words a folder name Windows reserves on Name, quoting the folder, then what to do', async () => {
+    const words = describeNotCreated(await fromShell({ of: 'name', rule: 'reserved' }), {
+      ...AT,
+      name: 'CON',
+    });
+    expect(words).toEqual({
+      place: 'name',
+      sentence: 'Windows keeps “con” for a device. Add a word to the name, or choose another.',
+      detail: null,
+      openFolder: null,
+    });
   });
 
-  it('shows a folder that holds files on Name, naming the Location’s last folder and the name', () => {
+  it('shows a folder that holds files on Name, naming the Location’s last folder and the folder', () => {
     expect(describeNotCreated({ of: 'folder' }, AT)).toEqual({
       place: 'name',
       sentence:
-        'Documents already has a folder called “Untitled Space” with files in it. Choose another name.',
+        'Documents already has a folder called “untitled-space” with files in it. Choose another name.',
       detail: null,
       openFolder: null,
     });
@@ -132,7 +113,7 @@ describe('the Start window’s sentences for Create Space', () => {
       openFolder: null,
     });
     expect(notice({ of: 'disk-full', detail: 'No space left', kept: true }).sentence).toBe(
-      'The disk is full, so the Space wasn’t finished. Part of it is in the folder “Untitled Space”. Free up some space and choose another name.',
+      'The disk is full, so the Space wasn’t finished. Part of it is in the folder “untitled-space”. Free up some space and choose another name.',
     );
     expect(notice({ of: 'failed', detail: 'Input/output error', kept: false })).toEqual({
       place: 'notice',
@@ -141,7 +122,7 @@ describe('the Start window’s sentences for Create Space', () => {
       openFolder: null,
     });
     expect(notice({ of: 'failed', detail: 'Input/output error', kept: true }).sentence).toBe(
-      'The Space couldn’t be finished. Part of it is in the folder “Untitled Space”. Choose another name or location.',
+      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or location.',
     );
   });
 
@@ -150,7 +131,7 @@ describe('the Start window’s sentences for Create Space', () => {
       describeNotCreated(
         {
           of: 'not-opened',
-          folder: '/Users/ada/Documents/Untitled Space',
+          folder: '/Users/ada/Documents/untitled-space',
           detail: 'Could not open it',
         },
         AT,
@@ -159,7 +140,7 @@ describe('the Start window’s sentences for Create Space', () => {
       place: 'notice',
       sentence: 'The Space was created but couldn’t be opened.',
       detail: 'Could not open it',
-      openFolder: '/Users/ada/Documents/Untitled Space',
+      openFolder: '/Users/ada/Documents/untitled-space',
     });
   });
 });

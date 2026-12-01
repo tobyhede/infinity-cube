@@ -1053,7 +1053,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/start-window.stories.tsx',
     storyExport: 'FirstLaunch',
     claim:
-      'New Space refuses a name that is not one folder name beside Name, the field marked invalid and described by the reason, keeping the draft, and the folder line asks for a name instead of naming a folder; typing clears the refusal.',
+      'New Space refuses a name with no letter or digit to name its folder beside Name, the field marked invalid and described by the reason, keeping the draft, and the folder line asks for a name instead of naming a folder; typing clears the refusal and names the folder, the name in lower case with its words joined by dashes.',
     applicationEvidence:
       'The Start window is a page of the desktop shell’s own build (ADR 0172), answered by its invoke commands, which no Playwright host serves; `packages/desktop/src-tauri/src/start/tests.rs` holds New Space over real folders, and ticket 02 of `.scratch/start-window` records it driven in a live WebKitGTK window.',
   },
@@ -1069,9 +1069,9 @@ export const parityClaims: readonly ParityClaim[] = [
   {
     id: 'start-window-shows-a-name-refusal-on-name',
     storyFile: 'components/start-window.stories.tsx',
-    storyExport: 'NameNotAFolderName',
+    storyExport: 'NameNoLettersOrDigits',
     claim:
-      'A name that is not one folder name shows on Name, the field marked invalid and described by the page’s sentence for the shell’s code, with no Details.',
+      'A name with no letter or digit to name its folder shows on Name, the field marked invalid and described by the page’s sentence for the shell’s code, with no Details.',
     applicationEvidence:
       'The Start window is a page of the desktop shell’s own build (ADR 0172), answered by its invoke commands, which no Playwright host serves; `packages/desktop/src-tauri/src/start/tests.rs` holds New Space over real folders, and ticket 02 of `.scratch/start-window` records it driven in a live WebKitGTK window.',
   },
@@ -1080,7 +1080,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/start-window.stories.tsx',
     storyExport: 'NameFolderHoldsFiles',
     claim:
-      'A folder by the chosen name that already holds files shows on Name, naming the Location’s last folder and the name and asking for another name, with no Details.',
+      'A folder by the chosen name’s folder name that already holds files shows on Name, naming the Location’s last folder and that folder and asking for another name, with no Details.',
     applicationEvidence:
       'The Start window is a page of the desktop shell’s own build (ADR 0172), answered by its invoke commands, which no Playwright host serves; `packages/desktop/src-tauri/src/start/tests.rs` holds New Space over real folders, and ticket 02 of `.scratch/start-window` records it driven in a live WebKitGTK window.',
   },
