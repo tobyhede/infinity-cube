@@ -7,7 +7,7 @@ How work moves from a question to committed code in this repo.
 - **Survey.** Follow the [root reading order](../../AGENTS.md#read-before-changing-an-area). Identify the requirement and the code or evidence the task affects.
 - **Design decision.** If the task leaves a design decision open, propose a candidate and walk its decision tree one question at a time, with a recommendation for each. Confirm the decision before implementing it. Record settled terms in `CONTEXT.md` and apply [the ADR criteria](#when-to-write-an-adr).
 - **Implement and verify.** Apply the agreed change. For a behaviour change, follow [the implementation rule](#implement-a-behaviour-change). Follow the [verification bar](#verification-bar).
-- **Tracked work.** Resolve its ticket with an `## Answer` and update any requirement status the evidence changes.
+- **Tracked work.** Record the outcome using the [issue tracker instructions](issue-tracker.md). Use an `## Answer` for a historical `.scratch/` ticket. Update any requirement status the evidence changes.
 
 Record work outside the current task in [GitHub Issues](issue-tracker.md).
 

@@ -300,7 +300,7 @@ reviews:
 
     - path: '.scratch/**/*.md'
       instructions: >-
-        The local markdown issue tracker (`docs/agents/issue-tracker.md`).
+        Historical planning and delivery records. New issues go to GitHub.
         Resolved issue bodies retain the vocabulary of their time; do not
         suggest renaming them. Review these for whether the stated decision is
         sound, not for prose style.
@@ -489,8 +489,6 @@ knowledge_base:
         applyTo: '**/*'
       - files: 'docs/agents/workflow.md'
         applyTo: '**/*'
-      - files: 'docs/agents/issue-tracker.md'
-        applyTo: '.scratch/**/*.md'
       - files: 'docs/agents/domain.md'
         applyTo: 'docs/adr/**/*.md,docs/requirements/**/*.md,CONTEXT.md'
       - files: 'docs/requirements/editing.md'
