@@ -156,7 +156,11 @@ function StartScreenView({
             <SqliteFileIcon />
             Open SQLite File…
           </Button>
-          <Button variant="secondary" className="justify-start gap-2" onClick={onShowPostgres}>
+          <Button
+            variant="secondary"
+            className="h-auto min-h-9 justify-start gap-2 py-2 text-left whitespace-normal"
+            onClick={onShowPostgres}
+          >
             <DatabaseIcon />
             Connect to PostgreSQL Database…
           </Button>
