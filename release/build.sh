@@ -316,7 +316,7 @@ if [ "$desktop" = 1 ]; then
 			write_sums "$smoke_release"
 			for install in first replacement; do
 				say "Checking the $install install"
-				HOME="$smoke" INFINITY_CUBE_DOWNLOAD_URL="file://$(url_path "$smoke_release")" INFINITY_CUBE_VERSION="v$version" \
+				HOME="$smoke" INFINITY_CUBE_APP_DIR="$smoke/Applications" INFINITY_CUBE_DOWNLOAD_URL="file://$(url_path "$smoke_release")" INFINITY_CUBE_VERSION="v$version" \
 					sh release/install.sh
 			done
 			installed_app="$smoke/Applications/InfinityCube.app"

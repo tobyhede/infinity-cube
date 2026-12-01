@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 #
-# Open InfinityCube from ~/Applications when the install finishes.
+# Open InfinityCube from Applications when the install finishes.
 # Pass --cli (pipe to sh -s -- --cli) for the command-line build.
 # Both modes check the download against the release's SHA256SUMS.
 #
@@ -11,6 +11,7 @@
 #   INFINITY_CUBE_VERSION       the release to install, `v0.1.0-preview.1` or
 #                               `0.1.0-preview.1`; the newest published one
 #                               when unset
+#   INFINITY_CUBE_APP_DIR       where the desktop app goes; /Applications when unset
 #   INFINITY_CUBE_INSTALL_DIR   where --cli puts the binary; ~/.local/bin when unset
 #   INFINITY_CUBE_REPO          the GitHub repository; tobyhede/infinity-cube
 #   INFINITY_CUBE_DOWNLOAD_URL  the URL holding the archive and SHA256SUMS,
@@ -161,8 +162,10 @@ install_desktop() {
 	hdiutil attach -nobrowse -readonly -mountpoint "$volume" "$work/$archive" >/dev/null ||
 		fail "could not open $archive"
 	mounted="$volume"
-	install_dir="${HOME:?HOME is not set}/Applications"
-	mkdir -p "$install_dir"
+	install_dir="${INFINITY_CUBE_APP_DIR:-/Applications}"
+	mkdir -p "$install_dir" 2>/dev/null || fail "could not create $install_dir"
+	[ -w "$install_dir" ] ||
+		fail "cannot write to $install_dir. Run this from an administrator account, or set INFINITY_CUBE_APP_DIR to a folder you can write to"
 	destination="$install_dir/InfinityCube.app"
 	stage_dir="$install_dir/.infinity-cube-install"
 	if ! mkdir "$stage_dir"; then
@@ -192,7 +195,19 @@ install_desktop() {
 	fi
 	mv "$new_app" "$destination"
 	say "Installed InfinityCube $version to $destination"
-	say "Open InfinityCube from ~/Applications."
+	remove_user_copy
+	say "Open InfinityCube from $install_dir."
+}
+
+# Earlier installers put the app in ~/Applications. A copy left there could be
+# the one macOS launches, so remove it once the new app is in place.
+remove_user_copy() {
+	old="$HOME/Applications/InfinityCube.app"
+	[ "$old" != "$destination" ] || return 0
+	[ -d "$old" ] && [ ! -L "$old" ] || return 0
+	identifier="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$old/Contents/Info.plist" 2>/dev/null)" || return 0
+	[ "$identifier" = dev.infinitycube.desktop ] || return 0
+	rm -rf "$old" && say "Removed the older copy at $old"
 }
 
 install_cli() {

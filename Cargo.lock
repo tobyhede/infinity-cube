@@ -1739,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "host"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "bytes",
  "host",
@@ -1818,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "http-conformance"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "bytes",
  "host",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "infinity-cube"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2108,7 +2108,7 @@ dependencies = [
 
 [[package]]
 name = "infinity-cube-desktop"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "bytes",
  "host",
@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "intake"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "proptest",
  "serde_json",
@@ -2516,7 +2516,7 @@ dependencies = [
 
 [[package]]
 name = "migrations"
-version = "0.1.0-preview.1"
+version = "0.1.0-preview.2"
 dependencies = [
  "host",
  "sqlx",
