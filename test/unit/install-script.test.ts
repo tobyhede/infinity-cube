@@ -550,6 +550,33 @@ describe('release/install.sh', () => {
     expect(await readdir(installDir)).toEqual([]);
   });
 
+  it('installs the desktop image for the published main commit', async () => {
+    const root = await temporaryDirectory();
+    const path = await fakeDesktopRelease(root);
+    await writeFile(join(root, 'VERSION'), version);
+    const source = 'a'.repeat(40);
+    const base = `https://github.com/owner/repo/releases/download/main-preview-${source}`;
+    await executable(
+      join(root, 'tools'),
+      'curl',
+      [
+        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        'case "$url" in',
+        `https://api.github.com/repos/owner/repo/commits/desktop-preview) echo '${source}' ;;`,
+        `${base}/*) cp "${root}/\${url##*/}" "$out" ;;`,
+        '*) exit 22 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    const run = install(path, root, { INFINITY_CUBE_REPO: 'owner/repo' }, []);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(source);
+    expect(await readFile(join(root, 'Applications/InfinityCube.app/fixture'), 'utf8')).toBe(
+      'fake disk image',
+    );
+  });
+
   it('installs the newest release the GitHub API lists on one line', async () => {
     const root = await temporaryDirectory();
     const served = await fakeRelease(root, targets);

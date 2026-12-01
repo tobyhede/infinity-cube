@@ -17,7 +17,7 @@
 #   artifacts, a dry run with no release.
 # - "Run workflow" does the dry run on any branch.
 # - The first successful attempt of push CI on main builds the exact tested
-#   commit and uploads artifacts without creating a release.
+#   commit and publishes the desktop preview after all builds pass.
 name: Release
 run-name: ${{ github.event_name == 'workflow_run' && format('Build from main at {0}', github.event.workflow_run.head_sha) || ' ' }}
 
@@ -355,6 +355,52 @@ jobs:
       # runs under dash, which is Ubuntu's sh, as well as macOS's.
       - name: ShellCheck the install and build scripts
         run: shellcheck --shell=sh release/install.sh release/build.sh
+
+  main-preview:
+    name: Publish the desktop preview from main
+    needs: [version, build, desktop, install-script]
+    if: github.event_name == 'workflow_run' && needs.version.outputs.duplicate != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.source }}
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: desktop-aarch64-apple-darwin
+          path: dist
+      - name: Publish and verify the disk image before advancing the preview
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.version.outputs.source }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash ../release/publish-main-preview.sh
+
+  verify-main-preview:
+    name: Install the public desktop preview
+    needs: [version, main-preview]
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run the README command in an empty Applications folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.version.outputs.source }}
+        run: |
+          set -o pipefail
+          export INFINITY_CUBE_APP_DIR="$RUNNER_TEMP/Applications"
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/release/install.sh" | sh | tee install.log
+          selected=$(sed -n 's/^Desktop preview from main commit //p' install.log)
+          test -n "$selected"
+          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$selected" --jq .status)
+          [[ "$relation" == identical || "$relation" == ahead ]]
+          codesign --verify --deep --strict "$INFINITY_CUBE_APP_DIR/InfinityCube.app"
+          cat install.log >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Create the draft release

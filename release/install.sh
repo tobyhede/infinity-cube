@@ -9,8 +9,8 @@
 #
 # Settings, all optional:
 #   INFINITY_CUBE_VERSION       the release to install, `v0.1.0-preview.1` or
-#                               `0.1.0-preview.1`; the newest published one
-#                               when unset
+#                               `0.1.0-preview.1`; a desktop build from main or the newest
+#                               versioned CLI release when unset
 #   INFINITY_CUBE_APP_DIR       where the desktop app goes; ~/Applications when unset
 #   INFINITY_CUBE_INSTALL_DIR   where --cli puts the binary; ~/.local/bin when unset
 #   INFINITY_CUBE_REPO          the GitHub repository; tobyhede/infinity-cube
@@ -105,11 +105,18 @@ fetch() {
 # receive listings for draft releases"
 # (https://docs.github.com/en/rest/releases/releases).
 latest_tag() {
-	fetch "https://api.github.com/repos/$1/releases?per_page=10" "$2/releases.json" ||
-		fail "could not ask GitHub for $1's releases. GitHub allows 60 such requests an hour from one address; set INFINITY_CUBE_VERSION (say v0.1.0-preview.1) to install a release without asking"
-	tag="$(grep -o '"tag_name" *: *"v[^"]*"' "$2/releases.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
-	[ -n "$tag" ] || fail "$1 has no published release yet"
-	say "$tag"
+	page=1
+	while :; do
+		fetch "https://api.github.com/repos/$1/releases?per_page=100&page=$page" "$2/releases.json" ||
+			fail "could not ask GitHub for $1's releases; set INFINITY_CUBE_VERSION to install a tagged release"
+		tag="$(grep -o '"tag_name" *: *"v[^"]*"' "$2/releases.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
+		if [ -n "$tag" ]; then
+			say "$tag"
+			return
+		fi
+		grep -q '"tag_name"' "$2/releases.json" || fail "$1 has no published versioned release"
+		page=$((page + 1))
+	done
 }
 
 sha256_of() {
@@ -318,10 +325,23 @@ main() {
 		tag="v${requested#v}"
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
+	elif [ "$mode" = desktop ]; then
+		source="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
+			fail "could not resolve the desktop preview; set INFINITY_CUBE_VERSION to install a tagged release"
+		case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
+		[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
+		tag="main-preview-$source"
+		download_url="https://github.com/$repo/releases/download/$tag"
+		fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
+		say "Desktop preview from main commit $source"
 	else
 		tag="$(latest_tag "$repo" "$work")"
 	fi
 	version="${tag#v}"
+	if [ -f "$work/VERSION" ]; then
+		version="$(cat "$work/VERSION")"
+		case "$version" in *[!0-9A-Za-z.+-]* | '') fail "invalid desktop preview version" ;; esac
+	fi
 	[ -n "$download_url" ] || download_url="https://github.com/$repo/releases/download/$tag"
 
 	if [ "$mode" = desktop ]; then

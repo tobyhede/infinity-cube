@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+tag="main-preview-$SOURCE"
+asset="InfinityCube-$VERSION-aarch64-apple-darwin.dmg"
+gh_repo="repos/$GITHUB_REPOSITORY"
+ref=heads/desktop-preview
+
+# A retry may find a draft with incomplete uploads, or a complete public build.
+if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+  gh release create "$tag" --target "$SOURCE" --draft --prerelease --latest=false \
+    --title "Desktop preview $VERSION ($SOURCE)" \
+    --notes "Apple silicon desktop preview from $SOURCE. Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+  draft=true
+fi
+if [[ $draft == true ]]; then
+  printf '%s\n' "$VERSION" > VERSION
+  sha256sum "$asset" > SHA256SUMS
+  gh release upload "$tag" --clobber "$asset" VERSION SHA256SUMS
+  gh release edit "$tag" --draft=false --prerelease --latest=false
+fi
+
+url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+mkdir -p verify
+cd verify
+for file in VERSION SHA256SUMS "$asset"; do
+  curl --fail --location --silent --show-error --retry 4 --retry-all-errors "$url/$file" -o "$file"
+done
+test "$(cat VERSION)" = "$VERSION"
+sha256sum --check SHA256SUMS
+test "$(sha256sum "$asset")" = "$(cat SHA256SUMS)"
+
+# GitHub rejects non-fast-forward updates. If another job wins the creation
+# race, retry the update. An ancestor of the current preview is already covered.
+if ! gh api -X PATCH "$gh_repo/git/refs/$ref" -f sha="$SOURCE" --silent &&
+   ! gh api -X POST "$gh_repo/git/refs" -f ref="refs/$ref" -f sha="$SOURCE" --silent &&
+   ! gh api -X PATCH "$gh_repo/git/refs/$ref" -f sha="$SOURCE" --silent; then
+  relation=$(gh api "$gh_repo/compare/$SOURCE...desktop-preview" --jq .status)
+  [[ $relation == ahead || $relation == identical ]]
+fi
+printf 'Verified %s at %s (%s)\n' "$asset" "$url" "$SOURCE" >> "$GITHUB_STEP_SUMMARY"

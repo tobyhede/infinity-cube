@@ -38,7 +38,7 @@ xattr -d com.apple.quarantine infinity-cube
 
 After CI passes for a push to `main`, open the **Build from main** run for that commit in the [Release workflow](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml). Under **Artifacts**, download the CLI archive for your platform or the desktop disk image for an Apple silicon Mac. Downloads expire after three days.
 
-For the CLI, extract the archive and run the included binary. For the desktop app, open the disk image and drag InfinityCube to Applications. This desktop build does not check for updates. Run the desktop installer to switch to a published preview build.
+For the CLI, extract the archive and run the included binary. For the desktop app, open the disk image and drag InfinityCube to Applications. This desktop build does not check for updates. Rerun the README desktop installer to get the newest successful build from main. Set `INFINITY_CUBE_VERSION` on `sh` to switch to a tagged preview with the updater.
 
 ## Checking the download
 
