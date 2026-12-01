@@ -2,7 +2,7 @@
 
 Instructions for AI coding agents working in this repo.
 
-InfinityCube is a local prototype for graph-native technical presentations: Resources on authored Maps, connected into directed Graphs and presented by traversal.
+InfinityCube is a prototype you can run on your computer to organize ideas and explore how they fit together. In a Space, you arrange Resources, such as notes and diagrams, on a Map. Each Graph shows one set of relationships on that Map. Its Edges point from one Resource to another. You can also follow those Edges to present the Graph.
 
 ## Read before changing an area
 
@@ -56,11 +56,11 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 
 | Task | Read |
 | --- | --- |
-| Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](README.md#developing-infinitycube), [package scripts](package.json) |
+| Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
 | Migrate a PostgreSQL database or SQLite file | `mise run migrate <postgres\|sqlite>`, which runs `infinity-cube migrate --store` through cargo, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or serve an Aggregate over MCP | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
-| Build a preview archive or desktop bundle | [Building from source](README.md#building-from-source), [release workflow](.github/workflows/release.yml) |
+| Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |
 
 ### Set up mise shims
 
