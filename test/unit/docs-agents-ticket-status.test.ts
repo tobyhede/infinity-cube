@@ -89,7 +89,7 @@ const pendingCitations = (doc: string, text: string): readonly TicketCitation[] 
 
 /**
  * A ticket's status, in both spellings the tracker uses: bare `Status: resolved`
- * and bold `**Status:** resolved` (`docs/agents/issue-tracker.md`). The colon
+ * and bold `**Status:** resolved` in the existing local records. The colon
  * and the space after it are required, so a line merely beginning with the
  * word is not a status.
  */

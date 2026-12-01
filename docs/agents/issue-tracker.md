@@ -1,25 +1,36 @@
-# Issue tracker: Local Markdown
+# GitHub issue tracker
 
-Issues and specs (you may know a spec as a PRD) for this repo live as markdown files in `.scratch/`.
+Publish new specs and issues to [InfinityCube's GitHub issue tracker](https://github.com/tobyhede/infinity-cube/issues). Use `gh` from this clone, or pass `-R tobyhede/infinity-cube` from elsewhere. Search for an existing issue before creating one.
 
-## Conventions
+## Work with issues
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` — never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Optional orthogonal collections are recorded as a comma-separated `Tags:` line
-  near the top of an issue. Release membership uses a namespaced tag such as
-  `Tags: release/v1`; the issue remains in its ordinary effort and may appear in
-  both generated roadmap sections.
-- **Two spellings of that line are in the tree and both are current**: bare `Status: resolved`, and `**Status:** resolved` in the ticket families that bold every field label (`**What to build:**`, `**Why:**`). Don't normalise them — the bold form is consistent *within* those files. Do write scans that tolerate both, because `grep '^Status:'` silently misses 37 files across seven whole efforts (`database-persistence`, `fetch-native-http`, `space-authoring`, `route-authoring`, `resource-authoring`, `resource-gestures`, `opening-is-editing`) and reports them as unstatused. Use `grep -iE '^\*{0,2}Status:\*{0,2}[[:space:]]+'` — the colon and the trailing space are required, or the scan also matches any line merely beginning with the word.
-- A `Status:` line is not the whole picture: a **resolved** ticket can still carry deliberately-deferred work in its tail. Scanning statuses alone will not surface it — grep the bodies for `deferred`/`out of scope`/`follow-up` too.
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+| Task | Command |
+| --- | --- |
+| Search issues, including closed ones | `gh issue list --state all --search "<terms>"` |
+| List open issues with a triage label | `gh issue list --state open --label "<label>"` |
+| Fetch a ticket with comments and labels | `gh issue view <number-or-url> --json number,title,body,state,labels,comments,url` |
+| Publish a spec or ticket | `gh issue create --title "<title>" --body-file <file>` |
+| Add a comment | `gh issue comment <number> --body-file <file>` |
+| Change a triage label | `gh issue edit <number> --add-label "<new-label>" --remove-label "<old-label>"` |
+| Close an issue | `gh issue close <number> --comment "<outcome>"` |
 
-## When a skill says "publish to the issue tracker"
+Publish one issue per implementation ticket and link it to its spec and blockers. Apply the labels in [Triage labels](triage-labels.md). When a pull request completes a ticket, put `Closes #<number>` in its description.
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+## Pull requests as a triage surface
 
-## When a skill says "fetch the relevant ticket"
+**PRs as a request surface: no.**
 
-Read the file at the referenced path. The user will normally pass the path or the issue number directly.
+Triage GitHub issues, not pull requests.
+
+## Wayfinding operations
+
+- Create the map as one issue with the `wayfinder:map` label. Keep its Notes, Decisions-so-far, and Fog in the issue body.
+- Create each ticket as a GitHub sub-issue of the map. Apply one of `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling`, or `wayfinder:task`. If sub-issues are unavailable, list the tickets in order in the map body and add `Part of #<map>` to each ticket.
+- Use GitHub issue dependencies for blockers. If dependencies are unavailable, add `Blocked by: #<number>` to the ticket body. A ticket is unblocked when all its blockers are closed.
+- To find the next ticket, take the first open, unassigned, unblocked child in map order. Claim it with `gh issue edit <number> --add-assignee @me`. Record the outcome in a comment, close the ticket, and link the decision from the map.
+
+## Existing local records
+
+Keep existing specs and delivery issues under `.scratch/` at their current paths so citations still work. This setup does not import those files into GitHub. The local roadmap still reads those files and does not list GitHub issues.
+
+Existing issue files use either `Status: resolved` or `**Status:** resolved`. When reading them, accept both forms. Read the issue body and its comments for deferred work even if the status is resolved. Historical `Tags:` lines record groups such as `release/v1` for the local roadmap.

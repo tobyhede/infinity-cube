@@ -28,6 +28,20 @@ Accepted ADRs in [`docs/adr/`](docs/adr/README.md) are binding and append-only. 
 | Change the Fetch application or Node HTTP adapter | [HTTP and Hono](docs/agents/http.md), [Storage and hosts](docs/requirements/storage.md) |
 | Write or resolve an issue, or triage work | [Issue tracker](docs/agents/issue-tracker.md), [Triage labels](docs/agents/triage-labels.md) |
 
+## Agent skills
+
+### Issue tracker
+
+Use GitHub Issues for new issues and specs. See [Issue tracker](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Use the five GitHub labels in [Triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+InfinityCube has one domain context across its packages. See [Domain docs](docs/agents/domain.md).
+
 ## Rules that bite
 
 - **Start production UI work with the `shadcn-first-ui` skill, before any code.** Search `@project/ui`, then the shadcn registry; record a deviation before hand-rolling. See [the skill](.agents/skills/shadcn-first-ui/SKILL.md) and [UI](docs/requirements/ui.md).

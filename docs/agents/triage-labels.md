@@ -1,13 +1,13 @@
 # Triage Labels
 
-Triage speaks in terms of five canonical roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+Use these five GitHub issue labels to record the current triage state. Each label has the same name as its role in the triage skill.
 
 | Canonical role             | Label in our tracker | Meaning                                  |
 | -------------------------- | -------------------- | ---------------------------------------- |
 | `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue  |
 | `needs-info`               | `needs-info`         | Waiting on reporter for more information |
-| `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
+| `ready-for-agent`          | `ready-for-agent`    | Fully specified and ready for an agent to work independently  |
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
-When a skill or a ticket mentions a role (for example, “apply the AFK-ready triage label”), use the corresponding label string from this table. The label is written on the ticket's `Status:` line (`issue-tracker.md`).
+When triage changes, add the new triage label and remove the old one. Keep labels for other purposes. See [GitHub issue tracker](issue-tracker.md) for the commands.
