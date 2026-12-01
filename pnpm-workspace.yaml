@@ -12,8 +12,11 @@ patchedDependencies:
   '@ladle/react@5.1.1': patches/@ladle__react@5.1.1.patch
 
 allowBuilds:
+  # Check that the native SWC binding loads and allow the WebAssembly fallback.
   '@swc/core': true
+  # Validate the esbuild executable for this platform.
   esbuild: true
-  # No configured worker directory to update.
+  # Do not run MSW's worker file update during install.
   msw: false
+  # Validate the workerd executable that Miniflare runs.
   workerd: true

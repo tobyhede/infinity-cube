@@ -199,13 +199,22 @@ describe('what the check probes', () => {
     try {
       workspaceAt(root, 'packages/app');
       workspaceAt(root, 'packages/core');
-      // `pnpm approve-builds` writes `onlyBuiltDependencies:` itself, and
-      // `catalog:`, `ignoredBuiltDependencies:` and `packageExtensions:` have the
-      // same shape. None of them is a workspace glob, and reading one as one
-      // fails `verify` at its first step blaming the compiler toolchain.
       writeFileSync(
         join(root, 'pnpm-workspace.yaml'),
-        "packages:\n  - 'packages/*'\n\nonlyBuiltDependencies:\n  - esbuild\n",
+        [
+          'packages:',
+          "  - 'packages/*'",
+          '',
+          'overrides:',
+          '  vite: ^6.4.3',
+          '',
+          'allowBuilds:',
+          '  esbuild: true',
+          '',
+          'hoistPattern:',
+          '  - eslint',
+          '',
+        ].join('\n'),
       );
       expect(probedWorkspaces(root)).toEqual(['.', 'packages/app', 'packages/core']);
     } finally {
