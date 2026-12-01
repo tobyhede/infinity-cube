@@ -27,7 +27,6 @@ for file in VERSION SHA256SUMS "$asset"; do
   curl --fail --location --silent --show-error --retry 4 --retry-all-errors "$url/$file" -o "$file"
 done
 test "$(cat VERSION)" = "$VERSION"
-sha256sum --check SHA256SUMS
 test "$(sha256sum "$asset")" = "$(cat SHA256SUMS)"
 
 # GitHub rejects non-fast-forward updates. If another job wins the creation

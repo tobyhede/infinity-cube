@@ -550,32 +550,36 @@ describe('release/install.sh', () => {
     expect(await readdir(installDir)).toEqual([]);
   });
 
-  it('installs the desktop image for the published main commit', async () => {
-    const root = await temporaryDirectory();
-    const path = await fakeDesktopRelease(root);
-    await writeFile(join(root, 'VERSION'), version);
-    const source = 'a'.repeat(40);
-    const base = `https://github.com/owner/repo/releases/download/main-preview-${source}`;
-    await executable(
-      join(root, 'tools'),
-      'curl',
-      [
-        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
-        'case "$url" in',
-        `https://api.github.com/repos/owner/repo/commits/desktop-preview) echo '${source}' ;;`,
-        `${base}/*) cp "${root}/\${url##*/}" "$out" ;;`,
-        '*) exit 22 ;;',
-        'esac',
-      ].join('\n'),
-    );
-    const run = install(path, root, { INFINITY_CUBE_REPO: 'owner/repo' }, []);
-    expect(run.stderr).toBe('');
-    expect(run.status).toBe(0);
-    expect(run.stdout).toContain(source);
-    expect(await readFile(join(root, 'Applications/InfinityCube.app/fixture'), 'utf8')).toBe(
-      'fake disk image',
-    );
-  });
+  it.each([200, 422])(
+    'installs the desktop preview when the main lookup returns %i',
+    async (status) => {
+      const root = await temporaryDirectory();
+      const path = await fakeDesktopRelease(root);
+      await writeFile(join(root, 'VERSION'), version);
+      const source = 'a'.repeat(40);
+      const base = `https://github.com/owner/repo/releases/download/main-preview-${source}`;
+      await executable(
+        join(root, 'tools'),
+        'curl',
+        [
+          'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+          'case "$url" in',
+          `https://api.github.com/repos/owner/repo/commits/desktop-preview) test "$accept" = 'Accept: application/vnd.github.sha' || exit 1; echo '${source}' > "$out"; echo ${status} ;;`,
+          `https://api.github.com/repos/owner/repo/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
+          `${status === 200 ? base : `https://github.com/owner/repo/releases/download/v${version}`}/*) cp "${root}/\${url##*/}" "$out" ;;`,
+          '*) exit 22 ;;',
+          'esac',
+        ].join('\n'),
+      );
+      const run = install(path, root, { INFINITY_CUBE_REPO: 'owner/repo' }, []);
+      expect(run.stderr).toBe('');
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain(status === 200 ? source : `tagged release v${version}`);
+      expect(await readFile(join(root, 'Applications/InfinityCube.app/fixture'), 'utf8')).toBe(
+        'fake disk image',
+      );
+    },
+  );
 
   it('installs the newest release the GitHub API lists on one line', async () => {
     const root = await temporaryDirectory();

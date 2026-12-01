@@ -11,7 +11,7 @@
 #
 # - A tag `v<version>` pushed on a commit `main` already holds builds,
 #   tests and packages every platform, then creates the draft release with
-#   `SHA256SUMS`. Publishing it is a person's click: nothing here publishes.
+#   `SHA256SUMS`. A maintainer publishes the versioned release.
 # - A pull request that changes this workflow, `release/` or the CLI builds,
 #   tests and packages the same way and uploads the archives as workflow
 #   artifacts, a dry run with no release.
@@ -354,7 +354,9 @@ jobs:
       # ShellCheck comes with the runner image. The script is POSIX sh, so it
       # runs under dash, which is Ubuntu's sh, as well as macOS's.
       - name: ShellCheck the install and build scripts
-        run: shellcheck --shell=sh release/install.sh release/build.sh
+        run: |
+          shellcheck --shell=sh release/install.sh release/build.sh
+          shellcheck release/publish-main-preview.sh
 
   main-preview:
     name: Publish the desktop preview from main
@@ -400,6 +402,9 @@ jobs:
           relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$selected" --jq .status)
           [[ "$relation" == identical || "$relation" == ahead ]]
           codesign --verify --deep --strict "$INFINITY_CUBE_APP_DIR/InfinityCube.app"
+          contents="$INFINITY_CUBE_APP_DIR/InfinityCube.app/Contents"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$contents/Info.plist")
+          LC_ALL=C grep -aFq "$selected" "$contents/MacOS/$executable"
           cat install.log >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -408,7 +413,7 @@ jobs:
     needs: [version, build, desktop, install-script]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The one job that writes: it creates a draft, which a person publishes.
+    # A maintainer publishes this draft after reviewing the tagged build.
     permissions:
       contents: write
     env:

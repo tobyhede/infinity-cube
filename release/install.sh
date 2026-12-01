@@ -326,14 +326,26 @@ main() {
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
-		source="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
-			fail "could not resolve the desktop preview; set INFINITY_CUBE_VERSION to install a tagged release"
-		case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
-		[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-		tag="main-preview-$source"
-		download_url="https://github.com/$repo/releases/download/$tag"
-		fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
-		say "Desktop preview from main commit $source"
+		status="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSL -H 'Accept: application/vnd.github.sha' \
+			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
+			fail "could not resolve the desktop preview"
+		case "$status" in
+		200)
+			source="$(cat "$work/source")"
+			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
+			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
+			tag="main-preview-$source"
+			download_url="https://github.com/$repo/releases/download/$tag"
+			fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
+			say "Desktop preview from main commit $source"
+			;;
+		404 | 422)
+			# GitHub returns 422 for an unknown commit before the first publication.
+			tag="$(latest_tag "$repo" "$work")"
+			say "No main preview is available yet. Installing tagged release $tag."
+			;;
+		*) fail "could not resolve the desktop preview (HTTP $status); set INFINITY_CUBE_VERSION to install a tagged release" ;;
+		esac
 	else
 		tag="$(latest_tag "$repo" "$work")"
 	fi
