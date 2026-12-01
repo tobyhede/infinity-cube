@@ -71,11 +71,9 @@ Choose **Present** to show one Resource at a time on the full-window **Stage**. 
 - **Browser session.** Press Ctrl-C once in the terminal running the Space. Closing that terminal or sending SIGTERM also starts the final write. Wait for `Stopped; <dir> holds every edit.` If the write fails, the command reports the reason and exits with status 1.
 - **Interrupted write.** A second Ctrl-C or a power cut can lose pending edits. A crash during a write can leave a mix of old and new files. Stop InfinityCube before restoring a committed version.
 
-## Downloading a build from main
+## Builds from main
 
-After CI first passes for a push to `main`, the Release workflow builds that commit. Open its **Build from main** run. Under **Artifacts**, download the Apple silicon disk image (DMG) or the CLI archive for your platform.
-
-These testing builds keep the workspace version and expire after three days. The desktop testing build does not check for updates. To switch to a published preview, run the install script or download the published DMG. [Release workflow runs](https://github.com/tobyhede/infinity-cube/actions/workflows/release.yml)
+The install commands above install the newest build of `main`. After CI passes for a push to `main`, the Release workflow builds that commit and replaces the [`preview` release](https://github.com/tobyhede/infinity-cube/releases/tag/preview) with it. Run the install command again to update. A build from main does not check for updates. To install a tagged release instead, set `INFINITY_CUBE_VERSION`, for example `curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_VERSION=v0.1.0-preview.1 sh`.
 
 ## Building from source
 

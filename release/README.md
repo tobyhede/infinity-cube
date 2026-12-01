@@ -4,7 +4,7 @@ This is a **preview build** of InfinityCube: one `infinity-cube` binary that run
 
 ## Install
 
-On macOS or Linux, the install script picks this platform's archive from the newest published preview build, checks it against the release's `SHA256SUMS`, and puts `infinity-cube` in `~/.local/bin`, with no `sudo`:
+On macOS or Linux, the install script picks this platform's archive from the newest build of main, checks it against the release's `SHA256SUMS`, and puts `infinity-cube` in `~/.local/bin`, with no `sudo`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh -s -- --cli

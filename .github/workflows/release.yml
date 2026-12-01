@@ -17,7 +17,8 @@
 #   artifacts, a dry run with no release.
 # - "Run workflow" does the dry run on any branch.
 # - The first successful attempt of push CI on main builds the exact tested
-#   commit and uploads artifacts without creating a release.
+#   commit, uploads artifacts, and replaces the `preview` pre-release with
+#   it, which the README's install command installs (ADR 0186).
 name: Release
 run-name: ${{ github.event_name == 'workflow_run' && format('Build from main at {0}', github.event.workflow_run.head_sha) || ' ' }}
 
@@ -355,6 +356,68 @@ jobs:
       # runs under dash, which is Ubuntu's sh, as well as macOS's.
       - name: ShellCheck the install and build scripts
         run: shellcheck --shell=sh release/install.sh release/build.sh
+
+  # Each build of main replaces the `preview` release, which the README's
+  # install command installs (ADR 0186). It is a pre-release, so it is never
+  # `releases/latest` and no installed application is offered it (ADR 0169).
+  preview:
+    name: Publish the preview build from main
+    if: github.event_name == 'workflow_run'
+    needs: [version, build, desktop, install-script]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One replacement at a time, the newest last.
+    concurrency:
+      group: release-preview
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      SOURCE: ${{ needs.version.outputs.source }}
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: infinity-cube-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: desktop-aarch64-*
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: sha256sum ./*.tar.gz ./*.dmg | sed 's| \./| |' > SHA256SUMS && cat SHA256SUMS
+      # The new release is a draft until its files are uploaded. Only then is
+      # the old release and its tag deleted and the draft published, which
+      # tags SOURCE, so the installer meets a release missing files for no
+      # longer than two API calls take.
+      - name: Replace the preview release
+        run: |
+          short="$(printf '%s' "$SOURCE" | cut -c 1-7)"
+          body="Build of main at $SOURCE. It changes with every push to main and makes no compatibility promise (ADR 0166). Install it with:
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/$GH_REPO/main/release/install.sh | sh
+          \`\`\`"
+          draft="$(gh api "repos/$GH_REPO/releases" \
+            -f tag_name=preview -f target_commitish="$SOURCE" \
+            -f name="InfinityCube $VERSION, main at $short (preview)" -f body="$body" \
+            -F draft=true -F prerelease=true -f make_latest=false --jq .id)"
+          for file in dist/*.tar.gz dist/*.dmg dist/SHA256SUMS; do
+            gh api --method POST \
+              "https://uploads.github.com/repos/$GH_REPO/releases/$draft/assets?name=$(basename "$file")" \
+              -H 'Content-Type: application/octet-stream' --input "$file" --silent
+          done
+          if old="$(gh api "repos/$GH_REPO/releases/tags/preview" --jq .id 2>/dev/null)"; then
+            gh api --method DELETE "repos/$GH_REPO/releases/$old" --silent
+          fi
+          gh api --method DELETE "repos/$GH_REPO/git/refs/tags/preview" --silent 2>/dev/null || true
+          gh api --method PATCH "repos/$GH_REPO/releases/$draft" -F draft=false -f make_latest=false --silent
+          gh release view preview --json tagName,targetCommitish,assets --jq '{tagName, targetCommitish, assets: [.assets[].name]}'
 
   release:
     name: Create the draft release
