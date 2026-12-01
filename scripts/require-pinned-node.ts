@@ -1,12 +1,9 @@
 /**
  * Refuses to run a test runner on a Node older than the repository pins.
  *
- * It guards the test runners that `engine-strict=true` in `.npmrc` does not
- * reach, such as a run through `pnpm exec` or `npx`. See the measurement linked
- * from docs/agents/build-tooling.md.
- * Every Vitest and Playwright config imports `scripts/check-pinned-node` first,
- * which calls `requirePinnedNode()` as it loads.
- * `test/unit/require-pinned-node.test.ts` fails a config that does not.
+ * Every Vitest and Playwright config imports `scripts/check-pinned-node`
+ * first to check the active Node before importing any other module.
+ * `test/unit/require-pinned-node.test.ts` enforces that import order.
  *
  * `mise.toml` pins Node (ADR 0185); the check reads the copy in
  * `.node-version`, which `test/unit/toolchain-pins.test.ts` holds equal to

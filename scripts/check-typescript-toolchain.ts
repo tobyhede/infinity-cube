@@ -196,13 +196,9 @@ const WORKSPACE_GLOB = /^\s*-\s*'?([^'\s#]+)'?\s*$/gm;
 /**
  * The body of the `packages:` block, which is what `pnpm -r` enumerates.
  *
- * Scoped to that block rather than matched across the whole document.
- * `pnpm-workspace.yaml` carries other sequence keys — `onlyBuiltDependencies:`,
- * which `pnpm approve-builds` writes itself, and `catalog:`,
- * `ignoredBuiltDependencies:` and `packageExtensions:`, which have the same
- * shape. Reading one of those as a workspace glob throws, and because
- * `typecheck:toolchain` runs first, that fails the whole of `verify` at step one
- * blaming the compiler toolchain for a dependency-build setting.
+ * Stop at the next top-level key. The `probedWorkspaces` tests check that
+ * unrelated settings leave workspace discovery unchanged, even when a list
+ * such as `hoistPattern:` looks like a list of workspace globs.
  *
  * A manifest with no block-style `packages:` key yields nothing, which
  * `probedWorkspaces` then rejects — a workspace nobody probes is the gap, so the

@@ -49,7 +49,7 @@
 
 The maintainer runs this on a Mac before the pull request merges; nothing here has been run on macOS. Windows is not built (22), and a macOS CI job is a later change (05).
 
-**Prerequisites:** Xcode Command Line Tools (`xcode-select --install`); rustup, which installs the toolchain `rust-toolchain.toml` pins on first use; Node 26.8.1 or later and pnpm 9; `pnpm install` at the repository root.
+**Prerequisites:** Xcode Command Line Tools (`xcode-select --install`); rustup, which installs the toolchain `rust-toolchain.toml` pins on first use; Node and pnpm at the versions pinned in `mise.toml`; `pnpm install` at the repository root.
 
 **Build**, from the repository root:
 
