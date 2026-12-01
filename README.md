@@ -31,17 +31,19 @@ For an existing Space, skip `init` and pass its folder to `run`. For CLI version
 
 ### Desktop app for Apple silicon Macs
 
-Run the installer in Terminal.
+Run the installer in Terminal to install InfinityCube in `~/Applications`.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh
 ```
 
-If you cannot write to `/Applications`, install in your own Applications folder instead.
+To share the app with other accounts on this Mac, use the following command from an account that can write to `/Applications`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_APP_DIR="$HOME/Applications" sh
+curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | INFINITY_CUBE_APP_DIR=/Applications sh
 ```
+
+An upgrade replaces only the copy in the selected folder. If that copy is running, quit it and run the command again. Copies in other folders can stay open.
 
 Open **InfinityCube** from the folder the installer prints. Choose **New Space** to create a Space, or **Open Folder…** to open one.
 

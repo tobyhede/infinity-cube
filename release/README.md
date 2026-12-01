@@ -14,6 +14,8 @@ Set `INFINITY_CUBE_VERSION` (say `v0.1.0-preview.1`) on `sh` to install a partic
 
 The command runs on Linux (x86_64 and arm64) and macOS (Apple silicon and Intel). There is no Windows build yet. Mac users with Apple silicon can also [install the desktop application](https://github.com/tobyhede/infinity-cube#install).
 
+The desktop installer uses `~/Applications` by default. To install a shared copy, set `INFINITY_CUBE_APP_DIR=/Applications` on `sh` using an account that can write there. An upgrade replaces only the copy in the selected folder. If that copy is running, quit it and retry. Copies in other folders can stay open.
+
 ## Start
 
 1. If you did not use the install script, put `infinity-cube` somewhere on your `PATH`, or run it from where you unpacked it as `./infinity-cube`.

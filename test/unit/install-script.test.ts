@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import {
   chmod,
@@ -131,6 +132,11 @@ async function fakeDesktopRelease(root: string): Promise<string> {
       'esac',
     ].join('\n'),
   );
+  await executable(
+    tools,
+    'mkdir',
+    'for arg; do case "$arg" in /Applications|/Applications/*) exit 88 ;; esac; done; exec /bin/mkdir "$@"',
+  );
   await executable(tools, 'ditto', 'cp -R "$1" "$2"');
   await executable(tools, 'codesign', 'test -f "$4/fixture"');
   const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
@@ -176,6 +182,10 @@ async function existingDesktopApp(root: string, identifier: string): Promise<str
 `,
   );
   return app;
+}
+
+async function infoPlist(app: string): Promise<string> {
+  return readFile(join(app, 'Contents', 'Info.plist'), 'utf8');
 }
 
 describe('release/install.sh', () => {
@@ -250,25 +260,6 @@ describe('release/install.sh', () => {
   });
 
   it.runIf(process.platform === 'darwin')(
-    'warns when it cannot remove the older home copy',
-    async () => {
-      const root = await temporaryDirectory();
-      const tools = await fakeDesktopRelease(root);
-      const old = await existingDesktopApp(join(root, 'home'), desktopIdentifier);
-      await executable(
-        join(root, 'tools'),
-        'rm',
-        '[ "$2" != "$HOME/Applications/InfinityCube.app" ] || exit 1; exec /bin/rm "$@"',
-      );
-
-      const result = installDesktop(tools, root);
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain('Open InfinityCube');
-      expect(result.stderr).toContain(old);
-    },
-  );
-
-  it.runIf(process.platform === 'darwin')(
     'asks the owner to upgrade a bundle owned by another account',
     async () => {
       const root = await temporaryDirectory();
@@ -282,8 +273,9 @@ describe('release/install.sh', () => {
 
       const result = installDesktop(tools, root);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain('owner');
+      expect(result.stderr).toContain(`cannot remove the previous app at ${app}. Ask the owner`);
       expect(await readdir(app)).toEqual(['Contents']);
+      await expect(infoPlist(app)).resolves.toContain(`<string>${desktopIdentifier}</string>`);
       expect(await readdir(join(root, 'Applications'))).toEqual(['InfinityCube.app']);
     },
   );
@@ -298,9 +290,12 @@ describe('release/install.sh', () => {
       await chmod(contents, 0o555);
       try {
         const result = installDesktop(tools, root);
-        expect(result.stderr).toContain('owner');
+        expect(result.stderr).toContain(
+          `cannot remove the previous app at ${contents}. Ask the owner`,
+        );
         expect(result.status).toBe(1);
         expect(await readdir(app)).toEqual(['Contents']);
+        await expect(infoPlist(app)).resolves.toContain(`<string>${desktopIdentifier}</string>`);
         expect(await readdir(join(root, 'Applications'))).toEqual(['InfinityCube.app']);
       } finally {
         // A regression can move the read-only fixture into the staging folder.
@@ -325,9 +320,12 @@ describe('release/install.sh', () => {
       expect(spawnSync('chflags', ['uchg', locked]).status).toBe(0);
       try {
         const result = installDesktop(tools, root);
-        expect(result.stderr).toContain('owner');
+        expect(result.stderr).toContain(
+          `cannot remove the previous app at ${locked}. Ask the owner`,
+        );
+        expect(result.status).toBe(1);
         expect(await readdir(join(root, 'Applications'))).toEqual(['InfinityCube.app']);
-        expect(await readFile(locked, 'utf8')).toContain(desktopIdentifier);
+        await expect(infoPlist(app)).resolves.toContain(`<string>${desktopIdentifier}</string>`);
       } finally {
         for (const file of [
           locked,
@@ -339,21 +337,27 @@ describe('release/install.sh', () => {
     },
   );
 
-  it('selects /Applications when INFINITY_CUBE_APP_DIR is empty', async () => {
-    const root = await temporaryDirectory();
-    const toolPath = await fakeDesktopRelease(root);
-    // Refuse /Applications itself, so the test never writes there.
-    await executable(
-      join(root, 'tools'),
-      'mkdir',
-      'for argument; do [ "$argument" != /Applications ] || exit 1; done; exec /bin/mkdir "$@"',
-    );
-
-    const result = installDesktop(toolPath, root, { INFINITY_CUBE_APP_DIR: '' });
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('could not create /Applications');
-  });
+  it.each([{}, { INFINITY_CUBE_APP_DIR: '' }])(
+    'defaults to ~/Applications with settings %j',
+    async (settings) => {
+      const root = await temporaryDirectory();
+      const tools = await fakeDesktopRelease(root);
+      const result = install(
+        tools,
+        root,
+        {
+          INFINITY_CUBE_VERSION: version,
+          INFINITY_CUBE_DOWNLOAD_URL: `file://${root}`,
+          ...settings,
+        },
+        [],
+      );
+      expect(result.status).toBe(0);
+      expect(
+        await readFile(join(root, 'Applications', 'InfinityCube.app', 'fixture'), 'utf8'),
+      ).toBe('fake disk image');
+    },
+  );
 
   it.skipIf(process.getuid?.() === 0)(
     'names INFINITY_CUBE_APP_DIR when it cannot write to the Applications folder',
@@ -373,44 +377,39 @@ describe('release/install.sh', () => {
   );
 
   it.runIf(process.platform === 'darwin')(
-    'removes the copy an earlier installer put in ~/Applications',
+    'refuses a running destination through an alias and upgrades another copy while it runs',
     async () => {
       const root = await temporaryDirectory();
-      const toolPath = await fakeDesktopRelease(root);
-      const old = await existingDesktopApp(join(root, 'home'), desktopIdentifier);
+      const tools = await fakeDesktopRelease(root);
+      const home = join(root, 'home');
+      const app = await existingDesktopApp(home, desktopIdentifier);
+      const macos = join(app, 'Contents', 'MacOS');
+      await mkdir(macos);
+      const binary = join(macos, 'InfinityCube');
+      await copyFile('/bin/sleep', binary);
+      const alias = join(root, 'My Applications');
+      await symlink(join(home, 'Applications'), alias);
+      await existingDesktopApp(root, desktopIdentifier);
+      const running = spawn(binary, ['60']);
+      await once(running, 'spawn');
+      try {
+        const refused = installDesktop(tools, root, { INFINITY_CUBE_APP_DIR: alias });
+        expect(refused.status).toBe(1);
+        expect(refused.stderr).toContain('Quit InfinityCube and rerun');
+        expect(await infoPlist(app)).toContain(desktopIdentifier);
+        expect(await readdir(alias)).toEqual(['InfinityCube.app']);
 
-      const result = installDesktop(toolPath, root);
-
-      expect(result.stderr).toBe('');
-      expect(result.status).toBe(0);
-      expect(result.stdout).toContain(`Removed the older copy at ${old}`);
-      expect(await readdir(join(root, 'home', 'Applications'))).toEqual([]);
-      expect(await readdir(join(root, 'Applications'))).toEqual(['InfinityCube.app']);
-    },
-  );
-
-  it.runIf(process.platform === 'darwin')(
-    'keeps the installed app when its destination also names ~/Applications',
-    async () => {
-      const root = await temporaryDirectory();
-      const toolPath = await fakeDesktopRelease(root);
-      const applications = join(root, 'home', 'Applications');
-      await executable(
-        join(root, 'tools'),
-        'ditto',
-        [
-          'cp -R "$1" "$2"',
-          'mkdir -p "$2/Contents"',
-          'cp "$HOME/bundle.plist" "$2/Contents/Info.plist"',
-        ].join('\n'),
-      );
-      const old = await existingDesktopApp(join(root, 'home'), desktopIdentifier);
-      await copyFile(join(old, 'Contents', 'Info.plist'), join(root, 'home', 'bundle.plist'));
-
-      const result = installDesktop(toolPath, root, { INFINITY_CUBE_APP_DIR: applications + '/.' });
-
-      expect(result.status).toBe(0);
-      expect(await readFile(join(old, 'fixture'), 'utf8')).toBe('fake disk image');
+        const installed = installDesktop(tools, root);
+        expect(installed.status).toBe(0);
+        expect(await infoPlist(app)).toContain(desktopIdentifier);
+        expect(
+          await readFile(join(root, 'Applications', 'InfinityCube.app', 'fixture'), 'utf8'),
+        ).toBe('fake disk image');
+      } finally {
+        const exited = once(running, 'exit');
+        running.kill();
+        await exited;
+      }
     },
   );
 
@@ -419,12 +418,13 @@ describe('release/install.sh', () => {
     async () => {
       const root = await temporaryDirectory();
       const toolPath = await fakeDesktopRelease(root);
-      await existingDesktopApp(join(root, 'home'), 'dev.example.other');
+      const other = await existingDesktopApp(join(root, 'home'), 'dev.example.other');
 
       const result = installDesktop(toolPath, root);
 
       expect(result.status).toBe(0);
       expect(await readdir(join(root, 'home', 'Applications'))).toEqual(['InfinityCube.app']);
+      await expect(infoPlist(other)).resolves.toContain('<string>dev.example.other</string>');
     },
   );
 
