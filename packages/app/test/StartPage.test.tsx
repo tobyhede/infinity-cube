@@ -579,7 +579,7 @@ describe('Connect to a PostgreSQL database', () => {
 
   async function openForm(shell: StartShell): Promise<void> {
     render(<StartPage shell={shell} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect to PostgreSQL Database…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL…' }));
     await screen.findByRole('form', { name: 'Connect to a PostgreSQL Database' });
   }
 
@@ -652,7 +652,7 @@ describe('Connect to a PostgreSQL database', () => {
     await openForm(fakeShell().shell);
 
     fireEvent.keyDown(urlField(), { key: 'Escape' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect to PostgreSQL Database…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     expect(await screen.findByRole('button', { name: 'New Space' })).toBeTruthy();

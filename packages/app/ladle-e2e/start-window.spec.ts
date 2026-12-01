@@ -33,13 +33,13 @@ test(
 );
 
 test(
-  'Connect to PostgreSQL Database… asks for a URL and a hidden password, and keeps the URL when refused',
+  'Connect PostgreSQL… asks for a URL and a hidden password, and keeps the URL when refused',
   { tag: '@parity:start-window-connects-to-a-postgresql-database' },
   async ({ page }) => {
     await page.goto(story('first-launch'));
     await expect(page.getByRole('button', { name: 'Open SQLite File…' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Connect to PostgreSQL Database…' }).click();
+    await page.getByRole('button', { name: 'Connect PostgreSQL…' }).click();
     const form = page.getByRole('form', { name: 'Connect to a PostgreSQL Database' });
     const url = form.getByRole('textbox', { name: 'URL' });
     await expect(url).toBeFocused();
