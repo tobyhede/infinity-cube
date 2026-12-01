@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-11-23
 Related: 0155, 0166
+Refined by: 0187
 
 ADR 0155 gives the desktop application Tauri's updater, with its own keys, and rust-host issue 06 publishes each build to GitHub Releases with the updater's static JSON (`latest.json`). Where an installed application looks for that file was not decided. GitHub answers `releases/latest` with the newest published release that is not marked a pre-release, so while every preview build was a pre-release that address could never name one.
 

@@ -7,7 +7,11 @@ gh_repo="repos/$GITHUB_REPOSITORY"
 ref=heads/desktop-preview
 
 # A retry may find a draft with incomplete uploads, or a complete public build.
-if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1); then
+  if [[ $draft != 'release not found' ]]; then
+    printf 'Could not look up %s: %s\n' "$tag" "$draft" >&2
+    exit 1
+  fi
   gh release create "$tag" --target "$SOURCE" --draft --prerelease --latest=false \
     --title "Desktop preview $VERSION ($SOURCE)" \
     --notes "Apple silicon desktop preview from $SOURCE. Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -29,8 +33,9 @@ done
 test "$(cat VERSION)" = "$VERSION"
 test "$(sha256sum "$asset")" = "$(cat SHA256SUMS)"
 
-# GitHub rejects non-fast-forward updates. If another job wins the creation
-# race, retry the update. An ancestor of the current preview is already covered.
+# Omitting force makes the update fast-forward-only (GitHub REST API,
+# https://docs.github.com/en/rest/git/refs#update-a-reference). If another job
+# creates the branch first, retry. An older preview is already covered.
 if ! gh api -X PATCH "$gh_repo/git/refs/$ref" -f sha="$SOURCE" --silent &&
    ! gh api -X POST "$gh_repo/git/refs" -f ref="refs/$ref" -f sha="$SOURCE" --silent &&
    ! gh api -X PATCH "$gh_repo/git/refs/$ref" -f sha="$SOURCE" --silent; then

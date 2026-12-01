@@ -395,16 +395,37 @@ jobs:
           SOURCE: ${{ needs.version.outputs.source }}
         run: |
           set -o pipefail
-          export INFINITY_CUBE_APP_DIR="$RUNNER_TEMP/Applications"
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/release/install.sh" | sh | tee install.log
-          selected=$(sed -n 's/^Desktop preview from main commit //p' install.log)
-          test -n "$selected"
-          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$selected" --jq .status)
-          [[ "$relation" == identical || "$relation" == ahead ]]
+          # The public script and commit lookup can briefly serve the previous
+          # build after promotion, or exhaust an anonymous runner's API quota.
+          verified=false
+          for delay in 0 30 60 120 120; do
+            sleep "$delay"
+            export INFINITY_CUBE_APP_DIR
+            INFINITY_CUBE_APP_DIR=$(mktemp -d "$RUNNER_TEMP/Applications.XXXXXX")
+            if ! curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/release/install.sh" | env -u GH_TOKEN sh | tee install.log; then
+              continue
+            fi
+            selected=$(sed -n 's/^Desktop preview from main commit //p' install.log)
+            [[ "$selected" =~ ^[0-9a-f]{40}$ ]] || continue
+            relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$selected" --jq .status)
+            if [[ "$relation" == identical || "$relation" == ahead ]]; then
+              verified=true
+              break
+            fi
+          done
+          if [[ "$verified" != true ]]; then
+            echo "::error::The public installer did not install $SOURCE or a newer main build within the retry window."
+            exit 1
+          fi
           codesign --verify --deep --strict "$INFINITY_CUBE_APP_DIR/InfinityCube.app"
           contents="$INFINITY_CUBE_APP_DIR/InfinityCube.app/Contents"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$contents/Info.plist")
           LC_ALL=C grep -aFq "$selected" "$contents/MacOS/$executable"
+          if [[ "$relation" == ahead ]]; then
+            echo "Build $SOURCE was superseded. The public installer installed and verified $selected." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The public installer installed and verified this build, $SOURCE." >> "$GITHUB_STEP_SUMMARY"
+          fi
           cat install.log >> "$GITHUB_STEP_SUMMARY"
 
   release:
