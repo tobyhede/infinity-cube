@@ -133,7 +133,7 @@ function StartScreenView({
   const hintId = useId();
   return (
     <>
-      <aside className="flex w-64 shrink-0 flex-col gap-6 bg-secondary p-6">
+      <aside className="flex w-80 shrink-0 flex-col gap-6 bg-secondary p-6">
         <div className="flex flex-col gap-2">
           <span aria-hidden="true" className="text-muted-foreground">
             <SpaceIcon size={28} />
@@ -156,11 +156,7 @@ function StartScreenView({
             <SqliteFileIcon />
             Open SQLite File…
           </Button>
-          <Button
-            variant="secondary"
-            className="h-auto min-h-9 justify-start gap-2 py-2 text-left whitespace-normal"
-            onClick={onShowPostgres}
-          >
+          <Button variant="secondary" className="justify-start gap-2" onClick={onShowPostgres}>
             <DatabaseIcon />
             Connect to PostgreSQL Database…
           </Button>
