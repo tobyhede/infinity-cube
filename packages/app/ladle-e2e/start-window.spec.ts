@@ -22,6 +22,12 @@ test(
     await expect(page.getByRole('textbox', { name: 'Location' })).toHaveAttribute('readonly', '');
     await expect(page.getByText('/Users/ada/Documents/Untitled Space')).toBeVisible();
 
+    await name.fill('A Space with a long descriptive name');
+    const folder = page.getByText('Creates the folder', { exact: false });
+    await folder.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => folder.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'New Space' })).toBeVisible();
 

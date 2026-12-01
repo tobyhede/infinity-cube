@@ -410,13 +410,18 @@ function NewSpaceScreen({
             </InputGroupAddon>
           </InputGroup>
           {onLocation === null ? (
-            <FieldDescription id={folderId}>
+            <FieldDescription
+              id={folderId}
+              className="overflow-x-auto text-ellipsis whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              tabIndex={onName === null ? 0 : undefined}
+              title={onName === null ? newSpaceFolder(form) : undefined}
+            >
               {onName !== null ? (
                 'Choose a name to see the folder it creates.'
               ) : (
                 <>
                   Creates the folder{' '}
-                  <span className="font-medium break-all text-foreground">
+                  <span className="font-medium text-foreground">
                     {newSpaceFolder(form)}
                   </span>
                 </>
