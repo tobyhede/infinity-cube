@@ -453,7 +453,7 @@ EOF
 else
 	# A published preview's packed README installs that build, not the
 	# newest one (ADR 0166). The README on GitHub installs the newest build
-	# of main (ADR 0186).
+	# of main.
 	sed \
 		-e "s#from the newest build of main#from this preview build, v$version#" \
 		-e "s#https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh#https://github.com/$repository/releases/download/v$version/install.sh | INFINITY_CUBE_VERSION=v$version sh#" \

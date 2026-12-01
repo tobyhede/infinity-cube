@@ -18,7 +18,7 @@
 # - "Run workflow" does the dry run on any branch.
 # - The first successful attempt of push CI on main builds the exact tested
 #   commit, uploads artifacts, and replaces the `preview` pre-release with
-#   it, which the README's install command installs (ADR 0186).
+#   it, which the README's install command installs.
 name: Release
 run-name: ${{ github.event_name == 'workflow_run' && format('Build from main at {0}', github.event.workflow_run.head_sha) || ' ' }}
 
@@ -358,7 +358,7 @@ jobs:
         run: shellcheck --shell=sh release/install.sh release/build.sh
 
   # Each build of main replaces the `preview` release, which the README's
-  # install command installs (ADR 0186). It is a pre-release, so it is never
+  # install command installs. It is a pre-release, so it is never
   # `releases/latest` and no installed application is offered it (ADR 0169).
   preview:
     name: Publish the preview build from main
