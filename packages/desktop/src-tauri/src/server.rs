@@ -337,6 +337,8 @@ pub struct AggregateServer {
     /// Set once the Aggregate begins closing, which silences its save notices.
     closing: Arc<AtomicBool>,
     windows: Arc<SpaceWindows>,
+    /// Its Meta Space's Title when it started, which titles its window.
+    meta_space_title: Option<String>,
 }
 
 /// What serves an Aggregate: a folder's run, or a database's repository.
@@ -553,6 +555,7 @@ impl AggregateServer {
     ) -> Result<Started, OpenError> {
         let open_aggregates = Arc::clone(app.state::<SharedAggregates>().inner());
         let first = tauri::async_runtime::block_on(first_address(&application));
+        let meta_space_title = tauri::async_runtime::block_on(application.meta_space_title());
         let url = register_aggregate_scheme(app, &address)
             .map_err(OpenError::Tauri)
             .and_then(|()| Ok(address.window_url()?.join(&first)?));
@@ -570,7 +573,15 @@ impl AggregateServer {
             served,
             closing,
             windows: Arc::new(SpaceWindows::new(address, url, open_aggregates)),
+            meta_space_title,
         }))
+    }
+
+    /// Its Meta Space's Title when it started; `None` when that could not be
+    /// read or is blank.
+    #[must_use]
+    pub fn meta_space_title(&self) -> Option<String> {
+        self.meta_space_title.clone()
     }
 
     /// The address the Aggregate's window opens at.

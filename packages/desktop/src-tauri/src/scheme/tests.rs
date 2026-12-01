@@ -284,6 +284,47 @@ mod given_a_request_at_the_trust_boundary {
     }
 
     #[tokio::test]
+    async fn retitles_the_space_window_after_a_change_renames_the_meta_space() {
+        let fixture = open().await;
+        let loaded = fixture.load(META).await;
+        let page = fixture.url(META_ADDRESS);
+
+        let (response, titled) = fixture
+            .open_aggregates
+            .answer_titled(WINDOW, change(&fixture, &loaded, &[], &[page.as_str()]))
+            .await;
+
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            titled,
+            Some(SpaceTitle {
+                window: WINDOW.to_owned(),
+                title: "Changed".to_owned(),
+            })
+        );
+        fixture.stop().await;
+    }
+
+    #[tokio::test]
+    async fn answers_no_title_after_a_read_or_a_refused_change() {
+        let fixture = open().await;
+        let read = Request::get(fixture.url(&crate::test_support::meta_api()))
+            .body(Vec::new())
+            .unwrap();
+        let (_response, titled) = fixture.open_aggregates.answer_titled(WINDOW, read).await;
+        assert_eq!(titled, None, "a read changes no title");
+
+        let loaded = fixture.load(META).await;
+        let (response, titled) = fixture
+            .open_aggregates
+            .answer_titled(WINDOW, change(&fixture, &loaded, &[], &[]))
+            .await;
+        assert_eq!(response.status(), 403, "a change from no page is refused");
+        assert_eq!(titled, None, "a refused change changes no title");
+        fixture.stop().await;
+    }
+
+    #[tokio::test]
     async fn says_which_header_admitted_a_change_and_none_for_a_read() {
         let fixture = open().await;
         let loaded = fixture.load(META).await;

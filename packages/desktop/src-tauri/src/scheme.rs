@@ -30,6 +30,8 @@ use http_body_util::Full;
 use tokio::sync::Notify;
 use url::Url;
 
+use host::SpaceRepository;
+
 use crate::address::{AggregateAddress, AggregateKey, SchemeStyle};
 
 /// The application a folder's run answers with.
@@ -60,6 +62,42 @@ impl AggregateApplication {
             Self::Postgres(application) => application.handle(request).await,
         }
     }
+
+    /// The Title of the Aggregate's Meta Space, which its Space window is
+    /// titled by; `None` when it cannot be read or is blank.
+    pub async fn meta_space_title(&self) -> Option<String> {
+        match self {
+            Self::Folder(application) => meta_space_title(application.repository().as_ref()).await,
+            Self::Sqlite(application) => meta_space_title(application.repository().as_ref()).await,
+            Self::Postgres(application) => {
+                meta_space_title(application.repository().as_ref()).await
+            }
+        }
+    }
+}
+
+/// The Title of `repository`'s Meta Space, or `None` when it cannot be read
+/// or is blank.
+async fn meta_space_title<R: SpaceRepository>(repository: &R) -> Option<String> {
+    let meta = repository.load_meta_space_id().await.ok()??;
+    repository
+        .list_spaces()
+        .await
+        .ok()?
+        .into_iter()
+        .find(|space| space.id == meta)
+        .map(|space| space.title)
+        .filter(|title| !title.trim().is_empty())
+}
+
+/// A Space window's title, read again after a change from its page: the
+/// window's label and the Meta Space's Title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceTitle {
+    /// The Space window's label.
+    pub window: String,
+    /// Its Meta Space's Title.
+    pub title: String,
 }
 
 impl From<Arc<FolderApplication>> for AggregateApplication {
@@ -97,6 +135,8 @@ pub struct OpenAggregates {
 struct ServedAggregate {
     address: AggregateAddress,
     application: Arc<AggregateApplication>,
+    /// The Space window, titled by the Meta Space's Title.
+    space_window: String,
     windows: HashSet<String>,
     in_flight: Arc<InFlight>,
 }
@@ -263,6 +303,7 @@ impl OpenAggregates {
             ServedAggregate {
                 address,
                 application: Arc::new(application.into()),
+                space_window: window.to_owned(),
                 windows: HashSet::from([window.to_owned()]),
                 in_flight: Arc::default(),
             },
@@ -310,14 +351,27 @@ impl OpenAggregates {
         })
     }
 
-    /// Answer one request the window labelled `window` made. With
-    /// `INFINITY_CUBE_LOG_ADMISSIONS` set, each change admitted is named on
-    /// standard error with the header that admitted it.
+    /// The answer to one request the window labelled `window` made, as
+    /// [`Self::answer_titled`] answers it, without the title.
+    #[cfg(test)]
+    pub async fn answer(&self, window: &str, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+        self.answer_titled(window, request).await.0
+    }
+
+    /// Answer one request the window labelled `window` made, and after a
+    /// change that landed, the Space window's title read again from its Meta
+    /// Space, so a rename retitles it. With `INFINITY_CUBE_LOG_ADMISSIONS`
+    /// set, each change admitted is named on standard error with the header
+    /// that admitted it.
     #[expect(
         clippy::print_stderr,
         reason = "the admissions log is written to standard error"
     )]
-    pub async fn answer(&self, window: &str, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    pub async fn answer_titled(
+        &self,
+        window: &str,
+        request: Request<Vec<u8>>,
+    ) -> (Response<Vec<u8>>, Option<SpaceTitle>) {
         match self.admit(window, request) {
             Ok(admitted) => {
                 if let Some(by) = admitted.by()
@@ -325,9 +379,9 @@ impl OpenAggregates {
                 {
                     eprintln!("Admitted {} by its {by:?} header.", admitted.named());
                 }
-                admitted.answer().await
+                admitted.answer_titled().await
             }
-            Err(refused) => refused.response(),
+            Err(refused) => (refused.response(), None),
         }
     }
 
@@ -354,9 +408,10 @@ impl OpenAggregates {
                 (!read).then(|| comes_from(&request, &served.address)),
                 Arc::clone(&served.application),
                 (!read).then(|| Answering::begin(&served.in_flight)),
+                served.space_window.clone(),
             )
         });
-        let Some((own_window, by, application, answering)) = found else {
+        let Some((own_window, by, application, answering, space_window)) = found else {
             return Err(refuse(StatusCode::NOT_FOUND, "This Space is not open."));
         };
         if !own_window {
@@ -379,6 +434,7 @@ impl OpenAggregates {
             application,
             request,
             by,
+            space_window,
             _answering: answering,
         })
     }
@@ -390,6 +446,8 @@ pub struct Admitted {
     application: Arc<AggregateApplication>,
     request: Request<Vec<u8>>,
     by: Option<AdmittedBy>,
+    /// The Aggregate's Space window, retitled after a change.
+    space_window: String,
     _answering: Option<Answering>,
 }
 
@@ -421,6 +479,23 @@ impl Admitted {
         // counts it against its limits.
         let request = self.request.map(|body| Full::new(Bytes::from(body)));
         self.application.handle(request).await.map(Vec::from)
+    }
+
+    /// [`Self::answer`], and after a change that landed, the Space window's
+    /// title read again from the Meta Space. A read answers no title.
+    pub async fn answer_titled(self) -> (Response<Vec<u8>>, Option<SpaceTitle>) {
+        let changed = self.by.is_some();
+        let application = Arc::clone(&self.application);
+        let window = self.space_window.clone();
+        let response = self.answer().await;
+        if !changed || !response.status().is_success() {
+            return (response, None);
+        }
+        let title = application
+            .meta_space_title()
+            .await
+            .map(|title| SpaceTitle { window, title });
+        (response, title)
     }
 }
 

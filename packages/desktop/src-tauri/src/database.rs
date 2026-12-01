@@ -77,7 +77,8 @@ impl Database {
         }
     }
 
-    /// Its Space window's title: the file's name, or the database's.
+    /// Its Space window's title when its Meta Space's Title cannot be read:
+    /// the file's name, or the database's.
     #[must_use]
     pub fn title(&self) -> String {
         match self {

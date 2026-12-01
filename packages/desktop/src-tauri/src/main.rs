@@ -402,8 +402,16 @@ pub(crate) fn respond(
 ) {
     let open_aggregates = Arc::clone(open_aggregates);
     let window = context.webview_label().to_owned();
+    let app = context.app_handle().clone();
     tauri::async_runtime::spawn(async move {
-        responder.respond(open_aggregates.answer(&window, request).await);
+        let (response, titled) = open_aggregates.answer_titled(&window, request).await;
+        responder.respond(response);
+        // A change that renamed the Meta Space retitles its Space window.
+        if let Some(titled) = titled
+            && let Some(space_window) = app.get_webview_window(&titled.window)
+        {
+            let _ = space_window.set_title(&titled.title);
+        }
     });
 }
 

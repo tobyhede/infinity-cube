@@ -34,6 +34,10 @@ impl OpenFolderPort for TauriShell<'_> {
         (server.window_url(), server.windows())
     }
 
+    fn meta_space_title(&self, server: &AggregateServer) -> Option<String> {
+        server.meta_space_title()
+    }
+
     fn open_window(
         &self,
         label: &str,

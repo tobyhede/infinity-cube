@@ -31,5 +31,5 @@ ADR 0171 has New Space write the folder `<location>/<name>`, so the name a perso
 ## Consequences
 
 - Storage ST-131 and UI-111 name `<location>/<folder name>` and the new code. `new_space_folder.rs` › `folder_name` is the rule, and `packages/app/src/space-folder-name.ts` › `spaceFolderName` previews it. Both are tested against `new_space_folder/folder_names.json`.
-- A Space window is still titled by its folder's name, so a new Space's window now reads `untitled-space`, not `Untitled Space`. Titling a window by its Space's Title is a separate change.
+- A Space window is titled by its Meta Space's Title, not its folder's name, so a new Space's window reads `Untitled Space`, not `untitled-space`. The title follows a rename. A folder, SQLite file or database whose Title can't be read falls back to its name.
 - Spaces already written under folders named with their Titles still open as they did. Nothing renames them.
