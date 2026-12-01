@@ -7,9 +7,9 @@ How work moves from a question to committed code in this repo.
 - **Survey.** Follow the [root reading order](../../AGENTS.md#read-before-changing-an-area). Identify the requirement and the code or evidence the task affects.
 - **Design decision.** If the task leaves a design decision open, propose a candidate and walk its decision tree one question at a time, with a recommendation for each. Confirm the decision before implementing it. Record settled terms in `CONTEXT.md` and apply [the ADR criteria](#when-to-write-an-adr).
 - **Implement and verify.** Apply the agreed change. For a behaviour change, follow [the implementation rule](#implement-a-behaviour-change). Follow the [verification bar](#verification-bar).
-- **Tracked work.** Resolve its ticket with an `## Answer` and update any requirement status the evidence changes.
+- **Tracked work.** Record the outcome using the [issue tracker instructions](issue-tracker.md). Use an `## Answer` for a historical `.scratch/` ticket. Update any requirement status the evidence changes.
 
-Park work outside the current task in the [issue tracker](issue-tracker.md), under `.scratch/<feature>/`.
+Record work outside the current task in [GitHub Issues](issue-tracker.md).
 
 ## ADRs and the requirements snapshot
 
@@ -30,7 +30,8 @@ Use the [root task table](../../AGENTS.md#read-before-changing-an-area) or the [
 | Requirements `trace/`, `conflicts/` and `DECISIONS.md` | Where each source rule went, and the rulings that produced the snapshot |
 | `docs/agents/` | Engineering process and tooling guidance |
 | `docs/adr/archive/agent-guides/` | The product guides the requirements replaced, kept as history |
-| `.scratch/` delivery issues | Implementation work, investigations and completed-work narratives |
+| GitHub Issues | New specs, implementation work, investigations and their outcomes |
+| `.scratch/` delivery issues | Existing local records and evidence cited by this repository |
 
 **ADR acceptance.** A new or revised decision goes into an ADR. Acceptance leaves the requirements snapshot as it was, and `check` lists the decision as pending.
 
