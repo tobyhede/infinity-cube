@@ -377,7 +377,7 @@ describe('release/install.sh', () => {
   );
 
   it.runIf(process.platform === 'darwin')(
-    'refuses a running destination through an alias and upgrades another copy while it runs',
+    'refuses a running destination through a symlink and upgrades another copy while it runs',
     async () => {
       const root = await temporaryDirectory();
       const tools = await fakeDesktopRelease(root);
@@ -387,17 +387,17 @@ describe('release/install.sh', () => {
       await mkdir(macos);
       const binary = join(macos, 'InfinityCube');
       await copyFile('/bin/sleep', binary);
-      const alias = join(root, 'My Applications');
-      await symlink(join(home, 'Applications'), alias);
+      const applicationsLink = join(root, 'My Applications');
+      await symlink(join(home, 'Applications'), applicationsLink);
       await existingDesktopApp(root, desktopIdentifier);
       const running = spawn(binary, ['60']);
       await once(running, 'spawn');
       try {
-        const refused = installDesktop(tools, root, { INFINITY_CUBE_APP_DIR: alias });
+        const refused = installDesktop(tools, root, { INFINITY_CUBE_APP_DIR: applicationsLink });
         expect(refused.status).toBe(1);
         expect(refused.stderr).toContain('Quit InfinityCube and rerun');
         expect(await infoPlist(app)).toContain(desktopIdentifier);
-        expect(await readdir(alias)).toEqual(['InfinityCube.app']);
+        expect(await readdir(applicationsLink)).toEqual(['InfinityCube.app']);
 
         const installed = installDesktop(tools, root);
         expect(installed.status).toBe(0);
