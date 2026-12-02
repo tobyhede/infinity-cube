@@ -706,9 +706,9 @@ describe('the last Map and Graph', () => {
         const item = deleteItem(kind);
         if (unavailable(item)) break;
         const before = showing(kind);
-        const from = kind === 'Map' ? 'Space' : showing('Map');
+        const from = kind === 'Map' ? 'this Space' : `“${showing('Map')}”`;
         fireEvent.click(item);
-        confirmDeletion(`Delete ${before} From ${from}?`);
+        confirmDeletion(`Delete “${before}” from ${from}?`);
         await waitFor(() => expect(showing(kind)).not.toBe(before));
       }
       expect(unavailable(deleteItem(kind))).toBe(true);

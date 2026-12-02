@@ -149,7 +149,7 @@ const RESOURCE_COPY_LINK_IN_MAP = 'Copy link to Resource in Map';
 const RESOURCE_COPY_LINK = 'Copy link to Resource';
 const COPY_SPACE_LINK = 'Copy link to Space';
 const COPY_LINK_TO_TARGET = 'Copy link to Target';
-const OPEN_INDEPENDENTLY = 'Open in New Tab';
+const OPEN_INDEPENDENTLY = 'Open in new tab';
 
 /**
  * What an independent open reports when the browser refuses or cannot run `open`.

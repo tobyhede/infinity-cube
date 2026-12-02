@@ -161,9 +161,9 @@ const EXIT_REPORT = {
     `${title} has changes the server refused, and there is no way to save them. Exiting discards them.`,
   'meta-space-permanent': (title) =>
     `${title} is where navigation starts, so it stays open for the whole session.`,
-  retry: (title) => `${title}’s last save failed. Retry the save in that space, then exit it.`,
+  retry: (title) => `${title}’s last save failed. Retry the save in that Space, then exit it.`,
   'resolve-conflict': (title) =>
-    `${title} has changes that conflict with the stored space. Resolve the conflict in that space, then exit it.`,
+    `${title} has changes that conflict with the stored Space. Resolve the conflict in that Space, then exit it.`,
 } as const satisfies Record<ExitReportKey, (title: string) => string>;
 
 /** What an exit that did not happen owes the reader: which Space, and what to do about it. */

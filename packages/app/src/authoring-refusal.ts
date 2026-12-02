@@ -134,7 +134,7 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
     case 'edge-not-found':
       return 'That Edge is no longer in this Graph.';
     case 'edge-resource-outside-map':
-      return 'An Edge can only join Resources in this Map.';
+      return 'An Edge can only join Resources on this Map.';
     case 'edge-already-exists':
       return 'These Resources are already connected in this Graph.';
     case 'map-active-graph-required':
@@ -166,16 +166,16 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
  * the author could see and nothing could explain.
  */
 const AGGREGATE_REFUSAL_REASONS = {
-  'invalid-space-snapshot': 'A space in this edit is not valid.',
-  'duplicate-space-id': 'Two spaces in this edit share one identity.',
-  'duplicate-resource-id': 'Two spaces in this edit claim the same resource.',
+  'invalid-space-snapshot': 'A Space in this Edit is not valid.',
+  'duplicate-space-id': 'Two Spaces in this Edit share one identity.',
+  'duplicate-resource-id': 'Two Spaces in this Edit claim the same Resource.',
   'meta-space-missing': 'The repository’s Meta Space is missing.',
-  'space-reference-missing': 'A Resource points at a space that no longer exists.',
-  'space-reference-cycle': 'A Resource would make a space contain itself.',
-  'ordinary-space-unreferenced': 'A space would be left with nothing pointing at it.',
-  'space-resource-map-missing': 'A space resource points at a Map that no longer exists.',
-  'space-resource-graph-missing': 'A space resource points at a Graph that no longer exists.',
-  'space-resource-graph-outside-map': 'A space resource names a Graph that its Map does not own.',
+  'space-reference-missing': 'A Resource points at a Space that no longer exists.',
+  'space-reference-cycle': 'A Resource would make a Space contain itself.',
+  'ordinary-space-unreferenced': 'A Space would be left with nothing pointing at it.',
+  'space-resource-map-missing': 'A Space Resource points at a Map that no longer exists.',
+  'space-resource-graph-missing': 'A Space Resource points at a Graph that no longer exists.',
+  'space-resource-graph-outside-map': 'A Space Resource names a Graph that its Map does not own.',
   // `satisfies` rather than an annotation: it still fails the moment a refusal
   // kind is added without a sentence, and it keeps each value's literal type
   // instead of widening the map to an open dictionary.
@@ -242,7 +242,7 @@ export const describeConnectChoice = (result: ConnectionResult): string | null =
 /**
  * The sentence, without the detail that only some intake errors can supply.
  */
-const STORED_SPACE_INVALID = 'The remote space is invalid and was not accepted.';
+const STORED_SPACE_INVALID = 'The remote Space is invalid and was not accepted.';
 
 /**
  * How many references the sentence recites before counting the rest.
@@ -319,10 +319,10 @@ export type ConflictRecovery = 'reload' | 'revert' | 'none';
 
 const CONFLICT_DESCRIPTIONS = {
   reload:
-    'A newer version of this space is available. Reload discards your local changes, including unsaved text you have typed into an open Resource. Keep local and retry preserves that editing and tries to save it again.',
+    'A newer version of this Space is available. Reload discards your local changes, including unsaved text you have typed into an open Resource. Keep local and retry preserves that editing and tries to save it again.',
   revert:
-    'A related space changed while this coordinated edit was saving. Reload returns this space to how it was before the edit and discards unsaved text typed into an open Resource. Keep local and retry preserves that editing and tries to save it again.',
-  none: 'There is no stored version of this space. Keep your local version to restore it.',
+    'A related Space changed while this coordinated edit was saving. Reload returns this Space to how it was before the edit and discards unsaved text typed into an open Resource. Keep local and retry preserves that editing and tries to save it again.',
+  none: 'There is no stored version of this Space. Keep your local version to restore it.',
 } satisfies Record<ConflictRecovery, string>;
 
 /** Application-owned copy for the recovery a conflict offers. */
@@ -366,12 +366,12 @@ const PERSISTENCE_FAILURE_REASONS = {
   'rate-limited':
     'Changes were sent faster than the server accepts. Wait a moment before retrying.',
   'invalid-commit': 'These changes are not in a form the server can store.',
-  forbidden: 'You do not have permission to save this space.',
+  forbidden: 'You do not have permission to save this Space.',
   // The limit is on the whole request, which for a coordinated save carries
   // every participating Space, so this promises nothing per Space or Resource.
   // It is drawn beside Retry, so it says what to do before retrying.
   'payload-too-large':
-    'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.',
+    'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.',
   protocol: 'The application and the server disagree about how changes are saved.',
   // `satisfies` for the reason the aggregate table above gives: it still fails
   // the moment a code is added without a sentence, without widening the map.
@@ -425,8 +425,8 @@ export const describeSpaceResourceRefusal = (refusal: SpaceResourceRefusal): str
       return 'This Space Resource is no longer part of the Space.';
     case 'persistence-recovery-required':
       return refusal.recovery === 'retry'
-        ? 'A Space in this edit has not saved. Retry that save first.'
-        : 'A Space in this edit has a conflict. Resolve it first.';
+        ? 'A Space in this Edit has not saved. Retry that save first.'
+        : 'A Space in this Edit has a conflict. Resolve it first.';
     case 'aggregate-refused':
       return describeAggregateRefusal(refusal.errors);
     case 'persistence-read-failed':

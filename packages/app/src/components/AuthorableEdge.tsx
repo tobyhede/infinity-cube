@@ -208,7 +208,9 @@ function EdgeChrome({
                 onEdit={() => commands.beginTitleEdit(subject)}
                 onToggleTitle={() => commands.setTitleHidden(subject, !titleHidden)}
                 onDelete={() => commands.deleteEdge(subject)}
-                onKeyDown={returnToEdge}
+                // Captured: a command's open tooltip takes Escape to close
+                // itself, so it would never bubble up to the toolbar.
+                onKeyDownCapture={returnToEdge}
               />
               {sentence !== null && (
                 <CommandSurface

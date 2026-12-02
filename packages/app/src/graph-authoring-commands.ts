@@ -132,8 +132,8 @@ export const graphDeletionWords = (
   owningMap: Pick<SpaceMap, 'title'>,
 ): DeleteQuestionWords => ({
   subject: { kind: 'graph', name: shortTitle(graph.title) },
-  from: shortTitle(owningMap.title),
-  description: 'Permanently deletes the Graph and all Edges from the Map.',
+  from: { map: shortTitle(owningMap.title) },
+  description: 'Deletes this Graph and all its Edges.',
 });
 
 /**

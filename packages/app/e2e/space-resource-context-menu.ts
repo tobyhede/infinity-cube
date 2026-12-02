@@ -51,7 +51,9 @@ export async function exerciseSpaceResourceContextMenus(
     .getByRole('button', { name: /^Edit Resource/ })
     .click();
   await expect(
-    (await resourceControls(page, resource)).getByRole('button', { name: /^Done Resource/ }),
+    (await resourceControls(page, resource)).getByRole('button', {
+      name: /^Done editing Resource/,
+    }),
   ).toBeVisible();
   // One grouping grammar: the
   // Map list, New Map on its own, Rename beside Copy link to
@@ -154,26 +156,24 @@ export async function exerciseSpaceResourceContextMenus(
   // Graph in place with the caret back on the rail.
   const graphTrigger = (await resourceControls(page, resource)).getByTestId('space-resource-graph');
   const graphQuestion = page.getByRole('alertdialog', {
-    name: 'Delete Graph 1 From Target context?',
+    name: 'Delete “Graph 1” from “Target context”?',
   });
   await openMenu('graph');
   await page.getByRole('menuitem', { name: 'Delete Graph 1', exact: true }).click();
-  await expect(graphQuestion).toContainText(
-    'Permanently deletes the Graph and all Edges from the Map.',
-  );
+  await expect(graphQuestion).toContainText('Deletes this Graph and all its Edges.');
   await graphQuestion.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(graphQuestion).toHaveCount(0);
   await expect(graphTrigger).toBeFocused();
   await openMenu('graph');
   await page.getByRole('menuitem', { name: 'Delete Graph 1', exact: true }).click();
-  await expect(graphQuestion.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  await expect(graphQuestion.getByRole('button', { name: 'Delete Graph' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(graphQuestion).toHaveCount(0);
   await expect(graphTrigger).toBeFocused();
   await expect(graphTrigger).toHaveText('Graph 1');
   await openMenu('graph');
   await page.getByRole('menuitem', { name: 'Delete Graph 1', exact: true }).click();
-  await confirmDeletion(page, 'Delete Graph 1 From Target context?');
+  await confirmDeletion(page, 'Delete “Graph 1” from “Target context”?');
   await expect(
     (await resourceControls(page, resource)).getByTestId('space-resource-graph'),
   ).toHaveText('Target path');
@@ -187,21 +187,19 @@ export async function exerciseSpaceResourceContextMenus(
   ).toHaveText('Created from rail');
   const mapTrigger = (await resourceControls(page, resource)).getByTestId('space-resource-map');
   const mapQuestion = page.getByRole('alertdialog', {
-    name: 'Delete Created from rail From Space?',
+    name: 'Delete “Created from rail” from this Space?',
   });
   await openMenu('map');
   await page.getByRole('menuitem', { name: 'Delete Created from rail', exact: true }).click();
-  await expect(mapQuestion).toContainText(
-    'Permanently deletes the Map, and all Graphs from the Space.',
-  );
-  await expect(mapQuestion.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  await expect(mapQuestion).toContainText('Deletes this Map and all its Graphs.');
+  await expect(mapQuestion.getByRole('button', { name: 'Delete Map' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(mapQuestion).toHaveCount(0);
   await expect(mapTrigger).toBeFocused();
   await expect(mapTrigger).toHaveText('Created from rail');
   await openMenu('map');
   await page.getByRole('menuitem', { name: 'Delete Created from rail', exact: true }).click();
-  await confirmDeletion(page, 'Delete Created from rail From Space?');
+  await confirmDeletion(page, 'Delete “Created from rail” from this Space?');
   await expect(
     (await resourceControls(page, resource)).getByTestId('space-resource-map'),
   ).toHaveText('Target context');
@@ -209,7 +207,7 @@ export async function exerciseSpaceResourceContextMenus(
   await (
     await resourceControls(page, resource)
   )
-    .getByRole('button', { name: /^Done Resource/ })
+    .getByRole('button', { name: /^Done editing Resource/ })
     .click();
 }
 
@@ -263,8 +261,8 @@ export async function exerciseSpaceResourceEntityMenu(
   await expectMenuGroups(page.getByRole('menu'), [
     ['Create Reference'],
     ['Connect to Resource'],
-    ['Read in Full View', /^Present from Here/],
-    ['Enter', 'Open in New Tab'],
+    ['Read in Full View', /^Present from here/],
+    ['Enter', 'Open in new tab'],
     ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Space'],
     ['Remove from Map', 'Delete from Space'],
   ]);

@@ -24,7 +24,7 @@ import type { SpaceResourceAuthoring } from './space-resource-lifecycle';
  */
 
 const DELETES_THE_RESOURCE =
-  'Permanently deletes the Resource from the Space and all Maps and Graphs.';
+  'Deletes this Resource from the Space and removes it from every Map and Graph.';
 
 /**
  * What deleting a Resource destroys, as its kind declares: a kind that owns the
@@ -53,7 +53,7 @@ export const resourceDeletionWords = (
   colorByGraphId: Readonly<Record<string, string>>,
 ): DeleteQuestionWords => ({
   subject: { kind: 'resource', name: shortTitle(resource.title) },
-  from: 'Space',
+  from: 'space',
   description: deletionDescription(resource.kind),
   reach: reach.maps.map((m) => ({
     key: m.id,

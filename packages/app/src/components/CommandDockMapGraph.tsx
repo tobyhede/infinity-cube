@@ -76,7 +76,7 @@ export function MapControls({
         kind="Map"
         testId="selected-canvas"
         title={canvas.selected.title}
-        triggerTitle="Switch Map"
+        triggerTitle="Switch or edit Map"
         onRename={canvas.onRename}
         menuDisabled={!navigate}
       >
@@ -208,7 +208,7 @@ export function GraphControls({
         kind="Graph"
         testId="active-graph"
         title={graph.active.title}
-        triggerTitle="Switch Graph"
+        triggerTitle="Switch or edit Graph"
         onRename={graph.onRename}
         menuDisabled={!navigate}
       >

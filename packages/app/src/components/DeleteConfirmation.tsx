@@ -11,10 +11,12 @@ import {
   cn,
   MapGraphList,
 } from '@project/ui';
-import type {
-  DeleteConfirmation as DeleteConfirmationInteraction,
-  DeleteQuestionWords,
-  FocusFallback,
+import {
+  DELETE_ACTION_LABELS,
+  deleteQuestionTitle,
+  type DeleteConfirmation as DeleteConfirmationInteraction,
+  type DeleteQuestionWords,
+  type FocusFallback,
 } from '../delete-confirmation';
 
 /**
@@ -99,10 +101,7 @@ export function DeleteConfirmation({
         finalFocus={() => returnFocusTo(opener?.isConnected ? opener : (focusFallback?.() ?? null))}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>
-            Delete {subject.name}
-            {from === null ? null : ` From ${from}`}?
-          </AlertDialogTitle>
+          <AlertDialogTitle>{deleteQuestionTitle({ subject, from })}</AlertDialogTitle>
           <AlertDialogDescription className="whitespace-pre-line">
             {description}
           </AlertDialogDescription>
@@ -130,7 +129,7 @@ export function DeleteConfirmation({
               onConfirm();
             }}
           >
-            Delete
+            {DELETE_ACTION_LABELS[subject.kind]}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

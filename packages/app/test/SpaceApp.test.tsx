@@ -311,17 +311,17 @@ describe('the P shortcut across open Spaces', () => {
 });
 
 /**
- * Present from Here's rail item and `P` run one Canvas command, so they answer
+ * Present from here's rail item and `P` run one Canvas command, so they answer
  * alike. `P` is pressed where focus is: closing the rail's menu leaves it on the
  * Actions trigger, whose toolbar keeps its keys from the canvas, so the reader
  * returns to the selected Resource to press it.
  */
-describe('Present from Here, by key and on the rail', () => {
+describe('Present from here, by key and on the rail', () => {
   const presentItem = async (): Promise<HTMLElement> => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Actions for Resource First Resource' }),
     );
-    return screen.findByRole('menuitem', { name: /^Present from Here/ });
+    return screen.findByRole('menuitem', { name: /^Present from here/ });
   };
   const closeMenu = async (): Promise<void> => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
@@ -506,7 +506,7 @@ describe('Space app conflict recovery', () => {
     // it contains, and a reason a pointer has to hover to reach is one a
     // keyboard or touch user never gets.
     const refusal = await screen.findByTestId('persistence-remote-refused');
-    expect(refusal).toHaveTextContent('The remote space is invalid and was not accepted');
+    expect(refusal).toHaveTextContent('The remote Space is invalid and was not accepted');
     expect(refusal).toHaveTextContent(MISSING_RESOURCE_ID);
     expect(session.getState().working).toEqual(local);
     expect(session.getState().persistence.kind).toBe('conflicted');
@@ -986,7 +986,7 @@ describe('Space app Resources list', () => {
     // initialization authors the Map and announces nothing.
     fireEvent.click(screen.getByRole('button', { name: 'Resources' }));
     expect(screen.getByRole('dialog', { name: 'Resources' })).toHaveTextContent(
-      'This Space has no Resources.',
+      'This Space has no Resources yet. Create one from the Dock.',
     );
     expect(unavailable(createResourceControl())).toBe(false);
     createResource('Markdown Resource');
@@ -1471,7 +1471,7 @@ describe('Space app Resources list', () => {
 
     openMapMenu(title);
     fireEvent.click(await screen.findByRole('menuitem', { name: `Delete ${title}` }));
-    confirmDeletion(`Delete ${title} From Space?`);
+    confirmDeletion(`Delete “${title}” from this Space?`);
 
     const notice = await screen.findByRole('button', { name: 'Dismiss: Map not deleted' });
     expect(screen.getByText('This Map is no longer part of the Space.')).toBeInTheDocument();
@@ -1619,7 +1619,7 @@ describe('Space app Resources list', () => {
     openMapMenu('Workshop');
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete Workshop' }));
     expect(session.getState().working.document.maps).toHaveLength(2);
-    confirmDeletion('Delete Workshop From Space?');
+    confirmDeletion('Delete “Workshop” from this Space?');
     await waitFor(() => expect(session.getState().working.document.maps).toHaveLength(1));
     expect(session.getState().working.resources).toEqual(base.resources);
     expect(screen.getByTestId('selected-canvas')).toHaveTextContent('Map');

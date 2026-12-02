@@ -336,7 +336,7 @@ test('stops offering a Space the moment the last Space Resource referencing it i
     .getByRole('button', { name: 'Actions for Resource Architecture' })
     .click({ delay: 120 });
   await page.getByRole('menuitem', { name: 'Delete from Space' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete Resource' }).click();
   await expect(nodeByTitle(page, 'Architecture')).toHaveCount(0);
 
   // The Space went with its last reference, so the cube goes with it — and the
@@ -578,10 +578,7 @@ test(
         'If it is the last reference to its Space, that Space is deleted with it, along with every Space below it that nothing else references.',
       ),
     ).toBeVisible();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Delete', exact: true })
-      .click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete Resource' }).click();
 
     await settled(page);
     await expect(nodeByTitle(page, 'Architecture')).toHaveCount(0);
@@ -899,7 +896,7 @@ test('a Shape chosen inside an Open Space Resource is the target Map’s, drawn 
   await (
     await resourceToolbar(page, parent)
   )
-    .getByRole('button', { name: 'Done Resource Architecture' })
+    .getByRole('button', { name: 'Done editing Resource Architecture' })
     .click();
   await settled(page);
 
@@ -942,7 +939,7 @@ test('a Shape chosen inside an Open Space Resource is the target Map’s, drawn 
   await (
     await resourceToolbar(page, parent)
   )
-    .getByRole('button', { name: 'Done Resource Architecture' })
+    .getByRole('button', { name: 'Done editing Resource Architecture' })
     .click();
   await settled(page);
 
@@ -1594,7 +1591,7 @@ test('Enter on a fixture Space Resource adds its target to Open Spaces', async (
  * on this tab, and the new one carries no opener.
  */
 test(
-  'Open in New Tab on a Space Resource opens the target Space at its own address',
+  'Open in new tab on a Space Resource opens the target Space at its own address',
   { tag: '@parity:space-resource-opens-independently' },
   async ({ page }) => {
     const targetPath = `/spaces/${encodeCompactUuid(PRESENTATION_SPACE_ID)}`;
@@ -1619,7 +1616,7 @@ test(
     await expect(page.getByRole('menuitem', { name: /^Copy link to Space/ })).toBeVisible();
 
     const popup = page.waitForEvent('popup');
-    await page.getByRole('menuitem', { name: /^Open in New Tab/ }).click();
+    await page.getByRole('menuitem', { name: /^Open in new tab/ }).click();
     const independent = await popup;
 
     await expect
@@ -1729,7 +1726,7 @@ test(
     await (
       await resourceToolbar(page, resource)
     )
-      .getByRole('button', { name: 'Done Resource Architecture' })
+      .getByRole('button', { name: 'Done editing Resource Architecture' })
       .click();
     await exerciseSpaceResourceContextMenus(page, resource, 'Space 1');
     await page.reload();
@@ -1820,7 +1817,9 @@ test(
 
     const rail = (await resourceControls(page, parent)).getByTestId('canvas-resource-actions');
     await rail.getByRole('button', { name: 'Edit Resource Architecture' }).click();
-    await expect(rail.getByRole('button', { name: 'Done Resource Architecture' })).toBeVisible();
+    await expect(
+      rail.getByRole('button', { name: 'Done editing Resource Architecture' }),
+    ).toBeVisible();
     // Portal Edit makes the embedded Resource's own commands reachable: selecting
     // it draws its toolbar with Open (ADR 0102).
     await expect(
@@ -1828,7 +1827,7 @@ test(
         name: 'Open Resource Resource 1',
       }),
     ).toBeVisible();
-    await rail.getByRole('button', { name: 'Done Resource Architecture' }).click();
+    await rail.getByRole('button', { name: 'Done editing Resource Architecture' }).click();
     await expect(
       (await resourceToolbar(page, embeddedNodes(page))).getByRole('button', {
         name: /Open Resource/,
@@ -1841,7 +1840,9 @@ test(
 
     await rail.getByRole('button', { name: 'Edit Resource Architecture' }).focus();
     await page.keyboard.press('Enter');
-    await expect(rail.getByRole('button', { name: 'Done Resource Architecture' })).toBeFocused();
+    await expect(
+      rail.getByRole('button', { name: 'Done editing Resource Architecture' }),
+    ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(rail.getByRole('button', { name: 'Edit Resource Architecture' })).toBeFocused();
   },
@@ -1862,7 +1863,7 @@ test(
     await (
       await resourceControls(page, parent)
     )
-      .getByRole('button', { name: 'Done Resource Architecture' })
+      .getByRole('button', { name: 'Done editing Resource Architecture' })
       .click();
     const inset = async (label: string) => {
       const outer = await boxOf(parent, 'containing Resource');
@@ -1943,8 +1944,8 @@ test('deleting the selected Map clears framing; deleting a Graph keeps it', asyn
   await openGraph();
   await page.getByRole('menuitem', { name: /^Delete Graph / }).click();
   await page
-    .getByRole('alertdialog', { name: /^Delete Graph .+\?$/ })
-    .getByRole('button', { name: 'Delete', exact: true })
+    .getByRole('alertdialog', { name: /^Delete “Graph .+” from “.+”\?$/ })
+    .getByRole('button', { name: 'Delete Graph' })
     .click();
   await settled(page);
   expect((await boxOf(embeddedNodes(page), 'framed after Graph delete')).x).toBeCloseTo(
@@ -1968,7 +1969,7 @@ test('deleting the selected Map clears framing; deleting a Graph keeps it', asyn
   await settled(page);
   await openMap();
   await page.getByRole('menuitem', { name: 'Delete Replacement', exact: true }).click();
-  await confirmDeletion(page, 'Delete Replacement From Space?');
+  await confirmDeletion(page, 'Delete “Replacement” from this Space?');
   await settled(page);
   const reset = await boxOf(embeddedNodes(page), 'embedding after Map fallback');
   expect(reset.x).not.toBeCloseTo(framed.x, 0);

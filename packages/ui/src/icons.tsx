@@ -379,12 +379,15 @@ export const EntityActionsIcon = (props: ResourceActionIconProps) => (
 export const CopyIcon = (props: ResourceActionIconProps) => <Copy size={14} {...props} />;
 
 /**
- * An Edge's Title is shown at rest. The glyph draws the state; the control is
- * named for its action (`Hide Title`).
+ * Show an Edge's hidden Title. The glyph draws the action its control is named
+ * for (`Show Title`), so it is drawn while the Title is hidden (UI-112).
  */
 export const ShowTitleIcon = (props: ResourceActionIconProps) => <Eye size={14} {...props} />;
 
-/** An Edge's Title is hidden at rest. */
+/**
+ * Hide an Edge's shown Title. The glyph draws the action its control is named
+ * for (`Hide Title`), so it is drawn while the Title is shown (UI-112).
+ */
 export const HideTitleIcon = (props: ResourceActionIconProps) => <EyeOff size={14} {...props} />;
 
 /** A session whose Edits are kept only until the page reloads (ADR 0131). */

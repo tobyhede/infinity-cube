@@ -109,9 +109,8 @@ export const MAP_REPORT_TITLES: ReportTitles = {
  */
 export const mapDeletionWords = (deletedMap: Pick<SpaceMap, 'title'>): DeleteQuestionWords => ({
   subject: { kind: 'map', name: shortTitle(deletedMap.title) },
-  from: 'Space',
-  description:
-    'Permanently deletes the Map, and all Graphs from the Space.\nResources are not deleted.',
+  from: 'space',
+  description: 'Deletes this Map and all its Graphs. Its Resources stay in the Space.',
 });
 
 /**

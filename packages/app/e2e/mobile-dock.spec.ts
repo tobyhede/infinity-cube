@@ -174,7 +174,7 @@ test('New Map selects an empty authored Map, and Delete returns to the one befor
 
   const menu = await mapMenu(page);
   await menu.getByRole('menuitem', { name: 'Delete Map 1' }).click();
-  await confirmDeletion(page, 'Delete Map 1 From Space?');
+  await confirmDeletion(page, 'Delete “Map 1” from this Space?');
   await expect(selectedCanvas(page)).toContainText('Collection 1');
 });
 
@@ -198,7 +198,7 @@ test('New Graph activates an empty Graph, and Delete returns to the one before',
 
   const menu = await graphMenu(page);
   await menu.getByRole('menuitem', { name: 'Delete Graph 1' }).click();
-  await confirmDeletion(page, 'Delete Graph 1 From Collection 1?');
+  await confirmDeletion(page, 'Delete “Graph 1” from “Collection 1”?');
   await expect(activeGraph(page)).toContainText('Long');
 });
 
@@ -251,7 +251,7 @@ test('Delete Resource confirms at phone width with the pointer', async ({ page }
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
 
-  const confirmation = page.getByRole('alertdialog', { name: 'Delete B From Space?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete “B” from this Space?' });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   await expect(resource).toBeVisible();
@@ -261,7 +261,7 @@ test('Delete Resource confirms at phone width with the pointer', async ({ page }
   )
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
-  await confirmation.getByRole('button', { name: 'Delete' }).click();
+  await confirmation.getByRole('button', { name: 'Delete Resource' }).click();
 
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await page.getByRole('button', { name: 'Resources' }).click();
@@ -284,7 +284,7 @@ test('Delete Resource confirms at phone width from the keyboard', async ({ page 
   await expect(page.getByRole('menu')).toBeVisible();
   await page.getByRole('menuitem', { name: 'Delete from Space' }).press('Enter');
 
-  const confirmation = page.getByRole('alertdialog', { name: 'Delete B From Space?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete “B” from this Space?' });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: 'Cancel' }).press('Enter');
   await expect(resource).toBeVisible();
@@ -295,7 +295,7 @@ test('Delete Resource confirms at phone width from the keyboard', async ({ page 
     .getByRole('button', { name: 'Actions for Resource B' })
     .press('Enter');
   await page.getByRole('menuitem', { name: 'Delete from Space' }).press('Enter');
-  await confirmation.getByRole('button', { name: 'Delete' }).press('Enter');
+  await confirmation.getByRole('button', { name: 'Delete Resource' }).press('Enter');
 
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await page.getByRole('button', { name: 'Resources' }).click();

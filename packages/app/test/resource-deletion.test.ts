@@ -92,7 +92,7 @@ describe('asking', () => {
     resourceDeletion.askToDelete(lookupResource(opened), NO_FALLBACK);
 
     expect(deleteConfirmation.getState()).toMatchObject({
-      pending: { subject: { kind: 'resource', name: 'A' }, from: 'Space' },
+      pending: { subject: { kind: 'resource', name: 'A' }, from: 'space' },
       deleting: false,
     });
     expect(deletionNotice(opened)).toBeNull();

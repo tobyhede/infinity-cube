@@ -437,7 +437,7 @@ describe('accepting a stored Space discards the open Interaction draft', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
 
     expect(
-      await screen.findByRole('alertdialog', { name: 'Delete Local resource From Space?' }),
+      await screen.findByRole('alertdialog', { name: 'Delete “Local resource” from this Space?' }),
     ).toBeVisible();
 
     await raiseConflict(session);
@@ -445,7 +445,7 @@ describe('accepting a stored Space discards the open Interaction draft', () => {
 
     await replacementLanded();
     expect(
-      screen.queryByRole('alertdialog', { name: 'Delete Local resource From Space?' }),
+      screen.queryByRole('alertdialog', { name: 'Delete “Local resource” from this Space?' }),
     ).not.toBeInTheDocument();
     expect(session.getState().working.resources.map(({ id }) => id)).toEqual([RESOURCE_ID]);
   });

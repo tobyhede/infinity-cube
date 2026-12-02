@@ -253,8 +253,8 @@ test(
     const created = await disclose(page, 'Active Graph: Graph 1');
     await created.getByRole('menuitem', { name: 'Delete Graph 1' }).click();
     await page
-      .getByRole('alertdialog', { name: 'Delete Graph 1 From Collection 2?' })
-      .getByRole('button', { name: 'Delete', exact: true })
+      .getByRole('alertdialog', { name: 'Delete “Graph 1” from “Collection 2”?' })
+      .getByRole('button', { name: 'Delete Graph' })
       .click();
     await expect(page.getByTestId('active-graph').filter({ visible: true })).toContainText('Echo');
   },
@@ -331,13 +331,13 @@ test('Copy link to Space copies the Space’s own durable address', async ({ pag
 /**
  * The Resource rail's own grouping grammar, reached through the real
  * production host: Create Reference on its own, Connect to Resource on its own,
- * Read in Full View and Present from Here together,
+ * Read in Full View and Present from here together,
  * both copy links beside each other, then Remove from Map and Delete from Space
  * sharing the trailing destructive group — one separator between each. The
  * Command Dock draws no Resource commands of its own (ADR 0073); this is the
  * rail's own menu.
  */
-test('a Markdown Resource’s actions menu groups Create Reference, Connect, Full View and Present from Here, both copy links, then Remove and Delete', async ({
+test('a Markdown Resource’s actions menu groups Create Reference, Connect, Full View and Present from here, both copy links, then Remove and Delete', async ({
   page,
 }) => {
   await page.goto(story('default'));
@@ -348,7 +348,7 @@ test('a Markdown Resource’s actions menu groups Create Reference, Connect, Ful
   await expectMenuGroups(menu, [
     ['Create Reference'],
     ['Connect to Resource'],
-    ['Read in Full View', /^Present from Here/],
+    ['Read in Full View', /^Present from here/],
     ['Copy link to Resource in Map', 'Copy link to Resource'],
     ['Remove from Map', 'Delete from Space'],
   ]);
@@ -374,7 +374,7 @@ test('a Reference Resource’s actions menu keeps Create Reference leading, draw
     ['Connect to Resource'],
     // Its Target is a Markdown Resource, so its Open is its plugin's Map
     // content and it offers no Open and Expand (ADR 0142).
-    ['Read in Full View', /^Present from Here/],
+    ['Read in Full View', /^Present from here/],
     ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Target'],
     ['Remove from Map', 'Delete from Space'],
   ]);
@@ -382,12 +382,12 @@ test('a Reference Resource’s actions menu keeps Create Reference leading, draw
 
 /**
  * A Space Resource's own grouping grammar, reached through the real
- * production host: Create Reference; Connect to Resource; Read in Full View and Present from Here; Enter and Open in New
+ * production host: Create Reference; Connect to Resource; Read in Full View and Present from here; Enter and Open in New
  * Tab; the three copy links; then Remove from Map and Delete from Space sharing
  * the trailing destructive group — one separator between each. Rename is
  * absent — the Title edits on the drawn Resource.
  */
-test('a Space Resource’s actions menu groups Create Reference, Connect, Full View and Present from Here, Enter, links, then Remove and Delete', async ({
+test('a Space Resource’s actions menu groups Create Reference, Connect, Full View and Present from here, Enter, links, then Remove and Delete', async ({
   page,
 }) => {
   await page.goto(story('default'));
@@ -396,8 +396,8 @@ test('a Space Resource’s actions menu groups Create Reference, Connect, Full V
   await expectMenuGroups(menu, [
     ['Create Reference'],
     ['Connect to Resource'],
-    ['Read in Full View', /^Present from Here/],
-    ['Enter', 'Open in New Tab'],
+    ['Read in Full View', /^Present from here/],
+    ['Enter', 'Open in new tab'],
     ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Space'],
     ['Remove from Map', 'Delete from Space'],
   ]);
@@ -1087,7 +1087,7 @@ test(
 
     const failure = page.getByTestId('persistence-failure').filter({ visible: true });
     await expect(failure).toContainText(
-      'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.',
+      'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.',
     );
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
@@ -1146,7 +1146,7 @@ test(
       page.getByRole('alertdialog', { name: 'Changes couldn’t be saved' }),
     ).toBeVisible();
     // `forbidden`'s application-owned sentence, for the reason above.
-    await expect(page.getByText('You do not have permission to save this space.')).toBeVisible();
+    await expect(page.getByText('You do not have permission to save this Space.')).toBeVisible();
     await page.getByRole('button', { name: 'Continue editing' }).click();
     await expect(page.getByRole('button', { name: 'Persistence rejected' })).toBeVisible();
   },
@@ -1170,7 +1170,7 @@ test(
     // (`authoring-refusal.ts`), never the refusal's own kind or any id it
     // carries — the surface names neither (the 9 September 2026 decision).
     await expect(
-      page.getByText('A space would be left with nothing pointing at it.'),
+      page.getByText('A Space would be left with nothing pointing at it.'),
     ).toBeVisible();
     await expect(page.getByText(/ordinary-space-unreferenced/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Continue editing' }).click();

@@ -276,7 +276,7 @@ function openedState(selection: MapId, resolved: ResolvedMap): NavigationState {
 /**
  * Whether presenting may start from a Resource: a Graph is active and holds it.
  * The one membership rule, which `Navigation.presentFrom` and every gesture
- * offering Present from Here ask.
+ * offering Present from here ask.
  */
 export function presentsFrom(
   space: Space,

@@ -84,7 +84,7 @@ describe('describePersistenceFailure', () => {
       code: 'forbidden',
     });
 
-    expect(description).toBe('You do not have permission to save this space.');
+    expect(description).toBe('You do not have permission to save this Space.');
   });
 
   /**
@@ -135,7 +135,7 @@ describe('describePersistenceFailure', () => {
     });
 
     expect(description).toBe(
-      'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.',
+      'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.',
     );
     // Not one Space or one Resource: the limit is on the whole request.
     expect(description).not.toMatch(/\bthis space\b|\ba (long )?resource\b/i);
@@ -176,7 +176,7 @@ describe('describeStoredSpaceRefusal', () => {
           },
         ],
       }),
-    ).toBe('The remote space is invalid and was not accepted.');
+    ).toBe('The remote Space is invalid and was not accepted.');
   });
 
   /**
@@ -214,7 +214,7 @@ describe('describeStoredSpaceRefusal', () => {
       ],
     });
 
-    expect(description).toContain('The remote space is invalid and was not accepted');
+    expect(description).toContain('The remote Space is invalid and was not accepted');
     expect(description).toContain(MISSING_RESOURCE_ID);
     expect(description).not.toContain('graph edge references unknown resource');
   });

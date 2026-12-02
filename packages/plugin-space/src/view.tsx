@@ -118,7 +118,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
               kind: 'action',
               // Edit's own id: one control toggled, so the focus stays on it.
               id: 'edit',
-              label: `Done Resource ${name}`,
+              label: `Done editing Resource ${name}`,
               icon: <Check size={14} />,
               run: () => setHeld(null),
             },

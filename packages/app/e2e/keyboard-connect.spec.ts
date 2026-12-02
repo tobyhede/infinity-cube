@@ -68,7 +68,7 @@ test(
     await expect(page.getByTestId('persistence-status')).toHaveAttribute('data-revision', '1');
 
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: 'Edit Edge T… → B' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Rename Edge T… → B' })).toBeFocused();
   },
 );
 

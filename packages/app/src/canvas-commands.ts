@@ -131,11 +131,11 @@ export const keyAnswerOf = <Target>(
   answer: (event) => answerCommand(command, event, () => targetOf(event)),
 });
 
-/** The sentence Present from Here carries while the Active Graph does not hold its Resource. */
+/** The sentence Present from here carries while the Active Graph does not hold its Resource. */
 export const PRESENT_OFF_GRAPH = 'This Resource is not on the Active Graph.';
 
 /**
- * The sentence Present from Here carries on the Active Graph while presenting is
+ * The sentence Present from here carries on the Active Graph while presenting is
  * withheld (`AuthoringAvailability.present`): a content edit or a rename holds
  * the keyboard, or an image replacement is running.
  */
@@ -152,7 +152,7 @@ export interface PresentFrom {
 }
 
 /**
- * Present from Here (`P`): present the Active Graph from a Resource of the
+ * Present from here (`P`): present the Active Graph from a Resource of the
  * canvas's own Map. Off the Active Graph, or while presenting is withheld, it is
  * offered unavailable with the reason, the Active Graph's reason first.
  */

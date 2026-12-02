@@ -110,7 +110,7 @@ test('the arrow keys follow the Active Graph, and Shift and an arrow move the Re
  * begins there, so there is nothing to go Back to; the Resource's Actions menu
  * offers the same command.
  */
-test('P and Present from Here present from the selected Resource', async ({ page }) => {
+test('P and Present from here present from the selected Resource', async ({ page }) => {
   await page.goto('/');
   const b = nodeByTitle(page, 'B').first();
   await expect(b).toBeVisible();
@@ -127,7 +127,7 @@ test('P and Present from Here present from the selected Resource', async ({ page
   await expect(stage(page)).toHaveCount(0);
 
   const menu = await resourceActions(page, 'C');
-  await menu.getByRole('menuitem', { name: 'Present from Here' }).click();
+  await menu.getByRole('menuitem', { name: 'Present from here' }).click();
 
   await expect(stage(page)).toBeVisible();
   await expect(presentedName(page)).toHaveText('C');

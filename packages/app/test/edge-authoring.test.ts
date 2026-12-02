@@ -313,7 +313,7 @@ describe('asking before Edges are deleted', () => {
     expect(deleteConfirmation.getState().pending).toMatchObject({
       subject: { kind: 'edge', name: 'Edge A → B' },
       from: null,
-      description: 'Permanently deletes the Edge from the Graph.',
+      description: 'Deletes this Edge from its Graph.',
     });
     expect(session.getState().working).toBe(before);
     expect(adapter.getState().selection).toEqual({ kind: 'edge', ...SUBJECT });
@@ -332,9 +332,9 @@ describe('asking before Edges are deleted', () => {
     const { edges, deleteConfirmation } = open(twoEdges);
     edges.askToDelete([SUBJECT, ASIDE_SUBJECT], recording().elementOf);
     expect(deleteConfirmation.getState().pending).toMatchObject({
-      subject: { kind: 'edge', name: '2 Edges' },
+      subject: { kind: 'edges', name: '2 Edges' },
       from: null,
-      description: 'Permanently deletes the Edges from the Graph.',
+      description: 'Deletes these Edges from their Graph.',
     });
   });
 

@@ -33,7 +33,7 @@ test(
     await expect(page.getByRole('button', { name: 'Add Architecture to Map' })).toHaveCount(0);
 
     await page.getByRole('textbox', { name: 'Search resources' }).fill('missing');
-    await expect(page.getByText('No matching Resources.')).toBeVisible();
+    await expect(page.getByText('No Resources match your search or filters.')).toBeVisible();
   },
 );
 
@@ -312,7 +312,7 @@ test(
   async ({ page }) => {
     await page.goto(story('empty'));
     await page.getByRole('button', { name: 'Resources' }).click();
-    await expect(page.getByText('All Resources are in this Map.')).toBeVisible();
+    await expect(page.getByText('Every Resource is already on this Map.')).toBeVisible();
   },
 );
 

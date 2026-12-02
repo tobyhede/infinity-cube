@@ -219,7 +219,7 @@ describe('tearing the composition down', () => {
     });
     expect(composed.surface.continuation.getState().pending).toBeNull();
     composed.deleteConfirmation.arm({
-      subject: { kind: 'Resource', name: 'A' },
+      subject: { kind: 'resource', name: 'A' },
       from: null,
       description: 'A',
       run: () => undefined,

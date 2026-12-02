@@ -286,8 +286,8 @@ The rule ids in `../navigation.md` are append-only from this version on.
 **ui.md (UI):**
 - 0065 r6 focus after title editing.
 - 0082 the Map choice control, Graph control kept apart, Dock reaching Open Spaces.
-- Graph navigation keys (NV-13), P and Present from Here keys.
-- Copy link and Open in New Tab wording.
+- Graph navigation keys (NV-13), P and Present from here keys.
+- Copy link and Open in new tab wording.
 - 0042 r8 canvas focus after replacement.
 
 **CONTEXT.md (GL):**

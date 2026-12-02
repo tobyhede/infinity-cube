@@ -234,10 +234,10 @@ const settled = (session: SpaceSession): Promise<void> =>
 
 const graphsOf = (working: SpaceSnapshot) => (working.document.maps ?? []).flatMap((m) => m.graphs);
 
-/** Answer the delete confirmation standing over the canvas with Delete. */
+/** Answer the Edge delete confirmation standing over the canvas with Delete Edge. */
 const confirmDeletion = async (question: string): Promise<void> => {
   const confirmation = screen.getByRole('alertdialog', { name: question });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Edge' }));
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 };
 
@@ -453,7 +453,7 @@ describe('the Edge toolbar', () => {
       within(group)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Edit Edge A → B', 'Hide Title A → B', 'Delete Edge A → B']);
+    ).toEqual(['Rename Edge A → B', 'Hide Title A → B', 'Delete Edge A → B']);
     expect(within(group).getByRole('button', { name: 'Hide Title A → B' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -467,7 +467,7 @@ describe('the Edge toolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
 
     const question = screen.getByRole('alertdialog', { name: 'Delete Edge A → B?' });
-    expect(question).toHaveTextContent('Permanently deletes the Edge from the Graph.');
+    expect(question).toHaveTextContent('Deletes this Edge from its Graph.');
     expect(graphsOf(session.getState().working)[0]?.edges).toEqual([EDGE]);
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
 
@@ -493,7 +493,7 @@ describe('the Edge toolbar', () => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
     const field = screen.getByRole('textbox', { name: 'Edge Title' });
     expect(field).toHaveFocus();
     fireEvent.change(field, { target: { value: 'depends on' } });
@@ -514,7 +514,7 @@ describe('the Edge toolbar', () => {
     const { adapter, session, edgeAuthoring } = await mountCanvas();
     const before = session.getState().working;
     act(() => adapter.getState().selectEdge(SUBJECT));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
 
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edge Title' }), { key: 'Escape' });
 
@@ -526,7 +526,7 @@ describe('the Edge toolbar', () => {
   it('completes on blur without taking focus back to the Title', async () => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
     const field = screen.getByRole('textbox', { name: 'Edge Title' });
     fireEvent.change(field, { target: { value: 'depends on' } });
 
@@ -551,7 +551,7 @@ describe('the Edge toolbar', () => {
     });
     act(() => adapter.getState().syncProjection(NODES, titled(EDGES, 'depends on')));
     act(() => adapter.getState().selectEdge(SUBJECT));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge depends on' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge depends on' }));
     const field = screen.getByRole('textbox', { name: 'Edge Title' });
     fireEvent.change(field, { target: { value: '' } });
 
@@ -653,7 +653,7 @@ describe('the Edge toolbar', () => {
   it('keeps a refused Title open with its reason in that same region', async () => {
     const { adapter, edgeAuthoring } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
     const field = screen.getByRole('textbox', { name: 'Edge Title' });
 
     // A text field strips line breaks, so the one-line rule is reached directly.
@@ -672,7 +672,7 @@ describe('the Edge toolbar', () => {
     act(() => edge.focus());
 
     fireEvent.keyDown(edge, { key: 'Enter' });
-    const edit = screen.getByRole('button', { name: 'Edit Edge A → B' });
+    const edit = screen.getByRole('button', { name: 'Rename Edge A → B' });
     expect(edit).toHaveFocus();
 
     fireEvent.keyDown(edit, { key: 'Escape' });
@@ -851,7 +851,7 @@ describe("the app's canvas delete key", () => {
   it.each(DELETE_KEYS)('leaves the Edge standing when %s reaches its Title field', async (key) => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
 
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edge Title' }), { key });
 
@@ -862,7 +862,7 @@ describe("the app's canvas delete key", () => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));
 
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Edit Edge A → B' }), { key });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Rename Edge A → B' }), { key });
 
     expectUnasked(session);
   });

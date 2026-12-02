@@ -186,7 +186,7 @@ test(
     // The application's sentence for `forbidden`, not the server's `detail`.
     // This is the whole rule end to end: a real 403 carrying real problem
     // prose, and none of that prose on the screen (ADR 0057).
-    await expect(rejection).toContainText('You do not have permission to save this space.');
+    await expect(rejection).toContainText('You do not have permission to save this Space.');
     await expect(rejection).not.toContainText('Permission denied');
     await rejection.getByRole('button', { name: 'Continue editing' }).click();
     await expect(page.getByRole('button', { name: 'Persistence rejected' })).toBeVisible();
@@ -236,7 +236,7 @@ test(
 
     const failure = page.getByTestId('persistence-failure');
     await expect(failure).toContainText(
-      'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.',
+      'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.',
     );
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect.poll(() => navigationIsProtected(page)).toBe(true);
@@ -306,7 +306,7 @@ test(
     // distinction criterion 2 asks for and nothing about the dialog's text
     // could show.
     const refusal = page.getByRole('alertdialog', { name: 'Changes couldn’t be saved' });
-    await expect(refusal).toContainText('A space would be left with nothing pointing at it.');
+    await expect(refusal).toContainText('A Space would be left with nothing pointing at it.');
     await expect(page.getByTestId('persistence-status')).toHaveAttribute(
       'data-persistence-state',
       'refused',

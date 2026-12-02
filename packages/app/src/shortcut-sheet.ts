@@ -1,4 +1,5 @@
-import type { KeyboardShortcutSection, KeyShortcut } from '@project/ui';
+import { resourceKindName, type KeyboardShortcutSection, type KeyShortcut } from '@project/ui';
+import { ADD_KIND } from './add-kind';
 import { bindingOf, CANVAS_KEYS, FULL_VIEW_KEYS, type KeyBinding } from './key-bindings';
 
 /** How a reader is shown each key `aria-keyshortcuts` names that is not shown as itself. */
@@ -40,10 +41,23 @@ export function shortcutOf(binding: KeyBinding): KeyShortcut {
   };
 }
 
+/** What C does, naming the kind it creates: `Create an Image Resource`. */
+export const createKindDescription = (kindName: string): string =>
+  `Create ${/^[aeiou]/iu.test(kindName) ? 'an' : 'a'} ${kindName}`;
+
+/**
+ * The sentence a row shows. C names the kind it creates, which the build's
+ * plugin order decides, so the Dock's Create and the sheet cannot disagree.
+ */
+const descriptionOf = (binding: KeyBinding): string =>
+  binding === CANVAS_KEYS.addResource
+    ? createKindDescription(resourceKindName(ADD_KIND))
+    : binding.description;
+
 const sectionOf = (title: string, bindings: readonly KeyBinding[]): KeyboardShortcutSection => ({
   title,
   shortcuts: bindings.map((binding) => ({
-    description: binding.description,
+    description: descriptionOf(binding),
     shortcut: shortcutOf(binding),
   })),
 });

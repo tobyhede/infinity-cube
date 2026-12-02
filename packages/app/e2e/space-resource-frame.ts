@@ -21,7 +21,7 @@ export async function beginPortalEdit(page: Page, resource: Locator): Promise<vo
     .getByRole('button', { name: /^Edit Resource/ })
     .click({ delay: 120 });
   await expect(
-    (await resourceToolbar(page, resource)).getByRole('button', { name: /^Done Resource/ }),
+    (await resourceToolbar(page, resource)).getByRole('button', { name: /^Done editing Resource/ }),
   ).toBeVisible();
 }
 
@@ -43,10 +43,10 @@ export async function endPortalEdit(page: Page, resource: Locator): Promise<void
   await (
     await resourceToolbar(page, resource)
   )
-    .getByRole('button', { name: /^Done Resource/ })
+    .getByRole('button', { name: /^Done editing Resource/ })
     .click({ delay: 120 });
   await expect(
-    (await resourceToolbar(page, resource)).getByRole('button', { name: /^Done Resource/ }),
+    (await resourceToolbar(page, resource)).getByRole('button', { name: /^Done editing Resource/ }),
   ).toHaveCount(0);
 }
 

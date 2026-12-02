@@ -22,18 +22,24 @@ import type { MapGraphListMap } from '@project/ui';
  */
 export type FocusFallback = () => HTMLElement | SVGElement | null;
 
+/** The kinds of subject a delete question asks about; several Edges are asked about as one. */
+export type DeleteSubjectKind = 'map' | 'graph' | 'resource' | 'edge' | 'edges';
+
 /** What the question is about: its kind, and the short Title or name it is asked by. */
 export interface DeleteSubject {
-  readonly kind: string;
+  readonly kind: DeleteSubjectKind;
   readonly name: string;
 }
 
-/** Everything the confirmation says: `Delete {name} From {from}?` and what goes under it. */
+/** What a subject is deleted from: the Space itself, or the Map named by its short Title. */
+export type DeleteScope = 'space' | { readonly map: string };
+
+/** Everything the confirmation says: its question (`deleteQuestionTitle`) and what goes under it. */
 export interface DeleteQuestionWords {
   readonly subject: DeleteSubject;
-  /** What the subject is deleted from, or `null` to ask `Delete {name}?`. */
-  readonly from: string | null;
-  /** What is permanently deleted; each `\n` starts a line of its own. */
+  /** What the subject is deleted from, or `null` to ask about the subject alone. */
+  readonly from: DeleteScope | null;
+  /** What the deletion deletes; each `\n` starts a line of its own. */
   readonly description: string;
   /**
    * The Maps the deletion reaches, each with the Graphs it owns beneath it;
@@ -41,6 +47,29 @@ export interface DeleteQuestionWords {
    */
   readonly reach?: readonly MapGraphListMap[];
 }
+
+/**
+ * The question itself. A question that names what the subject is deleted from
+ * quotes both names, so a Title that reads as a sentence still reads as a name.
+ * An Edge question names no scope, and its subject already says Edge, so it
+ * quotes nothing.
+ */
+export const deleteQuestionTitle = ({
+  subject,
+  from,
+}: Pick<DeleteQuestionWords, 'subject' | 'from'>): string =>
+  from === null
+    ? `Delete ${subject.name}?`
+    : `Delete “${subject.name}” from ${from === 'space' ? 'this Space' : `“${from.map}”`}?`;
+
+/** The confirming answer, naming what it deletes. */
+export const DELETE_ACTION_LABELS = {
+  map: 'Delete Map',
+  graph: 'Delete Graph',
+  resource: 'Delete Resource',
+  edge: 'Delete Edge',
+  edges: 'Delete Edges',
+} as const satisfies Record<DeleteSubjectKind, string>;
 
 export interface DeleteQuestion extends DeleteQuestionWords {
   /**

@@ -1534,7 +1534,7 @@ test(
     await expect(selectedCanvas(page)).toContainText('Workshop');
     const menu = await mapMenu(page);
     await menu.getByRole('menuitem', { name: 'Delete Workshop' }).click();
-    await confirmDeletion(page, 'Delete Workshop From Space?');
+    await confirmDeletion(page, 'Delete “Workshop” from this Space?');
     await expect(selectedCanvas(page)).toContainText('Collection 1');
     await expect(nodeByTitle(page, 'A').first()).toBeVisible();
     await expect(persistence).toHaveAttribute('data-revision', '3');
@@ -2219,12 +2219,14 @@ test(
     await page.goto('/');
     await selectCanvas(page, 'Collection 1');
     await settled(page);
-    const question = page.getByRole('alertdialog', { name: 'Delete Collection 1 From Space?' });
+    const question = page.getByRole('alertdialog', {
+      name: 'Delete “Collection 1” from this Space?',
+    });
 
     await (await mapMenu(page)).getByRole('menuitem', { name: 'Delete Collection 1' }).click();
     await expect(question).toBeVisible();
     await expect(question).toContainText(
-      'Permanently deletes the Map, and all Graphs from the Space.\nResources are not deleted.',
+      'Deletes this Map and all its Graphs. Its Resources stay in the Space.',
     );
     await question.getByRole('button', { name: 'Cancel' }).click();
     await expect(question).toHaveCount(0);
@@ -2238,7 +2240,7 @@ test(
     await expect(selectedCanvas(page)).toContainText('Collection 1');
 
     await (await mapMenu(page)).getByRole('menuitem', { name: 'Delete Collection 1' }).click();
-    await confirmDeletion(page, 'Delete Collection 1 From Space?');
+    await confirmDeletion(page, 'Delete “Collection 1” from this Space?');
     await expect(selectedCanvas(page)).not.toContainText('Collection 1');
     await expect(page.getByTestId('persistence-status')).toHaveAttribute('data-revision', '1');
     await expect(await mapChoices(page)).not.toContainText(['Collection 1']);
@@ -2254,13 +2256,13 @@ test(
     await settled(page);
     await newGraph(page);
     await expect(activeGraph(page)).toContainText('Graph 1');
-    const question = page.getByRole('alertdialog', { name: 'Delete Graph 1 From Collection 1?' });
+    const question = page.getByRole('alertdialog', {
+      name: 'Delete “Graph 1” from “Collection 1”?',
+    });
 
     await (await graphMenu(page)).getByRole('menuitem', { name: 'Delete Graph 1' }).click();
     await expect(question).toBeVisible();
-    await expect(question).toContainText(
-      'Permanently deletes the Graph and all Edges from the Map.',
-    );
+    await expect(question).toContainText('Deletes this Graph and all its Edges.');
     await question.getByRole('button', { name: 'Cancel' }).click();
     await expect(question).toHaveCount(0);
     await expect(activeGraph(page)).toBeFocused();
@@ -2340,7 +2342,7 @@ test(
       await expect(choices).toHaveCount(before - 1);
     }
 
-    await expect(page.getByText('All Resources are in this Map.')).toBeVisible();
+    await expect(page.getByText('Every Resource is already on this Map.')).toBeVisible();
   },
 );
 
@@ -2586,7 +2588,7 @@ test('Delete Resource confirms before removing the Resource from the whole Space
 
   // The dialog is drawn at the App root rather than in the menu that armed it:
   // the menu closes on the press and would take the question with it.
-  const confirmation = page.getByRole('alertdialog', { name: 'Delete B From Space?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete “B” from this Space?' });
   await expect(confirmation).toBeVisible();
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
   await expect(resource).toBeVisible();
@@ -2596,7 +2598,7 @@ test('Delete Resource confirms before removing the Resource from the whole Space
   )
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
-  await confirmation.getByRole('button', { name: 'Delete' }).click();
+  await confirmation.getByRole('button', { name: 'Delete Resource' }).click();
 
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await page.getByRole('button', { name: 'Resources' }).click();
@@ -2619,13 +2621,13 @@ test(
       .getByRole('menuitem', { name: 'Delete from Space' })
       .click();
 
-    const confirmation = page.getByRole('alertdialog', { name: 'Delete B From Space?' });
+    const confirmation = page.getByRole('alertdialog', { name: 'Delete “B” from this Space?' });
     const reach = confirmation.getByRole('list', { name: 'Maps and Graphs' });
     await expect(reach.locator(':scope > li')).toHaveCount(1);
     await expect(
       reach.getByRole('list', { name: 'Collection 1' }).getByRole('listitem'),
     ).toHaveText(['Long', 'Mid', 'Short']);
-    await expect(confirmation.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+    await expect(confirmation.getByRole('button', { name: 'Delete Resource' })).toBeFocused();
 
     await confirmation.getByRole('button', { name: 'Cancel' }).click();
     await expect(nodeByTitle(page, 'B')).toBeVisible();
@@ -2642,7 +2644,7 @@ test('the rail’s Delete from Space returns the caret to a live element', async
   await selectCanvas(page, 'Collection 1');
   await settled(page);
 
-  const confirmation = page.getByRole('alertdialog', { name: 'Delete B From Space?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete “B” from this Space?' });
   await (
     await resourceActions(page, 'B')
   )
@@ -2657,7 +2659,7 @@ test('the rail’s Delete from Space returns the caret to a live element', async
   )
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
-  await confirmation.getByRole('button', { name: 'Delete' }).click();
+  await confirmation.getByRole('button', { name: 'Delete Resource' }).click();
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await expect
     .poll(() =>
@@ -2705,8 +2707,8 @@ test(
 
     await deleteControl.click();
     await page
-      .getByRole('alertdialog', { name: 'Delete B From Space?' })
-      .getByRole('button', { name: 'Delete' })
+      .getByRole('alertdialog', { name: 'Delete “B” from this Space?' })
+      .getByRole('button', { name: 'Delete Resource' })
       .click();
 
     // The row goes from a list still open, not with the list: its absence alone
@@ -2828,8 +2830,8 @@ test('an Open Resource is deleted like any other, and does not withdraw Delete f
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
   await page
-    .getByRole('alertdialog', { name: 'Delete B From Space?' })
-    .getByRole('button', { name: 'Delete' })
+    .getByRole('alertdialog', { name: 'Delete “B” from this Space?' })
+    .getByRole('button', { name: 'Delete Resource' })
     .click();
 
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
@@ -3512,7 +3514,7 @@ for (const key of ['Backspace', 'Delete'] as const) {
 
     // Escape leaves the Edge, its selection and the caret where they were.
     const question = page.getByRole('alertdialog', { name: /^Delete Edge .+\?$/ });
-    await expect(question).toContainText('Permanently deletes the Edge from the Graph.');
+    await expect(question).toContainText('Deletes this Edge from its Graph.');
     // Once the question holds the caret: an Escape that reaches the still
     // focused Edge is React Flow's, which deselects it.
     await expect
@@ -3527,7 +3529,7 @@ for (const key of ['Backspace', 'Delete'] as const) {
     await expect(selected).toBeFocused();
 
     await page.keyboard.press(key);
-    await question.getByRole('button', { name: 'Delete', exact: true }).click();
+    await question.getByRole('button', { name: 'Delete Edge' }).click();
     await expect(question).toHaveCount(0);
 
     await expect(page.locator('.react-flow__edge')).toHaveCount(drawn - 1);
@@ -3694,7 +3696,7 @@ async function deselect(page: Page): Promise<void> {
 async function titleEdge(page: Page, label: string, name: string, title: string): Promise<void> {
   await edgeNamed(page, label).focus();
   await edgeToolbar(page, name)
-    .getByRole('button', { name: `Edit Edge ${name}` })
+    .getByRole('button', { name: `Rename Edge ${name}` })
     .click();
   const field = page.getByRole('textbox', { name: 'Edge Title' });
   await field.fill(title);
@@ -3720,7 +3722,7 @@ test(
     const toolbar = edgeToolbar(page, 'A → B');
     const group = toolbar.getByRole('group', { name: 'Edge commands' });
     await expect(group.getByRole('button')).toHaveCount(3);
-    await expect(group.getByRole('button').nth(0)).toHaveAccessibleName('Edit Edge A → B');
+    await expect(group.getByRole('button').nth(0)).toHaveAccessibleName('Rename Edge A → B');
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName('Hide Title A → B');
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName('Delete Edge A → B');
 
@@ -3851,7 +3853,7 @@ test(
     // Nor does a titled Edge while its Title is written: the eye draws the
     // Title last projected, not the draft, and pressing it keeps the caret.
     await edgeNamed(page, AB).focus();
-    await page.getByRole('button', { name: 'Edit Edge depends on' }).click();
+    await page.getByRole('button', { name: 'Rename Edge depends on' }).click();
     const field = page.getByRole('textbox', { name: 'Edge Title' });
     await field.fill('');
     const eye = page.getByRole('button', { name: 'Hide Title depends on' });
@@ -3920,7 +3922,7 @@ test(
     await edge.focus();
 
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: 'Edit Edge A → B' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Rename Edge A → B' })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('button', { name: 'Hide Title A → B' })).toBeFocused();
     await page.keyboard.press('ArrowRight');
@@ -4169,7 +4171,7 @@ test('Escape discards a Reference Resource rename without undoing the Reference 
   await expect(page.getByTestId('persistence-status')).toHaveAttribute('data-revision', '1');
 });
 
-test('the Resource menu groups Create Reference, Connect, Full View and Present from Here, both copy links, then Remove and Delete', async ({
+test('the Resource menu groups Create Reference, Connect, Full View and Present from here, both copy links, then Remove and Delete', async ({
   page,
 }) => {
   await page.goto('/');
@@ -4181,7 +4183,7 @@ test('the Resource menu groups Create Reference, Connect, Full View and Present 
   await expectMenuGroups(menu, [
     ['Create Reference'],
     ['Connect to Resource'],
-    ['Read in Full View', 'Present from Here'],
+    ['Read in Full View', 'Present from here'],
     ['Copy link to Resource in Map', 'Copy link to Resource'],
     ['Remove from Map', 'Delete from Space'],
   ]);
@@ -4204,7 +4206,7 @@ test(
     const groups = [
       ['Create Reference'],
       ['Connect to Resource'],
-      ['Read in Full View', 'Present from Here'],
+      ['Read in Full View', 'Present from here'],
       ['Copy link to Resource in Map', 'Copy link to Resource'],
       ['Remove from Map', 'Delete from Space'],
     ];
@@ -4250,7 +4252,7 @@ test('Create Reference is drawn unavailable on a Reference Resource, still leadi
     ['Connect to Resource'],
     // A Resource created just now is on no Graph, so it has nowhere to present
     // from.
-    ['Read in Full View', /^Present from Here/],
+    ['Read in Full View', /^Present from here/],
     ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Target'],
     ['Remove from Map', 'Delete from Space'],
   ]);
