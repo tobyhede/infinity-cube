@@ -111,6 +111,26 @@ mod given_the_files {
     }
 
     #[test]
+    fn with_no_data_directory_nothing_is_read_or_written() {
+        // The working directory a test runs in, which a data directory that
+        // cannot be named must never stand in for.
+        let kept = Kept::nowhere();
+        let (history, reopen) = History::load(kept.clone());
+        assert!(reopen.is_empty(), "with no data directory the set is empty");
+        history.opened(folder("/a"), PathBuf::from("/a"), "A");
+        assert!(
+            kept.read_recent().is_empty(),
+            "with no data directory Recent is empty"
+        );
+        for file in [RECENT_FILE, REOPEN_FILE] {
+            assert!(
+                !Path::new(file).exists(),
+                "{file} should not be written to the working directory",
+            );
+        }
+    }
+
+    #[test]
     fn a_corrupt_or_unreadable_list_is_an_empty_one() {
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().to_path_buf());

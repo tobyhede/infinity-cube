@@ -271,6 +271,15 @@ impl<S> Registry<S> {
             .is_some_and(|aggregate| matches!(aggregate.state, State::Closing(_)))
     }
 
+    /// Each Aggregate closing, by its window's label and its directory: its
+    /// server is still being stopped, though its window may be gone.
+    pub fn closing(&self) -> impl Iterator<Item = (&str, &Path)> {
+        self.aggregates
+            .iter()
+            .filter(|(_, aggregate)| matches!(aggregate.state, State::Closing(_)))
+            .map(|(label, aggregate)| (label.as_str(), aggregate.directory.as_path()))
+    }
+
     /// Whether a quit has begun ([`Self::take_all`]), after which nothing
     /// opens.
     #[must_use]

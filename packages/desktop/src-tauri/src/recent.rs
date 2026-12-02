@@ -238,17 +238,27 @@ pub fn recents_page(
     )
 }
 
-/// The two files, in the shell's data directory.
+/// The two files, in the shell's data directory, or nowhere when that
+/// directory cannot be named.
 #[derive(Debug, Clone)]
 pub struct Kept {
-    directory: PathBuf,
+    directory: Option<PathBuf>,
 }
 
 impl Kept {
     /// The files in `directory`, made by the first write when missing.
     #[must_use]
     pub fn new(directory: PathBuf) -> Self {
-        Self { directory }
+        Self {
+            directory: Some(directory),
+        }
+    }
+
+    /// No files: with no data directory, each list reads empty and a write
+    /// keeps nothing, rather than landing in the working directory.
+    #[must_use]
+    pub fn nowhere() -> Self {
+        Self { directory: None }
     }
 
     /// Recent, empty when its file is missing or cannot be read.
@@ -286,7 +296,10 @@ impl Kept {
     }
 
     fn read<T>(&self, file: &str, entry: impl Fn(&Value) -> Option<T>) -> Vec<T> {
-        let Ok(text) = std::fs::read_to_string(self.directory.join(file)) else {
+        let Some(directory) = &self.directory else {
+            return Vec::new();
+        };
+        let Ok(text) = std::fs::read_to_string(directory.join(file)) else {
             return Vec::new();
         };
         let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(&text) else {
@@ -296,11 +309,15 @@ impl Kept {
     }
 
     /// Write `value` to `file` whole: to a file beside it, then renamed over
-    /// it, so a write cut short leaves the last one.
+    /// it, so a write cut short leaves the last one. With no data directory,
+    /// nothing is written.
     fn write(&self, file: &str, value: &Value) -> io::Result<()> {
-        std::fs::create_dir_all(&self.directory)?;
-        let target = self.directory.join(file);
-        let partial = self.directory.join(format!("{file}.partial"));
+        let Some(directory) = &self.directory else {
+            return Ok(());
+        };
+        std::fs::create_dir_all(directory)?;
+        let target = directory.join(file);
+        let partial = directory.join(format!("{file}.partial"));
         std::fs::write(&partial, value.to_string())?;
         std::fs::rename(&partial, &target)
     }

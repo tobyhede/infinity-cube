@@ -8,8 +8,12 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::address::AggregateKey;
+use crate::aggregates::Registry;
 use crate::menu::Platform;
+use crate::question::QUESTION_WINDOW_PREFIX;
 use crate::recent::Place;
+use crate::scheme;
 
 /// The folders a launch names, given the arguments after the program's
 /// name; with none, the Start window shows ([`crate::open_folder::open`]).
@@ -50,6 +54,28 @@ pub fn what_opens(folders: Vec<PathBuf>, reopen: Vec<Place>) -> Launch {
 #[must_use]
 pub fn stays_in_reopen_set(platform: Platform, other_windows_open: bool) -> bool {
     !other_windows_open && last_window_closed(platform) == LastWindow::Quit
+}
+
+/// Whether any of `windows`, by label, is open but a Space window whose
+/// Aggregate `registry` holds as closing, the windows its page opened, which
+/// close with it, and a close's question. A Space window still waiting for
+/// its last write is not another window open, so the close that follows it
+/// still begins the quit.
+#[must_use]
+pub fn other_windows_open<'a, S>(
+    windows: impl IntoIterator<Item = &'a str>,
+    registry: &Registry<S>,
+) -> bool {
+    let closing: Vec<(&str, AggregateKey)> = registry
+        .closing()
+        .map(|(label, directory)| (label, AggregateKey::of(directory)))
+        .collect();
+    windows.into_iter().any(|other| {
+        !other.starts_with(QUESTION_WINDOW_PREFIX)
+            && !closing
+                .iter()
+                .any(|(label, key)| other == *label || scheme::is_view_of(other, key))
+    })
 }
 
 /// What the application does when its last window, a Space window or the
@@ -130,6 +156,10 @@ mod tests {
 
     mod given_a_space_window_closing {
         use super::*;
+        use std::path::Path;
+
+        use crate::aggregates::{Registry, Reserved};
+        use crate::scheme::VIEW_WINDOW_PREFIX;
 
         #[test]
         fn on_linux_and_windows_the_last_window_s_space_stays_in_the_set() {
@@ -140,6 +170,47 @@ mod tests {
         fn with_another_window_open_it_leaves_the_set() {
             assert!(!stays_in_reopen_set(Platform::Other, true));
             assert!(!stays_in_reopen_set(Platform::MacOs, true));
+        }
+
+        #[test]
+        fn a_window_still_closing_is_not_another_window_open() {
+            let mut registry = Registry::default();
+            let (a, b) = (Path::new("/a"), Path::new("/b"));
+            let Reserved::New(first) = registry.reserve(a) else {
+                panic!("the first directory should be reserved");
+            };
+            let Reserved::New(second) = registry.reserve(b) else {
+                panic!("the second directory should be reserved");
+            };
+            assert_eq!(registry.opened(&first, 1), Ok(()));
+            assert_eq!(registry.opened(&second, 2), Ok(()));
+            let _first = registry.begin_close(&first);
+            let _second = registry.begin_close(&second);
+            let first_view = format!("{VIEW_WINDOW_PREFIX}{}-0", AggregateKey::of(a).as_str());
+            let windows = [first.as_str(), first_view.as_str(), second.as_str()];
+            assert!(
+                !other_windows_open(windows, &registry),
+                "a Space window whose close is under way, and its views, should not keep the last close from beginning a quit",
+            );
+        }
+
+        #[test]
+        fn a_window_still_open_is_another_window_open() {
+            let mut registry = Registry::default();
+            let (a, b) = (Path::new("/a"), Path::new("/b"));
+            let Reserved::New(first) = registry.reserve(a) else {
+                panic!("the first directory should be reserved");
+            };
+            let Reserved::New(second) = registry.reserve(b) else {
+                panic!("the second directory should be reserved");
+            };
+            assert_eq!(registry.opened(&first, 1), Ok(()));
+            assert_eq!(registry.opened(&second, 2), Ok(()));
+            let _second = registry.begin_close(&second);
+            assert!(
+                other_windows_open([first.as_str(), second.as_str()], &registry),
+                "an open Space window should keep the close from beginning a quit",
+            );
         }
 
         #[test]

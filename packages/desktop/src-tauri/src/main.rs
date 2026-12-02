@@ -61,7 +61,6 @@ use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
 use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
-use crate::question::QUESTION_WINDOW_PREFIX;
 use crate::recent::{History, Kept};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
 use crate::server::{
@@ -313,16 +312,20 @@ fn answer_menu(app: &AppHandle, command: Command) {
     }
 }
 
-/// Whether any window is open but Space window `label`, which serves
-/// `directory`, the windows its page opened, which close with it, and a
-/// close's question.
-fn other_windows_open(app: &AppHandle, label: &str, directory: &Path) -> bool {
-    let key = AggregateKey::of(directory);
-    app.webview_windows().keys().any(|other| {
-        other != label
-            && !scheme::is_view_of(other, &key)
-            && !other.starts_with(QUESTION_WINDOW_PREFIX)
-    })
+/// Where Recent and the set to reopen are kept: the shell's data
+/// directory, or nowhere when it cannot be named, reported on standard error.
+#[expect(
+    clippy::print_stderr,
+    reason = "a history that cannot be kept is reported on standard error"
+)]
+fn kept_history(directory: tauri::Result<PathBuf>) -> Kept {
+    directory.map_or_else(
+        |error| {
+            eprintln!("InfinityCube cannot keep its recent Spaces: {error}");
+            Kept::nowhere()
+        },
+        Kept::new,
+    )
 }
 
 /// The window the person is using, which a menu item acts on.
@@ -554,9 +557,9 @@ fn main() {
                 )));
             }
             // Recent and the set to reopen, kept in the shell's own data
-            // directory; one that cannot be named is an empty one.
-            let (history, reopen) =
-                History::load(Kept::new(app.path().app_data_dir().unwrap_or_default()));
+            // directory; with none that can be named, both are empty and
+            // nothing is kept.
+            let (history, reopen) = History::load(kept_history(app.path().app_data_dir()));
             app.manage(history);
             // A directory named on the command line opens at once, alone, as
             // one chosen from File › Open… would; with none named, the set
@@ -617,7 +620,11 @@ fn main() {
                     // Its close begins a quit when no other window is left
                     // on a platform that quits then, and the set to reopen
                     // keeps it; otherwise it leaves the set.
-                    let others = other_windows_open(window.app_handle(), &label, &directory);
+                    let windows = window.app_handle().webview_windows();
+                    let others = launch::other_windows_open(
+                        windows.keys().map(String::as_str),
+                        &aggregates.registry(),
+                    );
                     window.state::<History>().closing(
                         &directory,
                         launch::stays_in_reopen_set(Platform::CURRENT, others),
