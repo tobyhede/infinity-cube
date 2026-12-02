@@ -150,8 +150,9 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
       try {
         return recentOpenedSchema.parse(await tauri.invoke('start_open_recent', { folder, kind }));
       } catch {
-        // An invoke the shell refused opened nothing, and the page has
-        // nowhere to show it, as for the commands above.
+        // An invoke the shell refused, or an answer the schema does not
+        // read: either way the page treats it as opening nothing, as it
+        // has nowhere to show it, as for the commands above.
         return null;
       }
     },

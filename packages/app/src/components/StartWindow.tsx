@@ -79,7 +79,7 @@ export interface StartWindowProps {
   readonly onPostgresChange: (next: Pick<PostgresForm, 'url' | 'password'>) => void;
   readonly onConnect: () => void;
   readonly onOpenRecent: (recent: RecentSpace) => void;
-  /** Remove is offered only when the shell keeps a history to remove from. */
+  /** Remove is offered only when the shell keeps Recent to remove from. */
   readonly onRemoveRecent?: ((recent: RecentSpace) => void) | undefined;
   readonly onNameChange: (name: string) => void;
   readonly onBrowse: () => void;

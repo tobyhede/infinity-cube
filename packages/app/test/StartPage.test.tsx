@@ -234,6 +234,31 @@ describe('the Start window', () => {
     expect(screen.getByText('Kept')).toBeTruthy();
   });
 
+  it('keeps an entry removed while New Space waits for the shell out of Recent', async () => {
+    const { shell, answerView } = fakeShell({
+      holdViews: true,
+      recents: [
+        {
+          kind: 'folder',
+          title: 'Moved',
+          folder: '/home/ada/moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+        { kind: 'folder', title: 'Kept', folder: '/home/ada/kept' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+    await answerView();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Space' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Moved from recent Spaces' }));
+    await answerView();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Kept')).toBeTruthy();
+    expect(screen.queryByText('Moved')).toBeNull();
+  });
+
   it('names Try again and Remove for an entry that did not open by their visible text', async () => {
     render(
       <StartPage

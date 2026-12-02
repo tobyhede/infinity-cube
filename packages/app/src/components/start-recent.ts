@@ -1,7 +1,7 @@
 import type { RecentOpened, RecentPlace, RecentSpace } from '../start-shell';
 import type { PostgresForm, StartScreen } from './StartWindow';
 
-/** The Start window's decisions about Recent, outside React (ADR 0184). */
+/** The Start window's decisions about Recent, outside React. */
 
 /** Why the PostgreSQL form opened on a recent database's URL. */
 export const NEEDS_PASSWORD = 'This database needs its password. Enter it to connect.';
@@ -42,10 +42,20 @@ export const applyOpened = (
   if (opened !== null) setView((current) => screenAfterOpening(current, opened));
 };
 
+/**
+ * The shell's recent Spaces without those removed while it answered, so an
+ * answer to a request made before a Remove does not bring the entry back.
+ */
+export const recentsWithout = (
+  recents: readonly RecentSpace[],
+  removed: readonly RecentPlace[],
+): readonly RecentSpace[] =>
+  recents.filter((kept) => !removed.some((place) => samePlace(kept, place)));
+
 /** Recent without the removed Space, once it has loaded. */
 export const withoutRecent = (loaded: Loaded, place: RecentPlace): Loaded =>
   loaded.state === 'ready'
-    ? { state: 'ready', recents: loaded.recents.filter((kept) => !samePlace(kept, place)) }
+    ? { state: 'ready', recents: recentsWithout(loaded.recents, [place]) }
     : loaded;
 
 /**

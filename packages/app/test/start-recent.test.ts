@@ -5,6 +5,7 @@ import {
   applyOpened,
   firstPostgresField,
   placeOf,
+  recentsWithout,
   screenAfterOpening,
   withoutRecent,
   type Loaded,
@@ -81,6 +82,13 @@ describe('the Start window’s decisions about Recent', () => {
       state: 'ready',
       recents: [sqlite, database],
     });
+  });
+
+  it('leaves out of the shell’s recent Spaces each place removed while it answered', () => {
+    expect(
+      recentsWithout([folder, sqlite, database], [placeOf(folder), placeOf(database)]),
+    ).toEqual([sqlite]);
+    expect(recentsWithout([folder, sqlite], [])).toEqual([folder, sqlite]);
   });
 
   it('removes nothing before Recent has loaded', () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
-import { applyOpened, placeOf, withoutRecent, type Loaded } from './start-recent';
+import { applyOpened, placeOf, recentsWithout, withoutRecent, type Loaded } from './start-recent';
 import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
 /**
@@ -61,15 +61,20 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   const forgetFormRequests = (): void => {
     formRequest.current += 1;
   };
+  // The places removed from Recent, in order, so an answer the shell gave
+  // to a request made before a Remove leaves the removed entry out.
+  const removed = useRef<readonly RecentPlace[]>([]);
 
   /** Ask the shell what to draw, and draw the form with its defaults when `form`. */
   const load = useCallback(
     async (form: boolean): Promise<void> => {
       formRequest.current += 1;
       const request = formRequest.current;
+      const removedBefore = removed.current.length;
       try {
         const answer = await shell.view();
-        setLoaded({ state: 'ready', recents: answer.recents });
+        const removedSince = removed.current.slice(removedBefore);
+        setLoaded({ state: 'ready', recents: recentsWithout(answer.recents, removedSince) });
         if (form && request === formRequest.current) {
           nameTyped.current = false;
           setView({ screen: 'new', form: formFrom(answer.newSpace) });
@@ -181,6 +186,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   const removeRecent = (recent: RecentSpace): void => {
     const place = placeOf(recent);
     shell.removeRecent(place);
+    removed.current = [...removed.current, place];
     setLoaded((current) => withoutRecent(current, place));
   };
 
