@@ -316,6 +316,7 @@ export function useResourcePlacement(
     [authoring, adapter, continuation],
   );
 
+  // Keep one pending drag per drawing so a render between drag start and drop preserves the row.
   const [resourcesDrag] = useState(createPendingDrag);
   useEffect(() => {
     resourcesDrag.cancel();

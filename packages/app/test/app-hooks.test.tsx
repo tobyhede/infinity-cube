@@ -380,7 +380,50 @@ describe('useResourcePlacement', () => {
     expect(placedIds(opened)).toContain(OUTSIDE);
   });
 
-  it('keeps a later Resource drag when an earlier Space placement answers', async () => {
+  it('ignores a Resource drop before any row starts a drag', () => {
+    const opened = openDerivationSpace();
+    const { result } = place(opened);
+    const complete = vi.spyOn(opened.app.surface.authoring, 'complete');
+
+    act(() => result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 }));
+
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('ignores both a mismatched drop and a later matching drop', () => {
+    const opened = openDerivationSpace();
+    const { result } = place(opened);
+    const complete = vi.spyOn(opened.app.surface.authoring, 'complete');
+    const settle = vi.fn();
+    const anchor = { x: 1, y: 2 };
+
+    act(() => {
+      result.current.startResourceDrag(OUTSIDE, settle);
+      result.current.dropExistingResource(PLACED_A, anchor);
+      result.current.dropExistingResource(OUTSIDE, anchor);
+    });
+
+    expect(complete).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('ends a Resource drag before its drop arrives', () => {
+    const opened = openDerivationSpace();
+    const { result } = place(opened);
+    const complete = vi.spyOn(opened.app.surface.authoring, 'complete');
+    const settle = vi.fn();
+
+    act(() => {
+      result.current.startResourceDrag(OUTSIDE, settle);
+      result.current.endDrag();
+      result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 });
+    });
+
+    expect(complete).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('settles a later Resource drag once after the earlier Space placement answers', async () => {
     const opened = openDerivationSpace(mintingIds(CREATED));
     const { result } = place(opened);
     const spaceAnswer = Promise.withResolvers<string | null>();

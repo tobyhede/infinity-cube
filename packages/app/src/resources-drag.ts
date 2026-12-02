@@ -95,6 +95,10 @@ interface PlacementDrop {
   readonly mapId: MapId;
 }
 
+/**
+ * The first drop consumes the pending drag, even on a mismatch. A match
+ * returns the row for settlement. `cancel` can be passed directly as a drag-end callback.
+ */
 export function createPendingDrag() {
   let pending: ResourcesDrag | null = null;
   return {

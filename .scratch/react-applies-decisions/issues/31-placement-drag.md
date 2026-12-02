@@ -3,9 +3,13 @@
 Status: resolved
 Blocked by: None
 
-## What to build
+## Original change
 
-Extract the drop decision in `useResourcePlacement` as described in the [audit](../spec.md). Use `completePlacementDrag(active drag, drop facts)` to return the matching drag or none. React clears the active drag before settlement, even when the drop does not match.
+The [audit](../spec.md) proposed extracting the drop decision from `useResourcePlacement`. The original implementation used `completePlacementDrag` to match the drop and left the hook to clear the drag before settlement.
+
+## Follow-up
+
+[Issue #654](https://github.com/tobyhede/infinity-cube/issues/654) moved ownership of the pending drag into `createPendingDrag`. Its `take` operation clears the drag on every drop and returns the row only when the kind, id and Map match. The hook settles the returned row.
 
 ## Acceptance criteria
 
