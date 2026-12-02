@@ -320,7 +320,12 @@ enum Unopened {
 /// starts its server for a window label, and `untitled` titles its window
 /// when its Meta Space's Title cannot be read. Whatever fails after `place`
 /// is reserved frees it again, stopping its server if one was registered,
-/// so it can be asked for again. A quit that overtakes it answers
+/// so it can be asked for again, with one exception: when a quit has taken
+/// its registered server before its window fails, the quit owns that
+/// server's last write, and [`Registry::abandon`] keeps `place` reserved
+/// until the write has ended (the `aggregates` test
+/// `abandoning_it_keeps_the_close_its_stop_is_writing`). A quit that
+/// overtakes it before its server is registered answers
 /// [`Opened::Overtaken`].
 fn open_place<S: OpenFolderPort>(
     shell: &S,
