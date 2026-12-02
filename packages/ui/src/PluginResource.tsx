@@ -153,7 +153,7 @@ function PluginRailCommands({
             {command.icon}
           </ResourceRailAction>
         ) : (
-          <RailChoiceMenu key={command.id} command={command} />
+          <RailChoiceMenu key={command.id} name={name} command={command} />
         ),
       )}
     </>

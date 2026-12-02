@@ -6,7 +6,7 @@ import {
   PRESENTING_KEYS,
   type KeyBinding,
 } from '../src/key-bindings';
-import { shortcutOf, shortcutSections } from '../src/shortcut-sheet';
+import { createKindDescription, shortcutOf, shortcutSections } from '../src/shortcut-sheet';
 
 const descriptionsOf = (bindings: Readonly<Record<string, KeyBinding>>) =>
   Object.values(bindings).map(({ description }) => description);
@@ -19,10 +19,21 @@ describe('shortcutSections', () => {
     expect(
       sections.flatMap(({ shortcuts }) => shortcuts.map((entry) => entry.description)),
     ).toEqual([
-      ...descriptionsOf(CANVAS_KEYS),
+      // C creates the kind the build's plugin list puts first, and says which.
+      'Create a Markdown Resource',
+      ...descriptionsOf(CANVAS_KEYS).slice(1),
       ...descriptionsOf(HELP_KEYS),
       ...descriptionsOf(FULL_VIEW_KEYS),
     ]);
+  });
+
+  it.each([
+    ['Markdown Resource', 'Create a Markdown Resource'],
+    ['Image Resource', 'Create an Image Resource'],
+    ['Ur Resource', 'Create an Ur Resource'],
+    ['Space Resource', 'Create a Space Resource'],
+  ])('names the kind C creates: %s reads %s', (kindName, description) => {
+    expect(createKindDescription(kindName)).toBe(description);
   });
 
   it('lists no Enter on the canvas, which opens no Resource', () => {

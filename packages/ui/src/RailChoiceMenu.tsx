@@ -2,10 +2,13 @@ import type { RailCommand } from '@project/resource-api/view';
 import { ChoiceMenu, ChoiceMenuTrigger } from './ChoiceMenu';
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
 import { ToolbarButton } from './components/toolbar';
+import { railCommandTooltip } from './rail-command-tooltip';
 
 export interface RailChoiceMenuProps {
   /** A plugin's choice command (ADR 0142). */
   readonly command: Extract<RailCommand, { readonly kind: 'choice' }>;
+  /** The Resource's name, which its tooltip leaves out (UI-112). */
+  readonly name: string;
 }
 
 /**
@@ -23,7 +26,7 @@ export interface RailChoiceMenuProps {
  * the list rather than panning or dragging the canvas, and the portalled popup
  * carries `nokey` itself because it is outside the Resource.
  */
-export function RailChoiceMenu({ command }: RailChoiceMenuProps) {
+export function RailChoiceMenu({ command, name }: RailChoiceMenuProps) {
   const choices = command.choices.map((choice) => ({
     id: choice.id,
     title: choice.label,
@@ -55,7 +58,7 @@ export function RailChoiceMenu({ command }: RailChoiceMenuProps) {
               />
             }
           />
-          <TooltipContent>{command.label}</TooltipContent>
+          <TooltipContent>{railCommandTooltip(command.label, name)}</TooltipContent>
         </Tooltip>
       }
     />

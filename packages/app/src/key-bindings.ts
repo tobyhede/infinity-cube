@@ -48,7 +48,9 @@ export const CANVAS_KEYS = {
     keys: ['c'],
     press: 'plain',
     ariaKeyShortcuts: 'C',
-    description: 'Create a Markdown Resource',
+    // The shortcut sheet names the kind C creates, the first in the build's
+    // plugin list (`ADD_KIND`, ADR 0142); this is the sentence without it.
+    description: 'Create a Resource',
   },
   showFullView: {
     keys: [' '],
