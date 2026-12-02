@@ -543,6 +543,34 @@ mod given_a_start_that_fails {
         assert!(shell.asked(&Call::Stop(Server(rust))));
         assert_eq!(shell.errors().len(), 1);
     }
+
+    #[test]
+    fn opening_its_window_stops_the_server_once_and_the_same_folder_opens_again() {
+        let (_temporary, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.window_fails = true;
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        shell.window_fails = false;
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        let calls = shell.calls();
+        let stops = calls
+            .iter()
+            .filter(|call| **call == Call::Stop(Server(rust.clone())))
+            .count();
+        assert_eq!(stops, 1, "the failed window's server stops once: {calls:?}");
+        let starts = calls
+            .iter()
+            .filter(|call| **call == Call::Start(rust.clone()))
+            .count();
+        assert_eq!(starts, 2, "asked for again, it starts again: {calls:?}");
+        assert!(
+            matches!(calls.last(), Some(Call::OpenWindow { .. })),
+            "its window opens the second time: {calls:?}"
+        );
+    }
 }
 
 mod given_a_quit {
@@ -752,6 +780,36 @@ mod given_a_database_that_does_not_open {
         );
         assert!(shell.asked(&Call::Stop(Server(cube.place()))));
         assert!(lock(&registry).is_empty(), "nothing is left reserved");
+    }
+
+    #[test]
+    fn a_window_that_fails_stops_its_server_once_and_the_same_sqlite_file_opens_again() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.window_fails = true;
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
+        shell.window_fails = false;
+        let again = open_database(&shell, &registry, Origin::Menu, &cube);
+
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(again, Ok(()));
+        let calls = shell.calls();
+        let stops = calls
+            .iter()
+            .filter(|call| **call == Call::Stop(Server(cube.place())))
+            .count();
+        assert_eq!(stops, 1, "the failed window's server stops once: {calls:?}");
+        let starts = calls
+            .iter()
+            .filter(|call| **call == Call::StartDatabase(cube.place()))
+            .count();
+        assert_eq!(starts, 2, "asked for again, it starts again: {calls:?}");
+        assert!(
+            matches!(calls.last(), Some(Call::OpenWindow { .. })),
+            "its window opens the second time: {calls:?}"
+        );
     }
 
     #[test]
