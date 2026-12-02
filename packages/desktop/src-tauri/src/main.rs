@@ -21,6 +21,7 @@
 
 mod address;
 mod aggregates;
+mod data_source;
 mod database;
 mod launch;
 mod menu;
@@ -38,7 +39,6 @@ mod test_support;
 mod update;
 mod waiting;
 
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -55,8 +55,9 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use url::Url;
 
-use crate::address::{AggregateKey, SCHEME, SchemeStyle};
+use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
+use crate::data_source::DataSource;
 use crate::launch::LastWindow;
 use crate::open_folder::Origin;
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
@@ -93,8 +94,8 @@ impl Aggregates {
 
 /// Stop window `label`'s Aggregate on a thread of its own, reporting a failed
 /// write where the Registry says ([`aggregates::ReportIn`]); then free its
-/// directory and tell the close-wait decision the write has ended.
-fn spawn_stop(app: &AppHandle, label: String, directory: PathBuf, server: AggregateServer) {
+/// data source and tell the close-wait decision the write has ended.
+fn spawn_stop(app: &AppHandle, label: String, source: DataSource, server: AggregateServer) {
     let handle = app.clone();
     let (written, ended) = std::sync::mpsc::channel();
     // Kept before the stop can end, so it is never kept for a close already over.
@@ -107,7 +108,7 @@ fn spawn_stop(app: &AppHandle, label: String, directory: PathBuf, server: Aggreg
         let aggregates = handle.state::<Aggregates>();
         let report = aggregates.registry().stopped(&label);
         if let Some(reason) = failed {
-            report_unwritten(&handle, &directory, &reason, report == ReportIn::Dialog);
+            report_unwritten(&handle, &source, &reason, report == ReportIn::Dialog);
         }
         aggregates.registry().closed(&label);
         handle.state::<Closings>().send(Event::WriteFinished(label));
@@ -117,7 +118,7 @@ fn spawn_stop(app: &AppHandle, label: String, directory: PathBuf, server: Aggreg
 /// Do what the close-wait decision decided.
 fn apply(app: &AppHandle, effect: Effect<String>) {
     match effect {
-        Effect::Ask { wait, folders } => question::ask(app, wait, &folders),
+        Effect::Ask { wait, sources } => question::ask(app, wait, &sources),
         Effect::Dismiss(wait) => question::dismiss(app, wait),
         Effect::Close(label) => {
             if let Some(window) = app.get_webview_window(&label) {
@@ -126,11 +127,11 @@ fn apply(app: &AppHandle, effect: Effect<String>) {
         }
         Effect::Abandon(abandoned) => {
             let aggregates = app.state::<Aggregates>();
-            for (label, directory) in abandoned {
+            for (label, source) in abandoned {
                 aggregates.registry().abandon_close(&label);
                 // The windows its page opened go with it, as a stop that
                 // ends takes them.
-                let key = AggregateKey::of(&directory);
+                let key = source.key();
                 for (other, window) in app.webview_windows() {
                     if other == label || scheme::is_view_of(&other, &key) {
                         let _ = window.destroy();
@@ -420,30 +421,31 @@ pub(crate) fn respond(
 /// dismissed: the caller may then close the Aggregate's window, and with the
 /// last window the application, which would take a dialog still showing
 /// with it. Never called on the event loop's thread, which the dialog needs.
-fn stop_server(app: &AppHandle, server: AggregateServer, directory: &Path) {
+fn stop_server(app: &AppHandle, server: AggregateServer, source: &DataSource) {
     if let Some(reason) = server.stop() {
-        report_unwritten(app, directory, &reason, true);
+        report_unwritten(app, source, &reason, true);
     }
 }
 
-/// Say that `directory`'s last edit may not be on disk, on standard error,
+/// Say that `source`'s last edit may not be on disk, on standard error,
 /// and when `dialog`, in a dialog, returning once it is dismissed.
 #[expect(
     clippy::print_stderr,
     reason = "a write that failed is reported on standard error"
 )]
-fn report_unwritten(app: &AppHandle, directory: &Path, reason: &str, dialog: bool) {
-    let message = unwritten_message(directory, reason);
+fn report_unwritten(app: &AppHandle, source: &DataSource, reason: &str, dialog: bool) {
+    let message = unwritten_message(source, reason);
     eprintln!("{message}");
     if dialog {
         let _dismissed = error_dialog(app, message).blocking_show();
     }
 }
 
-fn unwritten_message(directory: &Path, reason: &str) -> String {
+/// It names `source` by its [`DataSource::spelling`]: a folder by its path.
+fn unwritten_message(source: &DataSource, reason: &str) -> String {
     format!(
         "The last edit to {} may not be on disk: {reason}.",
-        directory.display()
+        source.spelling().display()
     )
 }
 
@@ -581,14 +583,14 @@ fn main() {
                 // The window stays until its run has written the last edit,
                 // or the presenter closes it without saving.
                 Close::StillClosing => api.prevent_close(),
-                Close::Stop { server, directory } => {
+                Close::Stop { server, source } => {
                     api.prevent_close();
                     let label = window.label().to_owned();
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
-                        folder: directory.clone(),
+                        source: source.clone(),
                     });
-                    spawn_stop(window.app_handle(), label, directory, server);
+                    spawn_stop(window.app_handle(), label, source, server);
                 }
             }
         })
@@ -619,9 +621,9 @@ fn main() {
             }
             let open = app.state::<Aggregates>().registry().take_all();
             let mut writing = Vec::with_capacity(open.len());
-            for (label, directory, server) in open {
-                writing.push((label.clone(), directory.clone()));
-                spawn_stop(app, label, directory, server);
+            for (label, source, server) in open {
+                writing.push((label.clone(), source.clone()));
+                spawn_stop(app, label, source, server);
             }
             closings.send(Event::QuitRequested { writing });
         }
@@ -639,10 +641,10 @@ fn main() {
             let stopping: Vec<_> = exit
                 .open
                 .into_iter()
-                .map(|(directory, server)| {
+                .map(|(source, server)| {
                     thread::spawn(move || {
                         if let Some(reason) = server.stop() {
-                            eprintln!("{}", unwritten_message(&directory, &reason));
+                            eprintln!("{}", unwritten_message(&source, &reason));
                         }
                     })
                 })

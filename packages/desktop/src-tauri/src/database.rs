@@ -2,7 +2,7 @@
 //! SQLite file, or a PostgreSQL database named by a URL.
 //!
 //! Each is keyed, for its origin ([`crate::address`]), by the first 128 bits
-//! of the SHA-256 of what [`Database::place`] spells: `sqlite:` and the
+//! of the SHA-256 of what [`DataSource::spelling`] spells: `sqlite:` and the
 //! file's canonical path, or `postgres:` and the database's identity, its
 //! user, host in lower case, port (5432 when none is named) and database
 //! name as the connection resolves them, each percent-encoded so that no two
@@ -17,13 +17,13 @@
 //! parameter dropped; the URL it is connected with, which may hold a
 //! password but never an `sslpassword`, is never printed.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use host::DatabaseUrl;
 use url::Url;
 
 use crate::address::AggregateKey;
+use crate::data_source::DataSource;
 
 /// A database a Space window opens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,53 +41,16 @@ impl Database {
         Self::SqliteFile(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
     }
 
-    /// What its key hashes, and what the registry of open Spaces and a
-    /// close's question name it by: `sqlite:` and the file's path, or
-    /// `postgres:` and the database's identity. It holds no password.
-    #[must_use]
-    pub fn place(&self) -> PathBuf {
-        let mut place = OsString::new();
-        match self {
-            Self::SqliteFile(path) => {
-                place.push("sqlite:");
-                place.push(path.as_os_str());
-            }
-            Self::Postgres(database) => {
-                place.push("postgres:");
-                place.push(&database.identity);
-            }
-        }
-        PathBuf::from(place)
-    }
-
-    /// The key of its origin.
+    /// The key of its origin: the hash of its [`DataSource::spelling`].
     #[must_use]
     pub fn key(&self) -> AggregateKey {
-        AggregateKey::of(&self.place())
+        DataSource::from(self).key()
     }
 
     /// How a dialog names it, with no password.
     #[must_use]
     pub fn named(&self) -> String {
-        match self {
-            Self::SqliteFile(path) => format!("the SQLite file {}", path.display()),
-            Self::Postgres(database) => {
-                format!("the PostgreSQL database {}", database.kept_url())
-            }
-        }
-    }
-
-    /// Its Space window's title when its Meta Space's Title cannot be read:
-    /// the file's name, or the database's.
-    #[must_use]
-    pub fn title(&self) -> String {
-        match self {
-            Self::SqliteFile(path) => path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            ),
-            Self::Postgres(database) => database.database.clone(),
-        }
+        DataSource::from(self).named()
     }
 }
 
@@ -217,6 +180,19 @@ impl PostgresDatabase {
             database,
             connect,
         })
+    }
+
+    /// `user@host:port/database`, each part percent-encoded: what its
+    /// [`DataSource::spelling`] spells after `postgres:`.
+    #[must_use]
+    pub fn identity(&self) -> &str {
+        &self.identity
+    }
+
+    /// The database's name, as the connection resolves it.
+    #[must_use]
+    pub fn database_name(&self) -> &str {
+        &self.database
     }
 
     /// Its URL with no password, as it is shown and kept.

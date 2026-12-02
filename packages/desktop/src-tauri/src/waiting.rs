@@ -12,10 +12,11 @@
 //! waits of windows already closing join it, and their questions go.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
+
+use crate::data_source::DataSource;
 
 /// How long a last write may take before the presenter is asked, counted
 /// from the close, and again from each answer to keep waiting.
@@ -52,10 +53,10 @@ pub enum Choice {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event<T> {
     /// An Aggregate's window was asked to close, and its last write began.
-    CloseRequested { aggregate: T, folder: PathBuf },
+    CloseRequested { aggregate: T, source: DataSource },
     /// The application was asked to quit, and the last write of each Aggregate
     /// in `writing`, open until now, began.
-    QuitRequested { writing: Vec<(T, PathBuf)> },
+    QuitRequested { writing: Vec<(T, DataSource)> },
     /// An Aggregate's last write ended, written or failed.
     WriteFinished(T),
     /// [`ASK_AFTER`] passed since the wait's [`Effect::StartTimer`].
@@ -69,16 +70,19 @@ pub enum Event<T> {
 pub enum Effect<T> {
     /// Answer [`Event::Elapsed`] for the wait after [`ASK_AFTER`].
     StartTimer(WaitId),
-    /// Show the wait's question naming `folders`, each still writing, or
+    /// Show the wait's question naming `sources`, each still writing, or
     /// show it again naming them where it is already showing.
-    Ask { wait: WaitId, folders: Vec<PathBuf> },
+    Ask {
+        wait: WaitId,
+        sources: Vec<DataSource>,
+    },
     /// Take the wait's question away, if it is showing.
     Dismiss(WaitId),
     /// The Aggregate's last write ended: close its window.
     Close(T),
     /// Close each Aggregate's window without waiting for its last write, which
     /// is left to end on its own.
-    Abandon(Vec<(T, PathBuf)>),
+    Abandon(Vec<(T, DataSource)>),
     /// Every Aggregate the quit waited for is written or abandoned: end the
     /// application.
     Exit,
@@ -86,12 +90,12 @@ pub enum Effect<T> {
 
 #[derive(Debug)]
 struct Wait<T> {
-    writing: BTreeMap<T, PathBuf>,
+    writing: BTreeMap<T, DataSource>,
     asking: bool,
 }
 
 impl<T> Wait<T> {
-    fn folders(&self) -> Vec<PathBuf> {
+    fn sources(&self) -> Vec<DataSource> {
         self.writing.values().cloned().collect()
     }
 }
@@ -131,7 +135,7 @@ impl<T: Ord + Clone> Waiting<T> {
     /// Decide what `event` calls for.
     pub fn on(&mut self, event: Event<T>) -> Vec<Effect<T>> {
         match event {
-            Event::CloseRequested { aggregate, folder } => self.close_requested(aggregate, folder),
+            Event::CloseRequested { aggregate, source } => self.close_requested(aggregate, source),
             Event::QuitRequested { writing } => self.quit_requested(writing),
             Event::WriteFinished(aggregate) => self.write_finished(&aggregate),
             Event::Elapsed(id) => self.elapsed(id),
@@ -139,26 +143,26 @@ impl<T: Ord + Clone> Waiting<T> {
         }
     }
 
-    fn close_requested(&mut self, aggregate: T, folder: PathBuf) -> Vec<Effect<T>> {
+    fn close_requested(&mut self, aggregate: T, source: DataSource) -> Vec<Effect<T>> {
         if self.holding(&aggregate).is_some() {
             return Vec::new();
         }
         if let Some(quit) = self.quit.and_then(|id| self.waits.get_mut(&id)) {
-            let _joined = quit.writing.insert(aggregate, folder);
+            let _joined = quit.writing.insert(aggregate, source);
             return Vec::new();
         }
         let id = self.mint();
         let _new = self.waits.insert(
             id,
             Wait {
-                writing: BTreeMap::from([(aggregate, folder)]),
+                writing: BTreeMap::from([(aggregate, source)]),
                 asking: false,
             },
         );
         vec![Effect::StartTimer(id)]
     }
 
-    fn quit_requested(&mut self, writing: Vec<(T, PathBuf)>) -> Vec<Effect<T>> {
+    fn quit_requested(&mut self, writing: Vec<(T, DataSource)>) -> Vec<Effect<T>> {
         let mut effects = Vec::new();
         let id = match self.quit {
             Some(id) => id,
@@ -219,7 +223,7 @@ impl<T: Ord + Clone> Waiting<T> {
         } else if wait.asking {
             effects.push(Effect::Ask {
                 wait: id,
-                folders: wait.folders(),
+                sources: wait.sources(),
             });
         }
         effects
@@ -231,7 +235,7 @@ impl<T: Ord + Clone> Waiting<T> {
                 wait.asking = true;
                 vec![Effect::Ask {
                     wait: id,
-                    folders: wait.folders(),
+                    sources: wait.sources(),
                 }]
             }
             _ => Vec::new(),

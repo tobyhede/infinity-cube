@@ -1,4 +1,4 @@
-//! Which Aggregate directories are open, in which window, and how far each
+//! Which data sources are open, in which window, and how far each
 //! has got: starting its server, open, or closing while the server writes
 //! its last edit. A closing Aggregate keeps how its close began, whether the
 //! presenter gave up waiting for it, and word of when its last write lands,
@@ -9,9 +9,10 @@
 //! tested without starting a process.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use crate::data_source::DataSource;
 
 /// The prefix every Space window's label starts with.
 pub const SPACE_WINDOW_PREFIX: &str = "space-";
@@ -32,7 +33,7 @@ pub struct Registry<S> {
 
 #[derive(Debug)]
 struct Aggregate<S> {
-    directory: PathBuf,
+    source: DataSource,
     state: State<S>,
 }
 
@@ -85,20 +86,20 @@ pub enum ReportIn {
 /// process ends ([`Registry::take_for_exit`]).
 #[derive(Debug)]
 pub struct Exit<S> {
-    /// Every Aggregate still open, by directory, whose server is to be
+    /// Every Aggregate still open, by data source, whose server is to be
     /// stopped.
-    pub open: Vec<(PathBuf, S)>,
+    pub open: Vec<(DataSource, S)>,
     /// Word of the last write of every close under way that the presenter
     /// did not give up on.
     pub writing: Vec<Receiver<()>>,
 }
 
-/// What asking to open a directory came to.
+/// What asking to open a data source came to.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reserved {
-    /// Nothing has the directory: start it in the window with this label.
+    /// Nothing has the data source: start it in the window with this label.
     New(String),
-    /// The window with this label already has the directory, or is starting
+    /// The window with this label already has the data source, or is starting
     /// or closing it.
     Existing(String),
     /// The application is quitting: open nothing more.
@@ -108,9 +109,9 @@ pub enum Reserved {
 /// What a request to close a window came to.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Close<S> {
-    /// The window's Aggregate is open: stop `server`, which serves `directory`,
+    /// The window's Aggregate is open: stop `server`, which serves `source`,
     /// and keep the window until it has stopped.
-    Stop { server: S, directory: PathBuf },
+    Stop { server: S, source: DataSource },
     /// The window's server is already being stopped: keep the window.
     StillClosing,
     /// The window holds no open Aggregate: let it close.
@@ -128,19 +129,20 @@ impl<S> Default for Registry<S> {
 }
 
 impl<S> Registry<S> {
-    /// Claim `directory` for a new Space window, unless a window already has it.
+    /// Claim `source` for a new Space window, unless a window already has
+    /// one equal to it ([`DataSource`]'s equality, by key).
     ///
-    /// `directory` should be canonical, so two spellings of one directory are
-    /// one Aggregate. Once [`Self::take_all`] has been called, nothing more
-    /// is reserved.
-    pub fn reserve(&mut self, directory: &Path) -> Reserved {
+    /// A folder should be canonical ([`DataSource::folder`]), so two
+    /// spellings of one directory are one Aggregate. Once
+    /// [`Self::take_all`] has been called, nothing more is reserved.
+    pub fn reserve(&mut self, source: &DataSource) -> Reserved {
         if self.quitting {
             return Reserved::Quitting;
         }
         if let Some((label, _)) = self
             .aggregates
             .iter()
-            .find(|(_, aggregate)| aggregate.directory == directory)
+            .find(|(_, aggregate)| aggregate.source == *source)
         {
             return Reserved::Existing(label.clone());
         }
@@ -149,7 +151,7 @@ impl<S> Registry<S> {
         self.aggregates.insert(
             label.clone(),
             Aggregate {
-                directory: directory.to_path_buf(),
+                source: source.clone(),
                 state: State::Starting,
             },
         );
@@ -196,7 +198,7 @@ impl<S> Registry<S> {
                 aggregate.state = State::Closing(Closing::by(ClosedBy::Window));
                 Close::Stop {
                     server,
-                    directory: aggregate.directory.clone(),
+                    source: aggregate.source.clone(),
                 }
             }
             closing @ State::Closing(_) => {
@@ -227,7 +229,7 @@ impl<S> Registry<S> {
     }
 
     /// Window `label`'s last write has landed or failed, answering where a
-    /// failure is reported. Its directory stays taken until [`Self::closed`].
+    /// failure is reported. Its data source stays taken until [`Self::closed`].
     pub fn stopped(&mut self, label: &str) -> ReportIn {
         match self.closing_mut(label) {
             Some(closing) => {
@@ -249,7 +251,7 @@ impl<S> Registry<S> {
         }
     }
 
-    /// Window `label`'s server has stopped: its directory may be opened again.
+    /// Window `label`'s server has stopped: its data source may be opened again.
     pub fn closed(&mut self, label: &str) {
         self.aggregates.remove(label);
     }
@@ -277,11 +279,11 @@ impl<S> Registry<S> {
     }
 
     /// Begin closing every open Aggregate, answering each window's label, its
-    /// directory and its server. A quit calls it, and from then on nothing
+    /// data source and its server. A quit calls it, and from then on nothing
     /// opens, so nothing opens that the quit does not wait for. A window close
     /// already under way is reported as the quit's are, since a quit waits
     /// for every write and never for a dialog.
-    pub fn take_all(&mut self) -> Vec<(String, PathBuf, S)> {
+    pub fn take_all(&mut self) -> Vec<(String, DataSource, S)> {
         self.quitting = true;
         let mut taken = Vec::new();
         for (label, aggregate) in &mut self.aggregates {
@@ -294,7 +296,7 @@ impl<S> Registry<S> {
                     State::Closing(Closing::by(ClosedBy::Quit)),
                 )
             {
-                taken.push((label.clone(), aggregate.directory.clone(), server));
+                taken.push((label.clone(), aggregate.source.clone(), server));
             }
         }
         taken
@@ -316,7 +318,7 @@ impl<S> Registry<S> {
         let open = self
             .take_all()
             .into_iter()
-            .map(|(_label, directory, server)| (directory, server))
+            .map(|(_label, source, server)| (source, server))
             .collect();
         Exit { open, writing }
     }
@@ -325,6 +327,12 @@ impl<S> Registry<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    /// The folder at `path`, as the Registry holds it.
+    fn folder(path: &str) -> DataSource {
+        DataSource::Folder(PathBuf::from(path))
+    }
 
     fn label_of(reserved: Reserved) -> String {
         match reserved {
@@ -336,7 +344,7 @@ mod tests {
     /// A registry with `directory` open in a window, served by `server`.
     fn open(directory: &str, server: &'static str) -> (Registry<&'static str>, String) {
         let mut registry = Registry::default();
-        let label = label_of(registry.reserve(Path::new(directory)));
+        let label = label_of(registry.reserve(&folder(directory)));
         assert_eq!(
             registry.opened(&label, server),
             Ok(()),
@@ -352,7 +360,7 @@ mod tests {
         fn opening_it_again_answers_its_window_instead_of_a_new_one() {
             let (mut registry, label) = open("/spaces/rust", "first");
             assert_eq!(
-                registry.reserve(Path::new("/spaces/rust")),
+                registry.reserve(&folder("/spaces/rust")),
                 Reserved::Existing(label),
                 "a directory already open should be focused, not served twice"
             );
@@ -361,7 +369,7 @@ mod tests {
         #[test]
         fn another_directory_opens_in_a_window_of_its_own() {
             let (mut registry, label) = open("/spaces/rust", "first");
-            let other = registry.reserve(Path::new("/spaces/go"));
+            let other = registry.reserve(&folder("/spaces/go"));
             assert!(
                 matches!(&other, Reserved::New(new) if *new != label),
                 "a different directory should get a new window, got {other:?}"
@@ -371,9 +379,9 @@ mod tests {
         #[test]
         fn a_directory_still_starting_is_not_started_twice() {
             let mut registry: Registry<&str> = Registry::default();
-            let label = label_of(registry.reserve(Path::new("/spaces/rust")));
+            let label = label_of(registry.reserve(&folder("/spaces/rust")));
             assert_eq!(
-                registry.reserve(Path::new("/spaces/rust")),
+                registry.reserve(&folder("/spaces/rust")),
                 Reserved::Existing(label),
                 "a directory whose server is starting should not start another"
             );
@@ -390,7 +398,7 @@ mod tests {
                 registry.begin_close(&label),
                 Close::Stop {
                     server: "server",
-                    directory: PathBuf::from("/spaces/rust")
+                    source: folder("/spaces/rust")
                 },
                 "closing an open Aggregate should stop its server"
             );
@@ -412,16 +420,13 @@ mod tests {
             let (mut registry, label) = open("/spaces/rust", "server");
             let _ = registry.begin_close(&label);
             assert_eq!(
-                registry.reserve(Path::new("/spaces/rust")),
+                registry.reserve(&folder("/spaces/rust")),
                 Reserved::Existing(label.clone()),
                 "a directory still being written should not be read by a new server"
             );
             registry.closed(&label);
             assert!(
-                matches!(
-                    registry.reserve(Path::new("/spaces/rust")),
-                    Reserved::New(_)
-                ),
+                matches!(registry.reserve(&folder("/spaces/rust")), Reserved::New(_)),
                 "a closed directory should open again"
             );
         }
@@ -453,7 +458,7 @@ mod tests {
         fn holds_an_aggregate_from_starting_until_it_has_closed() {
             let mut registry: Registry<&str> = Registry::default();
             assert!(registry.is_empty(), "nothing is open at first");
-            let Reserved::New(label) = registry.reserve(Path::new("/spaces/rust")) else {
+            let Reserved::New(label) = registry.reserve(&folder("/spaces/rust")) else {
                 panic!("a new directory should be reserved");
             };
             assert!(!registry.is_empty(), "a starting Aggregate counts");
@@ -530,16 +535,13 @@ mod tests {
             let _ = registry.begin_close(&label);
             let _report = registry.stopped(&label);
             assert_eq!(
-                registry.reserve(Path::new("/spaces/rust")),
+                registry.reserve(&folder("/spaces/rust")),
                 Reserved::Existing(label.clone()),
                 "the directory opens again only once its close has ended"
             );
             registry.closed(&label);
             assert!(
-                matches!(
-                    registry.reserve(Path::new("/spaces/rust")),
-                    Reserved::New(_)
-                ),
+                matches!(registry.reserve(&folder("/spaces/rust")), Reserved::New(_)),
                 "a closed directory should open again"
             );
         }
@@ -552,7 +554,7 @@ mod tests {
         #[test]
         fn it_takes_every_open_server_and_waits_for_every_close_under_way() {
             let (mut registry, closing) = open("/spaces/rust", "first");
-            let second = label_of(registry.reserve(Path::new("/spaces/go")));
+            let second = label_of(registry.reserve(&folder("/spaces/go")));
             registry.opened(&second, "second").unwrap();
             let _ = registry.begin_close(&closing);
             let (landed, written) = channel();
@@ -578,7 +580,7 @@ mod tests {
                 "the signal waited for is the one its stop sends on"
             );
             assert_eq!(
-                registry.reserve(Path::new("/spaces/zig")),
+                registry.reserve(&folder("/spaces/zig")),
                 Reserved::Quitting,
                 "nothing opens once the exit has collected what it waits for"
             );
@@ -662,7 +664,7 @@ mod tests {
         #[test]
         fn quitting_takes_every_open_server() {
             let (mut registry, _) = open("/spaces/rust", "first");
-            let second = label_of(registry.reserve(Path::new("/spaces/go")));
+            let second = label_of(registry.reserve(&folder("/spaces/go")));
             assert_eq!(
                 registry.opened(&second, "second"),
                 Ok(()),
@@ -686,7 +688,7 @@ mod tests {
             let (mut registry, _label) = open("/spaces/rust", "first");
             let _taken = registry.take_all();
             assert_eq!(
-                registry.reserve(Path::new("/spaces/go")),
+                registry.reserve(&folder("/spaces/go")),
                 Reserved::Quitting,
                 "a directory opened once a quit has collected the open Aggregates would not be waited for"
             );
@@ -695,7 +697,7 @@ mod tests {
         #[test]
         fn an_aggregate_still_starting_does_not_open() {
             let mut registry = Registry::default();
-            let label = label_of(registry.reserve(Path::new("/spaces/rust")));
+            let label = label_of(registry.reserve(&folder("/spaces/rust")));
             let _taken = registry.take_all();
             assert_eq!(
                 registry.opened(&label, "late"),
