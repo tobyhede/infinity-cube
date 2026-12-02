@@ -55,6 +55,7 @@ impl DataSource {
     }
 
     /// The data source kept through close, with PostgreSQL credentials omitted.
+    #[must_use]
     pub fn for_registry(&self) -> Self {
         match self {
             Self::Postgres(database) => Self::Postgres(database.for_registry()),

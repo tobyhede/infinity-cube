@@ -178,7 +178,7 @@ mod tests {
         use crate::database::PostgresDatabase;
 
         #[test]
-        fn spells_a_folder_a_sqlite_file_and_a_postgresql_database_as_before() {
+        fn spells_a_folder_a_sqlite_file_and_a_postgresql_database_as_closing_js_reads() {
             let sources = [
                 DataSource::Folder(PathBuf::from("/spaces/rust")),
                 DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
