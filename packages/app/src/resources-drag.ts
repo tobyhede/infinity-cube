@@ -95,11 +95,21 @@ interface PlacementDrop {
   readonly mapId: MapId;
 }
 
-export function completePlacementDrag(
-  last: ResourcesDrag | null,
-  drop: PlacementDrop,
-): ResourcesDrag | null {
-  return drop.kind === 'resource'
-    ? completedResourceDrag(last, drop.id, drop.mapId)
-    : completedSpaceDrag(last, drop.id, drop.mapId);
+export function createPendingDrag() {
+  let pending: ResourcesDrag | null = null;
+  return {
+    start(row: ResourcesDrag): void {
+      pending = row;
+    },
+    cancel: (): void => {
+      pending = null;
+    },
+    take(drop: PlacementDrop): ResourcesDrag | null {
+      const row = pending;
+      pending = null;
+      return drop.kind === 'resource'
+        ? completedResourceDrag(row, drop.id, drop.mapId)
+        : completedSpaceDrag(row, drop.id, drop.mapId);
+    },
+  };
 }

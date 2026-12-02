@@ -65,8 +65,8 @@ const observable = <State,>(initial: State) => {
 };
 
 /** The fixture's drawn Map. */
-const drawnMap = () => {
-  const resolved = derivationSpace().lookup.map(MAP_ID);
+const drawnMap = (mapId: MapId = MAP_ID) => {
+  const resolved = derivationSpace().lookup.map(mapId);
   if (resolved === undefined) throw new Error('The fixture has no drawn Map.');
   return resolved.map;
 };
@@ -288,14 +288,14 @@ describe('useReferenceableSpaces', () => {
 describe('useResourcePlacement', () => {
   const place = (opened: OpenSpace) =>
     renderHook(
-      ({ presenting }: { readonly presenting: boolean }) =>
+      ({ presenting, mapId, replacementEpoch }) =>
         useResourcePlacement(opened, {
-          map: drawnMap(),
+          map: drawnMap(mapId),
           presenting,
-          replacementEpoch: 0,
+          replacementEpoch,
           reportBreak: () => undefined,
         }),
-      { initialProps: { presenting: false } },
+      { initialProps: { presenting: false, mapId: MAP_ID, replacementEpoch: 0 } },
     );
 
   it('adds a Resource at the visible centre and continues in its Title', async () => {
@@ -364,26 +364,59 @@ describe('useResourcePlacement', () => {
     });
   });
 
-  it('settles a drop from the Resources list by placing the dragged Resource', () => {
+  it('places a Resource once when settlement delivers the same drop again', () => {
     const opened = openDerivationSpace();
     const { result } = place(opened);
-    const settle = vi.fn();
+    const drop = () => result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 });
+    const settle = vi.fn().mockImplementationOnce(drop);
+    const complete = vi.spyOn(opened.app.surface.authoring, 'complete');
 
     act(() => result.current.startResourceDrag(OUTSIDE, settle));
-    act(() => result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 }));
+    act(drop);
 
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
     expect(settle).toHaveBeenCalledWith(null);
     expect(placedIds(opened)).toContain(OUTSIDE);
   });
 
-  it('places nothing for a drop no drag started, or one presenting abandoned', () => {
+  it('keeps a later Resource drag when an earlier Space placement answers', async () => {
+    const opened = openDerivationSpace(mintingIds(CREATED));
+    const { result } = place(opened);
+    const spaceAnswer = Promise.withResolvers<string | null>();
+    const settleResource = vi.fn();
+    const anchor = { x: 1, y: 2 };
+
+    act(() => {
+      result.current.startSpaceDrag({ id: TARGET_SPACE, title: 'Target' }, spaceAnswer.resolve);
+      result.current.dropSpace(TARGET_SPACE, anchor);
+      result.current.startResourceDrag(OUTSIDE, settleResource);
+    });
+    await act(async () => {
+      await spaceAnswer.promise;
+    });
+    expect(settleResource).not.toHaveBeenCalled();
+    act(() => {
+      result.current.dropExistingResource(OUTSIDE, anchor);
+      result.current.dropExistingResource(OUTSIDE, anchor);
+    });
+    expect(settleResource).toHaveBeenCalledTimes(1);
+    expect(settleResource).toHaveBeenCalledWith(null);
+    expect(placedIds(opened)).toContain(OUTSIDE);
+  });
+
+  it.each([
+    ['presenting', { presenting: true, mapId: MAP_ID, replacementEpoch: 0 }],
+    ['a Map change', { presenting: false, mapId: OTHER_MAP_ID, replacementEpoch: 0 }],
+    ['replacement', { presenting: false, mapId: MAP_ID, replacementEpoch: 1 }],
+  ] as const)('discards a pending Resource drag on %s', (_reason, changed) => {
     const opened = openDerivationSpace();
     const { result, rerender } = place(opened);
     const settle = vi.fn();
 
-    act(() => result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 }));
     act(() => result.current.startResourceDrag(OUTSIDE, settle));
-    rerender({ presenting: true });
+    rerender(changed);
+    rerender({ presenting: false, mapId: MAP_ID, replacementEpoch: changed.replacementEpoch });
     act(() => result.current.dropExistingResource(OUTSIDE, { x: 1, y: 2 }));
 
     expect(settle).not.toHaveBeenCalled();
