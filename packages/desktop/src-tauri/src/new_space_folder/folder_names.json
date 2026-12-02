@@ -1,0 +1,25 @@
+[
+  { "name": "Untitled Space", "folder": "untitled-space" },
+  { "name": "Untitled Space 2", "folder": "untitled-space-2" },
+  {
+    "name": "A Space with a long descriptive name",
+    "folder": "a-space-with-a-long-descriptive-name"
+  },
+  { "name": "Deck", "folder": "deck" },
+  { "name": "my-space", "folder": "my-space" },
+  { "name": "  Q3/Q4 Review!  ", "folder": "q3-q4-review" },
+  { "name": "a\\b", "folder": "a-b" },
+  { "name": "snake_case__name", "folder": "snake-case-name" },
+  { "name": "Ada's notes", "folder": "adas-notes" },
+  { "name": "Ada’s notes", "folder": "adas-notes" },
+  { "name": "Deck.", "folder": "deck" },
+  { "name": "a<b>c:d\"e|f?g*h", "folder": "a-b-c-d-e-f-g-h" },
+  { "name": "Café Crème", "folder": "café-crème" },
+  { "name": "ΣΟΦΟΣ", "folder": "σοφος" },
+  { "name": "東京 2026", "folder": "東京-2026" },
+  { "name": "con.txt", "folder": "con-txt" },
+  { "name": "", "folder": "" },
+  { "name": "..", "folder": "" },
+  { "name": "/", "folder": "" },
+  { "name": "!!! ???", "folder": "" }
+]

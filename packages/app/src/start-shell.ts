@@ -14,7 +14,7 @@ const newSpaceDefaultsSchema = z.object({
   location: z.string(),
   /** `Untitled Space`, or the first free name after it, in `location`. */
   name: z.string(),
-  /** The platform's path separator, for naming `<location>/<name>`. */
+  /** The platform's path separator, for naming `<location>/<folder name>`. */
   separator: z.string(),
 });
 
@@ -42,15 +42,9 @@ const notCreatedSchema = z.union([
   /** The name breaks one of New Space's rules: shown on Name. */
   z.object({
     of: z.literal('name'),
-    rule: z.enum(['not-a-folder-name', 'reserved', 'trailing-dot-or-space', 'taken-by-a-file']),
+    rule: z.enum(['no-letters-or-digits', 'reserved', 'taken-by-a-file']),
   }),
-  /** The name holds `character`, which Windows forbids: shown on Name. */
-  z.object({
-    of: z.literal('name'),
-    rule: z.literal('forbidden-character'),
-    character: z.string(),
-  }),
-  /** `<location>/<name>` holds something: shown on Name. */
+  /** `<location>/<folder name>` holds something: shown on Name. */
   z.object({ of: z.literal('folder') }),
   /** Fixed by choosing another Location: shown on Location. */
   z.object({
@@ -74,7 +68,7 @@ export interface StartShell {
   /** The platform's folder chooser for Location; `null` when cancelled. */
   browse(location: string): Promise<NewSpaceDefaults | null>;
   /**
-   * Write `<location>/<name>` and open it, answering `null` once its window
+   * Write `<location>/<folder name>` and open it, answering `null` once its window
    * has opened (the shell then closes this one), or why not.
    */
   createSpace(location: string, name: string): Promise<NotCreated | null>;
