@@ -586,6 +586,7 @@ function editorRect(resource: Locator) {
 }
 
 test('a new edit measures the saved source and keeps that size while typing', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   const seeded = await seedEditorMap(page, 'Source dimensions', { width: 700, height: 350 });
   await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
   await expect(selectedCanvas(page)).toContainText('Source dimensions');
@@ -597,9 +598,10 @@ test('a new edit measures the saved source and keeps that size while typing', as
     await expect(textbox).toBeFocused();
   };
   await edit();
-  await expect.poll(async () => (await editorRect(resource)).width).toBeLessThan(700);
+  await expect.poll(() => editorRect(resource)).toEqual({ width: 480, height: 300 });
   const short = await editorRect(resource);
-  await textbox.fill('A longer line of Markdown source for the editor to lay out.\n'.repeat(4));
+  const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
+  await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
   expect(await editorRect(resource)).toEqual(short);
   await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(textbox).toHaveCount(0);
@@ -719,7 +721,7 @@ for (const open of [true, false]) {
     await edit();
     await expect.poll(rect).toEqual(measured);
 
-    // A resize while editing writes the Edit size, and leaves the size alone.
+    // A resize can go below the automatic suggestion without changing the Display size.
     await selectResource(resource);
     const handle = await boxOf(
       resource.locator('.react-flow__resize-control.handle.bottom.right'),
@@ -727,7 +729,7 @@ for (const open of [true, false]) {
     );
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width / 2 + 120, handle.y + handle.height / 2 + 90, {
+    await page.mouse.move(handle.x + handle.width / 2 - 120, handle.y + handle.height / 2 - 90, {
       steps: 5,
     });
     await page.mouse.up();
@@ -736,8 +738,8 @@ for (const open of [true, false]) {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
     const edited = await rect();
-    expect(edited.width).toBeGreaterThan(measured.width);
-    expect(edited.height).toBeGreaterThan(measured.height);
+    expect(edited.width).toBeLessThan(480);
+    expect(edited.height).toBeLessThan(300);
     await expect(source).toBeVisible();
     expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
 
