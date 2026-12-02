@@ -10,8 +10,11 @@
 //! when their keys are, so a PostgreSQL database reached with another
 //! password is the same data source. A folder's origin is keyed by its path
 //! alone, as the `address` test
-//! `is_the_first_half_of_the_sha256_of_its_folder_path` verifies. Neither
-//! database prefix can begin a canonical folder path.
+//! `is_the_first_half_of_the_sha256_of_its_folder_path` verifies. A folder
+//! made by [`DataSource::folder`] is spelled by an absolute path, which
+//! neither database prefix can begin, as the test
+//! `a_relative_path_that_does_not_resolve_never_shares_a_sqlite_files_key`
+//! verifies.
 
 use std::ffi::{OsStr, OsString};
 use std::hash::{Hash, Hasher};
@@ -40,15 +43,15 @@ pub enum DataSource {
 impl DataSource {
     /// The folder at `path`, by its canonical path when it resolves, so two
     /// spellings of one directory are one data source; a path that cannot
-    /// be resolved is kept as given, for the run to refuse.
+    /// be resolved is kept as given, made absolute, for the run to refuse.
     #[must_use]
     pub fn folder(path: &Path) -> Self {
         Self::Folder(canonical(path))
     }
 
     /// The SQLite file at `path`, by its canonical path when it resolves; a
-    /// path that cannot be resolved is kept as given, for its open to
-    /// refuse.
+    /// path that cannot be resolved is kept as given, made absolute, for
+    /// its open to refuse.
     #[must_use]
     pub fn sqlite_file(path: &Path) -> Self {
         Self::SqliteFile(canonical(path))
@@ -113,9 +116,12 @@ impl DataSource {
     }
 }
 
-/// `path`'s canonical path, or `path` as given when it does not resolve.
+/// `path`'s canonical path, or, when it does not resolve, `path` as given
+/// made absolute against the working directory without touching the file
+/// system, or as given when even that fails.
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    std::fs::canonicalize(path)
+        .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
 }
 
 /// `text` with its first letter in upper case, to begin a sentence with

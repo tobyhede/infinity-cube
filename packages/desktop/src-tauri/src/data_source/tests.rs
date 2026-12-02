@@ -58,9 +58,23 @@ mod given_a_folder {
     }
 
     #[test]
-    fn a_path_that_does_not_resolve_is_kept_as_given() {
+    fn an_absolute_path_that_does_not_resolve_is_kept_as_given() {
         let missing = Path::new("/no/such/space/here");
         assert_eq!(DataSource::folder(missing).spelling(), missing);
+    }
+
+    #[test]
+    fn a_relative_path_that_does_not_resolve_never_shares_a_sqlite_files_key() {
+        let missing = DataSource::folder(Path::new("sqlite:/spaces/cube.db"));
+        let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
+        assert!(
+            missing.spelling().is_absolute(),
+            "{missing:?} is made absolute, so it cannot begin with a database prefix"
+        );
+        assert_ne!(
+            missing, file,
+            "a missing folder is not the open SQLite file"
+        );
     }
 
     #[test]
