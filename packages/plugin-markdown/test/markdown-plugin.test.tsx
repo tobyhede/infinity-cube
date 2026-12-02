@@ -99,7 +99,7 @@ describe('the Markdown plugin’s view', () => {
   it.each([
     { text: '', width: 100, height: 50, expected: { width: 480, height: 300 } },
     { text: 'Short', width: 560, height: 50, expected: { width: 560, height: 300 } },
-    { text: 'Tall', width: 100, height: 360, expected: { width: 480, height: 360 } },
+    { text: 'Tall', width: 100, height: 360, expected: { width: 480, height: 400 } },
   ])(
     'floors the automatic editor suggestion per axis for "$text"',
     async ({ text, width, height, expected }) => {
@@ -114,6 +114,9 @@ describe('the Markdown plugin’s view', () => {
           title: 'Notes',
           grants: editable,
           assets: reading({ [TEXT_REF]: text }),
+        });
+        Object.defineProperty(screen.getByTestId('plugin-title').parentElement, 'scrollHeight', {
+          value: 40,
         });
         fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
         await screen.findByRole('textbox');
