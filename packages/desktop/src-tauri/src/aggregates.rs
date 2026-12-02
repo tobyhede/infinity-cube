@@ -132,9 +132,13 @@ impl<S> Registry<S> {
     /// Claim `source` for a new Space window, unless a window already has
     /// one equal to it ([`DataSource`]'s equality, by key).
     ///
-    /// Resolved paths deduplicate by canonical spelling. An unresolved path
-    /// reserves its exact spelling, including repeated or trailing separators. Once
-    /// [`Self::take_all`] has been called, nothing more is reserved.
+    /// Keys compare exact spellings, so two spellings of one path are one
+    /// data source only when they arrive as one: a path resolved through
+    /// [`crate::data_source::canonical_path`] (held by its test
+    /// `two_spellings_of_one_directory_are_one_data_source`), and an
+    /// unresolved path by its exact spelling, including repeated or
+    /// trailing separators. Once [`Self::take_all`] has been called, nothing
+    /// more is reserved.
     pub fn reserve(&mut self, source: &DataSource) -> Reserved {
         if self.quitting {
             return Reserved::Quitting;

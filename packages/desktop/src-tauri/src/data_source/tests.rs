@@ -28,10 +28,11 @@ mod given_a_folder {
     fn is_spelled_and_keyed_by_its_path_alone() {
         let folder = DataSource::Folder(PathBuf::from("/spaces/rust"));
         assert_eq!(folder.spelling(), PathBuf::from("/spaces/rust"));
+        // `printf '/spaces/rust' | shasum -a 256 | cut -c1-32`
         assert_eq!(
-            folder.key(),
-            AggregateKey::of(Path::new("/spaces/rust")),
-            "a folder's origin is keyed by its path, as before data sources"
+            folder.key().as_str(),
+            "b9cf8013ab0bb83fffb617cada9319eb",
+            "a folder's origin is keyed by its path, with no prefix"
         );
     }
 
@@ -91,7 +92,7 @@ mod given_a_sqlite_file {
     }
 
     #[test]
-    fn is_named_and_titled_as_its_database_was() {
+    fn is_named_by_kind_and_path_and_titled_by_its_name() {
         let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
         assert_eq!(file.named(), "the SQLite file /spaces/cube.db");
         assert_eq!(file.untitled(), "cube.db");
@@ -150,7 +151,7 @@ mod given_a_postgresql_database {
     }
 
     #[test]
-    fn is_named_and_titled_as_its_database_was() {
+    fn is_named_by_its_url_and_titled_by_its_database_name() {
         let database = postgres("postgres://cube@db.example.com:5433/cube", "");
         assert_eq!(
             database.named(),

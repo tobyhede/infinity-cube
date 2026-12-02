@@ -670,3 +670,44 @@ fn main() {
         _ => {}
     });
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test fails by panicking")]
+
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::database::PostgresDatabase;
+
+    #[test]
+    fn names_a_folder_by_its_path() {
+        let folder = DataSource::Folder(PathBuf::from("/spaces/rust"));
+        assert_eq!(
+            unwritten_message(&folder, "disk full"),
+            "The last edit to /spaces/rust may not be on disk: disk full."
+        );
+    }
+
+    #[test]
+    fn names_a_sqlite_file_as_a_dialog_does() {
+        let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
+        assert_eq!(
+            unwritten_message(&file, "disk full"),
+            "The last edit to the SQLite file /spaces/cube.db may not be on disk: disk full."
+        );
+    }
+
+    #[test]
+    fn names_a_postgresql_database_by_its_url_with_no_password() {
+        let database = DataSource::Postgres(
+            PostgresDatabase::from_form("postgres://cube:secret@db.example.com/cube", "").unwrap(),
+        );
+        assert_eq!(
+            unwritten_message(&database, "connection lost"),
+            "The last edit to the PostgreSQL database postgres://cube@db.example.com/cube \
+             may not be on disk: connection lost.",
+            "the URL a dialog shows, never the password"
+        );
+    }
+}

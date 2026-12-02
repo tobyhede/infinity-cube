@@ -157,7 +157,9 @@ impl PostgresDatabase {
                 NotConnected::Invalid("it names no host to take a password for".to_owned())
             })?;
         }
-        let connect = DatabaseUrl::parse(Some(parsed.as_str())).map_err(|_| NotConnected::Blank)?;
+        let connect = DatabaseUrl::parse(Some(parsed.as_str())).map_err(|_| {
+            NotConnected::Invalid("it could not be read back once its password was set".to_owned())
+        })?;
         let options = host::postgres_connect_options(connect.as_str(), None).map_err(|error| {
             NotConnected::Invalid(error.to_string().replacen("DATABASE_URL", "the URL", 1))
         })?;
@@ -175,8 +177,11 @@ impl PostgresDatabase {
             encoded(&database)
         );
         Ok(Self {
-            kept: DatabaseUrl::parse(Some(without_password(&parsed).as_str()))
-                .map_err(|_| NotConnected::Blank)?,
+            kept: DatabaseUrl::parse(Some(without_password(&parsed).as_str())).map_err(|_| {
+                NotConnected::Invalid(
+                    "it could not be read back once its password was dropped".to_owned(),
+                )
+            })?,
             identity,
             database,
             connect,
@@ -203,6 +208,7 @@ impl PostgresDatabase {
     }
 
     /// The URL kept for a window and its close carries no connection password.
+    #[must_use]
     pub fn for_registry(&self) -> Self {
         Self {
             kept: self.kept.clone(),

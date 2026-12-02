@@ -25,7 +25,7 @@ _Avoid_: talk window, Aggregate window; Opening as the name of a folder's open, 
 
 **Data source**:
 Where an Aggregate is read from: an Aggregate directory, a SQLite file, a PostgreSQL database, a GitHub location, or memory. A Space window opens on one. Never shown to a person, who reads folder, SQLite file, PostgreSQL database or GitHub location.
-_Avoid_: Source (what the directory reader reads an Aggregate directory's files from), place, store, backend, kind, location; Repository for the data source rather than what one holds.
+_Avoid_: Source (what the directory reader reads an Aggregate directory's files from), place, store, backend, kind; location as the name of the data source itself (a GitHub location is one kind); Repository for the data source rather than what one holds.
 
 **Start window**:
 The desktop application's window for creating a Space, opening a folder or a SQLite file, connecting to a PostgreSQL database, or reopening a recent Space. See [desktop shell requirements](docs/requirements/storage.md#the-desktop-shell) for when it appears.
