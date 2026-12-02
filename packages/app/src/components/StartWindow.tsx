@@ -45,7 +45,7 @@ import type { RecentSpace } from '../start-shell';
 /**
  * The desktop application's Start window (Storage ST-131, UI-111), drawn
  * from what it is handed: the start screen (New Space, Open Folder…, Open
- * SQLite File…, Connect PostgreSQL… and Recent Spaces), the New
+ * SQLite File…, Connect PostgreSQL Database… and Recent Spaces), the New
  * Space form, the PostgreSQL form (ADR 0181), and the one status shown while
  * a new Space opens. `StartPage` holds its state and asks the shell.
  */
@@ -72,7 +72,7 @@ export interface StartWindowProps {
   readonly onNewSpace: () => void;
   readonly onOpenFolder: () => void;
   readonly onOpenSqliteFile: () => void;
-  /** Connect PostgreSQL…: shows the PostgreSQL form. */
+  /** Connect PostgreSQL Database…: shows the PostgreSQL form. */
   readonly onShowPostgres: () => void;
   readonly onPostgresChange: (next: Pick<PostgresForm, 'url' | 'password'>) => void;
   readonly onConnect: () => void;
@@ -133,7 +133,7 @@ function StartScreenView({
   const hintId = useId();
   return (
     <>
-      <aside className="flex w-64 shrink-0 flex-col gap-6 bg-secondary p-6">
+      <aside className="flex w-80 shrink-0 flex-col gap-6 bg-secondary p-6">
         <div className="flex flex-col gap-2">
           <span aria-hidden="true" className="text-muted-foreground">
             <SpaceIcon size={28} />
@@ -158,7 +158,7 @@ function StartScreenView({
           </Button>
           <Button variant="secondary" className="justify-start gap-2" onClick={onShowPostgres}>
             <DatabaseIcon />
-            Connect PostgreSQL…
+            Connect PostgreSQL Database…
           </Button>
         </div>
       </aside>
@@ -544,8 +544,8 @@ function PostgresScreen({
             onChange={(event) => onChange({ url: form.url, password: event.target.value })}
           />
           <FieldDescription id={passwordHelpId}>
-            Password is session-scoped and not permanently saved. Leave blank to use URL, PGPASSWORD,
-            or PostgreSQL password file.
+            Password is session-scoped and not permanently saved. Leave blank to use URL,
+            PGPASSWORD, or PostgreSQL password file.
           </FieldDescription>
         </Field>
       </FieldGroup>

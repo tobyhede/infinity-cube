@@ -90,7 +90,7 @@ impl Command {
             Self::NewSpace => "New Space…",
             Self::Open => "Open…",
             Self::OpenSqliteFile => "Open SQLite File…",
-            Self::ConnectPostgres => "Connect to PostgreSQL Database…",
+            Self::ConnectPostgres => "Connect PostgreSQL Database…",
             Self::CloseWindow => "Close Window",
             Self::Quit => "Quit InfinityCube",
             Self::FullScreen => "Toggle Full Screen",

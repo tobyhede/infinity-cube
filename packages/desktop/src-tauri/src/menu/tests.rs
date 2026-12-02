@@ -83,7 +83,7 @@ fn file_offers_a_sqlite_file_and_a_postgresql_database_after_open() {
     assert_eq!(Command::OpenSqliteFile.label(), "Open SQLite File…");
     assert_eq!(
         Command::ConnectPostgres.label(),
-        "Connect to PostgreSQL Database…"
+        "Connect PostgreSQL Database…"
     );
     assert_eq!(Command::OpenSqliteFile.accelerator(), None);
     assert_eq!(Command::ConnectPostgres.accelerator(), None);

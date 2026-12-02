@@ -579,7 +579,7 @@ describe('Connect to a PostgreSQL database', () => {
 
   async function openForm(shell: StartShell): Promise<void> {
     render(<StartPage shell={shell} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL Database…' }));
     await screen.findByRole('form', { name: 'Connect to a PostgreSQL Database' });
   }
 
@@ -588,7 +588,9 @@ describe('Connect to a PostgreSQL database', () => {
 
     expect(document.activeElement).toBe(urlField());
     expect(passwordField()).toHaveProperty('type', 'password');
-    expect(screen.getByText(/Password is session-scoped and not permanently saved/u, { exact: false })).toBeTruthy();
+    expect(
+      screen.getByText(/Password is session-scoped and not permanently saved/u, { exact: false }),
+    ).toBeTruthy();
   });
 
   it('hands the shell the URL and the password, and shows one status while it connects', async () => {
@@ -652,13 +654,13 @@ describe('Connect to a PostgreSQL database', () => {
     await openForm(fakeShell().shell);
 
     fireEvent.keyDown(urlField(), { key: 'Escape' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL Database…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     expect(await screen.findByRole('button', { name: 'New Space' })).toBeTruthy();
   });
 
-  it('opens on the form File › Connect to PostgreSQL Database… asks for, where Cancel closes the window', async () => {
+  it('opens on the form File › Connect PostgreSQL Database… asks for, where Cancel closes the window', async () => {
     window.history.replaceState(null, '', '/start.html#postgres');
     const { shell, asked } = fakeShell();
     render(<StartPage shell={shell} />);
