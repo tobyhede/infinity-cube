@@ -253,7 +253,7 @@ test(
     await page.goto(story('anything-else'));
     await expectNotice(
       page,
-      /The Space couldn’t be created\. Try again, or choose another name or location\./u,
+      /The Space couldn’t be created\. Try again, or choose another name or path\./u,
       'Input/output error (os error 5)',
     );
   },
