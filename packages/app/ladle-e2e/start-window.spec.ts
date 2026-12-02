@@ -19,14 +19,8 @@ test(
     const name = page.getByRole('textbox', { name: 'Name' });
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Untitled Space');
-    await expect(page.getByRole('textbox', { name: 'Location' })).toHaveAttribute('readonly', '');
-    await expect(page.getByText('/Users/ada/Documents/Untitled Space')).toBeVisible();
-
-    await name.fill('A Space with a long descriptive name');
-    const folder = page.getByText('Creates the folder', { exact: false });
-    await folder.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => folder.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    await expect(page.getByRole('textbox', { name: 'Path' })).toHaveAttribute('readonly', '');
+    await expect(page.getByText('/Untitled Space', { exact: false })).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'New Space' })).toBeVisible();
@@ -89,7 +83,7 @@ test(
 
     await name.fill('Q3 review');
     await expect(name).toHaveAttribute('aria-invalid', 'false');
-    await expect(page.getByText('/Users/ada/Documents/Q3 review')).toBeVisible();
+    await expect(page.getByText('/Q3 review')).toBeVisible();
   },
 );
 
@@ -100,7 +94,7 @@ test(
     await page.goto(story('first-launch'));
     await page.getByRole('button', { name: 'New Space' }).click();
     await page.getByRole('button', { name: 'Browse…' }).click();
-    const location = page.getByRole('textbox', { name: 'Location' });
+    const location = page.getByRole('textbox', { name: 'Path' });
     await expect(location).toHaveValue('/Users/ada/Desktop');
     await page.getByRole('textbox', { name: 'Name' }).fill('Disk full');
 
@@ -154,11 +148,11 @@ test(
 /** A cause on Location: the field invalid and described by it, Browse… too and focused, Details closed. */
 async function expectOnLocation(page: Page, sentence: RegExp, detail: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Browse…' })).toBeFocused();
-  const location = page.getByRole('textbox', { name: 'Location' });
+  const location = page.getByRole('textbox', { name: 'Path' });
   await expect(location).toHaveAttribute('aria-invalid', 'true');
   await expect(location).toHaveAccessibleDescription(sentence);
   await expect(page.getByRole('button', { name: 'Browse…' })).toHaveAccessibleDescription(sentence);
-  await expect(page.getByText(/Creates the folder/u)).toHaveCount(0);
+  await expect(page.getByText(/Creates /u)).toHaveCount(0);
   const details = page.getByRole('button', { name: 'Details' });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await details.click();
@@ -214,7 +208,7 @@ async function expectNotice(page: Page, sentence: RegExp, detail: string): Promi
     'aria-invalid',
     'false',
   );
-  await expect(page.getByRole('textbox', { name: 'Location' })).toHaveAttribute(
+  await expect(page.getByRole('textbox', { name: 'Path' })).toHaveAttribute(
     'aria-invalid',
     'false',
   );

@@ -38,7 +38,7 @@ import {
   SqliteFileIcon,
   StatusBusy,
 } from '@project/ui';
-import { newSpaceFolder, type NewSpaceForm } from './start-form';
+import type { NewSpaceForm } from './start-form';
 import { describeNotCreated } from '../start-refusal';
 import type { RecentSpace } from '../start-shell';
 
@@ -366,7 +366,7 @@ function NewSpaceScreen({
           New Space
         </h1>
         <p className="text-chrome-xs text-muted-foreground">
-          Name your Space and choose where to keep it. You can rename it later.
+          Choose a name and path for your Space.
         </p>
       </div>
       <FieldGroup>
@@ -385,7 +385,7 @@ function NewSpaceScreen({
           {onName === null ? null : <FieldError id={nameErrorId}>{onName.sentence}</FieldError>}
         </Field>
         <Field data-invalid={onLocation !== null}>
-          <FieldLabel htmlFor={locationId}>Location</FieldLabel>
+          <FieldLabel htmlFor={locationId}>Path</FieldLabel>
           <InputGroup>
             <InputGroupInput
               id={locationId}
@@ -410,19 +410,15 @@ function NewSpaceScreen({
             </InputGroupAddon>
           </InputGroup>
           {onLocation === null ? (
-            <FieldDescription
-              id={folderId}
-              className="overflow-x-auto text-ellipsis whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              tabIndex={onName === null ? 0 : undefined}
-              title={onName === null ? newSpaceFolder(form) : undefined}
-            >
+            <FieldDescription id={folderId}>
               {onName !== null ? (
                 'Choose a name to see the folder it creates.'
               ) : (
                 <>
-                  Creates the folder{' '}
-                  <span className="font-medium text-foreground">
-                    {newSpaceFolder(form)}
+                  Creates{' '}
+                  <span className="font-medium break-all text-foreground">
+                    {form.separator}
+                    {form.name}
                   </span>
                 </>
               )}
@@ -519,7 +515,7 @@ function PostgresScreen({
           Connect to a PostgreSQL Database
         </h1>
         <p className="text-chrome-xs text-muted-foreground">
-          Open a Space kept in a PostgreSQL database that has been migrated for InfinityCube.
+          Enter the URL and password for your PostgreSQL database.
         </p>
       </div>
       <FieldGroup>
@@ -548,8 +544,8 @@ function PostgresScreen({
             onChange={(event) => onChange({ url: form.url, password: event.target.value })}
           />
           <FieldDescription id={passwordHelpId}>
-            InfinityCube keeps the URL without its password. Leave Password empty to use PGPASSWORD
-            or your password file.
+            Password is session-scoped and not permanently saved. Leave blank to use URL, PGPASSWORD,
+            or PostgreSQL password file.
           </FieldDescription>
         </Field>
       </FieldGroup>

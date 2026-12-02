@@ -106,14 +106,14 @@ export function describeNotCreated(
       );
     case 'no-permission':
       return onLocation(
-        `You can’t create folders in ${location}. Choose another location.`,
+        `You can’t create folders in ${location}. Choose another path.`,
         notCreated.detail,
       );
     case 'read-only':
-      return onLocation(`${location} is read-only. Choose another location.`, notCreated.detail);
+      return onLocation(`${location} is read-only. Choose another path.`, notCreated.detail);
     case 'location-gone':
       return onLocation(
-        `${location} can’t be found. It may have been moved, or its disk removed. Choose another location.`,
+        `${location} can’t be found. It may have been moved, or its disk removed. Choose another path.`,
         notCreated.detail,
       );
     case 'disk-full':
@@ -126,8 +126,8 @@ export function describeNotCreated(
     case 'failed':
       return notice(
         notCreated.kept
-          ? `The Space couldn’t be finished. Part of it is in the folder “${attempt.name}”. Choose another name or location.`
-          : 'The Space couldn’t be created. Try again, or choose another name or location.',
+          ? `The Space couldn’t be finished. Part of it is in the folder “${attempt.name}”. Choose another name or path.`
+          : 'The Space couldn’t be created. Try again, or choose another name or path.',
         notCreated.detail,
       );
     case 'not-opened':
