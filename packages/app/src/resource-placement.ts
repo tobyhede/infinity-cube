@@ -32,7 +32,7 @@ import {
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import { RESOURCE_HEIGHT, RESOURCE_WIDTH } from './resource';
 import {
-  completePlacementDrag,
+  createPendingDrag,
   type ResourcesDrag,
   type ResourcesPopoverSpace,
   type SettlePlacement,
@@ -316,34 +316,32 @@ export function useResourcePlacement(
     [authoring, adapter, continuation],
   );
 
-  const resourcesDrag = useRef<ResourcesDrag | null>(null);
+  // Keep one pending drag per drawing so a render between drag start and drop preserves the row.
+  const [resourcesDrag] = useState(createPendingDrag);
   useEffect(() => {
-    resourcesDrag.current = null;
-  }, [mapId, presenting, replacementEpoch]);
+    resourcesDrag.cancel();
+  }, [resourcesDrag, mapId, presenting, replacementEpoch]);
 
   const startResourceDrag = useCallback(
     (resourceId: ResourceId, settle: SettleResource) => {
-      resourcesDrag.current = { kind: 'resource', resourceId, mapId, settle };
+      resourcesDrag.start({ kind: 'resource', resourceId, mapId, settle });
     },
-    [mapId],
+    [resourcesDrag, mapId],
   );
   const startSpaceDrag = useCallback(
     (space: ResourcesPopoverSpace, settle: SettlePlacement) => {
-      resourcesDrag.current = { kind: 'space', space, mapId, settle };
+      resourcesDrag.start({ kind: 'space', space, mapId, settle });
     },
-    [mapId],
+    [resourcesDrag, mapId],
   );
-  const endDrag = useCallback(() => {
-    resourcesDrag.current = null;
-  }, []);
+  const endDrag = resourcesDrag.cancel;
 
   const drop = useCallback(
     (kind: ResourcesDrag['kind'], id: UUID, anchor: MapPosition): void => {
-      const completed = completePlacementDrag(resourcesDrag.current, { kind, id, mapId });
-      resourcesDrag.current = null;
+      const completed = resourcesDrag.take({ kind, id, mapId });
       settlePlacementDrop(completed, anchor, addExistingResource, addSpaceResourceFor);
     },
-    [addExistingResource, addSpaceResourceFor, mapId],
+    [resourcesDrag, addExistingResource, addSpaceResourceFor, mapId],
   );
   const dropExistingResource = useCallback(
     (resourceId: ResourceId, anchor: MapPosition) => drop('resource', resourceId, anchor),
