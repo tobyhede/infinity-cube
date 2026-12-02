@@ -39,6 +39,7 @@ import {
   StatusBusy,
 } from '@project/ui';
 import type { NewSpaceForm } from './start-form';
+import { firstPostgresField } from './start-recent';
 import { spaceFolderName } from '../space-folder-name';
 import { describeNotCreated } from '../start-refusal';
 import type { RecentSpace } from '../start-shell';
@@ -495,10 +496,9 @@ function PostgresScreen({
   const passwordHelpId = useId();
   const urlInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
-  // Opened on a recent database's URL, the password is what is left to type.
-  const opensOnUrl = useRef(form.url !== '');
+  const firstField = useRef(firstPostgresField(form));
   useEffect(() => {
-    (opensOnUrl.current ? passwordInput : urlInput).current?.focus();
+    ({ url: urlInput, password: passwordInput })[firstField.current].current?.focus();
   }, []);
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();

@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PostgresForm, StartScreen } from '../src/components/StartWindow';
+import {
+  NEEDS_PASSWORD,
+  applyOpened,
+  firstPostgresField,
+  placeOf,
+  screenAfterOpening,
+  withoutRecent,
+  type Loaded,
+} from '../src/components/start-recent';
+import type { RecentSpace } from '../src/start-shell';
+
+const database: RecentSpace = {
+  kind: 'postgres',
+  title: 'Deck',
+  folder: 'postgres://ada@db.example/deck',
+};
+const folder: RecentSpace = { kind: 'folder', title: 'Deck', folder: '/home/ada/Deck' };
+const sqlite: RecentSpace = { kind: 'sqlite', title: 'Deck', folder: '/home/ada/Deck' };
+
+const form = (url: string): PostgresForm => ({
+  url,
+  password: '',
+  refusal: null,
+  connecting: false,
+});
+
+describe('the Start window’s decisions about Recent', () => {
+  it('names a recent Space by its kind and where it is', () => {
+    expect(placeOf(database)).toEqual({ kind: 'postgres', folder: database.folder });
+  });
+
+  it('asks for the password of a database the shell found none for, on its URL', () => {
+    expect(
+      screenAfterOpening({ screen: 'start' }, { of: 'needs-password', url: database.folder }),
+    ).toEqual({
+      screen: 'postgres',
+      form: { url: database.folder, password: '', refusal: NEEDS_PASSWORD, connecting: false },
+    });
+  });
+
+  it('keeps the screen when the shell opened the Space', () => {
+    const start: StartScreen = { screen: 'start' };
+
+    expect(screenAfterOpening(start, null)).toBe(start);
+  });
+
+  it('keeps a screen the person has moved on to before the shell answered', () => {
+    const postgres: StartScreen = { screen: 'postgres', form: form('') };
+
+    expect(screenAfterOpening(postgres, { of: 'needs-password', url: database.folder })).toBe(
+      postgres,
+    );
+  });
+
+  it('draws nothing new for a Space the shell opened', () => {
+    const setView = vi.fn();
+
+    applyOpened(null, setView);
+
+    expect(setView).not.toHaveBeenCalled();
+  });
+
+  it('draws the password form from the screen shown when the shell asks for one', () => {
+    let screen: StartScreen = { screen: 'start' };
+
+    applyOpened({ of: 'needs-password', url: database.folder }, (update) => {
+      screen = update(screen);
+    });
+
+    expect(screen).toEqual(
+      screenAfterOpening({ screen: 'start' }, { of: 'needs-password', url: database.folder }),
+    );
+  });
+
+  it('removes only the Space of that kind at that place', () => {
+    const loaded: Loaded = { state: 'ready', recents: [folder, sqlite, database] };
+
+    expect(withoutRecent(loaded, placeOf(folder))).toEqual({
+      state: 'ready',
+      recents: [sqlite, database],
+    });
+  });
+
+  it('removes nothing before Recent has loaded', () => {
+    const loading: Loaded = { state: 'loading' };
+    const failed: Loaded = { state: 'failed', reason: 'gone' };
+
+    expect(withoutRecent(loading, placeOf(folder))).toBe(loading);
+    expect(withoutRecent(failed, placeOf(folder))).toBe(failed);
+  });
+
+  it('focuses the URL on an empty form and the password on a recent database’s URL', () => {
+    expect(firstPostgresField(form(''))).toBe('url');
+    expect(firstPostgresField(form(database.folder))).toBe('password');
+  });
+});

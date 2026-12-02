@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
+import { applyOpened, placeOf, withoutRecent, type Loaded } from './start-recent';
 import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
 /**
@@ -26,14 +27,6 @@ export const POSTGRES_FRAGMENT = '#postgres';
 
 const EMPTY_POSTGRES: PostgresForm = { url: '', password: '', refusal: null, connecting: false };
 
-/** Why the PostgreSQL form opened on a recent database's URL. */
-export const NEEDS_PASSWORD = 'This database needs its password. Enter it to connect.';
-
-const placeOf = ({ kind, folder }: RecentSpace): RecentPlace => ({ kind, folder });
-
-const samePlace = (recent: RecentSpace, place: RecentPlace): boolean =>
-  recent.kind === place.kind && recent.folder === place.folder;
-
 const formFrom = (defaults: NewSpaceDefaults): NewSpaceForm => ({
   ...defaults,
   notCreated: null,
@@ -49,11 +42,6 @@ const forgetFragment = (): void => {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 };
-
-type Loaded =
-  | { readonly state: 'loading' }
-  | { readonly state: 'failed'; readonly reason: string }
-  | { readonly state: 'ready'; readonly recents: readonly RecentSpace[] };
 
 export function StartPage({ shell }: { readonly shell: StartShell }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
@@ -187,27 +175,13 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   };
 
   const openRecent = (place: RecentPlace): void => {
-    void shell.openRecent(place).then((opened) => {
-      if (opened === null) return;
-      setView((current) =>
-        current.screen === 'start'
-          ? {
-              screen: 'postgres',
-              form: { ...EMPTY_POSTGRES, url: opened.url, refusal: NEEDS_PASSWORD },
-            }
-          : current,
-      );
-    });
+    void shell.openRecent(place).then((opened) => applyOpened(opened, setView));
   };
 
   const removeRecent = (recent: RecentSpace): void => {
     const place = placeOf(recent);
     shell.removeRecent(place);
-    setLoaded((current) =>
-      current.state === 'ready'
-        ? { state: 'ready', recents: current.recents.filter((kept) => !samePlace(kept, place)) }
-        : current,
-    );
+    setLoaded((current) => withoutRecent(current, place));
   };
 
   const create = (): void => {
