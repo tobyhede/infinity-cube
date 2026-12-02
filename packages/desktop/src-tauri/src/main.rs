@@ -1,9 +1,10 @@
 //! The InfinityCube desktop application (ADR 0155).
 //!
-//! A directory named on the command line opens at once; with none named, or
-//! none that opens, the Start window shows ([`launch`], [`start`]), which
-//! offers New Space, Open Folder… and the recent Spaces, and File › Open…
-//! asks for another folder. A folder holding no Space is offered a new one
+//! A directory named on the command line opens at once, alone; with none
+//! named, the Spaces open when the last quit began reopen ([`recent`]); with
+//! none of those, or none that opens, the Start window shows ([`launch`],
+//! [`start`]), which offers New Space, Open Folder… and the recent Spaces,
+//! and File › Open… asks for another folder. A folder holding no Space is offered a new one
 //! ([`new_space`]). Every window is the Start window, a Space's, a window a
 //! Space's page opened, or a close's question. Each directory opens in a
 //! window of its own, served by a run of the Rust host of its own, in this
@@ -30,6 +31,7 @@ mod new_space_folder;
 mod not_opened;
 mod open_folder;
 mod question;
+mod recent;
 mod saving;
 mod scheme;
 mod server;
@@ -57,9 +59,10 @@ use url::Url;
 
 use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
-use crate::data_source::DataSource;
-use crate::launch::LastWindow;
+use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
+use crate::question::QUESTION_WINDOW_PREFIX;
+use crate::recent::{History, Kept};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
 use crate::server::{
     AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, SpaceWindows,
@@ -310,6 +313,18 @@ fn answer_menu(app: &AppHandle, command: Command) {
     }
 }
 
+/// Whether any window is open but Space window `label`, which serves
+/// `directory`, the windows its page opened, which close with it, and a
+/// close's question.
+fn other_windows_open(app: &AppHandle, label: &str, directory: &Path) -> bool {
+    let key = AggregateKey::of(directory);
+    app.webview_windows().keys().any(|other| {
+        other != label
+            && !scheme::is_view_of(other, &key)
+            && !other.starts_with(QUESTION_WINDOW_PREFIX)
+    })
+}
+
 /// The window the person is using, which a menu item acts on.
 fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.webview_windows()
@@ -514,6 +529,7 @@ fn main() {
             start::start_create_space,
             start::start_open_folder,
             start::start_open_recent,
+            start::start_remove_recent,
             start::start_open_sqlite_file,
             start::start_connect_postgres,
             start::start_close,
@@ -537,19 +553,31 @@ fn main() {
                     update::Checking::AtLaunch,
                 )));
             }
-            // A directory named on the command line opens at once, as one
-            // chosen from File › Open… would; with none named, the shell
-            // shows the Start window.
+            // Recent and the set to reopen, kept in the shell's own data
+            // directory; one that cannot be named is an empty one.
+            let (history, reopen) =
+                History::load(Kept::new(app.path().app_data_dir().unwrap_or_default()));
+            app.manage(history);
+            // A directory named on the command line opens at once, alone, as
+            // one chosen from File › Open… would; with none named, the set
+            // to reopen reopens; with neither, the shell shows the Start
+            // window.
             let folders = launch::launch(std::env::args_os().skip(1));
-            if folders.is_empty() {
+            let handle = app.handle().clone();
+            match launch::what_opens(folders, reopen) {
                 // Nothing to start, so the Start window shows here, before
                 // the event loop can begin a quit or show it itself.
-                open_folder::tauri_shell::open(app.handle(), Origin::CommandLine, &[]);
-            } else {
-                let handle = app.handle().clone();
-                thread::spawn(move || {
-                    open_folder::tauri_shell::open(&handle, Origin::CommandLine, &folders);
-                });
+                Launch::Start => {
+                    open_folder::tauri_shell::open(&handle, Origin::CommandLine, &[]);
+                }
+                Launch::Folders(folders) => {
+                    thread::spawn(move || {
+                        open_folder::tauri_shell::open(&handle, Origin::CommandLine, &folders);
+                    });
+                }
+                Launch::Reopen(places) => {
+                    thread::spawn(move || open_folder::tauri_shell::reopen(&handle, &places));
+                }
             }
             Ok(())
         })
@@ -586,6 +614,14 @@ fn main() {
                 Close::Stop { server, source } => {
                     api.prevent_close();
                     let label = window.label().to_owned();
+                    // Its close begins a quit when no other window is left
+                    // on a platform that quits then, and the set to reopen
+                    // keeps it; otherwise it leaves the set.
+                    let others = other_windows_open(window.app_handle(), &label, &directory);
+                    window.state::<History>().closing(
+                        &directory,
+                        launch::stays_in_reopen_set(Platform::CURRENT, others),
+                    );
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),

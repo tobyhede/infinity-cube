@@ -38,7 +38,8 @@ export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
       return new Promise(() => undefined);
     },
     openFolder: () => undefined,
-    openRecent: () => undefined,
+    openRecent: () => Promise.resolve(null),
+    removeRecent: () => undefined,
     openSqliteFile: () => undefined,
     connectPostgres: (url): Promise<string | null> => {
       if (url.endsWith('/unmigrated')) {

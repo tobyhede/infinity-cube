@@ -192,7 +192,7 @@ function StartScreenView({
         ) : (
           <ItemGroup aria-describedby={hintId} className="-mx-2 min-h-0 overflow-y-auto">
             {recents.map((recent) => (
-              <div role="listitem" key={recent.folder}>
+              <div role="listitem" key={`${recent.kind}:${recent.folder}`}>
                 {recent.problem === undefined ? (
                   <RecentEntry recent={recent} onOpen={() => onOpenRecent(recent)} />
                 ) : (
@@ -494,8 +494,11 @@ function PostgresScreen({
   const passwordId = useId();
   const passwordHelpId = useId();
   const urlInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  // Opened on a recent database's URL, the password is what is left to type.
+  const opensOnUrl = useRef(form.url !== '');
   useEffect(() => {
-    urlInput.current?.focus();
+    (opensOnUrl.current ? passwordInput : urlInput).current?.focus();
   }, []);
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -536,6 +539,7 @@ function PostgresScreen({
         <Field>
           <FieldLabel htmlFor={passwordId}>Password</FieldLabel>
           <Input
+            ref={passwordInput}
             id={passwordId}
             type="password"
             value={form.password}

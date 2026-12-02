@@ -404,3 +404,33 @@ mod given_a_folder_intake_refuses {
         );
     }
 }
+
+mod given_a_database_whose_meta_space_cannot_be_established {
+    use super::*;
+    use host::{EstablishError, RepositoryError};
+
+    fn failed(described: &str) -> EstablishError {
+        EstablishError::Repository(RepositoryError::Unclassified(described.to_owned()))
+    }
+
+    #[test]
+    fn a_password_the_server_refused_is_one_that_needs_a_password() {
+        assert!(refuses_its_password(&failed(
+            "error returned from database: password authentication failed for user \"cube\" (SQLSTATE 28P01)"
+        )));
+    }
+
+    #[test]
+    fn any_other_failure_is_not() {
+        for described in [
+            "error returned from database: no pg_hba.conf entry (SQLSTATE 28000)",
+            "error returned from database: relation \"spaces\" does not exist (SQLSTATE 42P01)",
+            "pool timed out while waiting for an open connection",
+        ] {
+            assert!(!refuses_its_password(&failed(described)), "{described}");
+        }
+        assert!(!refuses_its_password(&EstablishError::Repository(
+            RepositoryError::Unavailable("(SQLSTATE 28P01)".to_owned())
+        )));
+    }
+}

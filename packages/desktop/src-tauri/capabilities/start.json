@@ -11,6 +11,7 @@
     "allow-start-open-folder",
     "allow-start-open-recent",
     "allow-start-open-sqlite-file",
+    "allow-start-remove-recent",
     "allow-start-window-view"
   ]
 }

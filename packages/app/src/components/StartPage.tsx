@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
-import type { NewSpaceDefaults, RecentSpace, StartShell } from '../start-shell';
+import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
 /**
  * The desktop shell's Start window page (`start.html`, Storage ST-131): it
  * asks the shell for the recent Spaces and New Space's defaults, and hands
  * it New Space, Open Folder…, Open SQLite File…, a PostgreSQL URL and
- * password (ADR 0181), Browse…, a recent Space, and Cancel on a form a menu
- * item opened.
+ * password (ADR 0181), Browse…, a recent Space or its Remove, and Cancel on
+ * a form a menu item opened. A recent database whose password the shell did
+ * not find opens the PostgreSQL form on its URL, asking for one.
  *
  * The shell asks for a form with a fragment, `#new-space` for New Space or
  * `#postgres` for the PostgreSQL form: at load (a window opened by File ›
@@ -24,6 +25,14 @@ export const NEW_SPACE_FRAGMENT = '#new-space';
 export const POSTGRES_FRAGMENT = '#postgres';
 
 const EMPTY_POSTGRES: PostgresForm = { url: '', password: '', refusal: null, connecting: false };
+
+/** Why the PostgreSQL form opened on a recent database's URL. */
+export const NEEDS_PASSWORD = 'This database needs its password. Enter it to connect.';
+
+const placeOf = ({ kind, folder }: RecentSpace): RecentPlace => ({ kind, folder });
+
+const samePlace = (recent: RecentSpace, place: RecentPlace): boolean =>
+  recent.kind === place.kind && recent.folder === place.folder;
 
 const formFrom = (defaults: NewSpaceDefaults): NewSpaceForm => ({
   ...defaults,
@@ -177,6 +186,30 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     });
   };
 
+  const openRecent = (place: RecentPlace): void => {
+    void shell.openRecent(place).then((opened) => {
+      if (opened === null) return;
+      setView((current) =>
+        current.screen === 'start'
+          ? {
+              screen: 'postgres',
+              form: { ...EMPTY_POSTGRES, url: opened.url, refusal: NEEDS_PASSWORD },
+            }
+          : current,
+      );
+    });
+  };
+
+  const removeRecent = (recent: RecentSpace): void => {
+    const place = placeOf(recent);
+    shell.removeRecent(place);
+    setLoaded((current) =>
+      current.state === 'ready'
+        ? { state: 'ready', recents: current.recents.filter((kept) => !samePlace(kept, place)) }
+        : current,
+    );
+  };
+
   const create = (): void => {
     if (form === null) return;
     forgetFormRequests();
@@ -203,13 +236,14 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
         )
       }
       onConnect={connect}
-      onOpenRecent={(recent) => shell.openRecent(recent.folder)}
+      onOpenRecent={(recent) => openRecent(placeOf(recent))}
+      onRemoveRecent={removeRecent}
       onNameChange={(name) => {
         nameTyped.current = true;
         editForm({ name, notCreated: null });
       }}
       onBrowse={browse}
-      onOpenCreated={(folder) => shell.openRecent(folder)}
+      onOpenCreated={(folder) => openRecent({ kind: 'folder', folder })}
       onCreate={create}
       onCancel={cancel}
     />

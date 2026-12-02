@@ -14,7 +14,6 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 
 use host::{Filesystem, IdSource};
 use serde_json::{Value, json};
@@ -22,11 +21,16 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
-use crate::new_space::{self, NotWritten};
+use crate::Aggregates;
+use crate::aggregates::lock;
+use crate::new_space;
 use crate::new_space_folder::{
     FolderListing, Listing, Platform, Refused, UNTITLED, default_name, is_free, new_space_folder,
 };
+use crate::not_opened::NotOpened;
+use crate::open_folder::tauri_shell::RecentOpened;
 use crate::open_folder::{Origin, tauri_shell};
+use crate::recent::{History, Place};
 
 /// The Start window's label, the one its capability names.
 pub const START_WINDOW_LABEL: &str = "start";
@@ -340,13 +344,16 @@ fn location_here(app: &AppHandle) -> PathBuf {
     default_location(paths.document_dir().ok(), paths.home_dir().ok())
 }
 
-/// What the page draws first: the recent Spaces, and the form's defaults.
-/// Nothing is kept across launches yet (ticket 03), so Recent is empty.
-/// Async, so listing Documents runs off the main thread.
+/// What the page draws first: the recent Spaces ([`History::page`]), each
+/// marked open while a window has it, and the form's defaults. Async, so
+/// listing Documents runs off the main thread.
 #[tauri::command(async)]
 pub fn start_window_view(app: AppHandle) -> Value {
+    let recents = app
+        .state::<History>()
+        .page(|registered| lock(&app.state::<Aggregates>().registry).is_open(registered));
     json!({
-        "recents": [],
+        "recents": recents,
         "newSpace": defaults(&FolderListing, &location_here(&app)).to_page(),
     })
 }
@@ -400,14 +407,45 @@ pub fn start_open_folder(app: AppHandle) {
     tauri_shell::choose_folder(&app, Origin::StartWindow);
 }
 
-/// Open a recent Space's folder, or the folder of a new Space that was
-/// written and did not open ([`NotCreated::NotOpened`]), as Open Folder…
-/// would.
+/// What `start_open_recent` answers the page for `opened`: nothing, or
+/// `{ of: "needs-password", url }` for a PostgreSQL database whose server
+/// wants a password the shell did not find, `url` holding none, so the page
+/// asks for one with the PostgreSQL form.
+#[must_use]
+pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
+    match opened {
+        RecentOpened::Answered => None,
+        RecentOpened::NeedsPassword(url) => Some(json!({ "of": "needs-password", "url": url })),
+    }
+}
+
+/// Open a recent Space of `kind` (`folder`, `sqlite` or `postgres`; a folder
+/// when none is named) at `folder`, its location as the page was handed it,
+/// or the folder of a new Space that was written and did not open
+/// ([`NotCreated::NotOpened`]), as Open Folder…, Open SQLite File… or the
+/// PostgreSQL form would ([`tauri_shell::open_recent`]); answered by
+/// [`recent_opened_page`].
 #[tauri::command]
-pub fn start_open_recent(app: AppHandle, folder: String) {
-    let _open = thread::spawn(move || {
-        tauri_shell::open(&app, Origin::StartWindow, &[PathBuf::from(folder)]);
-    });
+pub async fn start_open_recent(
+    app: AppHandle,
+    folder: String,
+    kind: Option<String>,
+) -> Option<Value> {
+    let place = Place::named(kind.as_deref().unwrap_or("folder"), &folder)?;
+    let opened =
+        tauri::async_runtime::spawn_blocking(move || tauri_shell::open_recent(&app, &place))
+            .await
+            .unwrap_or(RecentOpened::Answered);
+    recent_opened_page(opened)
+}
+
+/// Remove a recent Space of `kind` at `folder`, as the page was handed it,
+/// from Recent: Remove on an entry that is gone or did not open.
+#[tauri::command]
+pub fn start_remove_recent(app: AppHandle, folder: String, kind: String) {
+    if let Some(place) = Place::named(&kind, &folder) {
+        app.state::<History>().remove(&place);
+    }
 }
 
 /// Open SQLite File…: the platform's file chooser, as File › Open SQLite

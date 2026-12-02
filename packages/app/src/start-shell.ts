@@ -19,13 +19,25 @@ const newSpaceDefaultsSchema = z.object({
 });
 
 const recentSpaceSchema = z.object({
+  /** A folder, a SQLite file or a PostgreSQL database (ADR 0181). */
+  kind: z.enum(['folder', 'sqlite', 'postgres']),
   title: z.string(),
+  /** Where it is: a path, or a PostgreSQL URL with no password. */
   folder: z.string(),
   /** Open in a window: choosing it shows that window. */
   open: z.boolean().optional(),
   /** Why it did not open at launch, or that its folder is gone. */
   problem: z.object({ kind: z.enum(['gone', 'failed']), reason: z.string() }).optional(),
 });
+
+/**
+ * What opening a recent Space answers: nothing, or that a PostgreSQL database
+ * wants a password the shell did not find, by its URL with no password, so
+ * the page asks for one.
+ */
+const recentOpenedSchema = z
+  .object({ of: z.literal('needs-password'), url: z.string() })
+  .nullable();
 
 const startWindowViewSchema = z.object({
   recents: z.array(recentSpaceSchema).readonly(),
@@ -59,6 +71,9 @@ const notCreatedSchema = z.union([
 
 export type NewSpaceDefaults = z.infer<typeof newSpaceDefaultsSchema>;
 export type RecentSpace = z.infer<typeof recentSpaceSchema>;
+/** What names a recent Space to the shell: its kind and where it is. */
+export type RecentPlace = Pick<RecentSpace, 'kind' | 'folder'>;
+export type RecentOpened = z.infer<typeof recentOpenedSchema>;
 export type StartWindowView = z.infer<typeof startWindowViewSchema>;
 export type NotCreated = z.infer<typeof notCreatedSchema>;
 
@@ -74,8 +89,14 @@ export interface StartShell {
   createSpace(location: string, name: string): Promise<NotCreated | null>;
   /** Open Folder…: the platform's folder chooser, as File › Open… asks. */
   openFolder(): void;
-  /** Open a recent Space's folder, or a new Space's that did not open. */
-  openRecent(folder: string): void;
+  /**
+   * Open a recent Space, or the folder of a new Space that did not open,
+   * answering `{ of: 'needs-password' }` for a database whose password the
+   * shell did not find, or nothing.
+   */
+  openRecent(place: RecentPlace): Promise<RecentOpened>;
+  /** Remove a recent Space from Recent. */
+  removeRecent(place: RecentPlace): void;
   /** Open SQLite File…: the platform's file chooser (ADR 0181). */
   openSqliteFile(): void;
   /**
@@ -125,7 +146,19 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
       }
     },
     openFolder: () => invokeIgnoringRefusal('start_open_folder'),
-    openRecent: (folder) => invokeIgnoringRefusal('start_open_recent', { folder }),
+    openRecent: async ({ kind, folder }) => {
+      try {
+        return recentOpenedSchema.parse(
+          await tauri.invoke('start_open_recent', { folder, kind }),
+        );
+      } catch {
+        // An invoke the shell refused opened nothing, and the page has
+        // nowhere to show it, as for the commands above.
+        return null;
+      }
+    },
+    removeRecent: ({ kind, folder }) =>
+      invokeIgnoringRefusal('start_remove_recent', { folder, kind }),
     openSqliteFile: () => invokeIgnoringRefusal('start_open_sqlite_file'),
     connectPostgres: async (url, password) => {
       try {

@@ -15,7 +15,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::aggregates::Close;
-use crate::database::PostgresDatabase;
+use crate::database::Database;
+use crate::recent::{Place, Problem};
 
 /// What serves an Aggregate in these tests: the spelling of the data source
 /// it serves.
@@ -28,6 +29,8 @@ enum Start {
     Empty,
     Refuse,
     Fail,
+    /// A database refusing the connection for want of a password.
+    NeedsPassword,
 }
 
 /// Everything asked of the shell, in order.
@@ -58,6 +61,10 @@ struct Fake<'r> {
     /// The Meta Space Title every server answers; `None` as when it cannot
     /// be read.
     meta_space_title: Option<String>,
+    /// Each Space recorded as opened, with its window's title, in order.
+    opened: RefCell<Vec<(Place, PathBuf, String)>>,
+    /// Each Space a launch skipped, with why.
+    skipped: RefCell<Vec<(Place, Problem)>>,
 }
 
 impl<'r> Fake<'r> {
@@ -71,7 +78,13 @@ impl<'r> Fake<'r> {
             window_fails: false,
             quit_while_starting: false,
             meta_space_title: None,
+            opened: RefCell::new(Vec::new()),
+            skipped: RefCell::new(Vec::new()),
         }
+    }
+
+    fn opened(&self) -> Vec<(Place, PathBuf, String)> {
+        self.opened.borrow().clone()
     }
 
     /// Every server it starts serves a Meta Space titled `title`.
@@ -121,10 +134,30 @@ impl OpenFolderPort for Fake<'_> {
         match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
             Start::Serve => Ok(Started::Serving(Server(source.spelling()))),
             Start::Empty => Ok(Started::Empty),
-            Start::Refuse => Ok(Started::Refused {
+            Start::Fail => Err(OpenError::Url(url::ParseError::EmptyHost)),
+            Start::NeedsPassword => unreachable!("a folder takes no password"),
+        }
+    }
+
+    /// Serves it, refuses it for [`Start::Empty`], or fails for [`Start::Fail`].
+    fn start_database(
+        &self,
+        database: &Database,
+        _label: &str,
+    ) -> Result<Started<Server>, OpenError> {
+        self.record(Call::StartDatabase(database.place()));
+        if self.quit_while_starting {
+            let _taken = lock(self.registry).take_all();
+        }
+        match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
+            Start::Serve => Ok(Started::Serving(Server(database.place()))),
+            Start::Empty => Ok(Started::Refused {
                 message: "refused".to_owned(),
             }),
             Start::Fail => Err(OpenError::Url(url::ParseError::EmptyHost)),
+            Start::NeedsPassword => Ok(Started::NeedsPassword {
+                message: "needs a password".to_owned(),
+            }),
         }
     }
 
@@ -170,6 +203,20 @@ impl OpenFolderPort for Fake<'_> {
 
     fn close_start(&self) {
         self.record(Call::CloseStart);
+    }
+
+    fn opened(&self, place: &Place, registered: &Path, title: &str) {
+        self.opened
+            .borrow_mut()
+            .push((place.clone(), registered.to_path_buf(), title.to_owned()));
+    }
+
+    fn skipped(&self, skipped: Vec<(Place, Problem)>) {
+        assert!(
+            !self.calls.borrow().contains(&Call::ShowStart),
+            "Recent is told what was skipped before the Start window shows"
+        );
+        self.skipped.borrow_mut().extend(skipped);
     }
 }
 
@@ -749,7 +796,10 @@ mod given_a_database_that_does_not_open {
 
         let refused = open_database(&shell, &registry, Origin::StartWindow, &cube);
 
-        assert_eq!(refused, Err("refused".to_owned()));
+        assert_eq!(
+            refused,
+            Err(DatabaseNotOpened::Refused("refused".to_owned()))
+        );
         assert!(
             !shell.asked(&Call::CloseStart),
             "the Start window stays to go on from"
@@ -773,10 +823,49 @@ mod given_a_database_that_does_not_open {
 
         assert_eq!(
             refused,
-            Err(
+            Err(DatabaseNotOpened::Refused(
                 "Could not open the SQLite file /spaces/cube.db: the Space's address is not a URL: empty host"
                     .to_owned()
-            )
+            ))
+        );
+        assert!(shell.asked(&Call::Stop(Server(cube.place()))));
+        assert!(lock(&registry).is_empty(), "nothing is left reserved");
+    }
+
+    #[test]
+    fn a_window_that_fails_stops_its_server_once_and_the_same_sqlite_file_opens_again() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.window_fails = true;
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
+        shell.window_fails = false;
+        let again = open_database(&shell, &registry, Origin::Menu, &cube);
+
+        assert_eq!(
+            refused,
+            Err(DatabaseNotOpened::Refused(
+                "Could not open the SQLite file /spaces/cube.db: the Space's address is not a URL: empty host"
+                    .to_owned()
+            )),
+            "the first open fails on its window"
+        );
+        assert_eq!(again, Ok(()));
+        let calls = shell.calls();
+        assert_eq!(
+            times(&calls, &Call::Stop(Server(cube.place()))),
+            1,
+            "the failed window's server stops once: {calls:?}"
+        );
+        assert_eq!(
+            times(&calls, &Call::StartDatabase(cube.place())),
+            2,
+            "asked for again, it starts again: {calls:?}"
+        );
+        assert!(
+            matches!(calls.last(), Some(Call::OpenWindow { .. })),
+            "its window opens the second time: {calls:?}"
         );
     }
 
@@ -817,112 +906,225 @@ mod given_a_database_that_does_not_open {
     }
 }
 
-/// One data source of each kind: the folder `folder`, a SQLite file and a
-/// PostgreSQL database, none of which the fake reads.
-fn every_kind(folder: &Path) -> [DataSource; 3] {
-    [
-        DataSource::folder(folder),
-        sqlite_file("/spaces/cube.db"),
-        DataSource::Postgres(
-            PostgresDatabase::from_form("postgres://cube:secret@db.example.com/cube", "").unwrap(),
-        ),
-    ]
-}
-
-mod given_a_data_source_of_any_kind {
+mod given_a_space_that_opens_recent_records_it {
     use super::*;
 
-    fn open_from_menu(shell: &Fake<'_>, data_source: &DataSource) -> Result<(), String> {
-        if let DataSource::Folder(path) = data_source {
-            let previous_errors = shell.errors().len();
-            open(
-                shell,
-                shell.registry,
-                Origin::Menu,
-                std::slice::from_ref(path),
-            );
-            return shell
-                .errors()
-                .into_iter()
-                .nth(previous_errors)
-                .map_or(Ok(()), Err);
-        }
-        open_database(shell, shell.registry, Origin::Menu, data_source)
+    #[test]
+    fn a_folder_by_its_path_and_its_window_s_title() {
+        let (_temporary, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).titled("Rust Notes");
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        assert_eq!(
+            shell.opened(),
+            [(Place::Folder(rust.clone()), rust, "Rust Notes".to_owned())]
+        );
     }
 
     #[test]
-    fn opening_it_reserves_it_starts_it_once_and_registers_its_server() {
-        let (_temporary, rust) = folder("rust");
-        for source in every_kind(&rust) {
-            let registry: Mutex<Registry<Server>> = Mutex::default();
-            let shell = Fake::new(&registry);
+    fn a_database_by_its_kind() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry);
+        let cube = sqlite_file("/spaces/cube.db");
 
-            let opened = open_from_menu(&shell, &source);
+        let _opened = open_database(&shell, &registry, Origin::Menu, &cube);
 
-            assert!(opened.is_ok(), "{source:?} opens: {opened:?}");
-            assert_eq!(
-                shell.calls(),
-                [
-                    Call::Start(source.spelling()),
-                    Call::OpenWindow {
-                        label: "space-0".to_owned(),
-                        title: source.untitled(),
-                    },
-                ],
-                "{source:?} starts once and its window opens titled by its name"
-            );
-            assert_eq!(
-                lock(&registry).reserve(&source),
-                Reserved::Existing("space-0".to_owned()),
-                "{source:?} stays reserved under its window's label"
-            );
-            let servers: Vec<Server> = lock(&registry)
-                .take_all()
-                .into_iter()
-                .map(|(_label, _source, server)| server)
-                .collect();
-            assert_eq!(
-                servers,
-                [Server(source.spelling())],
-                "{source:?}'s server is registered"
-            );
-        }
+        assert_eq!(
+            shell.opened(),
+            [(
+                Place::SqliteFile(PathBuf::from("/spaces/cube.db")),
+                cube.place(),
+                "cube.db".to_owned()
+            )]
+        );
     }
 
     #[test]
-    fn a_window_that_fails_after_its_server_registers_stops_it_once_and_it_opens_again() {
+    fn not_one_that_did_not_open_or_was_already_open() {
         let (_temporary, rust) = folder("rust");
-        for source in every_kind(&rust) {
-            let registry: Mutex<Registry<Server>> = Mutex::default();
-            let mut shell = Fake::new(&registry);
-            shell.window_fails = true;
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).starting([Start::Fail]);
 
-            let failed = open_from_menu(&shell, &source);
-            assert!(
-                failed
-                    .as_ref()
-                    .is_err_and(|reason| reason.starts_with("Could not open ")),
-                "{source:?} fails on its window: {failed:?}"
-            );
-            assert!(lock(&registry).is_empty(), "{source:?} is freed");
-            shell.window_fails = false;
-            let again = open_from_menu(&shell, &source);
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        assert!(shell.opened().is_empty(), "a failed start is not recent");
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        assert_eq!(
+            shell.opened().len(),
+            1,
+            "focusing its window records nothing"
+        );
+    }
+}
 
-            assert!(
-                again.is_ok(),
-                "{source:?} opens when asked for again: {again:?}"
-            );
-            let calls = shell.calls();
-            assert_eq!(
-                times(&calls, &Call::Stop(Server(source.spelling()))),
-                1,
-                "{source:?}'s failed window's server stops once: {calls:?}"
-            );
-            assert_eq!(
-                times(&calls, &Call::Start(source.spelling())),
-                2,
-                "{source:?} starts again when asked for again: {calls:?}"
-            );
-        }
+mod given_a_database_that_needs_a_password {
+    use super::*;
+
+    #[test]
+    fn opened_from_the_start_window_it_answers_so_and_leaves_nothing_reserved() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).starting([Start::NeedsPassword]);
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let refused = open_database(&shell, &registry, Origin::StartWindow, &cube);
+
+        assert_eq!(
+            refused,
+            Err(DatabaseNotOpened::NeedsPassword(
+                "needs a password".to_owned()
+            ))
+        );
+        assert!(!shell.asked(&Call::CloseStart));
+        assert!(lock(&registry).is_empty());
+    }
+}
+
+mod given_a_launch_that_reopens {
+    use super::*;
+
+    /// Reopen `places`, answering what the shell was told was skipped.
+    fn reopened(
+        shell: &Fake<'_>,
+        registry: &Mutex<Registry<Server>>,
+        places: &[Place],
+    ) -> Vec<(Place, Problem)> {
+        reopen(shell, registry, places);
+        shell.skipped.borrow().clone()
+    }
+
+    #[test]
+    fn each_space_in_the_set_reopens_and_no_start_window_shows() {
+        let (_one, rust) = folder("rust");
+        let (_two, go) = folder("go");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry);
+
+        let skipped = reopened(
+            &shell,
+            &registry,
+            &[Place::Folder(rust.clone()), Place::Folder(go.clone())],
+        );
+
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert!(shell.asked(&Call::Start(rust)));
+        assert!(shell.asked(&Call::Start(go)));
+        assert!(!shell.asked(&Call::ShowStart));
+        assert!(shell.errors().is_empty());
+    }
+
+    #[test]
+    fn a_database_in_the_set_reopens() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry);
+        let (temporary, _space) = folder("space");
+        let path = temporary.path().join("cube.db");
+        std::fs::write(&path, b"").unwrap();
+        let file = Place::SqliteFile(path.clone());
+
+        let skipped = reopened(&shell, &registry, std::slice::from_ref(&file));
+
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert!(shell.asked(&Call::StartDatabase(Database::SqliteFile(path).place())));
+        assert!(!shell.asked(&Call::ShowStart));
+    }
+
+    #[test]
+    fn one_that_is_gone_is_skipped_and_the_other_reopens() {
+        let (_one, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry);
+        let moved = Place::Folder(PathBuf::from("/no/such/space"));
+
+        let skipped = reopened(&shell, &registry, &[moved, Place::Folder(rust.clone())]);
+
+        assert!(
+            skipped.is_empty(),
+            "a gone one is shown as gone, not as failed"
+        );
+        assert_eq!(
+            shell.calls().first(),
+            Some(&Call::Start(rust)),
+            "the gone one is not started, so it is not offered a new Space"
+        );
+        assert!(!shell.asked(&Call::ShowStart));
+    }
+
+    #[test]
+    fn with_none_present_the_start_window_shows() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry);
+
+        let _skipped = reopened(
+            &shell,
+            &registry,
+            &[Place::Folder(PathBuf::from("/no/such/space"))],
+        );
+
+        assert_eq!(shell.calls(), [Call::ShowStart]);
+    }
+
+    #[test]
+    fn one_that_does_not_open_is_skipped_with_why_and_nothing_asked() {
+        let (_one, rust) = folder("rust");
+        let (_two, empty) = folder("empty");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).starting([Start::Fail, Start::Empty]);
+
+        let skipped = reopened(
+            &shell,
+            &registry,
+            &[Place::Folder(rust.clone()), Place::Folder(empty.clone())],
+        );
+
+        assert_eq!(
+            skipped,
+            [
+                (
+                    Place::Folder(rust.clone()),
+                    Problem::NotOpened(format!(
+                        "Could not open {}: the Space's address is not a URL: empty host",
+                        rust.display()
+                    ))
+                ),
+                (
+                    Place::Folder(empty.clone()),
+                    Problem::NotOpened(format!("{} holds no Space yet.", empty.display()))
+                ),
+            ]
+        );
+        assert!(
+            shell.errors().is_empty(),
+            "a launch says nothing in a dialog"
+        );
+        assert!(!shell.asked(&Call::Offer(empty)), "nor offers a new Space");
+        assert_eq!(shell.calls().last(), Some(&Call::ShowStart));
+    }
+
+    #[test]
+    fn a_database_that_needs_a_password_is_skipped_and_marked() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).starting([Start::NeedsPassword]);
+        let database = Place::postgres("postgres://cube@db.example.com/cube").unwrap();
+
+        let skipped = reopened(&shell, &registry, std::slice::from_ref(&database));
+
+        assert_eq!(skipped, [(database, Problem::NeedsPassword)]);
+        assert!(shell.errors().is_empty());
+        assert_eq!(shell.calls().last(), Some(&Call::ShowStart));
+    }
+
+    #[test]
+    fn begun_after_a_quit_nothing_starts_and_nothing_shows() {
+        let (_one, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let _taken = lock(&registry).take_all();
+        let shell = Fake::new(&registry);
+
+        let skipped = reopened(&shell, &registry, &[Place::Folder(rust)]);
+
+        assert!(skipped.is_empty());
+        assert!(shell.calls().is_empty(), "{:?}", shell.calls());
     }
 }

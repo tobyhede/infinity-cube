@@ -17,9 +17,8 @@ use host::{
 use http_conformance::Counted;
 
 use super::*;
-use crate::data_source::DataSource;
-use crate::database::PostgresDatabase;
-use crate::server::{Held, close, first_address, open_postgres};
+use crate::database::{Database, DatabaseNotOpened, PostgresDatabase};
+use crate::server::{Repository, close_database, first_address, open_database};
 use crate::test_support::FreshPostgres;
 
 /// A Space window on a PostgreSQL database, served through the scheme.
@@ -143,7 +142,8 @@ mod given_a_postgresql_database_to_open {
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
         let refused = served(&named(&database), shell)
             .await
-            .expect_err("an unmigrated database is not served");
+            .expect_err("an unmigrated database is not served")
+            .to_string();
         assert!(
             refused.contains("infinity-cube migrate --store postgres,"),
             "the refusal names what to run: {refused}"
@@ -157,6 +157,39 @@ mod given_a_postgresql_database_to_open {
         database.drop_database().await;
     }
 
+    /// As Recent and a launch name it: by its URL with no password. The
+    /// server CI starts takes a password over TCP, and CI sets neither
+    /// `PGPASSWORD` nor a password file, so the connection has none.
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn refuses_a_database_named_without_the_password_it_needs_as_needing_one() {
+        let database = FreshPostgres::new(true).await;
+        let password = database
+            .url
+            .password()
+            .expect("the test server's URL holds its password")
+            .to_owned();
+        let mut kept = database.url.clone();
+        kept.set_password(None).unwrap();
+        let temporary = tempfile::tempdir().unwrap();
+        let shell = built_shell(&stand_in_build(&temporary)).unwrap();
+        let refused = open_database(
+            &Database::Postgres(PostgresDatabase::from_form(kept.as_str(), "").unwrap()),
+            shell,
+        )
+        .await
+        .expect_err("a database that needs a password is not served without one");
+        assert!(
+            matches!(refused, DatabaseNotOpened::NeedsPassword(_)),
+            "the refusal says it needs a password: {refused:?}"
+        );
+        assert!(
+            !refused.to_string().contains(&password),
+            "and names no password: {refused}"
+        );
+        database.drop_database().await;
+    }
+
     #[tokio::test]
     async fn refuses_a_database_that_does_not_answer_naming_it_without_its_password() {
         let temporary = tempfile::tempdir().unwrap();
@@ -165,7 +198,8 @@ mod given_a_postgresql_database_to_open {
             PostgresDatabase::from_form("postgres://cube@127.0.0.1:1/cube", "hunter2").unwrap();
         let refused = served(&database, shell)
             .await
-            .expect_err("a database that does not answer is not served");
+            .expect_err("a database that does not answer is not served")
+            .to_string();
         assert!(
             refused.contains("postgres://cube@127.0.0.1:1/cube"),
             "the refusal names the database by its kept URL: {refused}"

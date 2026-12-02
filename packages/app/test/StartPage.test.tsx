@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StartPage } from '../src/components/StartPage';
-import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '../src/start-shell';
+import type {
+  NewSpaceDefaults,
+  NotCreated,
+  RecentOpened,
+  RecentPlace,
+  RecentSpace,
+  StartShell,
+} from '../src/start-shell';
 
 const DOCUMENTS: NewSpaceDefaults = {
   location: '/home/ada/Documents',
@@ -14,7 +21,8 @@ type Asked =
   | { readonly kind: 'create'; readonly location: string; readonly name: string }
   | { readonly kind: 'browse'; readonly location: string }
   | { readonly kind: 'open-folder' }
-  | { readonly kind: 'open-recent'; readonly folder: string }
+  | { readonly kind: 'open-recent'; readonly place: RecentPlace }
+  | { readonly kind: 'remove-recent'; readonly place: RecentPlace }
   | { readonly kind: 'open-sqlite-file' }
   | { readonly kind: 'connect-postgres'; readonly url: string; readonly password: string }
   | { readonly kind: 'close' };
@@ -30,6 +38,8 @@ function fakeShell(
     readonly holdViews?: boolean;
     /** Why a database did not open; held until `finishConnect` when not given. */
     readonly connect?: (url: string, password: string) => string | null;
+    /** What opening a recent Space answers; nothing when not given. */
+    readonly openRecent?: (place: RecentPlace) => RecentOpened;
   } = {},
 ) {
   const asked: Asked[] = [];
@@ -59,7 +69,11 @@ function fakeShell(
       });
     },
     openFolder: () => asked.push({ kind: 'open-folder' }),
-    openRecent: (folder) => asked.push({ kind: 'open-recent', folder }),
+    openRecent: (place) => {
+      asked.push({ kind: 'open-recent', place });
+      return Promise.resolve(options.openRecent?.(place) ?? null);
+    },
+    removeRecent: (place) => asked.push({ kind: 'remove-recent', place }),
     openSqliteFile: () => asked.push({ kind: 'open-sqlite-file' }),
     connectPostgres: (url, password) => {
       asked.push({ kind: 'connect-postgres', url, password });
@@ -119,8 +133,12 @@ describe('the Start window', () => {
   it('lists each recent Space by Title over folder, and opens one when it is chosen', async () => {
     const { shell, asked } = fakeShell({
       recents: [
-        { title: 'Quarterly review', folder: '/home/ada/Documents/Quarterly review' },
-        { title: 'Keynote', folder: '/home/ada/Keynote', open: true },
+        {
+          kind: 'folder',
+          title: 'Quarterly review',
+          folder: '/home/ada/Documents/Quarterly review',
+        },
+        { kind: 'folder', title: 'Keynote', folder: '/home/ada/Keynote', open: true },
       ],
     });
     render(<StartPage shell={shell} />);
@@ -136,8 +154,86 @@ describe('the Start window', () => {
     ).toBeTruthy();
 
     expect(asked).toEqual([
-      { kind: 'open-recent', folder: '/home/ada/Documents/Quarterly review' },
+      {
+        kind: 'open-recent',
+        place: { kind: 'folder', folder: '/home/ada/Documents/Quarterly review' },
+      },
     ]);
+  });
+
+  it('opens a recent SQLite file or PostgreSQL database by its kind', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [
+        { kind: 'sqlite', title: 'Cube', folder: '/home/ada/cube.db' },
+        { kind: 'postgres', title: 'Team', folder: 'postgres://ada@db/team' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    const list = await screen.findByRole('list');
+    fireEvent.click(within(list).getByRole('button', { name: /Cube/u }));
+    fireEvent.click(within(list).getByRole('button', { name: /Team/u }));
+
+    await waitFor(() => {
+      expect(asked).toEqual([
+        { kind: 'open-recent', place: { kind: 'sqlite', folder: '/home/ada/cube.db' } },
+        { kind: 'open-recent', place: { kind: 'postgres', folder: 'postgres://ada@db/team' } },
+      ]);
+    });
+  });
+
+  it('asks for the password of a recent database that needs one on the PostgreSQL form', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [{ kind: 'postgres', title: 'Team', folder: 'postgres://ada@db/team' }],
+      openRecent: () => ({ of: 'needs-password', url: 'postgres://ada@db/team' }),
+      connect: () => null,
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Team/u }));
+
+    const form = await screen.findByRole('form', { name: 'Connect to a PostgreSQL Database' });
+    expect(within(form).getByRole('textbox', { name: 'URL' })).toHaveProperty(
+      'value',
+      'postgres://ada@db/team',
+    );
+    const password = within(form).getByLabelText('Password');
+    expect(document.activeElement).toBe(password);
+    expect(within(form).getByRole('alert').textContent).toBe(
+      'This database needs its password. Enter it to connect.',
+    );
+    fireEvent.change(password, { target: { value: 'secret' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+    expect(asked.at(-1)).toEqual({
+      kind: 'connect-postgres',
+      url: 'postgres://ada@db/team',
+      password: 'secret',
+    });
+  });
+
+  it('removes an entry that is gone from Recent, asking the shell to forget it', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [
+        {
+          kind: 'folder',
+          title: 'Moved',
+          folder: '/home/ada/moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+        { kind: 'folder', title: 'Kept', folder: '/home/ada/kept' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }),
+    );
+
+    expect(asked).toEqual([
+      { kind: 'remove-recent', place: { kind: 'folder', folder: '/home/ada/moved' } },
+    ]);
+    expect(screen.queryByText('Moved')).toBeNull();
+    expect(screen.getByText('Kept')).toBeTruthy();
   });
 
   it('names Try again and Remove for an entry that did not open by their visible text', async () => {
@@ -147,6 +243,7 @@ describe('the Start window', () => {
           fakeShell({
             recents: [
               {
+                kind: 'folder',
                 title: 'Design tour',
                 folder: '/home/ada/tour',
                 problem: { kind: 'failed', reason: 'One of its files could not be read.' },
@@ -461,7 +558,7 @@ describe('New Space', () => {
     fireEvent.click(within(notice).getByRole('button', { name: 'Open Folder…' }));
     expect(asked.at(-1)).toEqual({
       kind: 'open-recent',
-      folder: '/home/ada/Documents/untitled-space',
+      place: { kind: 'folder', folder: '/home/ada/Documents/untitled-space' },
     });
   });
 

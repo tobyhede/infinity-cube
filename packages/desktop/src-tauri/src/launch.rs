@@ -1,19 +1,55 @@
 //! What the shell opens when it starts, and what it does when its last
 //! window closes (Storage ST-131). Each directory named on the command line
-//! opens at once, and with none named, or none that opens, the Start window
-//! shows ([`crate::open_folder`]). `tauri.conf.json` declares no window, so
-//! Tauri opens nothing by itself.
+//! opens at once, alone; with none named, the Spaces open when the last quit
+//! began reopen ([`crate::recent`]); and with none of those, or none that
+//! opens, the Start window shows ([`crate::open_folder`]).
+//! `tauri.conf.json` declares no window, so Tauri opens nothing by itself.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::menu::Platform;
+use crate::recent::Place;
 
 /// The folders a launch names, given the arguments after the program's
 /// name; with none, the Start window shows ([`crate::open_folder::open`]).
 #[must_use]
 pub fn launch(arguments: impl IntoIterator<Item = OsString>) -> Vec<PathBuf> {
     arguments.into_iter().map(PathBuf::from).collect()
+}
+
+/// What a launch opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// The folders named on the command line, alone.
+    Folders(Vec<PathBuf>),
+    /// The set to reopen: no folder was named.
+    Reopen(Vec<Place>),
+    /// Nothing: the Start window shows.
+    Start,
+}
+
+/// What a launch naming `folders` opens, the set to reopen being `reopen`:
+/// a folder named opens alone and reopens nothing; with none named, the set
+/// reopens; with that empty too, the Start window shows.
+#[must_use]
+pub fn what_opens(folders: Vec<PathBuf>, reopen: Vec<Place>) -> Launch {
+    if !folders.is_empty() {
+        Launch::Folders(folders)
+    } else if reopen.is_empty() {
+        Launch::Start
+    } else {
+        Launch::Reopen(reopen)
+    }
+}
+
+/// Whether a Space whose window is closing stays in the set to reopen: only
+/// when its close begins a quit, as closing the last window does on Linux
+/// and Windows (`other_windows_open` false); on macOS the application runs
+/// on, and a later quit finds it closed.
+#[must_use]
+pub fn stays_in_reopen_set(platform: Platform, other_windows_open: bool) -> bool {
+    !other_windows_open && last_window_closed(platform) == LastWindow::Quit
 }
 
 /// What the application does when its last window, a Space window or the
@@ -60,6 +96,56 @@ mod tests {
             launch([OsString::from("/a"), OsString::from("b")]),
             vec![PathBuf::from("/a"), PathBuf::from("b")],
         );
+    }
+
+    mod given_a_launch {
+        use super::*;
+        use crate::recent::Place;
+
+        fn set() -> Vec<Place> {
+            vec![
+                Place::Folder(PathBuf::from("/a")),
+                Place::SqliteFile(PathBuf::from("/b.db")),
+            ]
+        }
+
+        #[test]
+        fn naming_no_folder_reopens_the_set() {
+            assert_eq!(what_opens(Vec::new(), set()), Launch::Reopen(set()));
+        }
+
+        #[test]
+        fn naming_a_folder_opens_it_alone_and_reopens_nothing() {
+            assert_eq!(
+                what_opens(vec![PathBuf::from("/c")], set()),
+                Launch::Folders(vec![PathBuf::from("/c")]),
+            );
+        }
+
+        #[test]
+        fn naming_no_folder_with_an_empty_set_shows_the_start_window() {
+            assert_eq!(what_opens(Vec::new(), Vec::new()), Launch::Start);
+        }
+    }
+
+    mod given_a_space_window_closing {
+        use super::*;
+
+        #[test]
+        fn on_linux_and_windows_the_last_window_s_space_stays_in_the_set() {
+            assert!(stays_in_reopen_set(Platform::Other, false));
+        }
+
+        #[test]
+        fn with_another_window_open_it_leaves_the_set() {
+            assert!(!stays_in_reopen_set(Platform::Other, true));
+            assert!(!stays_in_reopen_set(Platform::MacOs, true));
+        }
+
+        #[test]
+        fn on_macos_it_leaves_the_set_since_no_quit_follows() {
+            assert!(!stays_in_reopen_set(Platform::MacOs, false));
+        }
     }
 
     mod given_the_last_window_closed {

@@ -20,6 +20,7 @@ fn main() {
             "start_create_space",
             "start_open_folder",
             "start_open_recent",
+            "start_remove_recent",
             "start_open_sqlite_file",
             "start_connect_postgres",
             "start_close",

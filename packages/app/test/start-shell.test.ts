@@ -88,6 +88,65 @@ describe('the Start window’s shell over invoke', () => {
     expect(calls).toEqual([{ command: 'start_browse', args: { location: '/home/ada/Documents' } }]);
   });
 
+  it('reads each recent Space with its kind', async () => {
+    const recents = [
+      { kind: 'folder', title: 'Deck', folder: '/home/ada/deck', open: true },
+      {
+        kind: 'sqlite',
+        title: 'Cube',
+        folder: '/home/ada/cube.db',
+        problem: { kind: 'gone', reason: 'This SQLite file is no longer there.' },
+      },
+      { kind: 'postgres', title: 'Team', folder: 'postgres://ada@db/team' },
+    ];
+    const { shell } = invoking({
+      start_window_view: () =>
+        Promise.resolve({
+          recents,
+          newSpace: { location: '/home/ada/Documents', name: 'Untitled Space', separator: '/' },
+        }),
+    });
+
+    expect((await shell.view()).recents).toEqual(recents);
+  });
+
+  it('opens a recent Space by its kind and location, answering a database that needs a password', async () => {
+    const opened = invoking({ start_open_recent: () => Promise.resolve(null) });
+    expect(await opened.shell.openRecent({ kind: 'sqlite', folder: '/home/ada/cube.db' })).toBeNull();
+    expect(opened.calls).toEqual([
+      { command: 'start_open_recent', args: { folder: '/home/ada/cube.db', kind: 'sqlite' } },
+    ]);
+
+    const asking = invoking({
+      start_open_recent: () =>
+        Promise.resolve({ of: 'needs-password', url: 'postgres://ada@db/team' }),
+    });
+    expect(
+      await asking.shell.openRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' }),
+    ).toEqual({ of: 'needs-password', url: 'postgres://ada@db/team' });
+  });
+
+  it('answers a recent Space the shell refused to open as nothing', async () => {
+    const { shell } = invoking({
+      start_open_recent: () => Promise.reject(new Error('command start_open_recent not allowed')),
+    });
+
+    expect(await shell.openRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBeNull();
+  });
+
+  it('asks the shell to remove a recent Space by its kind and location', () => {
+    const { shell, calls } = invoking({});
+
+    shell.removeRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' });
+
+    expect(calls).toEqual([
+      {
+        command: 'start_remove_recent',
+        args: { folder: 'postgres://ada@db/team', kind: 'postgres' },
+      },
+    ]);
+  });
+
   it('asks for the SQLite file chooser', () => {
     const { shell, calls } = invoking({});
 

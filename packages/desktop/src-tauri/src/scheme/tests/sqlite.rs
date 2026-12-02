@@ -127,7 +127,8 @@ mod given_a_sqlite_file_to_open {
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
         let refused = served(&file, shell)
             .await
-            .expect_err("an unmigrated file is not served");
+            .expect_err("an unmigrated file is not served")
+            .to_string();
         assert!(
             refused.contains("infinity-cube migrate --store sqlite,"),
             "the refusal names what to run: {refused}"
@@ -146,7 +147,8 @@ mod given_a_sqlite_file_to_open {
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
         let refused = served(&file, shell)
             .await
-            .expect_err("a missing file is not served");
+            .expect_err("a missing file is not served")
+            .to_string();
         assert!(
             refused.contains(&file.display().to_string()),
             "the refusal names the file: {refused}"

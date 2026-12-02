@@ -278,6 +278,15 @@ impl<S> Registry<S> {
         self.quitting
     }
 
+    /// Whether `directory` is open in a window: served, neither starting nor
+    /// closing.
+    #[must_use]
+    pub fn is_open(&self, directory: &Path) -> bool {
+        self.aggregates.values().any(|aggregate| {
+            aggregate.directory == directory && matches!(aggregate.state, State::Open(_))
+        })
+    }
+
     /// Whether no Aggregate is starting, open or closing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -407,6 +416,17 @@ mod tests {
                 matches!(&other, Reserved::New(new) if *new != label),
                 "a different directory should get a new window, got {other:?}"
             );
+        }
+
+        #[test]
+        fn it_is_open_and_one_starting_closing_or_never_asked_for_is_not() {
+            let (mut registry, label) = open("/spaces/rust", "first");
+            assert!(registry.is_open(Path::new("/spaces/rust")));
+            assert!(!registry.is_open(Path::new("/spaces/go")));
+            let _starting = registry.reserve(Path::new("/spaces/go"));
+            assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
+            let _close = registry.begin_close(&label);
+            assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
         }
 
         #[test]
