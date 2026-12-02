@@ -136,6 +136,15 @@
      Resource, so the pointer says text rather than the grab hand the rest of
      the Resource shows. */
   cursor: text;
+  /* The editor fills the Resource's content area, as a code editor fills its
+     pane: the gutter runs to the bottom, a press below the last line reaches the
+     editor, and the shortcut hint stays on the Resource's bottom edge however
+     much text there is. The host's editing region is positioned and clips, but
+     the plugin's own region between them is a plain block, so the body takes
+     the region's box directly rather than growing to its text.
+     `--sizing`, after this rule, still measures the text's own size. */
+  position: absolute;
+  inset: 0;
   --markdown-source-content-inset: var(--markdown-resource-content-gap);
   --markdown-source-content-padding-top: var(--markdown-resource-content-top);
   --markdown-source-focus-outline: none;
@@ -186,7 +195,8 @@
    No panel behind it: the Resource's face is a shade darker than the editor's own
    surface, so a filled backing reads as a grey box floated over the document.
    It is a row of its own under the editor instead, so it never sits on the
-   author's text, however small the Resource is drawn.
+   author's text, however small the Resource is drawn, and since the editor
+   fills the Resource the row is the Resource's bottom edge.
 
    Grouping is the second rule: one gap holds a cap to its word, a wider one
    separates the pairs, so the eye takes `⌘+↵ Save` and `Esc Cancel` as two

@@ -597,6 +597,59 @@ test('the body editor shows its shortcut hint only with actual focus', async ({ 
   await expect(page.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
 });
 
+test('the body editor fills its Resource, and the shortcut hint holds the bottom edge', async ({
+  page,
+}) => {
+  await open(page, markdownStory);
+  const resource = page.getByRole('article', { name: 'Strategies' });
+  await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
+  const editor = page.getByRole('textbox', { name: 'Markdown source of Strategies' });
+  await expect(editor).toBeFocused();
+  const hint = page.locator('.markdown-resource-body__shortcut-hint');
+  const gutters = resource.locator('.cm-gutters');
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    if (found === null) throw new Error('missing box');
+    return found;
+  };
+
+  // One short line in a Resource drawn taller than it: the editor still takes
+  // the whole Resource, its gutter reaching the hint, and the hint sits on the
+  // Resource's bottom edge rather than under the last line.
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.type('a');
+  const frame = await box(resource);
+  const pinned = await box(hint);
+  const lastLine = await box(editor.locator('.cm-line').last());
+  expect(pinned.y - (lastLine.y + lastLine.height)).toBeGreaterThan(pinned.height);
+  expect(frame.y + frame.height - (pinned.y + pinned.height)).toBeGreaterThanOrEqual(0);
+  expect(frame.y + frame.height - (pinned.y + pinned.height)).toBeLessThan(24);
+  const gutter = await box(gutters);
+  expect(pinned.y - (gutter.y + gutter.height)).toBeLessThan(2);
+
+  // More lines: the hint does not move.
+  for (let line = 0; line < 5; line += 1) await page.keyboard.press('Enter');
+  expect(await box(hint)).toEqual(pinned);
+
+  // More lines than fit: the editor scrolls inside the Resource, the hint stays
+  // put, and the caret's line stays above it.
+  for (let line = 0; line < 60; line += 1) await page.keyboard.press('Enter');
+  await page.keyboard.type('end');
+  expect(await box(hint)).toEqual(pinned);
+  expect(await box(resource)).toEqual(frame);
+  await expect(editor.locator('.cm-line').last()).toHaveText('end');
+  const caretLine = await box(editor.locator('.cm-line').last());
+  expect(caretLine.y + caretLine.height).toBeLessThanOrEqual(pinned.y);
+
+  // A press in the empty space below a short draft reaches the editor.
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.type('a');
+  await page.getByRole('button', { name: 'Cancel editing Resource Strategies' }).focus();
+  await expect(editor).not.toBeFocused();
+  await page.mouse.click(gutter.x + gutter.width + 40, pinned.y - 20);
+  await expect(editor).toBeFocused();
+});
+
 test('rendered and source modes keep one content column', async ({ page }) => {
   await open(page, markdownStory);
   const renderedBox = await page
