@@ -441,11 +441,11 @@ fn report_unwritten(app: &AppHandle, source: &DataSource, reason: &str, dialog: 
     }
 }
 
-/// It names `source` by its [`DataSource::spelling`]: a folder by its path.
+/// The failure names the folder or database as it appears in a dialog.
 fn unwritten_message(source: &DataSource, reason: &str) -> String {
     format!(
         "The last edit to {} may not be on disk: {reason}.",
-        source.spelling().display()
+        source.named()
     )
 }
 

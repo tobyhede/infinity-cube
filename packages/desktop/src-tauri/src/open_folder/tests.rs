@@ -207,7 +207,7 @@ fn times(calls: &[Call], call: &Call) -> usize {
 
 /// Reserve `directory` as another request would, answering its label.
 fn reserved_elsewhere(registry: &Mutex<Registry<Server>>, directory: &Path) -> String {
-    match lock(registry).reserve(&DataSource::folder(directory)) {
+    match lock(registry).reserve(&DataSource::Folder(canonical_path(directory))) {
         Reserved::New(label) => label,
         other => panic!(
             "expected {} to be free, found {other:?}",

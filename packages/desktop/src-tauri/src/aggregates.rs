@@ -132,8 +132,8 @@ impl<S> Registry<S> {
     /// Claim `source` for a new Space window, unless a window already has
     /// one equal to it ([`DataSource`]'s equality, by key).
     ///
-    /// A folder should be canonical ([`DataSource::folder`]), so two
-    /// spellings of one directory are one Aggregate. Once
+    /// Resolved paths deduplicate by canonical spelling. An unresolved path
+    /// reserves its exact spelling, including repeated or trailing separators. Once
     /// [`Self::take_all`] has been called, nothing more is reserved.
     pub fn reserve(&mut self, source: &DataSource) -> Reserved {
         if self.quitting {
@@ -151,7 +151,7 @@ impl<S> Registry<S> {
         self.aggregates.insert(
             label.clone(),
             Aggregate {
-                source: source.clone(),
+                source: source.for_registry(),
                 state: State::Starting,
             },
         );
@@ -351,6 +351,33 @@ mod tests {
             "a reserved Aggregate should take its server"
         );
         (registry, label)
+    }
+
+    mod given_a_postgresql_database {
+        use super::*;
+        use crate::database::PostgresDatabase;
+
+        #[test]
+        fn the_registry_retains_only_the_password_free_url() {
+            let database = PostgresDatabase::from_form("postgres://cube@db.example/cube", "secret")
+                .expect("a valid connection");
+            let mut registry = Registry::default();
+            let label = label_of(registry.reserve(&DataSource::Postgres(database)));
+            registry
+                .opened(&label, ())
+                .expect("the window was reserved");
+            let Close::Stop {
+                source: DataSource::Postgres(retained),
+                ..
+            } = registry.begin_close(&label)
+            else {
+                panic!("the open window must stop its PostgreSQL database");
+            };
+            assert!(
+                retained.connect_url().as_str() == retained.kept_url(),
+                "the registry and close state may retain only the password-free URL"
+            );
+        }
     }
 
     mod given_a_directory_already_open {

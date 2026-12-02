@@ -23,7 +23,7 @@ use host::DatabaseUrl;
 use url::Url;
 
 use crate::address::AggregateKey;
-use crate::data_source::DataSource;
+use crate::data_source::{DataSource, canonical_path};
 
 /// A database a Space window opens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,7 +38,7 @@ impl Database {
     /// The SQLite file at `path`, by its canonical path when it resolves.
     #[must_use]
     pub fn sqlite_file(path: &Path) -> Self {
-        Self::SqliteFile(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+        Self::SqliteFile(canonical_path(path))
     }
 
     /// The key of its origin: the hash of its [`DataSource::spelling`].
@@ -58,7 +58,7 @@ impl Database {
 #[derive(Clone, PartialEq, Eq)]
 pub struct PostgresDatabase {
     /// The URL with no password.
-    kept: String,
+    kept: DatabaseUrl,
     /// `user@host:port/database`, each part percent-encoded.
     identity: String,
     /// The database's name, as the connection resolves it.
@@ -72,7 +72,7 @@ impl std::fmt::Debug for PostgresDatabase {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("PostgresDatabase")
-            .field("kept", &self.kept)
+            .field("kept", &self.kept_url())
             .finish_non_exhaustive()
     }
 }
@@ -175,7 +175,8 @@ impl PostgresDatabase {
             encoded(&database)
         );
         Ok(Self {
-            kept: without_password(&parsed).to_string(),
+            kept: DatabaseUrl::parse(Some(without_password(&parsed).as_str()))
+                .map_err(|_| NotConnected::Blank)?,
             identity,
             database,
             connect,
@@ -198,7 +199,17 @@ impl PostgresDatabase {
     /// Its URL with no password, as it is shown and kept.
     #[must_use]
     pub fn kept_url(&self) -> &str {
-        &self.kept
+        self.kept.as_str()
+    }
+
+    /// The URL kept for a window and its close carries no connection password.
+    pub fn for_registry(&self) -> Self {
+        Self {
+            kept: self.kept.clone(),
+            identity: self.identity.clone(),
+            database: self.database.clone(),
+            connect: self.kept.clone(),
+        }
     }
 
     /// The URL it is connected with, which may hold a password.

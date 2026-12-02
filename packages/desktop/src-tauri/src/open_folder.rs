@@ -26,7 +26,7 @@ use std::sync::Mutex;
 use host::{NEW_SPACE_TITLE, RandomIds, TokioFilesystem};
 
 use crate::aggregates::{Registry, Reserved, lock};
-use crate::data_source::DataSource;
+use crate::data_source::{DataSource, canonical_path};
 use crate::database::{Database, capitalized};
 use crate::new_space;
 use crate::new_space_folder::{FolderListing, Platform};
@@ -284,9 +284,8 @@ fn open_aggregate_at<S: OpenFolderPort>(
 ) -> Result<Opened, NotOpened> {
     // Two spellings of one directory are one Aggregate; a path that cannot be
     // resolved is passed on as given, for the run to refuse.
-    let source = DataSource::folder(folder);
-    // A folder is spelled as its own path.
-    let directory = source.spelling();
+    let directory = canonical_path(folder);
+    let source = DataSource::Folder(directory.clone());
     let opened = open_data_source(
         shell,
         registry,

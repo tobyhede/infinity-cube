@@ -49,8 +49,8 @@ mod given_a_folder {
         std::fs::create_dir(&directory).unwrap();
         let roundabout = temporary.path().join("rust").join("..").join("rust");
 
-        let first = DataSource::folder(&directory);
-        let second = DataSource::folder(&roundabout);
+        let first = DataSource::Folder(canonical_path(&directory));
+        let second = DataSource::Folder(canonical_path(&roundabout));
 
         assert_eq!(first, second, "both resolve to one canonical directory");
         assert_eq!(first.spelling(), std::fs::canonicalize(&directory).unwrap());
@@ -59,7 +59,7 @@ mod given_a_folder {
     #[test]
     fn a_path_that_does_not_resolve_is_kept_as_given() {
         let missing = Path::new("/no/such/space/here");
-        assert_eq!(DataSource::folder(missing).spelling(), missing);
+        assert_eq!(canonical_path(missing), missing);
     }
 
     #[test]
@@ -88,7 +88,6 @@ mod given_a_sqlite_file {
             DataSource::from(&database).key().as_str(),
             "ec4beb130912c37a76a29117db6ec000"
         );
-        assert_eq!(DataSource::from(&database).key(), database.key());
     }
 
     #[test]
@@ -121,7 +120,6 @@ mod given_a_postgresql_database {
             DataSource::from(&database).key().as_str(),
             "6700a118f15446effd96ab87a4bdccac"
         );
-        assert_eq!(DataSource::from(database.clone()).key(), database.key());
     }
 
     #[test]

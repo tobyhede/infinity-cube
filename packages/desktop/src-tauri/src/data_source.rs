@@ -33,13 +33,19 @@ pub enum DataSource {
     Postgres(PostgresDatabase),
 }
 
+/// The canonical path of an existing folder or file, or its given spelling
+/// when the operating system cannot resolve it.
+pub fn canonical_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 impl DataSource {
-    /// The folder at `path`, by its canonical path when it resolves, so two
-    /// spellings of one directory are one data source; a path that cannot
-    /// be resolved is kept as given, for the run to refuse.
-    #[must_use]
-    pub fn folder(path: &Path) -> Self {
-        Self::Folder(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+    /// The data source kept through close, with PostgreSQL credentials omitted.
+    pub fn for_registry(&self) -> Self {
+        match self {
+            Self::Postgres(database) => Self::Postgres(database.for_registry()),
+            Self::Folder(_) | Self::SqliteFile(_) => self.clone(),
+        }
     }
 
     /// The key of its origin: the hash of its [`Self::spelling`].
@@ -51,7 +57,7 @@ impl DataSource {
     /// The one path it is spelled as: a folder's path, `sqlite:` and a
     /// SQLite file's path, or `postgres:` and a PostgreSQL database's
     /// identity. It holds no password. Its key hashes it, a close's question
-    /// page reads it, and a failed last write is reported by it.
+    /// page reads it.
     #[must_use]
     pub fn spelling(&self) -> PathBuf {
         let mut spelling = OsString::new();

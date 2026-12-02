@@ -19,7 +19,8 @@ function element(id) {
  * @param {string} dataSource
  */
 function dataSourceNamed(dataSource) {
-  if (dataSource.startsWith('sqlite:')) return `the SQLite file ${dataSource.slice('sqlite:'.length)}`;
+  if (dataSource.startsWith('sqlite:'))
+    return `the SQLite file ${dataSource.slice('sqlite:'.length)}`;
   if (dataSource.startsWith('postgres:')) {
     return `the PostgreSQL database ${dataSource.slice('postgres:'.length)}`;
   }
