@@ -31,7 +31,7 @@ For an existing Space, skip `init` and pass its folder to `run`. For CLI version
 
 ### Desktop app for Apple silicon Macs
 
-Run the installer in Terminal to install InfinityCube in `~/Applications`.
+Run the installer in Terminal to install the newest successful desktop preview from `main` in `~/Applications`. It prints the source commit. Rerun the command to upgrade, or set `INFINITY_CUBE_VERSION` on `sh` to install a particular versioned release.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tobyhede/infinity-cube/main/release/install.sh | sh

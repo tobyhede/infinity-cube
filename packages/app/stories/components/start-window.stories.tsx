@@ -69,9 +69,9 @@ const Refused = ({
   </Window>
 );
 
-/** 1 · A name that is not one folder name, on Name. */
-export const NameNotAFolderName: Story = () => (
-  <Refused name="Q3/Q4 review" notCreated={{ of: 'name', rule: 'not-a-folder-name' }} />
+/** 1 · A name with no letter or digit to name its folder, on Name. */
+export const NameNoLettersOrDigits: Story = () => (
+  <Refused name="?!" notCreated={{ of: 'name', rule: 'no-letters-or-digits' }} />
 );
 
 /** 2 · A folder by that name already holds files, on Name. */
@@ -95,7 +95,7 @@ export const LocationReadOnly: Story = () => (
     location="/Volumes/Archive"
     notCreated={{
       of: 'read-only',
-      detail: '/Volumes/Archive/Untitled Space 3: Read-only file system (os error 30)',
+      detail: '/Volumes/Archive/untitled-space-3: Read-only file system (os error 30)',
     }}
   />
 );
@@ -106,7 +106,7 @@ export const LocationGone: Story = () => (
     location="/Volumes/USB Stick/Slides"
     notCreated={{
       of: 'location-gone',
-      detail: '/Volumes/USB Stick/Slides/Untitled Space 3: Not a directory (os error 20)',
+      detail: '/Volumes/USB Stick/Slides/untitled-space-3: Not a directory (os error 20)',
     }}
   />
 );
@@ -116,7 +116,7 @@ export const DiskFull: Story = () => (
   <Refused
     notCreated={{
       of: 'disk-full',
-      detail: '/Users/ada/Documents/Untitled Space 3: No space left on device (os error 28)',
+      detail: '/Users/ada/Documents/untitled-space-3: No space left on device (os error 28)',
       kept: false,
     }}
   />
@@ -127,8 +127,8 @@ export const CreatedNotOpened: Story = () => (
   <Refused
     notCreated={{
       of: 'not-opened',
-      folder: '/Users/ada/Documents/Untitled Space 3',
-      detail: 'Could not open /Users/ada/Documents/Untitled Space 3: the window could not be built',
+      folder: '/Users/ada/Documents/untitled-space-3',
+      detail: 'Could not open /Users/ada/Documents/untitled-space-3: the window could not be built',
     }}
   />
 );
@@ -138,7 +138,7 @@ export const AnythingElse: Story = () => (
   <Refused
     notCreated={{
       of: 'failed',
-      detail: '/Users/ada/Documents/Untitled Space 3: Input/output error (os error 5)',
+      detail: '/Users/ada/Documents/untitled-space-3: Input/output error (os error 5)',
       kept: false,
     }}
   />

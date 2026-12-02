@@ -195,7 +195,15 @@ describe('New Space', () => {
     expect(document.activeElement).toBe(nameField());
     expect(locationField()).toHaveProperty('value', '/home/ada/Documents');
     expect(locationField()).toHaveProperty('readOnly', true);
-    expect(screen.getByText('/Untitled Space')).toBeTruthy();
+    expect(screen.getByText('/untitled-space')).toBeTruthy();
+  });
+
+  it('names the folder by the name as typed, in lower case with words joined by dashes', async () => {
+    await openForm(fakeShell().shell);
+
+    fireEvent.change(nameField(), { target: { value: 'A Space with a long descriptive name' } });
+
+    expect(screen.getByText('/a-space-with-a-long-descriptive-name')).toBeTruthy();
   });
 
   it('shows one status naming the Space while it is written and opened', async () => {
@@ -215,23 +223,23 @@ describe('New Space', () => {
   it('refuses a name beside the field, keeping the draft, and asks for a name in the folder line', async () => {
     await openForm(
       fakeShell({
-        create: () => ({ of: 'name', rule: 'not-a-folder-name' }),
+        create: () => ({ of: 'name', rule: 'no-letters-or-digits' }),
       }).shell,
     );
 
-    fireEvent.change(nameField(), { target: { value: 'Q3/Q4' } });
+    fireEvent.change(nameField(), { target: { value: '?!' } });
     fireEvent.click(createButton());
 
     const reason = await screen.findByText(
-      'A name can’t hold “/”, because it separates folders. Try a dash instead.',
+      'A name needs a letter or a number, to name its folder. Add a word.',
     );
-    expect(nameField()).toHaveProperty('value', 'Q3/Q4');
+    expect(nameField()).toHaveProperty('value', '?!');
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     expect(nameField().getAttribute('aria-describedby')).toContain(reason.id);
     expect(screen.getByText('Choose a name to see the folder it creates.')).toBeTruthy();
 
     fireEvent.change(nameField(), { target: { value: 'Q3 review' } });
-    expect(screen.queryByText(/^A name can’t hold/u)).toBeNull();
+    expect(screen.queryByText(/^A name needs/u)).toBeNull();
     expect(nameField().getAttribute('aria-invalid')).toBe('false');
   });
 
@@ -241,7 +249,7 @@ describe('New Space', () => {
     fireEvent.click(createButton());
 
     const reason = await screen.findByText(
-      'Documents already has a folder called “Untitled Space” with files in it. Choose another name.',
+      'Documents already has a folder called “untitled-space” with files in it. Choose another name.',
     );
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     expect(nameField().getAttribute('aria-describedby')).toContain(reason.id);
@@ -305,9 +313,9 @@ describe('New Space', () => {
 
     fireEvent.click(createButton());
     await screen.findByRole('status');
-    act(() => finishCreate({ of: 'name', rule: 'not-a-folder-name' }));
+    act(() => finishCreate({ of: 'name', rule: 'reserved' }));
 
-    await screen.findByText(/^A name can’t hold/u);
+    await screen.findByText(/^Windows keeps/u);
     const field = nameField();
     if (!(field instanceof HTMLInputElement)) throw new Error('Name is not an input');
     expect(document.activeElement).toBe(field);
@@ -430,7 +438,7 @@ describe('New Space', () => {
 
     const notice = await screen.findByRole('alert');
     expect(notice.textContent).toContain(
-      'The Space couldn’t be finished. Part of it is in the folder “Untitled Space”. Choose another name or path.',
+      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or path.',
     );
     expect(within(notice).getByRole('button', { name: 'Details' })).toBeTruthy();
   });
@@ -439,7 +447,7 @@ describe('New Space', () => {
     const { shell, asked } = fakeShell({
       create: () => ({
         of: 'not-opened',
-        folder: '/home/ada/Documents/Untitled Space',
+        folder: '/home/ada/Documents/untitled-space',
         detail: 'Could not open it',
       }),
     });
@@ -453,7 +461,7 @@ describe('New Space', () => {
     fireEvent.click(within(notice).getByRole('button', { name: 'Open Folder…' }));
     expect(asked.at(-1)).toEqual({
       kind: 'open-recent',
-      folder: '/home/ada/Documents/Untitled Space',
+      folder: '/home/ada/Documents/untitled-space',
     });
   });
 

@@ -20,7 +20,7 @@ test(
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Untitled Space');
     await expect(page.getByRole('textbox', { name: 'Path' })).toHaveAttribute('readonly', '');
-    await expect(page.getByText('/Untitled Space', { exact: false })).toBeVisible();
+    await expect(page.getByText('/untitled-space')).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'New Space' })).toBeVisible();
@@ -64,26 +64,26 @@ test(
 );
 
 test(
-  'a name that is not one folder name is refused beside the field',
+  'a name with no letter or digit is refused beside the field',
   { tag: '@parity:start-window-refuses-a-name-beside-the-field' },
   async ({ page }) => {
     await page.goto(story('first-launch'));
     await page.getByRole('button', { name: 'New Space' }).click();
     const name = page.getByRole('textbox', { name: 'Name' });
 
-    await name.fill('Q3/Q4');
+    await name.fill('?!');
     await page.getByRole('button', { name: 'Create Space' }).click();
 
     await expect(name).toHaveAttribute('aria-invalid', 'true');
     await expect(name).toHaveAccessibleDescription(
-      /A name can’t hold “\/”, because it separates folders\. Try a dash instead\./u,
+      /A name needs a letter or a number, to name its folder\. Add a word\./u,
     );
-    await expect(name).toHaveValue('Q3/Q4');
+    await expect(name).toHaveValue('?!');
     await expect(page.getByText('Choose a name to see the folder it creates.')).toBeVisible();
 
-    await name.fill('Q3 review');
+    await name.fill('Q3/Q4 review');
     await expect(name).toHaveAttribute('aria-invalid', 'false');
-    await expect(page.getByText('/Q3 review')).toBeVisible();
+    await expect(page.getByText('/q3-q4-review')).toBeVisible();
   },
 );
 
@@ -118,28 +118,28 @@ test(
 );
 
 test(
-  'a name that is not one folder name shows on Name',
+  'a name with no letter or digit shows on Name',
   { tag: '@parity:start-window-shows-a-name-refusal-on-name' },
   async ({ page }) => {
-    await page.goto(story('name-not-a-folder-name'));
+    await page.goto(story('name-no-letters-or-digits'));
     const name = page.getByRole('textbox', { name: 'Name' });
     await expect(name).toHaveAttribute('aria-invalid', 'true');
     await expect(name).toHaveAccessibleDescription(
-      /A name can’t hold “\/”, because it separates folders\. Try a dash instead\./u,
+      /A name needs a letter or a number, to name its folder\. Add a word\./u,
     );
     await expect(page.getByRole('button', { name: 'Details' })).toHaveCount(0);
   },
 );
 
 test(
-  'a folder holding files shows on Name, naming the Location and the name',
+  'a folder holding files shows on Name, naming the Location and the folder',
   { tag: '@parity:start-window-shows-a-folder-with-files-on-name' },
   async ({ page }) => {
     await page.goto(story('name-folder-holds-files'));
     const name = page.getByRole('textbox', { name: 'Name' });
     await expect(name).toHaveAttribute('aria-invalid', 'true');
     await expect(name).toHaveAccessibleDescription(
-      /Documents already has a folder called “Untitled Space” with files in it\. Choose another name\./u,
+      /Documents already has a folder called “untitled-space” with files in it\. Choose another name\./u,
     );
     await expect(page.getByRole('button', { name: 'Details' })).toHaveCount(0);
   },
@@ -168,7 +168,7 @@ test(
     await page.goto(story('location-no-permission'));
     await expectOnLocation(
       page,
-      /You can’t create folders in Documents\. Choose another location\./u,
+      /You can’t create folders in Documents\. Choose another path\./u,
       'Permission denied (os error 13)',
     );
   },
@@ -181,7 +181,7 @@ test(
     await page.goto(story('location-read-only'));
     await expectOnLocation(
       page,
-      /Archive is read-only\. Choose another location\./u,
+      /Archive is read-only\. Choose another path\./u,
       'Read-only file system (os error 30)',
     );
   },
@@ -194,7 +194,7 @@ test(
     await page.goto(story('location-gone'));
     await expectOnLocation(
       page,
-      /Slides can’t be found\. It may have been moved, or its disk removed\. Choose another location\./u,
+      /Slides can’t be found\. It may have been moved, or its disk removed\. Choose another path\./u,
       'Not a directory (os error 20)',
     );
   },

@@ -93,6 +93,10 @@ pub trait OpenFolderPort {
     /// What `server`'s Space window opens on.
     fn window_of(server: &Self::Server) -> Self::Window;
 
+    /// The Title of the Meta Space `server` serves, which titles its Space
+    /// window; `None` when it could not be read or is blank.
+    fn meta_space_title(&self, server: &Self::Server) -> Option<String>;
+
     /// Open the Space window `label`, titled `title`, on `window`.
     ///
     /// # Errors
@@ -165,7 +169,7 @@ pub fn open<S: OpenFolderPort>(
     }
 }
 
-/// New Space's Create Space: write `<location>/<name>` and open it, closing
+/// New Space's Create Space: write `<location>/<folder name>` and open it, closing
 /// the Start window once its window shows. A folder another request is
 /// still starting has no window to close on, so it comes back as written
 /// and not opened, which the page offers to open again.
@@ -326,14 +330,15 @@ fn start_aggregate<S: OpenFolderPort>(
         Started::Serving(server) => server,
     };
     let window = S::window_of(&server);
+    let title = shell
+        .meta_space_title(&server)
+        .unwrap_or_else(|| folder_name_of(directory));
     let opened = lock(registry).opened(label, server);
     if let Err(server) = opened {
         shell.stop(server, directory);
         return Err(NotOpened::Abandoned(directory.to_path_buf()));
     }
-    shell
-        .open_window(label, window, &title_of(directory))
-        .map_err(could_not)
+    shell.open_window(label, window, &title).map_err(could_not)
 }
 
 /// Open `database`, asked for from `origin`, in a Space window of its own,
@@ -408,19 +413,23 @@ fn start_database<S: OpenFolderPort>(
         }
     };
     let window = S::window_of(&server);
+    let title = shell
+        .meta_space_title(&server)
+        .unwrap_or_else(|| database.title());
     let opened = lock(registry).opened(label, server);
     if let Err(server) = opened {
         shell.stop(server, &database.place());
         return Ok(Opened::Overtaken);
     }
     shell
-        .open_window(label, window, &database.title())
+        .open_window(label, window, &title)
         .map_err(could_not)?;
     Ok(Opened::Shown)
 }
 
-/// A Space window's title: its folder's name.
-fn title_of(directory: &Path) -> String {
+/// A Space window's title when its Meta Space's Title cannot be read: its
+/// folder's name.
+fn folder_name_of(directory: &Path) -> String {
     directory.file_name().map_or_else(
         || directory.display().to_string(),
         |name| name.to_string_lossy().into_owned(),

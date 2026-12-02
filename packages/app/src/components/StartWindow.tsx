@@ -39,6 +39,7 @@ import {
   StatusBusy,
 } from '@project/ui';
 import type { NewSpaceForm } from './start-form';
+import { spaceFolderName } from '../space-folder-name';
 import { describeNotCreated } from '../start-refusal';
 import type { RecentSpace } from '../start-shell';
 
@@ -418,7 +419,7 @@ function NewSpaceScreen({
                   Creates{' '}
                   <span className="font-medium break-all text-foreground">
                     {form.separator}
-                    {form.name}
+                    {spaceFolderName(form.name)}
                   </span>
                 </>
               )}

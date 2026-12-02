@@ -54,6 +54,9 @@ struct Fake<'r> {
     accepts_offer: bool,
     window_fails: bool,
     quit_while_starting: bool,
+    /// The Meta Space Title every server answers; `None` as when it cannot
+    /// be read.
+    meta_space_title: Option<String>,
 }
 
 impl<'r> Fake<'r> {
@@ -66,7 +69,14 @@ impl<'r> Fake<'r> {
             accepts_offer: false,
             window_fails: false,
             quit_while_starting: false,
+            meta_space_title: None,
         }
+    }
+
+    /// Every server it starts serves a Meta Space titled `title`.
+    fn titled(mut self, title: &str) -> Self {
+        self.meta_space_title = Some(title.to_owned());
+        self
     }
 
     fn starting(self, starts: impl IntoIterator<Item = Start>) -> Self {
@@ -132,6 +142,10 @@ impl OpenFolderPort for Fake<'_> {
 
     fn window_of(_server: &Server) -> Self::Window {}
 
+    fn meta_space_title(&self, _server: &Server) -> Option<String> {
+        self.meta_space_title.clone()
+    }
+
     fn open_window(&self, label: &str, (): (), title: &str) -> Result<(), OpenError> {
         self.record(Call::OpenWindow {
             label: label.to_owned(),
@@ -196,7 +210,27 @@ mod given_a_folder_that_opens {
     use super::*;
 
     #[test]
-    fn its_space_window_opens_titled_with_the_folder_name() {
+    fn its_space_window_opens_titled_with_its_meta_space_s_title() {
+        let (_temporary, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).titled("Rust Notes");
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        assert_eq!(
+            shell.calls(),
+            [
+                Call::Start(rust),
+                Call::OpenWindow {
+                    label: "space-0".to_owned(),
+                    title: "Rust Notes".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn its_space_window_opens_titled_with_the_folder_name_when_the_title_cannot_be_read() {
         let (_temporary, rust) = folder("rust");
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry);
@@ -268,17 +302,18 @@ mod given_a_new_space {
     fn it_is_written_opened_and_the_start_window_closes() {
         let (_temporary, location) = folder("spaces");
         let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let shell = Fake::new(&registry).titled("Rust");
 
         let created = create_space(&shell, &registry, &location, "Rust");
 
         assert_eq!(created, Ok(()));
-        let written = location.join("Rust");
+        let written = location.join("rust");
         assert!(written.join("aggregate.json").is_file());
         assert_eq!(
             shell.calls(),
             [
                 Call::Start(written),
+                // Titled by its Meta Space's Title, not its folder's name.
                 Call::OpenWindow {
                     label: "space-0".to_owned(),
                     title: "Rust".to_owned(),
@@ -324,7 +359,7 @@ mod given_a_folder_another_request_is_still_starting {
     fn a_new_space_written_there_comes_back_written_and_not_opened() {
         let (_temporary, location) = folder("spaces");
         let registry: Mutex<Registry<Server>> = Mutex::default();
-        let written = location.join("Rust");
+        let written = location.join("rust");
         let _label = reserved_elsewhere(&registry, &written);
         let shell = Fake::new(&registry);
 
@@ -572,7 +607,7 @@ mod given_a_quit {
         let created = create_space(&shell, &registry, &location, "Rust");
 
         assert_eq!(created, Ok(()));
-        assert!(location.join("Rust").join("aggregate.json").is_file());
+        assert!(location.join("rust").join("aggregate.json").is_file());
         assert!(!shell.asked(&Call::CloseStart));
         assert!(shell.errors().is_empty());
     }
@@ -602,7 +637,23 @@ mod given_a_database_that_opens {
     use super::*;
 
     #[test]
-    fn its_space_window_opens_titled_with_its_name_and_the_start_window_closes() {
+    fn its_space_window_opens_titled_with_its_meta_space_s_title() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake::new(&registry).titled("Quarterly review");
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let opened = open_database(&shell, &registry, Origin::Menu, &cube);
+
+        assert_eq!(opened, Ok(()));
+        assert!(shell.asked(&Call::OpenWindow {
+            label: "space-0".to_owned(),
+            title: "Quarterly review".to_owned(),
+        }));
+    }
+
+    #[test]
+    fn its_space_window_opens_titled_with_its_name_when_the_title_cannot_be_read_and_the_start_window_closes()
+     {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry);
         let cube = sqlite_file("/spaces/cube.db");

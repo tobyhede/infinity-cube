@@ -550,6 +550,122 @@ describe('release/install.sh', () => {
     expect(await readdir(installDir)).toEqual([]);
   });
 
+  it.each([200, 404, 422])(
+    'installs the desktop preview when the main lookup returns %i',
+    async (status) => {
+      const root = await temporaryDirectory();
+      const path = await fakeDesktopRelease(root);
+      const api = 'https://api.github.com/repos/owner/repo';
+      const downloads = 'https://github.com/owner/repo/releases/download/';
+      await executable(
+        join(root, 'tools'),
+        'curl',
+        [
+          'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+          'case "$url" in',
+          `${api}/commits/desktop-preview) test "$accept" = 'Accept: application/vnd.github.sha' || exit 1; cat "$HOME/selected" > "$out"; echo ${status} ;;`,
+          `${api}/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
+          `${downloads}*) cp "$HOME/\${url#${downloads}}" "$out" ;;`,
+          '*) exit 22 ;;',
+          'esac',
+        ].join('\n'),
+      );
+
+      // Both main disk images use the same Cargo version and filename.
+      const sources = status === 200 ? ['a'.repeat(40), 'b'.repeat(40)] : ['a'.repeat(40)];
+      for (const source of sources) {
+        const tag = status === 200 ? `main-preview-${source}` : `v${version}`;
+        const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
+        const image = `image from ${source}`;
+        const release = join(root, tag);
+        await mkdir(release);
+        await writeFile(join(release, 'VERSION'), version);
+        await writeFile(join(release, archive), image);
+        await writeFile(
+          join(release, 'SHA256SUMS'),
+          `${createHash('sha256').update(image).digest('hex')}  ${archive}\n`,
+        );
+        await writeFile(join(root, 'selected'), source);
+        const destination = join(root, `Applications-${source}`);
+        const run = install(
+          path,
+          root,
+          { INFINITY_CUBE_REPO: 'owner/repo', INFINITY_CUBE_APP_DIR: destination },
+          [],
+        );
+        expect(run.stderr).toBe('');
+        expect(run.status).toBe(0);
+        expect(run.stdout).toContain(status === 200 ? source : `tagged release v${version}`);
+        if (status === 200) {
+          expect(run.stdout).toMatch(/does not check for updates/i);
+          expect(run.stdout).toContain('INFINITY_CUBE_VERSION');
+        }
+        expect(await readFile(join(destination, 'InfinityCube.app/fixture'), 'utf8')).toBe(image);
+      }
+    },
+  );
+
+  it.each([
+    [429, 'a'.repeat(40), version, 'HTTP 429'],
+    [200, 'short', version, 'invalid desktop preview commit'],
+    [200, 'a'.repeat(7), version, 'invalid desktop preview commit'],
+    [200, 'a'.repeat(40), '../bad', 'invalid desktop preview version'],
+    [200, 'a'.repeat(40), '', 'could not read the version'],
+  ] as const)(
+    'leaves the desktop app alone when lookup returns %i, %s and %s',
+    async (status, source, buildVersion, error) => {
+      const root = await temporaryDirectory();
+      const path = await fakeDesktopRelease(root);
+      await executable(
+        join(root, 'tools'),
+        'curl',
+        [
+          'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+          'case "$url" in',
+          `*/commits/desktop-preview) echo '${source}' > "$out"; echo ${status} ;;`,
+          `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out" ;;`,
+          '*) exit 22 ;;',
+          'esac',
+        ].join('\n'),
+      );
+      const run = install(path, root, {}, []);
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain(error);
+      expect(existsSync(join(root, 'Applications', 'InfinityCube.app'))).toBe(false);
+    },
+  );
+
+  it('finds a published version buried beneath main previews without walking their pages', async () => {
+    const root = await temporaryDirectory();
+    const served = await fakeRelease(root, targets);
+    const tools = join(root, 'tools');
+    await mkdir(tools);
+    await executable(
+      tools,
+      'curl',
+      [
+        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -w) format="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        'case "$url" in',
+        '*"page=2"*) exit 22 ;;',
+        `*/releases\\?*) echo '[{"tag_name":"main-preview-aaa"}]' > "$out" ;;`,
+        `*/git/matching-refs/tags/v*) echo '[{"ref":"refs/tags/v${version}"},{"ref":"refs/tags/v99"},{"ref":"refs/tags/v1"}]' > "$out" ;;`,
+        `*/releases/tags/v${version}) echo '{"published_at":"2026-10-01T00:00:00Z","prerelease":true}' > "$out"; echo 200 ;;`,
+        `*/releases/tags/v1) echo '{"published_at":"2026-09-01T00:00:00Z"}' > "$out"; echo 200 ;;`,
+        '*/releases/tags/v99) echo 404 ;;',
+        `https://github.com/owner/repo/releases/download/v${version}/*) cp "${served}/\${url##*/}" "$out" ;;`,
+        '*) exit 22 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    const run = install(`${tools}:${realPath}`, root, {
+      INFINITY_CUBE_REPO: 'owner/repo',
+      INFINITY_CUBE_INSTALL_DIR: join(root, 'bin'),
+    });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(`Installed infinity-cube ${version}`);
+  });
+
   it('installs the newest release the GitHub API lists on one line', async () => {
     const root = await temporaryDirectory();
     const served = await fakeRelease(root, targets);
@@ -623,6 +739,7 @@ describe('release/install.sh', () => {
 
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain('INFINITY_CUBE_VERSION');
+    expect(run.stderr).toContain('60');
   });
 
   it('says the release may have no build for this platform when its archive is missing', async () => {

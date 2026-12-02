@@ -1,3 +1,4 @@
+import { spaceFolderName } from '#src/space-folder-name';
 import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src/start-shell';
 
 /**
@@ -5,7 +6,7 @@ import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src
  * through the same `StartShell` interface the shell's own invoke commands
  * implement. What it refuses stands in for `new_space_folder`'s rules
  * (`packages/desktop/src-tauri/src/new_space_folder.rs`), whose own tests
- * hold them; a name with a separator is refused as the shell refuses it,
+ * hold them; a name with no letter or digit is refused as the shell refuses it,
  * the name `Disk full` fails its write after both fields were accepted, and
  * every other Create Space is left opening, as the shell leaves it once it
  * closes the window. A PostgreSQL URL naming the database `unmigrated` is
@@ -15,7 +16,7 @@ import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src
 export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
   const documents: NewSpaceDefaults = {
     location: '/Users/ada/Documents',
-    name: recents.some((recent) => recent.folder === '/Users/ada/Documents/Untitled Space')
+    name: recents.some((recent) => recent.folder === '/Users/ada/Documents/untitled-space')
       ? 'Untitled Space 2'
       : 'Untitled Space',
     separator: '/',
@@ -24,8 +25,8 @@ export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
     view: () => Promise.resolve({ recents, newSpace: documents }),
     browse: () => Promise.resolve({ ...documents, location: '/Users/ada/Desktop' }),
     createSpace: (location, name): Promise<NotCreated | null> => {
-      if (name === '' || name.includes('/') || name.includes('\\')) {
-        return Promise.resolve({ of: 'name', rule: 'not-a-folder-name' });
+      if (spaceFolderName(name) === '') {
+        return Promise.resolve({ of: 'name', rule: 'no-letters-or-digits' });
       }
       if (name === 'Disk full') {
         return Promise.resolve({

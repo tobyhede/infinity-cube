@@ -49,14 +49,14 @@ mod given_the_defaults {
     use super::*;
 
     #[tokio::test]
-    async fn writes_untitled_space_in_the_location_titled_with_its_name() {
+    async fn writes_untitled_space_to_its_folder_name_titled_with_its_name() {
         let documents = tempfile::tempdir().unwrap();
         let shown = defaults(&FolderListing, documents.path());
         assert_eq!(shown.name, "Untitled Space");
 
         let folder = create(documents.path(), &shown.name).await.unwrap();
 
-        assert_eq!(folder, documents.path().join("Untitled Space"));
+        assert_eq!(folder, documents.path().join("untitled-space"));
         assert_eq!(meta_title(&folder), "Untitled Space");
         import_directory(
             &MemorySpaceRepository::new(),
@@ -77,7 +77,7 @@ mod given_the_defaults {
         assert_eq!(shown.name, "Untitled Space 2");
         let folder = create(documents.path(), &shown.name).await.unwrap();
 
-        assert_eq!(folder, documents.path().join("Untitled Space 2"));
+        assert_eq!(folder, documents.path().join("untitled-space-2"));
         assert_eq!(meta_title(&folder), "Untitled Space 2");
     }
 
@@ -126,18 +126,18 @@ mod given_a_name_refused {
     }
 
     #[tokio::test]
-    async fn refuses_each_name_that_is_not_one_folder_name_beside_the_name_writing_nothing() {
+    async fn refuses_each_name_with_no_letter_or_digit_beside_the_name_writing_nothing() {
         let documents = tempfile::tempdir().unwrap();
-        for name in ["", ".", "..", "Q3/Q4", "a\\b"] {
+        for name in ["", ".", "..", "/", "\\", "  ?! "] {
             refused_as_name(create(documents.path(), name).await.unwrap_err());
         }
         assert_eq!(fs::read_dir(documents.path()).unwrap().count(), 0);
     }
 
     #[tokio::test]
-    async fn refuses_a_name_windows_forbids_on_windows() {
+    async fn refuses_a_name_whose_folder_windows_reserves_on_windows() {
         let documents = tempfile::tempdir().unwrap();
-        for name in ["a:b", "CON", "trailing."] {
+        for name in ["CON", "Com1", " nul "] {
             let refused = create_new_space(
                 &FolderListing,
                 &TokioFilesystem,
@@ -156,7 +156,7 @@ mod given_a_name_refused {
     #[tokio::test]
     async fn refuses_a_folder_that_holds_something_as_the_folder_writing_nothing() {
         let documents = tempfile::tempdir().unwrap();
-        let notes = documents.path().join("Meeting notes");
+        let notes = documents.path().join("meeting-notes");
         fs::create_dir(&notes).unwrap();
         fs::write(notes.join("agenda.md"), "mine\n").unwrap();
 
@@ -171,9 +171,26 @@ mod given_a_name_refused {
     }
 
     #[tokio::test]
+    async fn refuses_a_second_name_with_the_same_folder_name_as_the_folder() {
+        let documents = tempfile::tempdir().unwrap();
+        let written = create(documents.path(), "Meeting Notes").await.unwrap();
+
+        let refused = create(documents.path(), "meeting-notes!")
+            .await
+            .unwrap_err();
+
+        assert_eq!(refused, NotCreated::Folder);
+        assert_eq!(
+            meta_title(&written),
+            "Meeting Notes",
+            "the first Space stands"
+        );
+    }
+
+    #[tokio::test]
     async fn refuses_a_name_whose_folder_is_a_file_on_name_writing_nothing() {
         let documents = tempfile::tempdir().unwrap();
-        fs::write(documents.path().join("Untitled Space"), "mine\n").unwrap();
+        fs::write(documents.path().join("untitled-space"), "mine\n").unwrap();
 
         let refused = create(documents.path(), "Untitled Space")
             .await
@@ -189,7 +206,7 @@ mod given_a_name_refused {
             "a file holding the name is refused as one, not as a folder; the Location is there: {refused:?}"
         );
         assert_eq!(
-            fs::read_to_string(documents.path().join("Untitled Space")).unwrap(),
+            fs::read_to_string(documents.path().join("untitled-space")).unwrap(),
             "mine\n"
         );
     }
@@ -212,24 +229,16 @@ mod given_a_name_refused {
 
     #[tokio::test]
     async fn a_name_refusal_reaches_the_page_by_a_stable_code_and_no_sentence() {
-        for name in ["", ".", "..", "Q3/Q4", "a\\b"] {
+        for name in ["", "..", "/", "?!"] {
             assert_eq!(
                 page_of(name, Platform::Unix).await,
-                serde_json::json!({ "of": "name", "rule": "not-a-folder-name" }),
+                serde_json::json!({ "of": "name", "rule": "no-letters-or-digits" }),
                 "{name:?}"
             );
         }
         assert_eq!(
-            page_of("a:b", Platform::Windows).await,
-            serde_json::json!({ "of": "name", "rule": "forbidden-character", "character": ":" })
-        );
-        assert_eq!(
             page_of("CON", Platform::Windows).await,
             serde_json::json!({ "of": "name", "rule": "reserved" })
-        );
-        assert_eq!(
-            page_of("trailing.", Platform::Windows).await,
-            serde_json::json!({ "of": "name", "rule": "trailing-dot-or-space" })
         );
     }
 }
