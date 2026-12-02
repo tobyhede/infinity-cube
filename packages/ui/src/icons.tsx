@@ -360,7 +360,7 @@ export const SqliteFileIcon = () => <FileBox size={14} />;
 
 /**
  * Connect to a PostgreSQL database named by its URL: the desktop Start
- * window's Connect to PostgreSQL Database… (ADR 0181).
+ * window's Connect PostgreSQL Database… (ADR 0181).
  */
 export const DatabaseIcon = () => <Database size={14} />;
 

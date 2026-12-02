@@ -19,8 +19,8 @@ test(
     const name = page.getByRole('textbox', { name: 'Name' });
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Untitled Space');
-    await expect(page.getByRole('textbox', { name: 'Location' })).toHaveAttribute('readonly', '');
-    await expect(page.getByText('/Users/ada/Documents/untitled-space')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Path' })).toHaveAttribute('readonly', '');
+    await expect(page.getByText('/untitled-space')).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'New Space' })).toBeVisible();
@@ -33,13 +33,13 @@ test(
 );
 
 test(
-  'Connect to PostgreSQL Database… asks for a URL and a hidden password, and keeps the URL when refused',
+  'Connect PostgreSQL Database… asks for a URL and a hidden password, and keeps the URL when refused',
   { tag: '@parity:start-window-connects-to-a-postgresql-database' },
   async ({ page }) => {
     await page.goto(story('first-launch'));
     await expect(page.getByRole('button', { name: 'Open SQLite File…' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Connect to PostgreSQL Database…' }).click();
+    await page.getByRole('button', { name: 'Connect PostgreSQL Database…' }).click();
     const form = page.getByRole('form', { name: 'Connect to a PostgreSQL Database' });
     const url = form.getByRole('textbox', { name: 'URL' });
     await expect(url).toBeFocused();
@@ -83,7 +83,7 @@ test(
 
     await name.fill('Q3/Q4 review');
     await expect(name).toHaveAttribute('aria-invalid', 'false');
-    await expect(page.getByText('/Users/ada/Documents/q3-q4-review')).toBeVisible();
+    await expect(page.getByText('/q3-q4-review')).toBeVisible();
   },
 );
 
@@ -94,7 +94,7 @@ test(
     await page.goto(story('first-launch'));
     await page.getByRole('button', { name: 'New Space' }).click();
     await page.getByRole('button', { name: 'Browse…' }).click();
-    const location = page.getByRole('textbox', { name: 'Location' });
+    const location = page.getByRole('textbox', { name: 'Path' });
     await expect(location).toHaveValue('/Users/ada/Desktop');
     await page.getByRole('textbox', { name: 'Name' }).fill('Disk full');
 
@@ -148,11 +148,11 @@ test(
 /** A cause on Location: the field invalid and described by it, Browse… too and focused, Details closed. */
 async function expectOnLocation(page: Page, sentence: RegExp, detail: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Browse…' })).toBeFocused();
-  const location = page.getByRole('textbox', { name: 'Location' });
+  const location = page.getByRole('textbox', { name: 'Path' });
   await expect(location).toHaveAttribute('aria-invalid', 'true');
   await expect(location).toHaveAccessibleDescription(sentence);
   await expect(page.getByRole('button', { name: 'Browse…' })).toHaveAccessibleDescription(sentence);
-  await expect(page.getByText(/Creates the folder/u)).toHaveCount(0);
+  await expect(page.getByText(/Creates /u)).toHaveCount(0);
   const details = page.getByRole('button', { name: 'Details' });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await details.click();
@@ -168,7 +168,7 @@ test(
     await page.goto(story('location-no-permission'));
     await expectOnLocation(
       page,
-      /You can’t create folders in Documents\. Choose another location\./u,
+      /You can’t create folders in Documents\. Choose another path\./u,
       'Permission denied (os error 13)',
     );
   },
@@ -181,7 +181,7 @@ test(
     await page.goto(story('location-read-only'));
     await expectOnLocation(
       page,
-      /Archive is read-only\. Choose another location\./u,
+      /Archive is read-only\. Choose another path\./u,
       'Read-only file system (os error 30)',
     );
   },
@@ -194,7 +194,7 @@ test(
     await page.goto(story('location-gone'));
     await expectOnLocation(
       page,
-      /Slides can’t be found\. It may have been moved, or its disk removed\. Choose another location\./u,
+      /Slides can’t be found\. It may have been moved, or its disk removed\. Choose another path\./u,
       'Not a directory (os error 20)',
     );
   },
@@ -208,7 +208,7 @@ async function expectNotice(page: Page, sentence: RegExp, detail: string): Promi
     'aria-invalid',
     'false',
   );
-  await expect(page.getByRole('textbox', { name: 'Location' })).toHaveAttribute(
+  await expect(page.getByRole('textbox', { name: 'Path' })).toHaveAttribute(
     'aria-invalid',
     'false',
   );

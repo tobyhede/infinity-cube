@@ -13,7 +13,7 @@ import type { NewSpaceDefaults, RecentSpace, StartShell } from '../start-shell';
  *
  * The shell asks for a form with a fragment, `#new-space` for New Space or
  * `#postgres` for the PostgreSQL form: at load (a window opened by File ›
- * New Space… or File › Connect to PostgreSQL Database…, whose Cancel closes
+ * New Space… or File › Connect PostgreSQL Database…, whose Cancel closes
  * it), or later by setting it (the menu item while the start screen shows).
  */
 

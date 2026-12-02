@@ -98,7 +98,7 @@ function fakeShell(
 }
 
 const nameField = () => screen.getByRole('textbox', { name: 'Name' });
-const locationField = () => screen.getByRole('textbox', { name: 'Location' });
+const locationField = () => screen.getByRole('textbox', { name: 'Path' });
 const createButton = () => screen.getByRole('button', { name: 'Create Space' });
 
 afterEach(() => {
@@ -195,7 +195,7 @@ describe('New Space', () => {
     expect(document.activeElement).toBe(nameField());
     expect(locationField()).toHaveProperty('value', '/home/ada/Documents');
     expect(locationField()).toHaveProperty('readOnly', true);
-    expect(screen.getByText('/home/ada/Documents/untitled-space')).toBeTruthy();
+    expect(screen.getByText('/untitled-space')).toBeTruthy();
   });
 
   it('names the folder by the name as typed, in lower case with words joined by dashes', async () => {
@@ -203,9 +203,7 @@ describe('New Space', () => {
 
     fireEvent.change(nameField(), { target: { value: 'A Space with a long descriptive name' } });
 
-    expect(
-      screen.getByText('/home/ada/Documents/a-space-with-a-long-descriptive-name'),
-    ).toBeTruthy();
+    expect(screen.getByText('/a-space-with-a-long-descriptive-name')).toBeTruthy();
   });
 
   it('shows one status naming the Space while it is written and opened', async () => {
@@ -256,7 +254,7 @@ describe('New Space', () => {
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     expect(nameField().getAttribute('aria-describedby')).toContain(reason.id);
     expect(screen.getByText('Choose a name to see the folder it creates.')).toBeTruthy();
-    expect(screen.queryByText(/Creates the folder/u)).toBeNull();
+    expect(screen.queryByText(/Creates /u)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
   });
 
@@ -272,7 +270,7 @@ describe('New Space', () => {
     );
 
     const reason = await screen.findByText(
-      'You can’t create folders in Documents. Choose another location.',
+      'You can’t create folders in Documents. Choose another path.',
     );
     expect(locationField().getAttribute('aria-invalid')).toBe('true');
     expect(locationField().getAttribute('aria-describedby')).toContain(reason.id);
@@ -280,7 +278,7 @@ describe('New Space', () => {
       reason.id,
     );
     expect(nameField().getAttribute('aria-invalid')).toBe('false');
-    expect(screen.queryByText(/Creates the folder/u)).toBeNull();
+    expect(screen.queryByText(/Creates /u)).toBeNull();
     expect(nameField()).toHaveProperty('value', 'Board deck');
     expect(createButton()).toBeTruthy();
 
@@ -354,11 +352,11 @@ describe('New Space', () => {
     const cases: readonly [NotCreated, string][] = [
       [
         { of: 'read-only', detail: 'Read-only file system (os error 30)' },
-        'Documents is read-only. Choose another location.',
+        'Documents is read-only. Choose another path.',
       ],
       [
         { of: 'location-gone', detail: 'Not a directory (os error 20)' },
-        'Documents can’t be found. It may have been moved, or its disk removed. Choose another location.',
+        'Documents can’t be found. It may have been moved, or its disk removed. Choose another path.',
       ],
     ];
     for (const [answer, sentence] of cases) {
@@ -440,7 +438,7 @@ describe('New Space', () => {
 
     const notice = await screen.findByRole('alert');
     expect(notice.textContent).toContain(
-      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or location.',
+      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or path.',
     );
     expect(within(notice).getByRole('button', { name: 'Details' })).toBeTruthy();
   });
@@ -589,7 +587,7 @@ describe('Connect to a PostgreSQL database', () => {
 
   async function openForm(shell: StartShell): Promise<void> {
     render(<StartPage shell={shell} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect to PostgreSQL Database…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL Database…' }));
     await screen.findByRole('form', { name: 'Connect to a PostgreSQL Database' });
   }
 
@@ -598,7 +596,9 @@ describe('Connect to a PostgreSQL database', () => {
 
     expect(document.activeElement).toBe(urlField());
     expect(passwordField()).toHaveProperty('type', 'password');
-    expect(screen.getByText(/keeps the URL without its password/u, { exact: false })).toBeTruthy();
+    expect(
+      screen.getByText(/Password is session-scoped and not permanently saved/u, { exact: false }),
+    ).toBeTruthy();
   });
 
   it('hands the shell the URL and the password, and shows one status while it connects', async () => {
@@ -662,13 +662,13 @@ describe('Connect to a PostgreSQL database', () => {
     await openForm(fakeShell().shell);
 
     fireEvent.keyDown(urlField(), { key: 'Escape' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect to PostgreSQL Database…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect PostgreSQL Database…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     expect(await screen.findByRole('button', { name: 'New Space' })).toBeTruthy();
   });
 
-  it('opens on the form File › Connect to PostgreSQL Database… asks for, where Cancel closes the window', async () => {
+  it('opens on the form File › Connect PostgreSQL Database… asks for, where Cancel closes the window', async () => {
     window.history.replaceState(null, '', '/start.html#postgres');
     const { shell, asked } = fakeShell();
     render(<StartPage shell={shell} />);

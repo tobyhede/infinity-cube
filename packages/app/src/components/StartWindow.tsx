@@ -38,14 +38,15 @@ import {
   SqliteFileIcon,
   StatusBusy,
 } from '@project/ui';
-import { newSpaceFolder, type NewSpaceForm } from './start-form';
+import type { NewSpaceForm } from './start-form';
+import { spaceFolderName } from '../space-folder-name';
 import { describeNotCreated } from '../start-refusal';
 import type { RecentSpace } from '../start-shell';
 
 /**
  * The desktop application's Start window (Storage ST-131, UI-111), drawn
  * from what it is handed: the start screen (New Space, Open Folder…, Open
- * SQLite File…, Connect to PostgreSQL Database… and Recent Spaces), the New
+ * SQLite File…, Connect PostgreSQL Database… and Recent Spaces), the New
  * Space form, the PostgreSQL form (ADR 0181), and the one status shown while
  * a new Space opens. `StartPage` holds its state and asks the shell.
  */
@@ -72,7 +73,7 @@ export interface StartWindowProps {
   readonly onNewSpace: () => void;
   readonly onOpenFolder: () => void;
   readonly onOpenSqliteFile: () => void;
-  /** Connect to PostgreSQL Database…: shows the PostgreSQL form. */
+  /** Connect PostgreSQL Database…: shows the PostgreSQL form. */
   readonly onShowPostgres: () => void;
   readonly onPostgresChange: (next: Pick<PostgresForm, 'url' | 'password'>) => void;
   readonly onConnect: () => void;
@@ -133,7 +134,7 @@ function StartScreenView({
   const hintId = useId();
   return (
     <>
-      <aside className="flex w-64 shrink-0 flex-col gap-6 bg-secondary p-6">
+      <aside className="flex w-80 shrink-0 flex-col gap-6 bg-secondary p-6">
         <div className="flex flex-col gap-2">
           <span aria-hidden="true" className="text-muted-foreground">
             <SpaceIcon size={28} />
@@ -158,7 +159,7 @@ function StartScreenView({
           </Button>
           <Button variant="secondary" className="justify-start gap-2" onClick={onShowPostgres}>
             <DatabaseIcon />
-            Connect to PostgreSQL Database…
+            Connect PostgreSQL Database…
           </Button>
         </div>
       </aside>
@@ -366,7 +367,7 @@ function NewSpaceScreen({
           New Space
         </h1>
         <p className="text-chrome-xs text-muted-foreground">
-          Name your Space and choose where to keep it. You can rename it later.
+          Choose a name and path for your Space.
         </p>
       </div>
       <FieldGroup>
@@ -385,7 +386,7 @@ function NewSpaceScreen({
           {onName === null ? null : <FieldError id={nameErrorId}>{onName.sentence}</FieldError>}
         </Field>
         <Field data-invalid={onLocation !== null}>
-          <FieldLabel htmlFor={locationId}>Location</FieldLabel>
+          <FieldLabel htmlFor={locationId}>Path</FieldLabel>
           <InputGroup>
             <InputGroupInput
               id={locationId}
@@ -415,9 +416,10 @@ function NewSpaceScreen({
                 'Choose a name to see the folder it creates.'
               ) : (
                 <>
-                  Creates the folder{' '}
+                  Creates{' '}
                   <span className="font-medium break-all text-foreground">
-                    {newSpaceFolder(form)}
+                    {form.separator}
+                    {spaceFolderName(form.name)}
                   </span>
                 </>
               )}
@@ -514,7 +516,7 @@ function PostgresScreen({
           Connect to a PostgreSQL Database
         </h1>
         <p className="text-chrome-xs text-muted-foreground">
-          Open a Space kept in a PostgreSQL database that has been migrated for InfinityCube.
+          Enter the URL and password for your PostgreSQL database.
         </p>
       </div>
       <FieldGroup>
@@ -543,8 +545,8 @@ function PostgresScreen({
             onChange={(event) => onChange({ url: form.url, password: event.target.value })}
           />
           <FieldDescription id={passwordHelpId}>
-            InfinityCube keeps the URL without its password. Leave Password empty to use PGPASSWORD
-            or your password file.
+            Password is session-scoped and not permanently saved. Leave blank to use URL,
+            PGPASSWORD, or PostgreSQL password file.
           </FieldDescription>
         </Field>
       </FieldGroup>

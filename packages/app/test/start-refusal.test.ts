@@ -71,17 +71,17 @@ describe('the Start window’s sentences for Create Space', () => {
     const cases: readonly [NotCreated, string, string][] = [
       [
         { of: 'no-permission', detail: 'Permission denied (os error 13)' },
-        'You can’t create folders in Archive. Choose another location.',
+        'You can’t create folders in Archive. Choose another path.',
         'Permission denied (os error 13)',
       ],
       [
         { of: 'read-only', detail: 'Read-only file system (os error 30)' },
-        'Archive is read-only. Choose another location.',
+        'Archive is read-only. Choose another path.',
         'Read-only file system (os error 30)',
       ],
       [
         { of: 'location-gone', detail: 'Not a directory (os error 20)' },
-        'Archive can’t be found. It may have been moved, or its disk removed. Choose another location.',
+        'Archive can’t be found. It may have been moved, or its disk removed. Choose another path.',
         'Not a directory (os error 20)',
       ],
     ];
@@ -101,7 +101,7 @@ describe('the Start window’s sentences for Create Space', () => {
         { of: 'read-only', detail: 'd' },
         { location: 'C:\\', separator: '\\', name: 'Deck' },
       ).sentence,
-    ).toBe('C:\\ is read-only. Choose another location.');
+    ).toBe('C:\\ is read-only. Choose another path.');
   });
 
   it('says part of the Space is left in its folder only when it is, and what to do either way', () => {
@@ -117,12 +117,12 @@ describe('the Start window’s sentences for Create Space', () => {
     );
     expect(notice({ of: 'failed', detail: 'Input/output error', kept: false })).toEqual({
       place: 'notice',
-      sentence: 'The Space couldn’t be created. Try again, or choose another name or location.',
+      sentence: 'The Space couldn’t be created. Try again, or choose another name or path.',
       detail: 'Input/output error',
       openFolder: null,
     });
     expect(notice({ of: 'failed', detail: 'Input/output error', kept: true }).sentence).toBe(
-      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or location.',
+      'The Space couldn’t be finished. Part of it is in the folder “untitled-space”. Choose another name or path.',
     );
   });
 
