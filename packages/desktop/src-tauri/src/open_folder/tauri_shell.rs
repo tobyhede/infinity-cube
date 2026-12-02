@@ -11,7 +11,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::{OpenFolderPort, Origin};
 use crate::data_source::DataSource;
-use crate::database::{Database, PostgresDatabase};
+use crate::database::PostgresDatabase;
 use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
 use crate::start::{self, NotCreated};
 use crate::{Aggregates, open_window, show_error_and_wait, stop_server};
@@ -23,12 +23,8 @@ impl OpenFolderPort for TauriShell<'_> {
     type Server = AggregateServer;
     type Window = (WebviewUrl, Arc<SpaceWindows>);
 
-    fn start(&self, directory: &Path, label: &str) -> Result<Started, OpenError> {
-        AggregateServer::start(self.0, directory, label)
-    }
-
-    fn start_database(&self, database: &Database, label: &str) -> Result<Started, OpenError> {
-        AggregateServer::start_database(self.0, database, label)
+    fn start(&self, source: &DataSource, label: &str) -> Result<Started, OpenError> {
+        AggregateServer::start(self.0, source, label)
     }
 
     fn window_of(server: &AggregateServer) -> Self::Window {
@@ -115,18 +111,18 @@ pub fn create_space(app: &AppHandle, location: &Path, name: &str) -> Result<(), 
     )
 }
 
-/// Open `database`, asked for from `origin` ([`super::open_database`]). Off
-/// the event loop's thread.
+/// Open `source`, a SQLite file or a PostgreSQL database, asked for from
+/// `origin` ([`super::open_database`]). Off the event loop's thread.
 ///
 /// # Errors
 ///
 /// Why it did not open, naming it without a password.
-pub fn open_database(app: &AppHandle, origin: Origin, database: &Database) -> Result<(), String> {
+pub fn open_database(app: &AppHandle, origin: Origin, source: &DataSource) -> Result<(), String> {
     super::open_database(
         &TauriShell(app),
         &app.state::<Aggregates>().registry,
         origin,
-        database,
+        source,
     )
 }
 
@@ -144,8 +140,8 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
             // Opening reads the file and establishes its Meta Space, so it
             // stays off the thread the dialog answered on.
             thread::spawn(move || {
-                let database = Database::sqlite_file(&path);
-                if let Err(message) = open_database(&handle, origin, &database) {
+                let file = DataSource::sqlite_file(&path);
+                if let Err(message) = open_database(&handle, origin, &file) {
                     show_error_and_wait(&handle, &message);
                 }
             });
@@ -160,7 +156,7 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
 /// Why it did not open, naming it without a password.
 pub fn connect_postgres(app: &AppHandle, url: &str, password: &str) -> Result<(), String> {
     let database = PostgresDatabase::from_form(url, password).map_err(|error| error.to_string())?;
-    open_database(app, Origin::StartWindow, &Database::Postgres(database))
+    open_database(app, Origin::StartWindow, &DataSource::Postgres(database))
 }
 
 /// Ask for a folder with the platform's chooser, and open it as an

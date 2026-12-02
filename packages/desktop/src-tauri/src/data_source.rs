@@ -5,16 +5,20 @@
 //! Each data source is spelled as one path ([`DataSource::spelling`]): a
 //! folder by its own path, a SQLite file by `sqlite:` and its path, and a
 //! PostgreSQL database by `postgres:` and its identity (see
-//! [`crate::database`]). Its origin's key is the hash of that spelling, and
-//! two data sources are one when their keys are, so a PostgreSQL database
-//! reached with another password is the same data source.
+//! [`crate::database`]). Its origin's key ([`crate::address`]) is the first
+//! 128 bits of the SHA-256 of that spelling, and two data sources are one
+//! when their keys are, so a PostgreSQL database reached with another
+//! password is the same data source. No canonical path begins `sqlite:` or
+//! `postgres:`, so a folder's origin is keyed as it was before data
+//! sources, and a folder, a SQLite file and a PostgreSQL database never
+//! share one.
 
 use std::ffi::OsString;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use crate::address::AggregateKey;
-use crate::database::{Database, PostgresDatabase};
+use crate::database::PostgresDatabase;
 
 /// Where the Aggregate a Space window shows is read from: a folder, a SQLite
 /// file or a PostgreSQL database (CONTEXT.md: Data source). GitHub locations
@@ -39,7 +43,15 @@ impl DataSource {
     /// be resolved is kept as given, for the run to refuse.
     #[must_use]
     pub fn folder(path: &Path) -> Self {
-        Self::Folder(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+        Self::Folder(canonical(path))
+    }
+
+    /// The SQLite file at `path`, by its canonical path when it resolves; a
+    /// path that cannot be resolved is kept as given, for its open to
+    /// refuse.
+    #[must_use]
+    pub fn sqlite_file(path: &Path) -> Self {
+        Self::SqliteFile(canonical(path))
     }
 
     /// The key of its origin: the hash of its [`Self::spelling`].
@@ -97,19 +109,19 @@ impl DataSource {
     }
 }
 
-impl From<Database> for DataSource {
-    fn from(database: Database) -> Self {
-        match database {
-            Database::SqliteFile(path) => Self::SqliteFile(path),
-            Database::Postgres(database) => Self::Postgres(database),
-        }
-    }
+/// `path`'s canonical path, or `path` as given when it does not resolve.
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-impl From<&Database> for DataSource {
-    fn from(database: &Database) -> Self {
-        Self::from(database.clone())
-    }
+/// `text` with its first letter in upper case, to begin a sentence with
+/// what [`DataSource::named`] answers.
+#[must_use]
+pub fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 // By key, not derived: a derived comparison would compare the URL a

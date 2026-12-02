@@ -2,11 +2,14 @@
 //! starting its run, the address its window opens at, what each of its
 //! windows may navigate to and open, and stopping it when its window closes.
 //!
-//! Each Aggregate is one [`Run`] of `host`, served through the scheme handler
-//! ([`crate::scheme`]) at the Aggregate's own origin ([`crate::address`]): no
-//! port, no `Host` check and no launch secret. Stopping an Aggregate first stops
-//! serving it, so no Edit arrives after the last write, then waits for
-//! the run to write any Edit not yet on disk, however long that takes.
+//! Each Aggregate is served from its data source ([`DataSource`]) through
+//! the scheme handler ([`crate::scheme`]) at the Aggregate's own origin
+//! ([`crate::address`]): no port, no `Host` check and no launch secret. A
+//! folder is one [`Run`] of `host`; a SQLite file or a PostgreSQL database
+//! is the host's application over its repository (ADR 0181). Stopping an
+//! Aggregate first stops serving it, so no Edit arrives after the last
+//! write, then waits for what holds it to stop ([`Held::stop`]): a run
+//! writes any Edit not yet on disk, however long that takes.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -25,7 +28,8 @@ use tauri_plugin_dialog::{DialogExt as _, MessageDialogKind};
 use url::Url;
 
 use crate::address::{AggregateAddress, AggregateKey, SchemeStyle};
-use crate::database::{Database, capitalized};
+use crate::data_source::{DataSource, capitalized};
+use crate::database::PostgresDatabase;
 use crate::saving::{SaveNotice, SaveStreak};
 use crate::scheme::{AggregateApplication, Closed, OpenAggregates};
 
@@ -77,15 +81,17 @@ pub struct RegisteredSchemes(Mutex<HashSet<String>>);
 
 /// Close an Aggregate: stop serving it, so no Edit arrives after the last
 /// write, wait for every change still being answered, so an Edit the page
-/// is told landed is in the last write, then stop its run, which writes
-/// any Edit not yet on disk and answers once the write has landed or
-/// failed. Nothing is given up on: a read still being answered commits no
-/// Edit, and a change waits on nothing outside the process.
-pub async fn close_aggregate<B: BuiltFiles>(
+/// is told landed is in the last write, then stop what holds it
+/// ([`Held::stop`]). Nothing is given up on: a read still being answered
+/// commits no Edit, and a change waits on nothing outside the process,
+/// however long a server or another host's lock keeps a database's.
+/// Answers the windows that could reach it, and why its last edit may not
+/// be on disk, or `None` when it is.
+pub async fn close(
     open_aggregates: &OpenAggregates,
     key: &AggregateKey,
-    run: Run<RandomIds, B>,
-) -> (Vec<String>, RunStopped) {
+    held: Held,
+) -> (Vec<String>, Option<String>) {
     let windows = match open_aggregates.close(key) {
         Some(Closed { windows, in_flight }) => {
             in_flight.settled().await;
@@ -93,144 +99,154 @@ pub async fn close_aggregate<B: BuiltFiles>(
         }
         None => Vec::new(),
     };
-    (windows, run.stop().await)
+    (windows, held.stop().await)
 }
 
-/// The repository a database's Space window is served over, which its close
-/// closes.
-#[derive(Debug, Clone)]
-pub enum Repository {
-    /// A SQLite file's.
+/// What an open Aggregate holds while it is served, which its close stops:
+/// a folder's run, or a database's repository.
+#[derive(Debug)]
+pub enum Held {
+    /// A folder's run.
+    Run(Run<RandomIds, BuiltApplicationDirectory>),
+    /// A SQLite file's repository.
     Sqlite(Arc<SqliteSpaceRepository>),
-    /// A PostgreSQL database's.
+    /// A PostgreSQL database's repository.
     Postgres(Arc<PostgresSpaceRepository>),
 }
 
-impl Repository {
-    /// Release its connections once every operation under way has finished.
-    pub async fn close(&self) {
+impl Held {
+    /// Stop it, answering why its last edit may not be on disk, or `None`
+    /// when it is. A run writes any Edit not yet on disk and answers once
+    /// the write has landed or failed. A repository releases its
+    /// connections once every operation under way has finished, and has no
+    /// last write: every change answered was committed before its answer
+    /// (ADR 0181).
+    pub async fn stop(self) -> Option<String> {
         match self {
-            Self::Sqlite(repository) => repository.close().await,
-            Self::Postgres(repository) => repository.close().await,
+            Self::Run(run) => match run.stop().await {
+                RunStopped::Stopped => None,
+                RunStopped::Unwritten(error) => Some(format!("the last write failed: {error}")),
+                other => Some(format!("the run stopped as {other:?}")),
+            },
+            Self::Sqlite(repository) => {
+                repository.close().await;
+                None
+            }
+            Self::Postgres(repository) => {
+                repository.close().await;
+                None
+            }
         }
     }
 }
 
-/// Close a database's Aggregate (ADR 0181): stop serving it, so no change
-/// arrives after the close, wait for every change still being answered,
-/// however long a server or another host's lock keeps it, then close the
-/// repository. Every change answered was committed before its answer, so
-/// nothing waits to be written. Answers the windows that could reach it.
-pub async fn close_database(
-    open_aggregates: &OpenAggregates,
-    key: &AggregateKey,
-    repository: &Repository,
-) -> Vec<String> {
-    let windows = match open_aggregates.close(key) {
-        Some(Closed { windows, in_flight }) => {
-            in_flight.settled().await;
-            windows
-        }
-        None => Vec::new(),
+/// The application over the SQLite file at `file`, serving `shell`, once
+/// its Meta Space is established from Default Content where it holds no
+/// aggregate (Storage ST-10), as `serve` establishes it; or why it is not
+/// served, in words naming the file. Nothing is created or migrated: a file
+/// that does not exist is refused, and so is one the repository cannot
+/// read, naming the migration to run. A store failure the application
+/// answers later is said on standard error.
+///
+/// # Errors
+///
+/// Why the file is not served, as a presenter reads it.
+pub async fn open_sqlite_file(
+    file: &Path,
+    shell: Shell<BuiltApplicationDirectory>,
+) -> Result<(AggregateApplication, Held), String> {
+    let source = DataSource::SqliteFile(file.to_path_buf());
+    let named = capitalized(&source.named());
+    if !std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file()) {
+        return Err(format!("{named} is not a SQLite file that exists."));
+    }
+    let Some(text) = file.to_str() else {
+        return Err(format!("{named} has a path that is not UTF-8."));
     };
-    repository.close().await;
-    windows
+    let path = SqlitePath::from_variable(Some(text)).map_err(|error| error.to_string())?;
+    let repository = Arc::new(SqliteSpaceRepository::open(&path));
+    let application = AggregateApplication::Sqlite(
+        Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(&source)),
+    );
+    let established = host::establish_meta_space(repository.as_ref(), &RandomIds).await;
+    served_once_established(
+        &source,
+        "infinity-cube migrate --store sqlite, with SQLITE_PATH naming the file",
+        application,
+        Held::Sqlite(repository),
+        established,
+    )
+    .await
 }
 
 /// The application over `database`'s repository, serving `shell`, once its
-/// Meta Space is established from Default Content where it holds no
-/// aggregate (Storage ST-10), as `serve` establishes it; or why it is not
-/// served, in words naming the database without a password. Nothing is
-/// created or migrated: a SQLite file that does not exist is refused, and so
-/// is a database the repository cannot read, naming the migration to run.
-/// A store failure the application answers later is said on standard error.
+/// Meta Space is established, as [`open_sqlite_file`] serves a file; or why
+/// it is not served, in words naming the database without a password.
 ///
 /// # Errors
 ///
 /// Why the database is not served, as a presenter reads it.
+pub async fn open_postgres(
+    database: &PostgresDatabase,
+    shell: Shell<BuiltApplicationDirectory>,
+) -> Result<(AggregateApplication, Held), String> {
+    let source = DataSource::Postgres(database.clone());
+    let repository = PostgresSpaceRepository::open(database.connect_url())
+        .map_err(|error| error.to_string().replacen("DATABASE_URL", "The URL", 1))?;
+    let repository = Arc::new(repository);
+    let application = AggregateApplication::Postgres(
+        Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(&source)),
+    );
+    let established = host::establish_meta_space(repository.as_ref(), &RandomIds).await;
+    served_once_established(
+        &source,
+        "infinity-cube migrate --store postgres, with DATABASE_URL naming the database",
+        application,
+        Held::Postgres(repository),
+        established,
+    )
+    .await
+}
+
+/// What reports a store failure the application over `source` answers, on
+/// standard error, naming it without a password.
 #[expect(
     clippy::print_stderr,
     reason = "a store failure the application answers is reported on standard error"
 )]
-pub async fn open_database(
-    database: &Database,
-    shell: Shell<BuiltApplicationDirectory>,
-) -> Result<(AggregateApplication, Repository), String> {
-    let named = database.named();
-    let reported = named.clone();
-    let report = move |failed: &str, error: &RepositoryError| {
+fn reporter(source: &DataSource) -> impl Fn(&str, &RepositoryError) + Send + Sync + 'static {
+    let reported = source.named();
+    move |failed: &str, error: &RepositoryError| {
         eprintln!("{failed} for {reported}: {error}");
-    };
-    let (application, repository) = match database {
-        Database::SqliteFile(path) => {
-            if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
-                return Err(format!(
-                    "{} is not a SQLite file that exists.",
-                    capitalized(&named)
-                ));
-            }
-            let Some(text) = path.to_str() else {
-                return Err(format!(
-                    "{} has a path that is not UTF-8.",
-                    capitalized(&named)
-                ));
-            };
-            let path = SqlitePath::from_variable(Some(text)).map_err(|error| error.to_string())?;
-            let repository = Arc::new(SqliteSpaceRepository::open(&path));
-            (
-                AggregateApplication::Sqlite(
-                    Application::new(Arc::clone(&repository), RandomIds, shell).on_error(report),
-                ),
-                Repository::Sqlite(repository),
-            )
-        }
-        Database::Postgres(postgres) => {
-            let repository = PostgresSpaceRepository::open(postgres.connect_url())
-                .map_err(|error| error.to_string().replacen("DATABASE_URL", "The URL", 1))?;
-            let repository = Arc::new(repository);
-            (
-                AggregateApplication::Postgres(
-                    Application::new(Arc::clone(&repository), RandomIds, shell).on_error(report),
-                ),
-                Repository::Postgres(repository),
-            )
-        }
-    };
-    let established = match &repository {
-        Repository::Sqlite(store) => host::establish_meta_space(store.as_ref(), &RandomIds).await,
-        Repository::Postgres(store) => host::establish_meta_space(store.as_ref(), &RandomIds).await,
-    };
-    match established {
-        Ok(_meta_space_id) => Ok((application, repository)),
-        Err(error) => {
-            repository.close().await;
-            Err(not_established(database, &error))
-        }
     }
 }
 
-/// Why `database`'s Meta Space could not be established, naming the
-/// migration to run where the database may not have been migrated: any
-/// failure but one of a store that did not answer.
-fn not_established(database: &Database, error: &EstablishError) -> String {
-    let named = capitalized(&database.named());
+/// `application` and what it holds once `source`'s Meta Space is
+/// `established`; otherwise `held` stopped, and why, naming `migration`
+/// where the database may not have been migrated: any failure but one of a
+/// store that did not answer.
+async fn served_once_established<T>(
+    source: &DataSource,
+    migration: &str,
+    application: AggregateApplication,
+    held: Held,
+    established: Result<T, EstablishError>,
+) -> Result<(AggregateApplication, Held), String> {
+    let error = match established {
+        Ok(_meta_space_id) => return Ok((application, held)),
+        Err(error) => error,
+    };
+    let _unwritten = held.stop().await;
+    let named = capitalized(&source.named());
     if matches!(
         error,
         EstablishError::Repository(RepositoryError::Unavailable(_))
     ) {
-        return format!("{named} did not answer: {error}.");
+        return Err(format!("{named} did not answer: {error}."));
     }
-    let migration = match database {
-        Database::SqliteFile(_) => {
-            "infinity-cube migrate --store sqlite, with SQLITE_PATH naming the file"
-        }
-        Database::Postgres(_) => {
-            "infinity-cube migrate --store postgres, with DATABASE_URL naming the database"
-        }
-    };
-    format!(
+    Err(format!(
         "{named} could not be opened: {error}. InfinityCube migrates nothing: if it has not been migrated, run {migration}, then open it again."
-    )
+    ))
 }
 
 /// Start a run of `directory` with the built application `shell`. A failed
@@ -333,19 +349,12 @@ fn unrun(directory: &Path, error: &ImportError) -> Option<Started> {
 #[derive(Debug)]
 pub struct AggregateServer {
     app: AppHandle,
-    served: Served,
+    held: Held,
     /// Set once the Aggregate begins closing, which silences its save notices.
     closing: Arc<AtomicBool>,
     windows: Arc<SpaceWindows>,
     /// Its Meta Space's Title when it started, which titles its window.
     meta_space_title: Option<String>,
-}
-
-/// What serves an Aggregate: a folder's run, or a database's repository.
-#[derive(Debug)]
-enum Served {
-    Folder(Run<RandomIds, BuiltApplicationDirectory>),
-    Database(Repository),
 }
 
 /// The address an Aggregate's window opens at: where its root address redirects,
@@ -483,73 +492,53 @@ fn register_aggregate_scheme(
 }
 
 impl AggregateServer {
-    /// Start serving `directory`, whose window will have the label `label`.
+    /// Start serving `source`, whose window will have the label `label`: a
+    /// folder's run, or a database's repository, with no Import, Export or
+    /// lock (ADR 0181), once its Meta Space is established
+    /// ([`open_sqlite_file`], [`open_postgres`]).
     ///
     /// # Errors
     ///
-    /// [`OpenError`] when the Aggregate cannot be started at all.
-    pub fn start(app: &AppHandle, directory: &Path, label: &str) -> Result<Started, OpenError> {
+    /// [`OpenError`] when the Aggregate cannot be started at all; a folder
+    /// that cannot be run, or a database that cannot be opened, is
+    /// [`Started::Refused`].
+    pub fn start(app: &AppHandle, source: &DataSource, label: &str) -> Result<Started, OpenError> {
         let shell =
             built_shell(&app.path().resource_dir()?.join("app")).map_err(OpenError::Built)?;
         let closing = Arc::new(AtomicBool::new(false));
-        let notify = notify_in_dialog(app, directory, Arc::clone(&closing));
-        let run = match tauri::async_runtime::block_on(open_run(directory, shell, notify)) {
-            Ok(run) => run,
-            Err(error) => {
-                return unrun(directory, &error).ok_or(OpenError::Import(error));
+        let opened = match source {
+            DataSource::Folder(directory) => {
+                let notify = notify_in_dialog(app, directory, Arc::clone(&closing));
+                match tauri::async_runtime::block_on(open_run(directory, shell, notify)) {
+                    Ok(run) => Ok((
+                        AggregateApplication::from(Arc::clone(run.application())),
+                        Held::Run(run),
+                    )),
+                    Err(error) => return unrun(directory, &error).ok_or(OpenError::Import(error)),
+                }
+            }
+            DataSource::SqliteFile(file) => {
+                tauri::async_runtime::block_on(open_sqlite_file(file, shell))
+            }
+            DataSource::Postgres(database) => {
+                tauri::async_runtime::block_on(open_postgres(database, shell))
             }
         };
-        let address = AggregateAddress::new(AggregateKey::of(directory), SchemeStyle::CURRENT);
-        let application = AggregateApplication::from(Arc::clone(run.application()));
-        Self::serve(
-            app,
-            address,
-            application,
-            Served::Folder(run),
-            closing,
-            label,
-        )
+        let (application, held) = match opened {
+            Ok(opened) => opened,
+            Err(message) => return Ok(Started::Refused { message }),
+        };
+        let address = AggregateAddress::new(source.key(), SchemeStyle::CURRENT);
+        Self::serve(app, address, application, held, closing, label)
     }
 
-    /// Start serving `database` (ADR 0181), whose window will have the label
-    /// `label`: its repository, with no Import, Export or lock, once its Meta
-    /// Space is established ([`open_database`]).
-    ///
-    /// # Errors
-    ///
-    /// [`OpenError`] when the shell cannot serve it at all; a database it
-    /// cannot open is [`Started::Refused`].
-    pub fn start_database(
-        app: &AppHandle,
-        database: &Database,
-        label: &str,
-    ) -> Result<Started, OpenError> {
-        let shell =
-            built_shell(&app.path().resource_dir()?.join("app")).map_err(OpenError::Built)?;
-        let (application, repository) =
-            match tauri::async_runtime::block_on(open_database(database, shell)) {
-                Ok(opened) => opened,
-                Err(message) => return Ok(Started::Refused { message }),
-            };
-        let address = AggregateAddress::new(database.key(), SchemeStyle::CURRENT);
-        let closing = Arc::new(AtomicBool::new(false));
-        Self::serve(
-            app,
-            address,
-            application,
-            Served::Database(repository),
-            closing,
-            label,
-        )
-    }
-
-    /// Serve `application` at `address` to the window `label`, closing
-    /// `served` again if that fails.
+    /// Serve `application` at `address` to the window `label`, stopping
+    /// `held` again if that fails.
     fn serve(
         app: &AppHandle,
         address: AggregateAddress,
         application: AggregateApplication,
-        served: Served,
+        held: Held,
         closing: Arc<AtomicBool>,
         label: &str,
     ) -> Result<Started, OpenError> {
@@ -563,14 +552,14 @@ impl AggregateServer {
             Ok(url) => url,
             Err(error) => {
                 let _stopped =
-                    tauri::async_runtime::block_on(served.stop(&open_aggregates, &address));
+                    tauri::async_runtime::block_on(close(&open_aggregates, address.key(), held));
                 return Err(error);
             }
         };
         open_aggregates.open(address.clone(), application, label);
         Ok(Started::Serving(Self {
             app: app.clone(),
-            served,
+            held,
             closing,
             windows: Arc::new(SpaceWindows::new(address, url, open_aggregates)),
             meta_space_title,
@@ -602,10 +591,11 @@ impl AggregateServer {
     pub fn stop(self) -> Option<String> {
         // How the last write ends is reported by the caller, not as news.
         self.closing.store(true, Ordering::SeqCst);
-        let (opened, unwritten) = tauri::async_runtime::block_on(
-            self.served
-                .stop(&self.windows.open_aggregates, &self.windows.address),
-        );
+        let (opened, unwritten) = tauri::async_runtime::block_on(close(
+            &self.windows.open_aggregates,
+            self.windows.address.key(),
+            self.held,
+        ));
         for label in opened
             .iter()
             .filter(|label| label.starts_with(crate::scheme::VIEW_WINDOW_PREFIX))
@@ -615,34 +605,6 @@ impl AggregateServer {
             }
         }
         unwritten
-    }
-}
-
-impl Served {
-    /// Stop serving the Aggregate at `address` and close what serves it,
-    /// answering the windows that could reach it and why its last edit may
-    /// not be on disk, or `None` when it is. A database has no last write:
-    /// every change answered was committed first.
-    async fn stop(
-        self,
-        open_aggregates: &OpenAggregates,
-        address: &AggregateAddress,
-    ) -> (Vec<String>, Option<String>) {
-        match self {
-            Self::Folder(run) => {
-                let (windows, stopped) = close_aggregate(open_aggregates, address.key(), run).await;
-                let unwritten = match stopped {
-                    RunStopped::Stopped => None,
-                    RunStopped::Unwritten(error) => Some(format!("the last write failed: {error}")),
-                    other => Some(format!("the run stopped as {other:?}")),
-                };
-                (windows, unwritten)
-            }
-            Self::Database(repository) => (
-                close_database(open_aggregates, address.key(), &repository).await,
-                None,
-            ),
-        }
     }
 }
 

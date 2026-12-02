@@ -1,5 +1,5 @@
 //! The scheme handler over the SQLite repository (ADR 0181): a Space window
-//! on a SQLite file, served by the application [`open_database`] composes,
+//! on a SQLite file, served by the application [`open_sqlite_file`] composes,
 //! on a fresh migrated file seeded with the tracked fixture through the
 //! lifecycle doors. Through it, the HTTP conformance cases
 //! `crates/http-conformance` writes once, generated here by its `cases!`;
@@ -11,15 +11,15 @@ use host::{SqlitePath, SqliteSpaceRepository, TokioFilesystem, import_directory}
 use http_conformance::Counted;
 
 use super::*;
-use crate::database::Database;
-use crate::server::{Repository, close_database, first_address, open_database};
+use crate::data_source::DataSource;
+use crate::server::{Held, close, first_address, open_sqlite_file};
 use crate::test_support::migrated_sqlite_file;
 
 /// A Space window on a SQLite file, served through the scheme.
 struct Sqlite {
     open_aggregates: OpenAggregates,
     address: AggregateAddress,
-    repository: Repository,
+    held: Held,
     _temporary: TempDir,
 }
 
@@ -45,16 +45,18 @@ impl http_conformance::Adapter for Sqlite {
         .await
         .unwrap();
         seeding.close().await;
-        let database = Database::sqlite_file(&file);
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, repository) = open_database(&database, shell).await.unwrap();
-        let address = AggregateAddress::new(database.key(), SchemeStyle::HostPerAggregate);
+        let (application, held) = open_sqlite_file(&file, shell).await.unwrap();
+        let address = AggregateAddress::new(
+            DataSource::sqlite_file(&file).key(),
+            SchemeStyle::HostPerAggregate,
+        );
         let open_aggregates = OpenAggregates::new(SchemeStyle::HostPerAggregate);
         open_aggregates.open(address.clone(), application, WINDOW);
         Self {
             open_aggregates,
             address,
-            repository,
+            held,
             _temporary: temporary,
         }
     }
@@ -84,8 +86,7 @@ impl http_conformance::Adapter for Sqlite {
     }
 
     async fn close(self) {
-        let _windows =
-            close_database(&self.open_aggregates, self.address.key(), &self.repository).await;
+        let _closed = close(&self.open_aggregates, self.address.key(), self.held).await;
     }
 }
 
@@ -98,7 +99,7 @@ mod given_a_sqlite_file_to_open {
     async fn establishes_the_meta_space_of_a_migrated_file_holding_none_and_opens_at_it() {
         let (temporary, file) = migrated().await;
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, repository) = open_database(&Database::sqlite_file(&file), shell)
+        let (application, held) = open_sqlite_file(&file, shell)
             .await
             .expect("a migrated file opens");
         let first = first_address(&application).await;
@@ -106,7 +107,7 @@ mod given_a_sqlite_file_to_open {
             first.starts_with("/spaces/"),
             "the window opens at the Meta Space established from Default Content, not {first}"
         );
-        repository.close().await;
+        assert_eq!(held.stop().await, None, "a SQLite file has no last write");
     }
 
     #[tokio::test]
@@ -115,7 +116,7 @@ mod given_a_sqlite_file_to_open {
         let file = temporary.path().join("cube.db");
         std::fs::write(&file, b"").unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_database(&Database::sqlite_file(&file), shell)
+        let refused = open_sqlite_file(&file, shell)
             .await
             .expect_err("an unmigrated file is not served");
         assert!(
@@ -134,7 +135,7 @@ mod given_a_sqlite_file_to_open {
         let temporary = tempfile::tempdir().unwrap();
         let file = temporary.path().join("missing.db");
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_database(&Database::sqlite_file(&file), shell)
+        let refused = open_sqlite_file(&file, shell)
             .await
             .expect_err("a missing file is not served");
         assert!(
