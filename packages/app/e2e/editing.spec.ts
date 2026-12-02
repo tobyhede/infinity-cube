@@ -597,9 +597,10 @@ test('a new edit measures the saved source and keeps that size while typing', as
     await expect(textbox).toBeFocused();
   };
   await edit();
-  await expect.poll(async () => (await editorRect(resource)).width).toBeLessThan(700);
+  await expect.poll(() => editorRect(resource)).toEqual({ width: 480, height: 300 });
   const short = await editorRect(resource);
-  await textbox.fill('A longer line of Markdown source for the editor to lay out.\n'.repeat(4));
+  const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
+  await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
   expect(await editorRect(resource)).toEqual(short);
   await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(textbox).toHaveCount(0);

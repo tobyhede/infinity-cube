@@ -1,4 +1,5 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
+import { floorSuggestedEditSize } from './source-editor-size';
 import {
   READING,
   sourceTextShouldRead,
@@ -522,13 +523,7 @@ function sourceEditedView<
 
     const suggestEditorSize = (source: Size) => {
       const measured = editorSizeWithTitle(source, titleRow.current, surface.size);
-      const suggestedSize =
-        minimumSuggestedEditSize === undefined
-          ? measured
-          : {
-              width: Math.max(measured.width, minimumSuggestedEditSize.width),
-              height: Math.max(measured.height, minimumSuggestedEditSize.height),
-            };
+      const suggestedSize = floorSuggestedEditSize(measured, minimumSuggestedEditSize);
       const held = takeClaim?.({ editor: { suggestedSize } });
       if (held === undefined) {
         setRefusal(BUSY_REFUSAL);
