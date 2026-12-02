@@ -98,6 +98,8 @@ export interface SourceDrawAt {
 
 /** What a source-edited plugin hands the module besides how its content is drawn. */
 interface SourceEditedWords {
+  /** Floor for the automatic suggestion, including the Title and frame. */
+  readonly minimumSuggestedEditSize?: Size;
   /** The media type a Save stores the draft as. */
   readonly mediaType: string;
   readonly names: {
@@ -434,7 +436,7 @@ function sourceEditedView<
   M extends { readonly open: boolean },
   D,
 >({ kindName, words, drawer, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
-  const { mediaType, names, Glyph } = words;
+  const { mediaType, names, Glyph, minimumSuggestedEditSize } = words;
   const unsaved = `${names.unsaved} ${DRAFT_KEPT}`;
 
   function SourceEditedView({ surface }: PluginViewProps<C, M>) {
@@ -519,7 +521,14 @@ function sourceEditedView<
     }, [readable, startEdit, resourceId, url]);
 
     const suggestEditorSize = (source: Size) => {
-      const suggestedSize = editorSizeWithTitle(source, titleRow.current, surface.size);
+      const measured = editorSizeWithTitle(source, titleRow.current, surface.size);
+      const suggestedSize =
+        minimumSuggestedEditSize === undefined
+          ? measured
+          : {
+              width: Math.max(measured.width, minimumSuggestedEditSize.width),
+              height: Math.max(measured.height, minimumSuggestedEditSize.height),
+            };
       const held = takeClaim?.({ editor: { suggestedSize } });
       if (held === undefined) {
         setRefusal(BUSY_REFUSAL);

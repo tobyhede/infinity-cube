@@ -96,6 +96,49 @@ describe('the Markdown plugin’s view', () => {
     expect(screen.getByRole('textbox', { name: 'Markdown source of Notes' })).toHaveValue('Old');
   });
 
+  it.each([
+    { text: '', width: 100, height: 50, expected: { width: 480, height: 300 } },
+    { text: 'Short', width: 560, height: 50, expected: { width: 560, height: 300 } },
+    { text: 'Tall', width: 100, height: 360, expected: { width: 480, height: 360 } },
+  ])(
+    'floors the automatic editor suggestion per axis for "$text"',
+    async ({ text, width, height, expected }) => {
+      const measuredWidth = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get');
+      const measuredHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetHeight', 'get');
+      measuredWidth.mockReturnValue(width);
+      measuredHeight.mockReturnValue(height);
+      try {
+        const rendered = renderPlugin(markdownPluginView.View, {
+          content,
+          map: closed,
+          title: 'Notes',
+          grants: editable,
+          assets: reading({ [TEXT_REF]: text }),
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+        await screen.findByRole('textbox');
+        expect(rendered.commits.claims.editors).toEqual([{ suggestedSize: expected }]);
+      } finally {
+        measuredWidth.mockRestore();
+        measuredHeight.mockRestore();
+      }
+    },
+  );
+
+  it('does not suggest a size over a smaller stored Edit size', async () => {
+    const rendered = renderPlugin(markdownPluginView.View, {
+      editSize: { width: 320, height: 200 },
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: '' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await screen.findByRole('textbox');
+    expect(rendered.commits.claims.editors).toEqual([{}]);
+  });
+
   it('offers no edit target on its text while it is not selected', async () => {
     renderPlugin(markdownPluginView.View, {
       content,
