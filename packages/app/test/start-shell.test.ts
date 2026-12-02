@@ -112,7 +112,9 @@ describe('the Start window’s shell over invoke', () => {
 
   it('opens a recent Space by its kind and location, answering a database that needs a password', async () => {
     const opened = invoking({ start_open_recent: () => Promise.resolve(null) });
-    expect(await opened.shell.openRecent({ kind: 'sqlite', folder: '/home/ada/cube.db' })).toBeNull();
+    expect(
+      await opened.shell.openRecent({ kind: 'sqlite', folder: '/home/ada/cube.db' }),
+    ).toBeNull();
     expect(opened.calls).toEqual([
       { command: 'start_open_recent', args: { folder: '/home/ada/cube.db', kind: 'sqlite' } },
     ]);

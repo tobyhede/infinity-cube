@@ -225,9 +225,7 @@ describe('the Start window', () => {
     });
     render(<StartPage shell={shell} />);
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
 
     expect(asked).toEqual([
       { kind: 'remove-recent', place: { kind: 'folder', folder: '/home/ada/moved' } },

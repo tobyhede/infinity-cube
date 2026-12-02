@@ -148,9 +148,7 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
     openFolder: () => invokeIgnoringRefusal('start_open_folder'),
     openRecent: async ({ kind, folder }) => {
       try {
-        return recentOpenedSchema.parse(
-          await tauri.invoke('start_open_recent', { folder, kind }),
-        );
+        return recentOpenedSchema.parse(await tauri.invoke('start_open_recent', { folder, kind }));
       } catch {
         // An invoke the shell refused opened nothing, and the page has
         // nowhere to show it, as for the commands above.
