@@ -287,6 +287,9 @@ mod given_what_an_aggregate_holds_stopping {
             .answer("space-0", request(&key, "GET", &meta_api(), ""))
             .await;
         let loaded: serde_json::Value = serde_json::from_slice(loaded.body()).unwrap();
+        let meta_directory = directory.join(META);
+        std::fs::remove_dir_all(&meta_directory).unwrap();
+        std::fs::write(&meta_directory, b"not a folder").unwrap();
         let committed = open_aggregates
             .answer(
                 "space-0",
@@ -299,10 +302,6 @@ mod given_what_an_aggregate_holds_stopping {
             )
             .await;
         assert_eq!(committed.status(), 200, "the edit is committed");
-        // Inside the quiet period, the folder becomes a file, so the last
-        // write, which the stop makes, cannot land.
-        std::fs::remove_dir_all(&directory).unwrap();
-        std::fs::write(&directory, b"not a folder").unwrap();
 
         let unwritten = Held::Run(run).stop().await;
 

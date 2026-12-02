@@ -84,9 +84,10 @@ pub struct RegisteredSchemes(Mutex<HashSet<String>>);
 /// Close an Aggregate: stop serving it, so no Edit arrives after the last
 /// write, wait for every change still being answered, so an Edit the page
 /// is told landed is in the last write, then stop what holds it
-/// ([`Held::stop`]). Nothing is given up on: a read still being answered
-/// commits no Edit, and a change waits on nothing outside the process,
-/// however long a server or another host's lock keeps a database's.
+/// ([`Held::stop`]). A read still being answered commits no Edit.
+/// A folder's in-flight change waits on nothing outside the process. Close
+/// waits for a database change even while its server or another host's
+/// lock holds it up (ADR 0181).
 /// Answers the windows that could reach it, and why its last edit may not
 /// be on disk, or `None` when it is.
 pub async fn close(

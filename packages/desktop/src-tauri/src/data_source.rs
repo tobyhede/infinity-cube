@@ -8,10 +8,10 @@
 //! [`crate::database`]). Its origin's key ([`crate::address`]) is the first
 //! 128 bits of the SHA-256 of that spelling, and two data sources are one
 //! when their keys are, so a PostgreSQL database reached with another
-//! password is the same data source. No canonical path begins `sqlite:` or
-//! `postgres:`, so a folder's origin is keyed as it was before data
-//! sources, and a folder, a SQLite file and a PostgreSQL database never
-//! share one.
+//! password is the same data source. A folder's origin is keyed by its path
+//! alone, as the `address` test
+//! `is_the_first_half_of_the_sha256_of_its_folder_path` verifies. Neither
+//! database prefix can begin a canonical folder path.
 
 use std::ffi::{OsStr, OsString};
 use std::hash::{Hash, Hasher};

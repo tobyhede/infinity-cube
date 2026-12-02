@@ -832,6 +832,24 @@ fn every_kind(folder: &Path) -> [DataSource; 3] {
 mod given_a_data_source_of_any_kind {
     use super::*;
 
+    fn open_from_menu(shell: &Fake<'_>, data_source: &DataSource) -> Result<(), String> {
+        if let DataSource::Folder(path) = data_source {
+            let previous_errors = shell.errors().len();
+            open(
+                shell,
+                shell.registry,
+                Origin::Menu,
+                std::slice::from_ref(path),
+            );
+            return shell
+                .errors()
+                .into_iter()
+                .nth(previous_errors)
+                .map_or(Ok(()), Err);
+        }
+        open_database(shell, shell.registry, Origin::Menu, data_source)
+    }
+
     #[test]
     fn opening_it_reserves_it_starts_it_once_and_registers_its_server() {
         let (_temporary, rust) = folder("rust");
@@ -839,12 +857,9 @@ mod given_a_data_source_of_any_kind {
             let registry: Mutex<Registry<Server>> = Mutex::default();
             let shell = Fake::new(&registry);
 
-            let opened = open_source(&shell, &registry, &source);
+            let opened = open_from_menu(&shell, &source);
 
-            assert!(
-                matches!(opened, Ok(Opened::Shown)),
-                "{source:?} opens: {opened:?}"
-            );
+            assert!(opened.is_ok(), "{source:?} opens: {opened:?}");
             assert_eq!(
                 shell.calls(),
                 [
@@ -882,19 +897,19 @@ mod given_a_data_source_of_any_kind {
             let mut shell = Fake::new(&registry);
             shell.window_fails = true;
 
-            let failed = open_source(&shell, &registry, &source);
+            let failed = open_from_menu(&shell, &source);
             assert!(
                 failed
                     .as_ref()
-                    .is_err_and(|reason| matches!(reason.why, Why::Failed(_))),
+                    .is_err_and(|reason| reason.starts_with("Could not open ")),
                 "{source:?} fails on its window: {failed:?}"
             );
             assert!(lock(&registry).is_empty(), "{source:?} is freed");
             shell.window_fails = false;
-            let again = open_source(&shell, &registry, &source);
+            let again = open_from_menu(&shell, &source);
 
             assert!(
-                matches!(again, Ok(Opened::Shown)),
+                again.is_ok(),
                 "{source:?} opens when asked for again: {again:?}"
             );
             let calls = shell.calls();

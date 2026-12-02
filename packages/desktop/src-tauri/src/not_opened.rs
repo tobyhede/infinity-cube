@@ -4,11 +4,11 @@
 use crate::data_source::{DataSource, capitalized};
 use crate::server::OpenError;
 
-/// Why `source` did not open in a Space window.
+/// Why `data_source` did not open in a Space window.
 #[derive(Debug)]
 pub struct NotOpened {
     /// What was asked for.
-    pub source: DataSource,
+    pub data_source: DataSource,
     /// Why it did not open.
     pub why: Why,
 }
@@ -37,8 +37,8 @@ impl NotOpened {
     /// password.
     #[must_use]
     pub fn message(&self) -> String {
-        let named = self.source.named();
-        let folder = matches!(self.source, DataSource::Folder(_));
+        let named = self.data_source.named();
+        let folder = matches!(self.data_source, DataSource::Folder(_));
         match &self.why {
             Why::Refused(message) => message.clone(),
             Why::Failed(error) => format!("Could not open {named}: {error}"),
@@ -77,15 +77,45 @@ mod tests {
         DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"))
     }
 
+    #[test]
+    fn names_the_postgresql_database_without_its_password() {
+        let Ok(database) = crate::database::PostgresDatabase::from_form(
+            "postgres://cube:secret@db.example.com/cube",
+            "",
+        ) else {
+            unreachable!("the PostgreSQL test URL is valid");
+        };
+        for (why, expected) in [
+            (
+                failed(),
+                "Could not open the PostgreSQL database postgres://cube@db.example.com/cube: the Space's address is not a URL: empty host",
+            ),
+            (
+                Why::StillWriting,
+                "The PostgreSQL database postgres://cube@db.example.com/cube is still closing. Open it again once its close has ended.",
+            ),
+        ] {
+            let reason = NotOpened {
+                data_source: DataSource::Postgres(database.clone()),
+                why,
+            };
+            assert_eq!(
+                reason.message(),
+                expected,
+                "the message names the database by its password-free URL"
+            );
+        }
+    }
+
     fn failed() -> Why {
         Why::Failed(OpenError::Url(url::ParseError::EmptyHost))
     }
 
     #[test]
     fn says_nothing_when_a_close_or_quit_took_it() {
-        for source in [rust(), cube()] {
+        for data_source in [rust(), cube()] {
             let reason = NotOpened {
-                source,
+                data_source,
                 why: Why::Abandoned,
             };
             assert!(!reason.tells_the_presenter(), "{reason:?}");
@@ -111,7 +141,7 @@ mod tests {
         ];
         for (why, said) in reasons {
             let reason = NotOpened {
-                source: rust(),
+                data_source: rust(),
                 why,
             };
             assert!(reason.tells_the_presenter(), "{reason:?}");
@@ -134,7 +164,7 @@ mod tests {
         ];
         for (why, said) in reasons {
             let reason = NotOpened {
-                source: cube(),
+                data_source: cube(),
                 why,
             };
             assert!(reason.tells_the_presenter(), "{reason:?}");

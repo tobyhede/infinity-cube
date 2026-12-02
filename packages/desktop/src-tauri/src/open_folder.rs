@@ -131,7 +131,7 @@ pub fn open<S: OpenFolderPort>(
             let unopened: Vec<Box<NotOpened>> = folders
                 .iter()
                 .filter_map(|folder| {
-                    open_source(shell, registry, &DataSource::folder(folder)).err()
+                    open_data_source(shell, registry, &DataSource::folder(folder)).err()
                 })
                 .collect();
             let mut still_unopened = folders.is_empty();
@@ -150,7 +150,7 @@ pub fn open<S: OpenFolderPort>(
         }
         Origin::StartWindow | Origin::Menu => {
             for folder in folders {
-                let opened = open_source(shell, registry, &DataSource::folder(folder))
+                let opened = open_data_source(shell, registry, &DataSource::folder(folder))
                     .or_else(|reason| answer(shell, registry, reason));
                 if closes_start(origin, &opened) {
                     shell.close_start();
@@ -184,7 +184,7 @@ pub fn create_space<S: OpenFolderPort>(
         name,
         Platform::CURRENT,
     ))?;
-    match open_source(shell, registry, &DataSource::folder(&written)) {
+    match open_data_source(shell, registry, &DataSource::folder(&written)) {
         Ok(Opened::Shown) => {
             shell.close_start();
             Ok(())
@@ -223,7 +223,7 @@ pub fn open_database<S: OpenFolderPort>(
     origin: Origin,
     source: &DataSource,
 ) -> Result<(), String> {
-    let opened = open_source(shell, registry, source);
+    let opened = open_data_source(shell, registry, source);
     if closes_start(origin, &opened) {
         shell.close_start();
     }
@@ -256,17 +256,17 @@ fn one_write_at_a_time<T>(write: impl Future<Output = T>) -> T {
     tauri::async_runtime::block_on(write)
 }
 
-/// Answer why a data source did not open, returning once the presenter
-/// has, with how it came to open after all, or why it is still unopened. A folder
-/// holding no Space is offered a new one, titled as `init` titles one;
-/// declining, or the write failing, the folder stays unopened. A close or
-/// a quit that took the Aggregate is not answered.
+/// Tell the presenter why the data source did not open, unless their close
+/// or quit took it. For an empty folder, offer to create a Space. Return
+/// the result of opening it after creation, or the original empty-folder
+/// reason if the presenter declines or creation fails. On failure, show
+/// the write error before returning.
 fn answer<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
     reason: Box<NotOpened>,
 ) -> Result<Opened, Box<NotOpened>> {
-    match (&reason.source, &reason.why) {
+    match (&reason.data_source, &reason.why) {
         (DataSource::Folder(directory), Why::Empty) => {
             if !shell.offer_new_space(directory) {
                 return Err(reason);
@@ -282,7 +282,7 @@ fn answer<S: OpenFolderPort>(
                 return Err(reason);
             }
             // A folder that was missing resolves now that it is written.
-            open_source(shell, registry, &DataSource::folder(directory))
+            open_data_source(shell, registry, &DataSource::folder(directory))
                 .or_else(|reason| answer(shell, registry, reason))
         }
         _ if reason.tells_the_presenter() => {
@@ -300,10 +300,10 @@ fn answer<S: OpenFolderPort>(
 /// when a quit has taken its registered server before its window fails,
 /// the quit owns that server's last write, and [`Registry::abandon`] keeps
 /// `source` reserved until the write has ended (the `aggregates` test
-/// `abandoning_it_keeps_the_close_its_stop_is_writing`). A quit that
-/// overtakes it, before or after its server is registered, answers
-/// [`Why::Abandoned`].
-fn open_source<S: OpenFolderPort>(
+/// `abandoning_it_keeps_the_close_its_stop_is_writing`). A quit that prevents
+/// reservation or registration answers [`Why::Abandoned`]. If the window
+/// fails after registration, the caller can still report [`Why::Failed`].
+fn open_data_source<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
@@ -311,7 +311,7 @@ fn open_source<S: OpenFolderPort>(
     // Boxed, as a data source and an [`OpenError`] together are large.
     let not_opened = |why| {
         Box::new(NotOpened {
-            source: source.clone(),
+            data_source: source.clone(),
             why,
         })
     };
