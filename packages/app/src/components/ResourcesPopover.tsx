@@ -435,7 +435,7 @@ const emptyMessage = (available: number, inSpace: number, offeredSpaces: number)
 
 const connectEmptyMessage = (available: number): string =>
   available === 0
-    ? 'No other Resources in this Map.'
+    ? 'No other Resources on this Map.'
     : 'No Resources match your search or filters.';
 
 /**

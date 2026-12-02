@@ -1590,7 +1590,7 @@ describe('ResourcesPopover as a Connect list', () => {
     render(<ConnectFixture resources={[]} />);
     await openConnectList();
 
-    expect(screen.getByText('No other Resources in this Map.')).toBeInTheDocument();
+    expect(screen.getByText('No other Resources on this Map.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect to a new Resource' })).toBeInTheDocument();
   });
 

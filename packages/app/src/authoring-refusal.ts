@@ -134,7 +134,7 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
     case 'edge-not-found':
       return 'That Edge is no longer in this Graph.';
     case 'edge-resource-outside-map':
-      return 'An Edge can only join Resources in this Map.';
+      return 'An Edge can only join Resources on this Map.';
     case 'edge-already-exists':
       return 'These Resources are already connected in this Graph.';
     case 'map-active-graph-required':
