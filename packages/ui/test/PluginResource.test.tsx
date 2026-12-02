@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -205,6 +205,8 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     ]);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Pill' }));
     expect(commitMap).toHaveBeenCalledTimes(1);
+    // The closing menu hands the caret back to the face, whose tooltip settles.
+    await waitFor(() => expect(face).toHaveFocus());
   });
 
   it('offers a plugin no commit on a read-only surface, so it draws no Shape choice', () => {

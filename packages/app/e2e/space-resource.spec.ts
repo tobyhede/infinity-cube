@@ -1944,7 +1944,7 @@ test('deleting the selected Map clears framing; deleting a Graph keeps it', asyn
   await openGraph();
   await page.getByRole('menuitem', { name: /^Delete Graph / }).click();
   await page
-    .getByRole('alertdialog', { name: /^Delete Graph .+\?$/ })
+    .getByRole('alertdialog', { name: /^Delete “Graph .+” from “.+”\?$/ })
     .getByRole('button', { name: 'Delete Graph' })
     .click();
   await settled(page);

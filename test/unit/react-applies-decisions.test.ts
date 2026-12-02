@@ -49,7 +49,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/CommandDockParts.tsx': { branch: 5 },
     'packages/app/src/components/CommandDockResources.tsx': { branch: 6 },
     'packages/app/src/components/CommandDockSpaces.tsx': { branch: 9 },
-    'packages/app/src/components/DeleteConfirmation.tsx': { branch: 5 },
+    'packages/app/src/components/DeleteConfirmation.tsx': { branch: 4 },
     'packages/app/src/components/EmbeddedMapAuthoring.tsx': {
       branch: 15,
       'render write': 2,

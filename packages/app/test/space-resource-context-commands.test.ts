@@ -210,7 +210,7 @@ describe('the rail’s deletions', () => {
 
     expect(source.app.deleteConfirmation.getState().pending).toMatchObject({
       subject: { kind: 'map', name: 'Second' },
-      from: 'Space',
+      from: 'space',
     });
     source.app.deleteConfirmation.cancel();
     expect(source.app.deleteConfirmation.getState().pending).toBeNull();
@@ -223,7 +223,7 @@ describe('the rail’s deletions', () => {
 
     expect(source.app.deleteConfirmation.getState().pending).toMatchObject({
       subject: { kind: 'graph', name: 'Delete me' },
-      from: 'Second',
+      from: { map: 'Second' },
     });
     expect(entry.app.currentSpace().lookup.map(SECOND_MAP)?.map.graphs).toHaveLength(2);
     source.app.deleteConfirmation.confirm();
