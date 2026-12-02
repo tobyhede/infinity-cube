@@ -116,11 +116,16 @@ pub trait OpenFolderPort {
 
     /// `place`, which the [`Registry`] holds as `registered`, has opened in
     /// a new Space window titled `title`: Recent and the set to reopen
-    /// record it ([`crate::recent::History::opened`]).
+    /// record it ([`crate::recent::RecentSpaces::opened`]).
     fn opened(&self, place: &Place, registered: &Path, title: &str);
 
+    /// The window of the Space recorded as opened, which the [`Registry`]
+    /// holds as `registered`, did not open: it leaves the set to reopen
+    /// ([`crate::recent::RecentSpaces::closing`]), and Recent keeps it.
+    fn window_not_opened(&self, registered: &Path);
+
     /// Each of `skipped` was skipped at launch, for Recent to say why
-    /// ([`crate::recent::History::skipped`]). Told before the Start window
+    /// ([`crate::recent::RecentSpaces::skipped`]). Told before the Start window
     /// shows, so its page reads them.
     fn skipped(&self, skipped: Vec<(Place, Problem)>);
 }
@@ -428,10 +433,14 @@ fn start_place<S: OpenFolderPort>(
         shell.stop(server, source);
         return Err(Why::Abandoned);
     }
-    shell
-        .open_window(label, window, &title)
-        .map_err(PlaceNotOpened::Failed)?;
+    // Recorded before its window opens, so a close the event loop handles
+    // as the window shows takes it out of the set to reopen again (the test
+    // `one_whose_window_closes_as_it_shows_leaves_the_set_to_reopen`).
     shell.opened(kept, place, &title);
+    if let Err(error) = shell.open_window(label, window, &title) {
+        shell.window_not_opened(place);
+        return Err(PlaceNotOpened::Failed(error));
+    }
     Ok(Opened::Shown)
 }
 

@@ -18,7 +18,6 @@
 //! entry in it that cannot be read is skipped, so neither ever stops the
 //! shell from starting.
 
-use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -34,6 +33,11 @@ pub const RECENT_FILE: &str = "recent.json";
 pub const REOPEN_FILE: &str = "reopen.json";
 /// How many Spaces Recent keeps.
 pub const MOST: usize = 10;
+
+/// Each kind's stable code, as the page and the files spell it.
+const FOLDER: &str = "folder";
+const SQLITE: &str = "sqlite";
+const POSTGRES: &str = "postgres";
 
 /// A Space as Recent and the set to reopen keep it: one of the three kinds
 /// a Space window opens on (ADR 0181).
@@ -71,9 +75,9 @@ impl Place {
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Folder(_) => "folder",
-            Self::SqliteFile(_) => "sqlite",
-            Self::Postgres(_) => "postgres",
+            Self::Folder(_) => FOLDER,
+            Self::SqliteFile(_) => SQLITE,
+            Self::Postgres(_) => POSTGRES,
         }
     }
 
@@ -92,9 +96,9 @@ impl Place {
     #[must_use]
     pub fn named(kind: &str, location: &str) -> Option<Self> {
         match kind {
-            "folder" => Some(Self::Folder(PathBuf::from(location))),
-            "sqlite" => Some(Self::SqliteFile(PathBuf::from(location))),
-            "postgres" => Self::postgres(location),
+            FOLDER => Some(Self::Folder(PathBuf::from(location))),
+            SQLITE => Some(Self::SqliteFile(PathBuf::from(location))),
+            POSTGRES => Self::postgres(location),
             _ => None,
         }
     }
@@ -126,6 +130,17 @@ impl Place {
             },
             Some(database) => database.ok().map(|database| database.place()),
         }
+    }
+
+    /// Whether it and `other` are one Space: held by the registry as one
+    /// ([`Place::registered_as`]), as one database's two URLs that differ
+    /// in a parameter such as `sslmode` are; or equal, when neither is held.
+    #[must_use]
+    pub fn is_same_space(&self, other: &Self) -> bool {
+        self == other
+            || self
+                .registered_as()
+                .is_some_and(|registered| other.registered_as() == Some(registered))
     }
 
     /// Why it cannot be opened now without trying: a folder or SQLite file
@@ -194,16 +209,16 @@ impl Problem {
 }
 
 /// `entry` has opened: it goes first in `recent`, once, which keeps
-/// [`MOST`].
+/// [`MOST`]. An entry for the same Space by another URL gives way to it.
 pub fn opened(recent: &mut Vec<Entry>, entry: Entry) {
-    recent.retain(|kept| kept.place != entry.place);
+    recent.retain(|kept| !kept.place.is_same_space(&entry.place));
     recent.insert(0, entry);
     recent.truncate(MOST);
 }
 
 /// Remove `place` from `recent`.
 pub fn removed(recent: &mut Vec<Entry>, place: &Place) {
-    recent.retain(|kept| kept.place != *place);
+    recent.retain(|kept| !kept.place.is_same_space(place));
 }
 
 /// Recent as the Start window's page reads it, most recent first: each
@@ -227,8 +242,9 @@ pub fn recents_page(
                     page["open"] = Value::Bool(true);
                 } else if let Some(reason) = entry.place.gone() {
                     page["problem"] = json!({ "kind": "gone", "reason": reason });
-                } else if let Some((_, problem)) =
-                    problems.iter().find(|(place, _)| *place == entry.place)
+                } else if let Some((_, problem)) = problems
+                    .iter()
+                    .find(|(place, _)| place.is_same_space(&entry.place))
                 {
                     page["problem"] = json!({ "kind": "failed", "reason": problem.reason() });
                 }
@@ -326,7 +342,7 @@ impl Kept {
 /// Recent, the set to reopen and the Spaces skipped at this launch, as the
 /// running shell holds them, each change written through to [`Kept`].
 #[derive(Debug)]
-pub struct History {
+pub struct RecentSpaces {
     kept: Kept,
     state: Mutex<State>,
 }
@@ -336,10 +352,10 @@ struct State {
     recent: Vec<Entry>,
     /// Each Space in the set, by what the registry holds it by.
     reopen: Vec<(PathBuf, Place)>,
-    skipped: HashMap<Place, Problem>,
+    skipped: Vec<(Place, Problem)>,
 }
 
-impl History {
+impl RecentSpaces {
     /// What `kept` holds, answering the set to reopen, which a launch takes:
     /// the set kept is emptied, and filled again by each Space that opens,
     /// so one that does not reopen is not tried again by the launch after.
@@ -348,24 +364,26 @@ impl History {
         let state = State {
             recent: kept.read_recent(),
             reopen: Vec::new(),
-            skipped: HashMap::new(),
+            skipped: Vec::new(),
         };
         let reopen = kept.read_reopen();
-        let history = Self {
+        let recents = Self {
             kept,
             state: Mutex::new(state),
         };
         if !reopen.is_empty() {
-            history.write(&lock(&history.state));
+            recents.write(&lock(&recents.state));
         }
-        (history, reopen)
+        (recents, reopen)
     }
 
     /// `place`, held by the registry as `registered`, has opened in a window
     /// titled `title`: it goes first in Recent and joins the set to reopen.
     pub fn opened(&self, place: Place, registered: PathBuf, title: &str) {
         let mut state = lock(&self.state);
-        let _was = state.skipped.remove(&place);
+        state
+            .skipped
+            .retain(|(held, _)| !held.is_same_space(&place));
         opened(
             &mut state.recent,
             Entry {
@@ -400,20 +418,19 @@ impl History {
     pub fn remove(&self, place: &Place) {
         let mut state = lock(&self.state);
         removed(&mut state.recent, place);
-        let _was = state.skipped.remove(place);
+        state.skipped.retain(|(held, _)| !held.is_same_space(place));
         self.write(&state);
     }
 
     /// Recent as the page reads it ([`recents_page`]), `open` answering for
-    /// what the registry holds.
+    /// what the registry holds. Read from a copy, so neither `open` nor a
+    /// look on disk holds up a window's close behind this lock.
     pub fn page(&self, open: impl Fn(&Path) -> bool) -> Value {
-        let state = lock(&self.state);
-        let skipped: Vec<(Place, Problem)> = state
-            .skipped
-            .iter()
-            .map(|(place, problem)| (place.clone(), problem.clone()))
-            .collect();
-        recents_page(&state.recent, &skipped, |place| {
+        let (recent, skipped) = {
+            let state = lock(&self.state);
+            (state.recent.clone(), state.skipped.clone())
+        };
+        recents_page(&recent, &skipped, |place| {
             place
                 .registered_as()
                 .is_some_and(|registered| open(&registered))
@@ -422,7 +439,7 @@ impl History {
 
     #[expect(
         clippy::print_stderr,
-        reason = "a history that could not be kept is reported on standard error"
+        reason = "Recent and the set to reopen, when they could not be kept, are reported on standard error"
     )]
     fn write(&self, state: &State) {
         let reopen: Vec<Place> = state

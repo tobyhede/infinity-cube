@@ -30,7 +30,7 @@ use crate::new_space_folder::{
 use crate::not_opened::NotOpened;
 use crate::open_folder::tauri_shell::RecentOpened;
 use crate::open_folder::{Origin, tauri_shell};
-use crate::recent::{History, Place};
+use crate::recent::{Place, RecentSpaces};
 
 /// The Start window's label, the one its capability names.
 pub const START_WINDOW_LABEL: &str = "start";
@@ -344,13 +344,13 @@ fn location_here(app: &AppHandle) -> PathBuf {
     default_location(paths.document_dir().ok(), paths.home_dir().ok())
 }
 
-/// What the page draws first: the recent Spaces ([`History::page`]), each
+/// What the page draws first: the recent Spaces ([`RecentSpaces::page`]), each
 /// marked open while a window has it, and the form's defaults. Async, so
 /// listing Documents runs off the main thread.
 #[tauri::command(async)]
 pub fn start_window_view(app: AppHandle) -> Value {
     let recents = app
-        .state::<History>()
+        .state::<RecentSpaces>()
         .page(|registered| lock(&app.state::<Aggregates>().registry).is_open(registered));
     json!({
         "recents": recents,
@@ -419,24 +419,26 @@ pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
     }
 }
 
-/// Open a recent Space of `kind` (`folder`, `sqlite` or `postgres`; a folder
-/// when none is named) at `folder`, its location as the page was handed it,
-/// or the folder of a new Space that was written and did not open
-/// ([`NotCreated::NotOpened`]), as Open Folder…, Open SQLite File… or the
-/// PostgreSQL form would ([`tauri_shell::open_recent`]); answered by
-/// [`recent_opened_page`].
+/// Open a recent Space of `kind` (`folder`, `sqlite` or `postgres`) at
+/// `folder`, its location as the page was handed it, or the folder of a new
+/// Space that was written and did not open ([`NotCreated::NotOpened`]), as
+/// Open Folder…, Open SQLite File… or the PostgreSQL form would
+/// ([`tauri_shell::open_recent`]); answered by [`recent_opened_page`]. A
+/// task that ended without answering says so in a dialog.
 #[tauri::command]
-pub async fn start_open_recent(
-    app: AppHandle,
-    folder: String,
-    kind: Option<String>,
-) -> Option<Value> {
-    let place = Place::named(kind.as_deref().unwrap_or("folder"), &folder)?;
+pub async fn start_open_recent(app: AppHandle, folder: String, kind: String) -> Option<Value> {
+    let place = Place::named(&kind, &folder)?;
+    let handle = app.clone();
     let opened =
-        tauri::async_runtime::spawn_blocking(move || tauri_shell::open_recent(&app, &place))
-            .await
-            .unwrap_or(RecentOpened::Answered);
-    recent_opened_page(opened)
+        tauri::async_runtime::spawn_blocking(move || tauri_shell::open_recent(&handle, &place))
+            .await;
+    match opened {
+        Ok(opened) => recent_opened_page(opened),
+        Err(error) => {
+            crate::show_error(&app, &format!("Could not open the Space: {error}"));
+            None
+        }
+    }
 }
 
 /// Remove a recent Space of `kind` at `folder`, as the page was handed it,
@@ -444,7 +446,7 @@ pub async fn start_open_recent(
 #[tauri::command]
 pub fn start_remove_recent(app: AppHandle, folder: String, kind: String) {
     if let Some(place) = Place::named(&kind, &folder) {
-        app.state::<History>().remove(&place);
+        app.state::<RecentSpaces>().remove(&place);
     }
 }
 

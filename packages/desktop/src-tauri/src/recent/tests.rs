@@ -115,9 +115,9 @@ mod given_the_files {
         // The working directory a test runs in, which a data directory that
         // cannot be named must never stand in for.
         let kept = Kept::nowhere();
-        let (history, reopen) = History::load(kept.clone());
+        let (recents, reopen) = RecentSpaces::load(kept.clone());
         assert!(reopen.is_empty(), "with no data directory the set is empty");
-        history.opened(folder("/a"), PathBuf::from("/a"), "A");
+        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
         assert!(
             kept.read_recent().is_empty(),
             "with no data directory Recent is empty"
@@ -228,7 +228,7 @@ mod given_a_postgresql_database {
     }
 }
 
-mod given_the_history {
+mod given_the_recent_spaces {
     use super::*;
 
     fn kept() -> (tempfile::TempDir, Kept) {
@@ -241,25 +241,25 @@ mod given_the_history {
     fn a_launch_takes_the_set_to_reopen_and_keeps_it_empty_until_a_space_opens() {
         let (_directory, kept) = kept();
         kept.write_reopen(&[folder("/a"), folder("/b")]).unwrap();
-        let (history, reopen) = History::load(kept.clone());
+        let (recents, reopen) = RecentSpaces::load(kept.clone());
         assert_eq!(reopen, [folder("/a"), folder("/b")]);
         assert!(
             kept.read_reopen().is_empty(),
             "a Space that does not reopen is not reopened by the launch after"
         );
-        history.opened(folder("/b"), PathBuf::from("/b"), "B");
+        recents.opened(folder("/b"), PathBuf::from("/b"), "B");
         assert_eq!(kept.read_reopen(), [folder("/b")]);
     }
 
     #[test]
     fn three_opened_in_turn_and_closed_on_macos_are_recent_and_none_reopens() {
         let (_directory, kept) = kept();
-        let (history, _reopen) = History::load(kept.clone());
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
         for name in ["/a", "/b", "/c"] {
-            history.opened(folder(name), PathBuf::from(name), name);
+            recents.opened(folder(name), PathBuf::from(name), name);
         }
         for name in ["/a", "/b", "/c"] {
-            history.closing(Path::new(name), false);
+            recents.closing(Path::new(name), false);
         }
         assert_eq!(
             places(&kept.read_recent()),
@@ -271,33 +271,48 @@ mod given_the_history {
     #[test]
     fn the_close_that_begins_a_quit_keeps_its_space_in_the_set() {
         let (_directory, kept) = kept();
-        let (history, _reopen) = History::load(kept.clone());
-        history.opened(folder("/a"), PathBuf::from("/a"), "A");
-        history.closing(Path::new("/a"), true);
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        recents.closing(Path::new("/a"), true);
         assert_eq!(kept.read_reopen(), [folder("/a")]);
     }
 
     #[test]
     fn remove_drops_an_entry_and_why_it_was_skipped() {
         let (_directory, kept) = kept();
-        let (history, _reopen) = History::load(kept.clone());
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
         let directory = tempfile::tempdir().unwrap();
         let present = Place::Folder(directory.path().to_path_buf());
-        history.opened(present.clone(), directory.path().to_path_buf(), "P");
-        history.closing(directory.path(), false);
-        history.skipped(vec![(present.clone(), Problem::NotOpened("no".to_owned()))]);
-        assert_eq!(history.page(|_| false)[0]["problem"]["reason"], "no");
-        history.remove(&present);
+        recents.opened(present.clone(), directory.path().to_path_buf(), "P");
+        recents.closing(directory.path(), false);
+        recents.skipped(vec![(present.clone(), Problem::NotOpened("no".to_owned()))]);
+        assert_eq!(recents.page(|_| false)[0]["problem"]["reason"], "no");
+        recents.remove(&present);
         assert!(kept.read_recent().is_empty());
-        assert_eq!(history.page(|_| false), serde_json::json!([]));
+        assert_eq!(recents.page(|_| false), serde_json::json!([]));
+    }
+
+    #[test]
+    fn one_database_opened_by_two_urls_is_one_entry_kept_by_the_newer_url() {
+        let (_directory, kept) = kept();
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        let required =
+            Place::postgres("postgres://cube@db.example.com/cube?sslmode=require").unwrap();
+        let disabled =
+            Place::postgres("postgres://cube@db.example.com/cube?sslmode=disable").unwrap();
+        let registered = required.registered_as().unwrap();
+        assert_eq!(disabled.registered_as(), Some(registered.clone()));
+        recents.opened(required, registered.clone(), "cube");
+        recents.opened(disabled.clone(), registered, "cube");
+        assert_eq!(places(&kept.read_recent()), [disabled]);
     }
 
     #[test]
     fn a_space_open_in_a_window_is_marked_open() {
         let (_directory, kept) = kept();
-        let (history, _reopen) = History::load(kept);
-        history.opened(folder("/a"), PathBuf::from("/a"), "A");
-        let page = history.page(|registered| registered == Path::new("/a"));
+        let (recents, _reopen) = RecentSpaces::load(kept);
+        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        let page = recents.page(|registered| registered == Path::new("/a"));
         assert_eq!(page[0]["open"], true);
     }
 }

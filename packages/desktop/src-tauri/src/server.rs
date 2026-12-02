@@ -266,9 +266,12 @@ pub async fn open_database(
 /// Whether establishing a Meta Space failed because the PostgreSQL server
 /// refused the password, or the none it was sent (SQLSTATE 28P01,
 /// `invalid_password`), which the PostgreSQL repository writes after the
-/// server's words (`host::sql::postgres::classify`). `sqlx` sends an empty
-/// password when none is found, so a database that needs one and is given
-/// none fails this way.
+/// server's words (`host::sql::postgres::classify`; `crates/host`
+/// `src/sql/postgres/tests.rs` › `classify_a_failure` ›
+/// `keeps_the_sqlstate_with_the_words`). A database that needs a password
+/// and is given none fails this way (`scheme/tests/postgres.rs` ›
+/// `given_a_postgresql_database_to_open` ›
+/// `refuses_a_database_named_without_the_password_it_needs_as_needing_one`).
 fn refuses_its_password(error: &EstablishError) -> bool {
     matches!(
         error,

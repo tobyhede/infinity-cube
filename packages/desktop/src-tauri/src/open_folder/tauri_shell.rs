@@ -11,7 +11,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::{OpenFolderPort, Origin};
 use crate::database::{Database, DatabaseNotOpened, PostgresDatabase};
-use crate::recent::{History, Place, Problem};
+use crate::recent::{Place, Problem, RecentSpaces};
 use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
 use crate::start::{self, NotCreated};
 use crate::{Aggregates, open_window, show_error_and_wait, stop_server};
@@ -86,12 +86,16 @@ impl OpenFolderPort for TauriShell<'_> {
 
     fn opened(&self, place: &Place, registered: &Path, title: &str) {
         self.0
-            .state::<History>()
+            .state::<RecentSpaces>()
             .opened(place.clone(), registered.to_path_buf(), title);
     }
 
+    fn window_not_opened(&self, registered: &Path) {
+        self.0.state::<RecentSpaces>().closing(registered, false);
+    }
+
     fn skipped(&self, skipped: Vec<(Place, Problem)>) {
-        self.0.state::<History>().skipped(skipped);
+        self.0.state::<RecentSpaces>().skipped(skipped);
     }
 }
 

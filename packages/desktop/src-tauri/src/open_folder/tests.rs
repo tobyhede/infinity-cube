@@ -16,7 +16,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::aggregates::Close;
 use crate::database::Database;
-use crate::recent::{Place, Problem};
+use crate::recent::{Kept, Place, Problem, RecentSpaces};
 
 /// What serves an Aggregate in these tests: the spelling of the data source
 /// it serves.
@@ -65,6 +65,12 @@ struct Fake<'r> {
     opened: RefCell<Vec<(Place, PathBuf, String)>>,
     /// Each Space a launch skipped, with why.
     skipped: RefCell<Vec<(Place, Problem)>>,
+    /// The shell's real Recent Spaces, told each Space recorded as opened and
+    /// each window's close as the event loop tells it.
+    recents: Option<&'r RecentSpaces>,
+    /// Its window is closed by the presenter as soon as it shows, the
+    /// close handled on the event loop as `main.rs` handles it.
+    closed_as_it_shows: bool,
 }
 
 impl<'r> Fake<'r> {
@@ -80,6 +86,8 @@ impl<'r> Fake<'r> {
             meta_space_title: None,
             opened: RefCell::new(Vec::new()),
             skipped: RefCell::new(Vec::new()),
+            recents: None,
+            closed_as_it_shows: false,
         }
     }
 
@@ -176,6 +184,14 @@ impl OpenFolderPort for Fake<'_> {
             return Err(OpenError::Url(url::ParseError::EmptyHost));
         }
         let _new = self.windows.borrow_mut().insert(label.to_owned());
+        if self.closed_as_it_shows {
+            let close = lock(self.registry).begin_close(label);
+            if let Close::Stop { directory, .. } = close
+                && let Some(recents) = self.recents
+            {
+                recents.closing(&directory, false);
+            }
+        }
         Ok(())
     }
 
@@ -209,6 +225,15 @@ impl OpenFolderPort for Fake<'_> {
         self.opened
             .borrow_mut()
             .push((place.clone(), registered.to_path_buf(), title.to_owned()));
+        if let Some(recents) = self.recents {
+            recents.opened(place.clone(), registered.to_path_buf(), title);
+        }
+    }
+
+    fn window_not_opened(&self, registered: &Path) {
+        if let Some(recents) = self.recents {
+            recents.closing(registered, false);
+        }
     }
 
     fn skipped(&self, skipped: Vec<(Place, Problem)>) {
@@ -955,6 +980,51 @@ mod given_a_space_that_opens_recent_records_it {
             shell.opened().len(),
             1,
             "focusing its window records nothing"
+        );
+    }
+
+    #[test]
+    fn one_whose_window_closes_as_it_shows_leaves_the_set_to_reopen() {
+        let (_temporary, rust) = folder("rust");
+        let data = tempfile::tempdir().unwrap();
+        let kept = Kept::new(data.path().to_path_buf());
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.recents = Some(&recents);
+        shell.closed_as_it_shows = true;
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        assert!(
+            kept.read_reopen().is_empty(),
+            "a Space whose window closed is not reopened at the next launch: {:?}",
+            kept.read_reopen()
+        );
+    }
+
+    #[test]
+    fn one_whose_window_does_not_open_leaves_the_set_to_reopen_and_stays_recent() {
+        let (_temporary, rust) = folder("rust");
+        let data = tempfile::tempdir().unwrap();
+        let kept = Kept::new(data.path().to_path_buf());
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.recents = Some(&recents);
+        shell.window_fails = true;
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        assert!(
+            kept.read_reopen().is_empty(),
+            "a Space whose window did not open is not reopened at the next launch: {:?}",
+            kept.read_reopen()
+        );
+        assert_eq!(
+            kept.read_recent().len(),
+            1,
+            "Recent keeps a Space whose server started, to be tried again"
         );
     }
 }

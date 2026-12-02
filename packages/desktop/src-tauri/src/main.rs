@@ -61,7 +61,7 @@ use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
 use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
-use crate::recent::{History, Kept};
+use crate::recent::{Kept, RecentSpaces};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
 use crate::server::{
     AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, SpaceWindows,
@@ -316,9 +316,9 @@ fn answer_menu(app: &AppHandle, command: Command) {
 /// directory, or nowhere when it cannot be named, reported on standard error.
 #[expect(
     clippy::print_stderr,
-    reason = "a history that cannot be kept is reported on standard error"
+    reason = "Recent and the set to reopen, when they cannot be kept, are reported on standard error"
 )]
-fn kept_history(directory: tauri::Result<PathBuf>) -> Kept {
+fn kept_recents(directory: tauri::Result<PathBuf>) -> Kept {
     directory.map_or_else(
         |error| {
             eprintln!("InfinityCube cannot keep its recent Spaces: {error}");
@@ -559,8 +559,8 @@ fn main() {
             // Recent and the set to reopen, kept in the shell's own data
             // directory; with none that can be named, both are empty and
             // nothing is kept.
-            let (history, reopen) = History::load(kept_history(app.path().app_data_dir()));
-            app.manage(history);
+            let (recents, reopen) = RecentSpaces::load(kept_recents(app.path().app_data_dir()));
+            app.manage(recents);
             // A directory named on the command line opens at once, alone, as
             // one chosen from File › Open… would; with none named, the set
             // to reopen reopens; with neither, the shell shows the Start
@@ -625,7 +625,7 @@ fn main() {
                         windows.keys().map(String::as_str),
                         &aggregates.registry(),
                     );
-                    window.state::<History>().closing(
+                    window.state::<RecentSpaces>().closing(
                         &directory,
                         launch::stays_in_reopen_set(Platform::CURRENT, others),
                     );
