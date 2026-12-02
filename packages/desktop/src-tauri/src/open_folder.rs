@@ -295,16 +295,16 @@ fn open_aggregate_at<S: OpenFolderPort>(
         // A quit took it: [`answer`] says nothing for it.
         Ok(Opened::Overtaken) => Err(NotOpened::Abandoned(directory)),
         Ok(opened) => Ok(opened),
-        Err(Unopened::Empty) => Err(NotOpened::Empty(directory)),
-        Err(Unopened::Refused(message)) => Err(NotOpened::Refused(message)),
-        Err(Unopened::Failed(source)) => Err(NotOpened::Failed { directory, source }),
-        Err(Unopened::StillClosing) => Err(NotOpened::StillWriting(directory)),
+        Err(PlaceNotOpened::Empty) => Err(NotOpened::Empty(directory)),
+        Err(PlaceNotOpened::Refused(message)) => Err(NotOpened::Refused(message)),
+        Err(PlaceNotOpened::Failed(source)) => Err(NotOpened::Failed { directory, source }),
+        Err(PlaceNotOpened::StillWriting) => Err(NotOpened::StillWriting(directory)),
     }
 }
 
 /// Why [`open_place`] did not open a place, for its caller to say in its
 /// own words.
-enum Unopened {
+enum PlaceNotOpened {
     /// Its server found no Space there.
     Empty,
     /// The shell will not serve it, saying why.
@@ -312,7 +312,7 @@ enum Unopened {
     /// Its server did not start, or its window did not open.
     Failed(OpenError),
     /// Its window is gone while its last write runs on.
-    StillClosing,
+    StillWriting,
 }
 
 /// Open `place` in a Space window of its own, or focus the window that
@@ -333,11 +333,11 @@ fn open_place<S: OpenFolderPort>(
     place: &Path,
     start: impl FnOnce(&str) -> Result<Started<S::Server>, OpenError>,
     untitled: impl FnOnce() -> String,
-) -> Result<Opened, Unopened> {
+) -> Result<Opened, PlaceNotOpened> {
     let reserved = lock(registry).reserve(place);
     let label = match reserved {
         Reserved::New(label) => label,
-        // A quit has begun: say nothing, as for any open a quit overtakes.
+        // A quit has begun: it overtakes this open.
         Reserved::Quitting => return Ok(Opened::Overtaken),
         Reserved::Existing(label) => {
             // Still starting, there is no window yet, and it shows when it
@@ -347,7 +347,7 @@ fn open_place<S: OpenFolderPort>(
                 return Ok(Opened::Shown);
             }
             if lock(registry).is_closing(&label) {
-                return Err(Unopened::StillClosing);
+                return Err(PlaceNotOpened::StillWriting);
             }
             return Ok(Opened::Starting);
         }
@@ -372,10 +372,10 @@ fn start_place<S: OpenFolderPort>(
     label: &str,
     start: impl FnOnce(&str) -> Result<Started<S::Server>, OpenError>,
     untitled: impl FnOnce() -> String,
-) -> Result<Opened, Unopened> {
-    let server = match start(label).map_err(Unopened::Failed)? {
-        Started::Empty => return Err(Unopened::Empty),
-        Started::Refused { message } => return Err(Unopened::Refused(message)),
+) -> Result<Opened, PlaceNotOpened> {
+    let server = match start(label).map_err(PlaceNotOpened::Failed)? {
+        Started::Empty => return Err(PlaceNotOpened::Empty),
+        Started::Refused { message } => return Err(PlaceNotOpened::Refused(message)),
         Started::Serving(server) => server,
     };
     let window = S::window_of(&server);
@@ -387,7 +387,7 @@ fn start_place<S: OpenFolderPort>(
     }
     shell
         .open_window(label, window, &title)
-        .map_err(Unopened::Failed)?;
+        .map_err(PlaceNotOpened::Failed)?;
     Ok(Opened::Shown)
 }
 
@@ -417,18 +417,18 @@ pub fn open_database<S: OpenFolderPort>(
     );
     let opened = match opened {
         Ok(opened) => opened,
-        Err(Unopened::Failed(source)) => {
+        Err(PlaceNotOpened::Failed(source)) => {
             return Err(format!("Could not open {}: {source}", database.named()));
         }
-        Err(Unopened::Refused(message)) => return Err(message),
+        Err(PlaceNotOpened::Refused(message)) => return Err(message),
         // A folder's answer alone: a database is never offered a new Space.
-        Err(Unopened::Empty) => {
+        Err(PlaceNotOpened::Empty) => {
             return Err(format!(
                 "{} holds no Space.",
                 capitalized(&database.named())
             ));
         }
-        Err(Unopened::StillClosing) => {
+        Err(PlaceNotOpened::StillWriting) => {
             return Err(format!(
                 "{} is still closing. Open it again once its close has ended.",
                 capitalized(&database.named())
