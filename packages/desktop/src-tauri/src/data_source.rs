@@ -54,6 +54,14 @@ impl DataSource {
         Self::SqliteFile(canonical(path))
     }
 
+    /// The data source kept through close, with PostgreSQL credentials omitted.
+    pub fn for_registry(&self) -> Self {
+        match self {
+            Self::Postgres(database) => Self::Postgres(database.for_registry()),
+            Self::Folder(_) | Self::SqliteFile(_) => self.clone(),
+        }
+    }
+
     /// The key of its origin: the hash of its [`Self::spelling`].
     #[must_use]
     pub fn key(&self) -> AggregateKey {
@@ -63,7 +71,7 @@ impl DataSource {
     /// The one path it is spelled as: a folder's path, `sqlite:` and a
     /// SQLite file's path, or `postgres:` and a PostgreSQL database's
     /// identity. It holds no password. Its key hashes it, a close's question
-    /// page reads it, and a failed last write is reported by it.
+    /// page reads it.
     #[must_use]
     pub fn spelling(&self) -> PathBuf {
         let (prefix, rest) = match self {
