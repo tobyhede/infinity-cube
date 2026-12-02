@@ -76,7 +76,7 @@ UI-83 says the question never says whether a deletion can be undone, so it stays
 ## Keeping the rest honest
 
 - [ ] No string an accepted ADR names changes (see Out of scope). If an implementer finds one this ticket missed, they leave it and note it on the ticket.
-- [ ] Every requirement in `docs/requirements/` that quotes a changed string is updated in the same change. Only the new tooltip requirement is a behaviour change. No ADR changes, so no snapshot marker moves.
+- [ ] Every requirement in `docs/requirements/` that quotes a changed string, or names a renamed command without quoting it, is updated in the same change. UI-79 and UI-82 call the Edge title command Edit, so both change to call it Rename. Only the new tooltip requirement is a behaviour change. No ADR changes, so no snapshot marker moves.
 - [ ] Unit, Ladle and e2e tests that address controls by a changed name or assert a changed sentence are updated, including the `test/e2e/` restart proofs, which run only in CI's database jobs.
 - [ ] The British spelling already in use (Colour, Centre) is kept.
 - [ ] `CI passed` is green on the PR, including `ladle`, `postgres` and `sqlite`.
