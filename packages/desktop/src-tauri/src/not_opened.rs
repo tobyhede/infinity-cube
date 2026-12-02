@@ -42,8 +42,8 @@ impl NotOpened {
         match &self.why {
             Why::Refused(message) => message.clone(),
             Why::Failed(error) => format!("Could not open {named}: {error}"),
-            Why::Empty if folder => format!("{named} holds no Space yet."),
-            Why::Empty => format!("{} holds no Space.", capitalized(&named)),
+            // Only a folder comes to this.
+            Why::Empty => format!("{named} holds no Space yet."),
             Why::StillWriting if folder => {
                 format!("{named} is still being written. Open it again once that write has ended.")
             }
@@ -51,7 +51,6 @@ impl NotOpened {
                 "{} is still closing. Open it again once its close has ended.",
                 capitalized(&named)
             ),
-            Why::Abandoned if folder => format!("{named} was closed while it was opening."),
             Why::Abandoned => format!("{} was closed while it was opening.", capitalized(&named)),
         }
     }
@@ -124,10 +123,6 @@ mod tests {
     fn tells_the_presenter_every_other_reason_in_words_naming_the_database() {
         let reasons = [
             (Why::Refused("refused".to_owned()), "refused"),
-            (
-                Why::Empty,
-                "The SQLite file /spaces/cube.db holds no Space.",
-            ),
             (
                 Why::StillWriting,
                 "The SQLite file /spaces/cube.db is still closing. Open it again once its close has ended.",

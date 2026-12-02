@@ -11,7 +11,9 @@
 //! `INFINITY_CUBE_POSTGRES_TEST_URL` names; run that way with the variable
 //! unset, it panics rather than passing having tested nothing.
 
-use host::{PostgresSpaceRepository, TokioFilesystem, import_directory};
+use host::{
+    BuiltApplicationDirectory, PostgresSpaceRepository, Shell, TokioFilesystem, import_directory,
+};
 use http_conformance::Counted;
 
 use super::*;
@@ -30,6 +32,14 @@ struct Postgres {
 }
 
 /// `database` as the Start window's form names it.
+/// What [`open_postgres`] serves over `database`.
+async fn served(
+    database: &PostgresDatabase,
+    shell: Shell<BuiltApplicationDirectory>,
+) -> Result<(AggregateApplication, Held), String> {
+    open_postgres(&DataSource::Postgres(database.clone()), database, shell).await
+}
+
 fn named(database: &FreshPostgres) -> PostgresDatabase {
     PostgresDatabase::from_form(database.url.as_str(), "").unwrap()
 }
@@ -50,7 +60,7 @@ impl http_conformance::Adapter for Postgres {
         seeding.close().await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, held) = open_postgres(&opened, shell).await.unwrap();
+        let (application, held) = served(&opened, shell).await.unwrap();
         let address = AggregateAddress::new(
             DataSource::Postgres(opened).key(),
             SchemeStyle::HostPerAggregate,
@@ -113,7 +123,7 @@ mod given_a_postgresql_database_to_open {
         let database = FreshPostgres::new(true).await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, held) = open_postgres(&named(&database), shell)
+        let (application, held) = served(&named(&database), shell)
             .await
             .expect("a migrated database opens");
         let first = first_address(&application).await;
@@ -131,7 +141,7 @@ mod given_a_postgresql_database_to_open {
         let database = FreshPostgres::new(false).await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_postgres(&named(&database), shell)
+        let refused = served(&named(&database), shell)
             .await
             .expect_err("an unmigrated database is not served");
         assert!(
@@ -153,7 +163,7 @@ mod given_a_postgresql_database_to_open {
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
         let database =
             PostgresDatabase::from_form("postgres://cube@127.0.0.1:1/cube", "hunter2").unwrap();
-        let refused = open_postgres(&database, shell)
+        let refused = served(&database, shell)
             .await
             .expect_err("a database that does not answer is not served");
         assert!(

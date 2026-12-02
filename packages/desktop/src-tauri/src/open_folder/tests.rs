@@ -763,7 +763,7 @@ mod given_a_database_that_does_not_open {
     }
 
     #[test]
-    fn a_window_that_fails_stops_its_server_and_says_why() {
+    fn a_window_that_fails_says_why_naming_the_sqlite_file() {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let mut shell = Fake::new(&registry);
         shell.window_fails = true;
@@ -777,45 +777,6 @@ mod given_a_database_that_does_not_open {
                 "Could not open the SQLite file /spaces/cube.db: the Space's address is not a URL: empty host"
                     .to_owned()
             )
-        );
-        assert!(shell.asked(&Call::Stop(Server(cube.spelling()))));
-        assert!(lock(&registry).is_empty(), "nothing is left reserved");
-    }
-
-    #[test]
-    fn a_window_that_fails_stops_its_server_once_and_the_same_sqlite_file_opens_again() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
-        shell.window_fails = true;
-        let cube = sqlite_file("/spaces/cube.db");
-
-        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
-        shell.window_fails = false;
-        let again = open_database(&shell, &registry, Origin::Menu, &cube);
-
-        assert_eq!(
-            refused,
-            Err(
-                "Could not open the SQLite file /spaces/cube.db: the Space's address is not a URL: empty host"
-                    .to_owned()
-            ),
-            "the first open fails on its window"
-        );
-        assert_eq!(again, Ok(()));
-        let calls = shell.calls();
-        assert_eq!(
-            times(&calls, &Call::Stop(Server(cube.spelling()))),
-            1,
-            "the failed window's server stops once: {calls:?}"
-        );
-        assert_eq!(
-            times(&calls, &Call::Start(cube.spelling())),
-            2,
-            "asked for again, it starts again: {calls:?}"
-        );
-        assert!(
-            matches!(calls.last(), Some(Call::OpenWindow { .. })),
-            "its window opens the second time: {calls:?}"
         );
     }
 

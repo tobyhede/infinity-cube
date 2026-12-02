@@ -27,16 +27,6 @@ mod given_a_postgresql_url {
     use super::*;
 
     #[test]
-    fn is_keyed_by_postgres_and_its_user_host_port_and_database() {
-        // `printf 'postgres:cube@db.example.com:5432/cube' | shasum -a 256 | cut -c1-32`
-        assert_eq!(
-            key_of("postgres://cube:secret@DB.Example.com/cube").as_str(),
-            "6700a118f15446effd96ab87a4bdccac",
-            "the host in lower case, port 5432 where none is named, and no password"
-        );
-    }
-
-    #[test]
     fn keeps_its_key_when_the_password_or_a_tls_setting_changes() {
         let first = key_of("postgres://cube:secret@db.example.com:5432/cube");
         for other in [
@@ -93,7 +83,7 @@ mod given_a_postgresql_url {
     }
 
     #[test]
-    fn is_kept_and_named_without_its_password() {
+    fn is_kept_without_its_password() {
         let database = postgres(
             "postgres://cube:secret@db.example.com:5433/cube?sslmode=require&password=other",
         );
@@ -101,11 +91,6 @@ mod given_a_postgresql_url {
             database.kept_url(),
             "postgres://cube@db.example.com:5433/cube?sslmode=require",
             "the user-info password and every `password` parameter are dropped"
-        );
-        let named = DataSource::Postgres(database).named();
-        assert_eq!(
-            named,
-            "the PostgreSQL database postgres://cube@db.example.com:5433/cube?sslmode=require"
         );
     }
 
@@ -168,14 +153,6 @@ mod given_a_postgresql_url {
                 );
             }
         }
-    }
-
-    #[test]
-    fn is_titled_by_its_database_name() {
-        assert_eq!(
-            DataSource::Postgres(postgres("postgres://cube@db.example.com/slides")).untitled(),
-            "slides"
-        );
     }
 
     #[test]

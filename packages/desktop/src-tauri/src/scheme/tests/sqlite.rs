@@ -7,7 +7,10 @@
 
 use std::path::PathBuf;
 
-use host::{SqlitePath, SqliteSpaceRepository, TokioFilesystem, import_directory};
+use host::{
+    BuiltApplicationDirectory, Shell, SqlitePath, SqliteSpaceRepository, TokioFilesystem,
+    import_directory,
+};
 use http_conformance::Counted;
 
 use super::*;
@@ -31,6 +34,14 @@ async fn migrated() -> (TempDir, PathBuf) {
     (temporary, file)
 }
 
+/// What [`open_sqlite_file`] serves over `file`, named as given.
+async fn served(
+    file: &Path,
+    shell: Shell<BuiltApplicationDirectory>,
+) -> Result<(AggregateApplication, Held), String> {
+    open_sqlite_file(&DataSource::SqliteFile(file.to_path_buf()), file, shell).await
+}
+
 impl http_conformance::Adapter for Sqlite {
     async fn open() -> Self {
         let (temporary, file) = migrated().await;
@@ -46,7 +57,7 @@ impl http_conformance::Adapter for Sqlite {
         .unwrap();
         seeding.close().await;
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, held) = open_sqlite_file(&file, shell).await.unwrap();
+        let (application, held) = served(&file, shell).await.unwrap();
         let address = AggregateAddress::new(
             DataSource::sqlite_file(&file).key(),
             SchemeStyle::HostPerAggregate,
@@ -99,9 +110,7 @@ mod given_a_sqlite_file_to_open {
     async fn establishes_the_meta_space_of_a_migrated_file_holding_none_and_opens_at_it() {
         let (temporary, file) = migrated().await;
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, held) = open_sqlite_file(&file, shell)
-            .await
-            .expect("a migrated file opens");
+        let (application, held) = served(&file, shell).await.expect("a migrated file opens");
         let first = first_address(&application).await;
         assert!(
             first.starts_with("/spaces/"),
@@ -116,7 +125,7 @@ mod given_a_sqlite_file_to_open {
         let file = temporary.path().join("cube.db");
         std::fs::write(&file, b"").unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_sqlite_file(&file, shell)
+        let refused = served(&file, shell)
             .await
             .expect_err("an unmigrated file is not served");
         assert!(
@@ -135,7 +144,7 @@ mod given_a_sqlite_file_to_open {
         let temporary = tempfile::tempdir().unwrap();
         let file = temporary.path().join("missing.db");
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_sqlite_file(&file, shell)
+        let refused = served(&file, shell)
             .await
             .expect_err("a missing file is not served");
         assert!(

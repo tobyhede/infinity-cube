@@ -13,7 +13,7 @@
 //! sources, and a folder, a SQLite file and a PostgreSQL database never
 //! share one.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
@@ -66,18 +66,13 @@ impl DataSource {
     /// page reads it, and a failed last write is reported by it.
     #[must_use]
     pub fn spelling(&self) -> PathBuf {
-        let mut spelling = OsString::new();
-        match self {
+        let (prefix, rest) = match self {
             Self::Folder(path) => return path.clone(),
-            Self::SqliteFile(path) => {
-                spelling.push("sqlite:");
-                spelling.push(path.as_os_str());
-            }
-            Self::Postgres(database) => {
-                spelling.push("postgres:");
-                spelling.push(database.identity());
-            }
-        }
+            Self::SqliteFile(path) => ("sqlite:", path.as_os_str()),
+            Self::Postgres(database) => ("postgres:", OsStr::new(database.identity())),
+        };
+        let mut spelling = OsString::from(prefix);
+        spelling.push(rest);
         PathBuf::from(spelling)
     }
 

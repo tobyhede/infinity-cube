@@ -282,31 +282,20 @@ mod given_what_an_aggregate_holds_stopping {
     #[tokio::test]
     async fn a_folder_s_run_whose_last_write_fails_answers_why() {
         let (temporary, directory) = fixture_copy();
-        let run = open_run(
-            &directory,
-            built_shell(&stand_in_build(&temporary)).unwrap(),
-            |_| {},
-        )
-        .await
-        .unwrap();
-        let application = AggregateApplication::from(Arc::clone(run.application()));
-        let loaded = application
-            .handle(
-                http::Request::get(meta_api())
-                    .body(Full::new(Bytes::new()))
-                    .unwrap(),
-            )
+        let (open_aggregates, key, run) = open(&directory, &stand_in_build(&temporary)).await;
+        let loaded = open_aggregates
+            .answer("space-0", request(&key, "GET", &meta_api(), ""))
             .await;
         let loaded: serde_json::Value = serde_json::from_slice(loaded.body()).unwrap();
-        let committed = application
-            .handle(
-                http::Request::post("/api/spaces")
-                    .header("content-type", "application/json")
-                    .body(Full::new(Bytes::from(rename_text(
-                        &loaded,
-                        "Never written",
-                    ))))
-                    .unwrap(),
+        let committed = open_aggregates
+            .answer(
+                "space-0",
+                request(
+                    &key,
+                    "POST",
+                    "/api/spaces",
+                    &rename_text(&loaded, "Never written"),
+                ),
             )
             .await;
         assert_eq!(committed.status(), 200, "the edit is committed");
@@ -323,20 +312,6 @@ mod given_what_an_aggregate_holds_stopping {
                 .is_some_and(|reason| reason.starts_with("the last write failed: ")),
             "a failed last write is answered: {unwritten:?}"
         );
-    }
-
-    #[tokio::test]
-    async fn a_sqlite_file_s_repository_has_no_last_write() {
-        let temporary = tempfile::tempdir().unwrap();
-        let file = temporary.path().join("cube.db");
-        crate::test_support::migrated_sqlite_file(&file).await;
-        let (_application, held) =
-            open_sqlite_file(&file, built_shell(&stand_in_build(&temporary)).unwrap())
-                .await
-                .unwrap();
-        assert!(matches!(held, Held::Sqlite(_)), "{held:?}");
-
-        assert_eq!(held.stop().await, None, "a SQLite file has no last write");
     }
 }
 

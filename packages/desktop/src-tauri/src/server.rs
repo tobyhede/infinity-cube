@@ -20,7 +20,7 @@ use bytes::Bytes;
 use host::{
     Application, BuiltApplicationDirectory, BuiltApplicationError, BuiltFiles, EstablishError,
     ImportError, PostgresSpaceRepository, RandomIds, RepositoryError, Run, RunEvent, RunStopped,
-    Shell, SqlitePath, SqliteSpaceRepository, TokioClock,
+    Shell, SpaceRepository, SqlitePath, SqliteSpaceRepository, TokioClock,
 };
 use http_body_util::Full;
 use tauri::{AppHandle, Manager as _, WebviewUrl};
@@ -31,7 +31,7 @@ use crate::address::{AggregateAddress, AggregateKey, SchemeStyle};
 use crate::data_source::{DataSource, capitalized};
 use crate::database::PostgresDatabase;
 use crate::saving::{SaveNotice, SaveStreak};
-use crate::scheme::{AggregateApplication, Closed, OpenAggregates};
+use crate::scheme::{AggregateApplication, Closed, DatabaseApplication, OpenAggregates};
 
 /// Why an Aggregate could not be opened.
 #[derive(Debug, thiserror::Error)]
@@ -66,9 +66,11 @@ pub enum Started<S = AggregateServer> {
     /// The Aggregate is served; open its window at [`AggregateServer::window_url`].
     Serving(S),
     /// The folder is missing or holds nothing but dot-entries: there is no
-    /// Space to run, and a new one can be written there.
+    /// Space to run, and a new one can be written there. Only a folder
+    /// comes to this.
     Empty,
-    /// The folder cannot be run; `message` says why, in the author's words.
+    /// The data source cannot be served; `message` says why, in the words
+    /// of the intake or the repository.
     Refused { message: String },
 }
 
@@ -140,69 +142,88 @@ impl Held {
     }
 }
 
-/// The application over the SQLite file at `file`, serving `shell`, once
-/// its Meta Space is established from Default Content where it holds no
-/// aggregate (Storage ST-10), as `serve` establishes it; or why it is not
-/// served, in words naming the file. Nothing is created or migrated: a file
-/// that does not exist is refused, and so is one the repository cannot
-/// read, naming the migration to run. A store failure the application
-/// answers later is said on standard error.
+/// The application over the SQLite file at `file`, which `source` names,
+/// serving `shell`, once its Meta Space is established from Default Content
+/// where it holds no aggregate (Storage ST-10), as `serve` establishes it;
+/// or why it is not served, in words naming the file. Nothing is created or
+/// migrated: a file that does not exist is refused, and so is one the
+/// repository cannot read, naming the migration to run. A store failure the
+/// application answers later is said on standard error.
 ///
 /// # Errors
 ///
 /// Why the file is not served, as a presenter reads it.
 pub async fn open_sqlite_file(
+    source: &DataSource,
     file: &Path,
     shell: Shell<BuiltApplicationDirectory>,
 ) -> Result<(AggregateApplication, Held), String> {
-    let source = DataSource::SqliteFile(file.to_path_buf());
-    let named = capitalized(&source.named());
     if !std::fs::metadata(file).is_ok_and(|metadata| metadata.is_file()) {
+        let named = capitalized(&source.named());
         return Err(format!("{named} is not a SQLite file that exists."));
     }
     let Some(text) = file.to_str() else {
+        let named = capitalized(&source.named());
         return Err(format!("{named} has a path that is not UTF-8."));
     };
     let path = SqlitePath::from_variable(Some(text)).map_err(|error| error.to_string())?;
-    let repository = Arc::new(SqliteSpaceRepository::open(&path));
-    let application = AggregateApplication::Sqlite(
-        Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(&source)),
-    );
-    let established = host::establish_meta_space(repository.as_ref(), &RandomIds).await;
-    served_once_established(
-        &source,
+    served_over(
+        source,
+        Arc::new(SqliteSpaceRepository::open(&path)),
+        shell,
         "infinity-cube migrate --store sqlite, with SQLITE_PATH naming the file",
-        application,
-        Held::Sqlite(repository),
-        established,
+        AggregateApplication::Sqlite,
+        Held::Sqlite,
     )
     .await
 }
 
-/// The application over `database`'s repository, serving `shell`, once its
-/// Meta Space is established, as [`open_sqlite_file`] serves a file; or why
-/// it is not served, in words naming the database without a password.
+/// The application over `database`'s repository, which `source` names,
+/// serving `shell`, once its Meta Space is established, as
+/// [`open_sqlite_file`] serves a file; or why it is not served, in words
+/// naming the database without a password.
 ///
 /// # Errors
 ///
 /// Why the database is not served, as a presenter reads it.
 pub async fn open_postgres(
+    source: &DataSource,
     database: &PostgresDatabase,
     shell: Shell<BuiltApplicationDirectory>,
 ) -> Result<(AggregateApplication, Held), String> {
-    let source = DataSource::Postgres(database.clone());
     let repository = PostgresSpaceRepository::open(database.connect_url())
         .map_err(|error| error.to_string().replacen("DATABASE_URL", "The URL", 1))?;
-    let repository = Arc::new(repository);
-    let application = AggregateApplication::Postgres(
-        Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(&source)),
+    served_over(
+        source,
+        Arc::new(repository),
+        shell,
+        "infinity-cube migrate --store postgres, with DATABASE_URL naming the database",
+        AggregateApplication::Postgres,
+        Held::Postgres,
+    )
+    .await
+}
+
+/// The application over `repository`, serving `shell`, as `application`
+/// wraps it, and what it holds as `held` wraps it, once `source`'s Meta
+/// Space is established; or why not ([`served_once_established`]).
+async fn served_over<R: SpaceRepository>(
+    source: &DataSource,
+    repository: Arc<R>,
+    shell: Shell<BuiltApplicationDirectory>,
+    migration: &str,
+    application: impl FnOnce(DatabaseApplication<R>) -> AggregateApplication,
+    held: impl FnOnce(Arc<R>) -> Held,
+) -> Result<(AggregateApplication, Held), String> {
+    let application = application(
+        Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(source)),
     );
     let established = host::establish_meta_space(repository.as_ref(), &RandomIds).await;
     served_once_established(
-        &source,
-        "infinity-cube migrate --store postgres, with DATABASE_URL naming the database",
+        source,
+        migration,
         application,
-        Held::Postgres(repository),
+        held(repository),
         established,
     )
     .await
@@ -518,10 +539,10 @@ impl AggregateServer {
                 }
             }
             DataSource::SqliteFile(file) => {
-                tauri::async_runtime::block_on(open_sqlite_file(file, shell))
+                tauri::async_runtime::block_on(open_sqlite_file(source, file, shell))
             }
             DataSource::Postgres(database) => {
-                tauri::async_runtime::block_on(open_postgres(database, shell))
+                tauri::async_runtime::block_on(open_postgres(source, database, shell))
             }
         };
         let (application, held) = match opened {

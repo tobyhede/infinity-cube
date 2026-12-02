@@ -37,7 +37,7 @@ use crate::start::{NotCreated, create_new_space};
 
 pub mod tauri_shell;
 
-/// Where a folder was asked for, which decides what is said when it does
+/// Where a data source was asked for, which decides what is said when it does
 /// not open and whether the Start window closes or shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
@@ -138,7 +138,7 @@ pub fn open<S: OpenFolderPort>(
             for reason in unopened {
                 // One a close or a quit took is not left unopened.
                 still_unopened |= answer(shell, registry, reason)
-                    .is_err_and(|reason| !matches!(reason.why, Why::Abandoned));
+                    .is_err_and(|reason| reason.tells_the_presenter());
             }
             let nothing_open = {
                 let registry = lock(registry);
@@ -243,7 +243,7 @@ fn closes_start(origin: Origin, opened: &Result<Opened, Box<NotOpened>>) -> bool
     origin == Origin::StartWindow
         && match opened {
             Ok(opened) => *opened == Opened::Shown,
-            Err(reason) => matches!(reason.why, Why::Abandoned),
+            Err(reason) => !reason.tells_the_presenter(),
         }
 }
 
@@ -256,8 +256,8 @@ fn one_write_at_a_time<T>(write: impl Future<Output = T>) -> T {
     tauri::async_runtime::block_on(write)
 }
 
-/// Answer why a folder did not open, returning once the presenter has, with
-/// how it came to open after all, or why it is still unopened. A folder
+/// Answer why a data source did not open, returning once the presenter
+/// has, with how it came to open after all, or why it is still unopened. A folder
 /// holding no Space is offered a new one, titled as `init` titles one;
 /// declining, or the write failing, the folder stays unopened. A close or
 /// a quit that took the Aggregate is not answered.
@@ -285,11 +285,11 @@ fn answer<S: OpenFolderPort>(
             open_source(shell, registry, &DataSource::folder(directory))
                 .or_else(|reason| answer(shell, registry, reason))
         }
-        (_, Why::Abandoned) => Err(reason),
-        _ => {
+        _ if reason.tells_the_presenter() => {
             shell.show_error(&reason.message());
             Err(reason)
         }
+        _ => Err(reason),
     }
 }
 

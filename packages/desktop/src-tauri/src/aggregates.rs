@@ -139,10 +139,11 @@ impl<S> Registry<S> {
         if self.quitting {
             return Reserved::Quitting;
         }
+        let key = source.key();
         if let Some((label, _)) = self
             .aggregates
             .iter()
-            .find(|(_, aggregate)| aggregate.source == *source)
+            .find(|(_, aggregate)| aggregate.source.key() == key)
         {
             return Reserved::Existing(label.clone());
         }

@@ -1,6 +1,6 @@
 //! The Tauri adapter of [`OpenFolderPort`], and the shell's requests for a
-//! folder to open: the platform's folder chooser, a list of folders, and
-//! New Space.
+//! data source to open: the platform's folder and SQLite file choosers, a
+//! list of folders, a PostgreSQL database, and New Space.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -117,7 +117,7 @@ pub fn create_space(app: &AppHandle, location: &Path, name: &str) -> Result<(), 
 /// # Errors
 ///
 /// Why it did not open, naming it without a password.
-pub fn open_database(app: &AppHandle, origin: Origin, source: &DataSource) -> Result<(), String> {
+fn open_database(app: &AppHandle, origin: Origin, source: &DataSource) -> Result<(), String> {
     super::open_database(
         &TauriShell(app),
         &app.state::<Aggregates>().registry,
