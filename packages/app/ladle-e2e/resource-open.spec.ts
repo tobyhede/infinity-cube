@@ -626,20 +626,37 @@ test('the body editor fills its Resource, and the shortcut hint holds the bottom
   expect(frame.y + frame.height - (pinned.y + pinned.height)).toBeLessThan(24);
   const gutter = await box(gutters);
   expect(pinned.y - (gutter.y + gutter.height)).toBeLessThan(2);
+  // The editor fills the box under the Title, never the whole Resource: it
+  // starts below the Title rather than over it.
+  const title = await box(resource.getByRole('heading', { name: 'Strategies', exact: true }));
+  expect(gutter.y).toBeGreaterThanOrEqual(title.y + title.height);
+
+  // The editor lays out and scrolls the caret into view in its own measure
+  // cycle, after the key press, so each position below is polled.
+  const settled = (locator: Locator) =>
+    expect.poll(async () => {
+      const found = await box(locator);
+      return { x: Math.round(found.x), y: Math.round(found.y) };
+    });
+  const pinnedAt = { x: Math.round(pinned.x), y: Math.round(pinned.y) };
 
   // More lines: the hint does not move.
   for (let line = 0; line < 5; line += 1) await page.keyboard.press('Enter');
-  expect(await box(hint)).toEqual(pinned);
+  await settled(hint).toEqual(pinnedAt);
 
   // More lines than fit: the editor scrolls inside the Resource, the hint stays
   // put, and the caret's line stays above it.
   for (let line = 0; line < 60; line += 1) await page.keyboard.press('Enter');
   await page.keyboard.type('end');
-  expect(await box(hint)).toEqual(pinned);
-  expect(await box(resource)).toEqual(frame);
   await expect(editor.locator('.cm-line').last()).toHaveText('end');
-  const caretLine = await box(editor.locator('.cm-line').last());
-  expect(caretLine.y + caretLine.height).toBeLessThanOrEqual(pinned.y);
+  await settled(hint).toEqual(pinnedAt);
+  await settled(resource).toEqual({ x: Math.round(frame.x), y: Math.round(frame.y) });
+  await expect
+    .poll(async () => {
+      const caretLine = await box(editor.locator('.cm-line').last());
+      return caretLine.y + caretLine.height;
+    })
+    .toBeLessThanOrEqual(pinned.y);
 
   // A press in the empty space below a short draft reaches the editor.
   await editor.press('ControlOrMeta+a');

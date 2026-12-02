@@ -352,6 +352,11 @@ export interface RenderedMarkdownProps {
 }
 
 /** What the host draws a source editor with. */
+/**
+ * The host's source editor fills its nearest positioned ancestor, so it can
+ * take a box taller than its text: draw it inside a positioned box that is
+ * exactly the area it should fill, as `defineSourceEditedView` does.
+ */
 export interface SourceEditorProps {
   /** Measure the mounted source editor before revealing it for this edit. */
   readonly onSuggestedSize?: ((size: Size) => void) | undefined;

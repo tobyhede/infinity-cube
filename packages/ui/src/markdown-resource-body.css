@@ -40,6 +40,8 @@
 
   position: relative;
   display: flex;
+  /* These fill only where the parent is a flex container. The editing body's
+     parent is a plain block, so it fills by `--editing`'s positioning instead. */
   flex: 1;
   min-height: 0;
   flex-direction: column;

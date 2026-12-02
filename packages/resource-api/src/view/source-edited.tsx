@@ -716,6 +716,9 @@ function sourceEditedView<
           </span>
         )}
         {drawnOpen && (
+          // Positioned, and filling the Resource below the Title: the host's
+          // source editor fills its nearest positioned ancestor
+          // (`SourceEditorProps`), so this box is the area it edits in.
           <div
             style={{
               position: 'relative',
