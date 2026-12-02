@@ -54,7 +54,7 @@ export interface ResourceRailCommands {
   readonly deleteFromSpace: (() => void) | null;
   /** Enter a Space Resource's Space, or `null` without an open set to enter it in. */
   readonly enter: RailNavigation | null;
-  /** Present the Active Graph from this Resource: the canvas's Present from Here command. */
+  /** Present the Active Graph from this Resource: the canvas's Present from here command. */
   readonly present: BoundCommand;
   /** Read this Resource in Full View: the canvas's command Space runs. */
   readonly fullView: BoundCommand;
@@ -124,7 +124,7 @@ export interface RailNavigation {
  * Create Reference leads, then Connect to Resource, then the addresses, then
  * the two commands that leave the Resource behind sharing the trailing
  * destructive group. A Space
- * Resource's menu pairs Enter with Open in New Tab ahead of its copy links.
+ * Resource's menu pairs Enter with Open in new tab ahead of its copy links.
  */
 export function resourceRailGroups(
   resource: Resource,
@@ -170,7 +170,7 @@ export function resourceRailGroups(
       : [
           {
             id: 'present-from-here',
-            label: 'Present from Here',
+            label: 'Present from here',
             icon: <PresentIcon color="currentColor" />,
             ...presentItem,
           },

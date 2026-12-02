@@ -664,9 +664,9 @@ describe('the Map an Open Space Resource draws', () => {
     );
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete Collection 1' }));
     const question = await screen.findByRole('alertdialog', {
-      name: 'Delete Collection 1 From Space?',
+      name: 'Delete “Collection 1” from this Space?',
     });
-    fireEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete Map' }));
 
     const dismiss = await screen.findByRole('button', {
       name: 'Dismiss: Architecture: Map not deleted',
@@ -740,7 +740,7 @@ describe('the Map an Open Space Resource draws', () => {
     act(() => edit.focus());
     fireEvent.click(edit);
     const done = await waitFor(() =>
-      within(controlsOf(parent)).getByRole('button', { name: /^Done Resource/ }),
+      within(controlsOf(parent)).getByRole('button', { name: /^Done editing Resource/ }),
     );
     expect(document.activeElement).toBe(done);
     fireEvent.click(done);
@@ -767,8 +767,12 @@ describe('the Map an Open Space Resource draws', () => {
         within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Open Resource/ }),
       ).toBeTruthy(),
     );
-    expect(within(controlsOf(parent)).getByRole('button', { name: /Done Resource/ })).toBeTruthy();
-    fireEvent.click(within(controlsOf(parent)).getByRole('button', { name: /Done Resource/ }));
+    expect(
+      within(controlsOf(parent)).getByRole('button', { name: /Done editing Resource/ }),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(controlsOf(parent)).getByRole('button', { name: /Done editing Resource/ }),
+    );
     await waitFor(() => expect(queryCommand(embeddedNode(DRAWN_A), /Open Resource/)).toBeNull());
     expect(within(controlsOf(parent)).getByRole('button', { name: /Edit Resource/ })).toBeTruthy();
   });
@@ -888,7 +892,7 @@ describe('the Map an Open Space Resource draws', () => {
     beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
     const parent = containingNode(SPACE_RESOURCE_ID);
     fireEvent.click(
-      await within(controlsOf(parent)).findByRole('button', { name: /^Done Resource/ }),
+      await within(controlsOf(parent)).findByRole('button', { name: /^Done editing Resource/ }),
     );
     await waitFor(() =>
       expect(adapter?.getState().selection).toEqual({
@@ -899,7 +903,7 @@ describe('the Map an Open Space Resource draws', () => {
 
     beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
     await within(controlsOf(containingNode(SPACE_RESOURCE_ID))).findByRole('button', {
-      name: /^Done Resource/,
+      name: /^Done editing Resource/,
     });
     act(() => adapter?.getState().clearSelection());
     // The Map stops placing it, so its embedding unmounts with the Edit: it is
@@ -1073,7 +1077,9 @@ describe('the Map an Open Space Resource draws', () => {
       ).toBeTruthy(),
     );
     fireEvent.wheel(first, { deltaY: -120, bubbles: true });
-    fireEvent.click(within(controlsOf(first)).getByRole('button', { name: /^Done Resource/ }));
+    fireEvent.click(
+      within(controlsOf(first)).getByRole('button', { name: /^Done editing Resource/ }),
+    );
     await waitFor(() => beginPortalEdit(second));
     await waitFor(() =>
       expect(
@@ -1333,7 +1339,9 @@ describe('the Map an Open Space Resource draws', () => {
       ).toBeTruthy(),
     );
     // Done releases the Claim, and the sibling's commands come back.
-    fireEvent.click(within(controlsOf(editing)).getByRole('button', { name: /^Done Resource/ }));
+    fireEvent.click(
+      within(controlsOf(editing)).getByRole('button', { name: /^Done editing Resource/ }),
+    );
     await waitFor(() =>
       expect(
         within(controlsOf(other)).getByRole('button', { name: /Close Resource/ }),
@@ -2236,7 +2244,7 @@ it('selects and deletes an embedded Edge, then Connect offers only that drawn Ma
   const confirmation = await screen.findByRole('alertdialog', {
     name: 'Delete Edge Intake → Storage?',
   });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Edge' }));
   await waitFor(() =>
     expect(screen.queryByLabelText('Edge from Intake to Storage in Overview')).toBeNull(),
   );
@@ -2283,7 +2291,7 @@ it('deletes a selected embedded Edge with the Delete key through the same confir
   const confirmation = await screen.findByRole('alertdialog', {
     name: 'Delete Edge Intake → Storage?',
   });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Edge' }));
   await waitFor(() =>
     expect(screen.queryByLabelText('Edge from Intake to Storage in Overview')).toBeNull(),
   );

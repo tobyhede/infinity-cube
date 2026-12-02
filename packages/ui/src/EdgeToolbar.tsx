@@ -44,24 +44,26 @@ export const EdgeToolbar = forwardRef<HTMLDivElement, EdgeToolbarProps>(function
   { name, title, writingTitle, onEdit, onToggleTitle, onDelete, ...props },
   ref,
 ) {
+  const toggleTitle = title === 'hidden' ? 'Show Title' : 'Hide Title';
   return (
     <CanvasCommandToolbar ref={ref} data-slot="edge-toolbar" aria-label={`Edge ${name}`} {...props}>
       <ToolbarGroup aria-label="Edge commands" className={GROUP_LAYOUT}>
-        <CanvasCommand aria-label={`Edit Edge ${name}`} onClick={onEdit}>
+        <CanvasCommand tooltip="Rename" aria-label={`Rename Edge ${name}`} onClick={onEdit}>
           <EditIcon data-icon="inline-start" />
         </CanvasCommand>
         <CanvasCommand
-          aria-label={`${title === 'hidden' ? 'Show' : 'Hide'} Title ${name}`}
+          tooltip={toggleTitle}
+          aria-label={`${toggleTitle} ${name}`}
           disabled={title === 'none' || writingTitle}
           onClick={onToggleTitle}
         >
           {title === 'hidden' ? (
-            <HideTitleIcon data-icon="inline-start" />
-          ) : (
             <ShowTitleIcon data-icon="inline-start" />
+          ) : (
+            <HideTitleIcon data-icon="inline-start" />
           )}
         </CanvasCommand>
-        <CanvasCommand aria-label={`Delete Edge ${name}`} onClick={onDelete}>
+        <CanvasCommand tooltip="Delete Edge" aria-label={`Delete Edge ${name}`} onClick={onDelete}>
           <DeleteIcon data-icon="inline-start" />
         </CanvasCommand>
       </ToolbarGroup>

@@ -792,9 +792,8 @@ describe('useDockChrome', () => {
     act(() => chrome?.canvas.onDelete?.(noFallback));
     expect(opened.app.deleteConfirmation.getState().pending).toMatchObject({
       subject: { kind: 'map', name: 'Map 1' },
-      from: 'Space',
-      description:
-        'Permanently deletes the Map, and all Graphs from the Space.\nResources are not deleted.',
+      from: 'space',
+      description: 'Deletes this Map and all its Graphs. Its Resources stay in the Space.',
       focusFallback: noFallback,
     });
     expect(mapIds(opened)).toEqual([MAP_ID, OTHER_MAP_ID]);
@@ -833,8 +832,8 @@ describe('useDockChrome', () => {
     act(() => chrome?.graph.onDelete?.(noFallback));
     expect(opened.app.deleteConfirmation.getState().pending).toMatchObject({
       subject: { kind: 'graph', name: chrome?.graph.active.title },
-      from: 'Map 1',
-      description: 'Permanently deletes the Graph and all Edges from the Map.',
+      from: { map: 'Map 1' },
+      description: 'Deletes this Graph and all its Edges.',
       focusFallback: noFallback,
     });
     expect(graphIds(opened)).toEqual([GRAPH_ID, CREATED]);

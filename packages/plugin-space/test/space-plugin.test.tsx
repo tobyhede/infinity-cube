@@ -141,7 +141,7 @@ describe('the Space plugin’s view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
     expect(rendered.commits.claims).toEqual({ taken: 1, released: 0, editors: [undefined] });
-    fireEvent.click(screen.getByRole('button', { name: 'Done Resource Elsewhere' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done editing Resource Elsewhere' }));
     await screen.findByRole('button', { name: 'Edit Resource Elsewhere' });
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'false');
     expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
@@ -202,7 +202,7 @@ describe('the Space plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'false');
-    expect(screen.queryByRole('button', { name: 'Done Resource Elsewhere' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done editing Resource Elsewhere' })).toBeNull();
   });
 
   it('shows a refused Open as the host worded it, staying Closed', async () => {

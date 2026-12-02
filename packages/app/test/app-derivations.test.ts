@@ -246,7 +246,7 @@ describe('resourceRailGroups', () => {
     ]);
   });
 
-  it('draws Present from Here unavailable, saying why, off the Active Graph', () => {
+  it('draws Present from here unavailable, saying why, off the Active Graph', () => {
     const row = resourceRailGroups(resource(PLACED_A), addresses, connect, {
       ...everything,
       present: bound('canvas.presentFromHere', unavailable(PRESENT_OFF_GRAPH)),
@@ -258,7 +258,7 @@ describe('resourceRailGroups', () => {
     expect(row?.shortcut).toBeUndefined();
   });
 
-  it('draws Present from Here unavailable, saying why, while an edit holds the keyboard', () => {
+  it('draws Present from here unavailable, saying why, while an edit holds the keyboard', () => {
     const row = resourceRailGroups(resource(PLACED_A), addresses, connect, {
       ...everything,
       present: bound('canvas.presentFromHere', unavailable(PRESENT_WHILE_EDITING)),
@@ -309,7 +309,7 @@ describe('resourceRailGroups', () => {
     ).toEqual([['connect-resource'], ['copy-link']]);
   });
 
-  it('draws Enter unavailable, beside Open in New Tab, while navigation is held', () => {
+  it('draws Enter unavailable, beside Open in new tab, while navigation is held', () => {
     const target: Resource = {
       id: OUTSIDE,
       title: 'Elsewhere',

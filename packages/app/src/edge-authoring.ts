@@ -371,12 +371,12 @@ export const edgeDeletionWords = (
     ? {
         subject: { kind: 'edge', name: `Edge ${edgeName(snapshot, mapId, subjects[0])}` },
         from: null,
-        description: 'Permanently deletes the Edge from the Graph.',
+        description: 'Deletes this Edge from its Graph.',
       }
     : {
-        subject: { kind: 'edge', name: `${subjects.length} Edges` },
+        subject: { kind: 'edges', name: `${subjects.length} Edges` },
         from: null,
-        description: 'Permanently deletes the Edges from the Graph.',
+        description: 'Deletes these Edges from their Graph.',
       };
 
 /** The channel a finished pointer gesture leaves its refusal on. */

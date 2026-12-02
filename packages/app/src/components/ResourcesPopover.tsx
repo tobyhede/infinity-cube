@@ -101,7 +101,7 @@ const filterName = (filter: ResourcesFilter): string =>
   filter === 'spaces'
     ? 'Spaces in this Meta Space'
     : filter === 'unavailable'
-      ? 'Resources of a kind not in this build'
+      ? 'Resources this app can’t show'
       : kindNaming(filter).listName;
 
 /**
@@ -426,15 +426,17 @@ const unframedSpaces = (
  */
 const emptyMessage = (available: number, inSpace: number, offeredSpaces: number): string =>
   offeredSpaces > 0
-    ? 'No matching Resources.'
+    ? 'No Resources match your search or filters.'
     : inSpace === 0
-      ? 'This Space has no Resources.'
+      ? 'This Space has no Resources yet. Create one from the Dock.'
       : available === 0
-        ? 'All Resources are in this Map.'
-        : 'No matching Resources.';
+        ? 'Every Resource is already on this Map.'
+        : 'No Resources match your search or filters.';
 
 const connectEmptyMessage = (available: number): string =>
-  available === 0 ? 'No other Resources in this Map.' : 'No matching Resources.';
+  available === 0
+    ? 'No other Resources in this Map.'
+    : 'No Resources match your search or filters.';
 
 /**
  * Keep Connect list events off the canvas. The popup is portalled in the DOM
@@ -623,8 +625,8 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
    *
    * Only the popup unmounts, so the query, the kind toggles and a standing
    * refusal would otherwise still be there the next time it opens — and the
-   * reader would meet "No matching Resources" over a red alert with no memory of
-   * having caused either.
+   * reader would meet "No Resources match your search or filters." over a red
+   * alert with no memory of having caused either.
    *
    * **Keyed off `open` going false rather than off `onOpenChange`, because the
    * surface does not decide most of its own closes.** The Dock holds `open` as

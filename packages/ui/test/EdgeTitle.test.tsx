@@ -99,19 +99,29 @@ describe('EdgeToolbar', () => {
     expect(toolbar).toContainElement(screen.getByRole('group', { name: 'Edge commands' }));
     expect(
       screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Edit Edge A → B', 'Hide Title A → B', 'Delete Edge A → B']);
+    ).toEqual(['Rename Edge A → B', 'Hide Title A → B', 'Delete Edge A → B']);
   });
 
   it('names the eye for what pressing it does, and runs each command', () => {
     const handlers = renderToolbar('hidden');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Edge A → B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show Title A → B' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
 
     expect(handlers.onEdit).toHaveBeenCalledOnce();
     expect(handlers.onToggleTitle).toHaveBeenCalledOnce();
     expect(handlers.onDelete).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['hidden', 'Show Title A → B', 'lucide-eye'],
+    ['shown', 'Hide Title A → B', 'lucide-eye-off'],
+  ] as const)('draws the action on a %s Title’s eye: %s with %s', (title, name, icon) => {
+    renderToolbar(title);
+
+    const svg = screen.getByRole('button', { name }).querySelector('svg');
+    expect(svg).toHaveClass(icon);
   });
 
   /** The eye reads the projected Title, not the draft, so it could hide a Title the draft is clearing. */

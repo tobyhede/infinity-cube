@@ -597,7 +597,7 @@ export function SpaceCanvas({
     getViewport,
     setViewport,
   });
-  /** Present from Here, on the canvas's own Map: what `P` and the rail item both run. */
+  /** Present from here, on the canvas's own Map: what `P` and the rail item both run. */
   const presentFromHere = useMemo(
     () => presentFromHereCommand({ presentFrom, mayPresent: availability.present }),
     [presentFrom, availability.present],
@@ -1043,7 +1043,7 @@ export function SpaceCanvas({
   );
 
   // `P` presents the Active Graph from the selected Resource of this canvas's own
-  // Map, through the command the rail's Present from Here runs. Nothing on the
+  // Map, through the command the rail's Present from here runs. Nothing on the
   // canvas answers while Full View covers it.
   useKeyAnswers(
     [

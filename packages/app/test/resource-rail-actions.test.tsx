@@ -323,7 +323,7 @@ describe('a Resource’s commands on the canvas rail', () => {
       }),
     ).toBeVisible();
     expect(screen.queryByRole('menuitem', { name: /^Copy link to Space/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Open in New Tab/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Open in new tab/ })).not.toBeInTheDocument();
     expect(await screen.findByRole('menuitem', { name: 'Delete from Space' })).toBeVisible();
     expect(await screen.findByRole('menuitem', { name: 'Remove from Map' })).toBeVisible();
     await settled(session);
@@ -333,7 +333,7 @@ describe('a Resource’s commands on the canvas rail', () => {
    * The dropdown and the context menu draw the identical list
    * (`EntityActionItems`), so this is the one place the order has to hold.
    */
-  it('groups Create Reference, Connect, Full View and Present from Here, both copy links, then Remove and Delete, in that order', async () => {
+  it('groups Create Reference, Connect, Full View and Present from here, both copy links, then Remove and Delete, in that order', async () => {
     const session = mount();
 
     await selectResource('A');
@@ -344,7 +344,7 @@ describe('a Resource’s commands on the canvas rail', () => {
       ['Create Reference'],
       ['Connect to Resource'],
       // No Open and Expand: a Markdown Resource's Open is its plugin's (ADR 0142).
-      ['Read in Full View', 'Present from Here'],
+      ['Read in Full View', 'Present from here'],
       ['Copy link to Resource in Map', 'Copy link to Resource'],
       ['Remove from Map', 'Delete from Space'],
     ]);
@@ -368,7 +368,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     expectMenuGroups(menu, [
       ['Create Reference'],
       ['Connect to Resource'],
-      ['Read in Full View', 'Present from Here'],
+      ['Read in Full View', 'Present from here'],
       ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Target'],
       ['Remove from Map', 'Delete from Space'],
     ]);
@@ -408,7 +408,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     await selectResource('A');
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
-    const question = await screen.findByRole('alertdialog', { name: 'Delete A From Space?' });
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Delete “A” from this Space?',
+    });
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     await waitFor(() =>
@@ -418,7 +420,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Resource A' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete Resource',
+      }),
     );
     await waitFor(() => expect(resourceIds(session)).toEqual([OTHER_RESOURCE_ID]));
     await waitFor(() =>
@@ -819,7 +823,7 @@ describe('a Resource’s commands on the canvas rail', () => {
 
   /**
    * The Space Resource menu's own grouping grammar: Create Reference on its own,
-   * then Open in New Tab (Enter is absent here — this isolated single-Space
+   * then Open in new tab (Enter is absent here — this isolated single-Space
    * mount carries no `OpenSpacesContext`, so `spaces === null` withholds it;
    * `enter-space-resource.test.tsx` holds the full order with Enter present),
    * then the three copy links, then Remove from Map and Delete from
@@ -827,7 +831,7 @@ describe('a Resource’s commands on the canvas rail', () => {
    * each. Rename is absent, which this exact-order assertion would catch as
    * an extra row if it were not.
    */
-  it('groups Create Reference, Connect, Full View and Present from Here, Open in New Tab, the copy links, then Remove and Delete on a Space Resource', async () => {
+  it('groups Create Reference, Connect, Full View and Present from here, Open in new tab, the copy links, then Remove and Delete on a Space Resource', async () => {
     const session = mount(undefined, undefined, withSpaceResource);
 
     await selectResource('A space');
@@ -837,8 +841,8 @@ describe('a Resource’s commands on the canvas rail', () => {
     expectMenuGroups(menu, [
       ['Create Reference'],
       ['Connect to Resource'],
-      ['Read in Full View', 'Present from Here'],
-      ['Open in New Tab'],
+      ['Read in Full View', 'Present from here'],
+      ['Open in new tab'],
       ['Copy link to Resource in Map', 'Copy link to Resource', 'Copy link to Space'],
       ['Remove from Map', 'Delete from Space'],
     ]);
@@ -890,7 +894,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     await selectResource('A space');
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A space' }));
     expect(await screen.findByRole('menuitem', { name: /^Copy link to Space/ })).toBeVisible();
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Open in New Tab/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Open in new tab/ }));
 
     await waitFor(() =>
       expect(open).toHaveBeenCalledWith(
@@ -957,7 +961,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     expectMenuGroups(await screen.findByRole('menu'), [
       ['Create Reference'],
       ['Connect to Resource'],
-      ['Read in Full View', 'Present from Here'],
+      ['Read in Full View', 'Present from here'],
       ['Copy link to Resource in Map', 'Copy link to Resource'],
       ['Remove from Map', 'Delete from Space'],
     ]);
@@ -1076,13 +1080,15 @@ describe('a Resource’s commands on the canvas rail', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
 
     // The press asked rather than deleted, and the question says what goes.
-    const question = await screen.findByRole('alertdialog', { name: 'Delete A From Space?' });
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Delete “A” from this Space?',
+    });
     expect(question).toHaveTextContent(
-      'Permanently deletes the Resource from the Space and all Maps and Graphs.',
+      'Deletes this Resource from the Space and removes it from every Map and Graph.',
     );
     expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID]);
 
-    fireEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete Resource' }));
 
     await waitFor(() => expect(resourceIds(session)).toEqual([OTHER_RESOURCE_ID]));
     await settled(session);
@@ -1104,7 +1110,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     await selectResource('A');
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
-    await screen.findByRole('alertdialog', { name: 'Delete A From Space?' });
+    await screen.findByRole('alertdialog', { name: 'Delete “A” from this Space?' });
 
     expect(screen.queryByText('Resource deleted')).not.toBeInTheDocument();
     await settled(session);
@@ -1130,7 +1136,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
 
-    const question = await screen.findByRole('alertdialog', { name: 'Delete A… From Space?' });
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Delete “A…” from this Space?',
+    });
     expect(question).not.toHaveTextContent('And read this next');
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -1144,7 +1152,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     await selectResource('A');
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
-    const question = await screen.findByRole('alertdialog', { name: 'Delete A From Space?' });
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Delete “A” from this Space?',
+    });
     fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -1173,8 +1183,10 @@ describe('Delete from Space in the Dock’s Resources list', () => {
     const list = await screen.findByRole('dialog', { name: 'Resources' });
     expect(within(list).getByRole('button', { name: 'Add A to Map' })).toBeVisible();
     fireEvent.click(within(list).getByRole('button', { name: 'Delete A from Space' }));
-    const confirmation = await screen.findByRole('alertdialog', { name: 'Delete A From Space?' });
-    fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+    const confirmation = await screen.findByRole('alertdialog', {
+      name: 'Delete “A” from this Space?',
+    });
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Resource' }));
 
     await waitFor(() => expect(resourceIds(session)).toEqual([OTHER_RESOURCE_ID]));
     // The list stays open, so the row's absence is read from a drawn list.

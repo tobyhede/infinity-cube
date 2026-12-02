@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDeleteConfirmation, type DeleteQuestion } from '../src/delete-confirmation';
+import {
+  createDeleteConfirmation,
+  DELETE_ACTION_LABELS,
+  deleteQuestionTitle,
+  type DeleteQuestion,
+} from '../src/delete-confirmation';
 
 const NONE = { pending: null, deleting: false };
 
@@ -28,8 +33,8 @@ const question = (
   overrides: Partial<DeleteQuestion> = {},
 ): DeleteQuestion => ({
   subject: { kind: 'graph', name: 'Main' },
-  from: 'Overview',
-  description: 'Permanently deletes the Graph and all Edges from the Map.',
+  from: { map: 'Overview' },
+  description: 'Deletes this Graph and all its Edges.',
   run,
   focusFallback: null,
   ...overrides,
@@ -227,5 +232,27 @@ describe('disposal', () => {
 
     expect(listener).not.toHaveBeenCalled();
     expect(confirmation.getState().deleting).toBe(true);
+  });
+});
+
+describe('the words a delete question is asked in', () => {
+  it.each([
+    [{ kind: 'map', name: 'Map fixture' }, 'space', 'Delete “Map fixture” from this Space?'],
+    [{ kind: 'resource', name: 'A' }, 'space', 'Delete “A” from this Space?'],
+    [{ kind: 'graph', name: 'Long' }, { map: 'Map fixture' }, 'Delete “Long” from “Map fixture”?'],
+    [{ kind: 'edge', name: 'Edge A → B' }, null, 'Delete Edge A → B?'],
+    [{ kind: 'edges', name: '3 Edges' }, null, 'Delete 3 Edges?'],
+  ] as const)('asks about %o deleted from %o as %s', (subject, from, title) => {
+    expect(deleteQuestionTitle({ subject, from })).toBe(title);
+  });
+
+  it.each([
+    ['map', 'Delete Map'],
+    ['graph', 'Delete Graph'],
+    ['resource', 'Delete Resource'],
+    ['edge', 'Delete Edge'],
+    ['edges', 'Delete Edges'],
+  ] as const)('confirms deleting a %s with %s', (kind, label) => {
+    expect(DELETE_ACTION_LABELS[kind]).toBe(label);
   });
 });

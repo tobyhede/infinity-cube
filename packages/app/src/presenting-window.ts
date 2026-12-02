@@ -155,7 +155,7 @@ export function createPresentingWindow({
           presentation: follow,
         });
 
-  /** Present and Present from Here, either of which restarts a presentation already under way. */
+  /** Present and Present from here, either of which restarts a presentation already under way. */
   const startPresenting = (start: () => void): void => {
     restarting = navigation.getState().mode === 'presenting';
     try {

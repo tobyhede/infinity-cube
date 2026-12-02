@@ -1,6 +1,7 @@
 import { forwardRef, type ComponentProps } from 'react';
 import { CommandToolbar } from './CommandSurface';
 import { ToolbarButton, type ToolbarButtonProps } from './components/toolbar';
+import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
 import { cn } from './lib/utils';
 
 /**
@@ -37,16 +38,21 @@ export type CanvasCommandProps = Omit<
   'variant' | 'size' | 'className' | 'render'
 > & {
   readonly className?: string;
+  /**
+   * What the command's tooltip says, opened on hover and on keyboard focus; it
+   * must be contained in the accessible name (UI-112). None draws no tooltip.
+   */
+  readonly tooltip?: string;
   /** Keep the caret where it is on a pointer press, e.g. Cancel beside an editor. */
   readonly holdFocus?: boolean;
 };
 
 export const CanvasCommand = forwardRef<HTMLButtonElement, CanvasCommandProps>(
   function CanvasCommand(
-    { className, holdFocus = false, onClick, onMouseDown, onPointerDown, ...props },
+    { className, tooltip, holdFocus = false, onClick, onMouseDown, onPointerDown, ...props },
     ref,
   ) {
-    return (
+    const button = (
       <ToolbarButton
         ref={ref}
         data-slot="canvas-command"
@@ -65,6 +71,14 @@ export const CanvasCommand = forwardRef<HTMLButtonElement, CanvasCommandProps>(
         }}
         {...props}
       />
+    );
+    return tooltip === undefined ? (
+      button
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={button} />
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
     );
   },
 );

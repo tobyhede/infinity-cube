@@ -233,8 +233,8 @@ The rule ids in `../ui.md` are append-only from this version on.
 |---|---|
 | 0065 r6 focus after Title editing | UI-51 |
 | 0082 Map choice, Graph control apart, Dock reaching Open Spaces | UI-34, UI-35, UI-38 |
-| Graph navigation keys (NV-13), `P` and Present from Here | UI-10 keeps the key names only; what they do stays NV |
-| Copy link and Open in New Tab wording | UI-20 |
+| Graph navigation keys (NV-13), `P` and Present from here | UI-10 keeps the key names only; what they do stays NV |
+| Copy link and Open in new tab wording | UI-20 |
 | 0042 r8 canvas focus after replacement | UI-88 |
 | Presenting chrome accessibility (one polite status region, `sr-only` selection, `aria-keyshortcuts`, chrome from `@project/ui`) | received and returned: NV owns it (NV-89–NV-91), since it runs only while presenting |
 
@@ -355,6 +355,7 @@ Rules no source states, kept under drafting rule 5 (code plus a test, contradict
 - UI-90's plugin refusals shown in the plugin's rect.
 - UI-4: the bar on Base UI, cmdk and Lucide outside `@project/ui` (only the editor half is 0067's).
 - UI-10's `C`, arrows, Shift+arrows, `P` and Escape bindings come from the binding table (G12 states the table, not each key).
+- UI-112: the Resource and Edge toolbars' tooltips, opened on hover and on keyboard focus and contained in each command's name, and the Edge Title toggle's icon drawing its action (issue 653; no ADR).
 
 ## 6. Code notes (not requirements)
 

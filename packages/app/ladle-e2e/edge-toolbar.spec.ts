@@ -35,7 +35,7 @@ const open = async (page: Page, name = 'default'): Promise<void> => {
 };
 
 test(
-  'selecting an Edge reveals its toolbar of Edit, the Title eye and Delete',
+  'selecting an Edge reveals its toolbar of Rename, the Title eye and Delete',
   { tag: '@parity:edge-toolbar-offers-edit-title-and-delete' },
   async ({ page }) => {
     await open(page);
@@ -49,7 +49,7 @@ test(
     const group = toolbar.getByRole('group', { name: 'Edge commands' });
     await expect(group.getByRole('button')).toHaveCount(3);
     await expect(group.getByRole('button').nth(0)).toHaveAccessibleName(
-      'Edit Edge Resource 1 → Resource 4',
+      'Rename Edge Resource 1 → Resource 4',
     );
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName(
       'Hide Title Resource 1 → Resource 4',
@@ -57,6 +57,15 @@ test(
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName(
       'Delete Edge Resource 1 → Resource 4',
     );
+    // Each command's tooltip opens on keyboard focus, and its name holds it.
+    // The eye is disabled without a Title, and still reached and explained.
+    const tooltip = page.locator('[data-slot="tooltip-content"]');
+    await group.getByRole('button').first().focus();
+    await expect(tooltip).toHaveText('Rename');
+    await page.keyboard.press('ArrowRight');
+    await expect(tooltip).toHaveText('Hide Title');
+    await page.keyboard.press('ArrowRight');
+    await expect(tooltip).toHaveText('Delete Edge');
     // A titled Edge's toolbar is named for its Title instead.
     await edgeNamed(page, EDGE.fits).focus();
     await expect(edgeToolbar(page, EDGE_TITLES.fits)).toBeVisible();
@@ -68,7 +77,7 @@ test(
     // Delete asks first, naming the Edge as its toolbar does.
     await page
       .getByRole('alertdialog', { name: `Delete Edge ${EDGE_TITLES.fits}?` })
-      .getByRole('button', { name: 'Delete', exact: true })
+      .getByRole('button', { name: 'Delete Edge' })
       .click();
 
     await expect(edgeNamed(page, EDGE.fits)).toHaveCount(0);
@@ -156,7 +165,7 @@ test(
     // From Edit, on an Edge with no Title: Enter completes, and focus returns to
     // the Title the Edit wrote.
     await edgeNamed(page, EDGE.untitled).focus();
-    await page.getByRole('button', { name: 'Edit Edge Resource 1 → Resource 4' }).click();
+    await page.getByRole('button', { name: 'Rename Edge Resource 1 → Resource 4' }).click();
     const field = page.getByRole('textbox', { name: 'Edge Title' });
     await expect(field).toBeFocused();
     await field.fill('Background');
@@ -209,7 +218,7 @@ test(
     // Nor, while its Title is written, does an Edge with one: the eye draws the
     // Title last projected, not the draft, and pressing it keeps the caret.
     await edgeNamed(page, EDGE.short).focus();
-    await page.getByRole('button', { name: `Edit Edge ${EDGE_TITLES.short}` }).click();
+    await page.getByRole('button', { name: `Rename Edge ${EDGE_TITLES.short}` }).click();
     const field = page.getByRole('textbox', { name: 'Edge Title' });
     await field.fill('');
     const eye = page.getByRole('button', { name: `Hide Title ${EDGE_TITLES.short}` });
@@ -277,7 +286,7 @@ test(
 
     await page.keyboard.press('Enter');
     await expect(
-      page.getByRole('button', { name: `Edit Edge ${EDGE_TITLES.short}` }),
+      page.getByRole('button', { name: `Rename Edge ${EDGE_TITLES.short}` }),
     ).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(

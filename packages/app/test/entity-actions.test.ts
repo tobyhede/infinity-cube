@@ -262,7 +262,7 @@ describe('spaceEntityActions', () => {
       'Copy link to Resource in Map',
       'Copy link to Resource',
       'Copy link to Space',
-      'Open in New Tab',
+      'Open in new tab',
     ]);
     expect(copied(entity, 'Copy link to Resource in Map')).toEqual({
       kind: 'map-resource',
@@ -289,7 +289,7 @@ describe('spaceEntityActions', () => {
         return true;
       },
     })(entity);
-    const action = commands(actions).find((candidate) => candidate.label === 'Open in New Tab');
+    const action = commands(actions).find((candidate) => candidate.label === 'Open in new tab');
 
     expect(action).toBeDefined();
     expect(await action?.onSelect(null)).toBe('done');

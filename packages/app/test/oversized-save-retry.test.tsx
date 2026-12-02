@@ -29,7 +29,7 @@ const MAP_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000003');
 const GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000004');
 
 const TOO_LARGE =
-  'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.';
+  'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.';
 
 const withNotes = (body: string): SpaceSnapshot => ({
   id: META_ID,

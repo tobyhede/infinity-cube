@@ -177,7 +177,7 @@ test('it is deleted from its Space as any Resource', async ({ page }) => {
   )
     .getByRole('menuitem', { name: 'Delete from Space' })
     .click();
-  await confirmDeletion(page, 'Delete Diagram From Space?');
+  await confirmDeletion(page, 'Delete “Diagram” from this Space?');
 
   await expect(nodeByTitle(page, 'Diagram')).toHaveCount(0);
   await expect.poll(async () => (await storedUnplugged(page, spaceId)).document).toBeUndefined();
@@ -258,7 +258,7 @@ heldTest(
     )
       .getByRole('menuitem', { name: 'Delete from Space' })
       .click();
-    await confirmDeletion(page, 'Delete Diagram From Space?');
+    await confirmDeletion(page, 'Delete “Diagram” from this Space?');
 
     await expect(
       page.getByText(

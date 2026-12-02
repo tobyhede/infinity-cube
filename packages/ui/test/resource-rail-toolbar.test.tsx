@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PluginResource, type PluginHostClaim } from '../src';
 
@@ -74,10 +74,10 @@ describe('the Resource rail is one toolbar', () => {
     // stop — which is the whole argument, because a canvas draws many
     // Resources and each one has a rail.
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource A' }));
-    await screen.findByRole('button', { name: 'Done Resource A' });
+    await screen.findByRole('button', { name: 'Done editing Resource A' });
 
     expect(railButtons()).toHaveLength(2);
-    expect(railButtons()[0]).toHaveAccessibleName('Done Resource A');
+    expect(railButtons()[0]).toHaveAccessibleName('Done editing Resource A');
     expect(tabStops()).toHaveLength(1);
   });
 
@@ -87,7 +87,7 @@ describe('the Resource rail is one toolbar', () => {
     const edit = screen.getByRole('button', { name: 'Edit Resource A' });
     const close = screen.getByRole('button', { name: 'Close Resource A' });
 
-    edit.focus();
+    act(() => edit.focus());
     expect(edit).toHaveFocus();
 
     fireEvent.keyDown(edit, { key: 'ArrowRight' });
@@ -103,7 +103,7 @@ describe('the Resource rail is one toolbar', () => {
 
     const edit = screen.getByRole('button', { name: 'Edit Resource A' });
     const close = screen.getByRole('button', { name: 'Close Resource A' });
-    edit.focus();
+    act(() => edit.focus());
     fireEvent.keyDown(edit, { key: 'ArrowRight' });
     await waitFor(() => expect(close).toHaveFocus());
 
@@ -172,7 +172,7 @@ describe('the rail says whose command each one is', () => {
 
     const edit = screen.getByRole('button', { name: 'Edit Resource A' });
     const close = screen.getByRole('button', { name: 'Close Resource A' });
-    edit.focus();
+    act(() => edit.focus());
     fireEvent.keyDown(edit, { key: 'ArrowRight' });
     await waitFor(() => expect(close).toHaveFocus());
     expect(tabStops()).toHaveLength(1);

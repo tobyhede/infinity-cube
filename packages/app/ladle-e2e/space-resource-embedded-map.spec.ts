@@ -485,15 +485,19 @@ test(
 
     const rail = (await resourceControls(page, parent)).getByTestId('canvas-resource-actions');
     await rail.getByRole('button', { name: 'Edit Resource Elsewhere' }).click();
-    await expect(rail.getByRole('button', { name: 'Done Resource Elsewhere' })).toBeVisible();
+    await expect(
+      rail.getByRole('button', { name: 'Done editing Resource Elsewhere' }),
+    ).toBeVisible();
     // Edit makes the embedded Resources authorable: selected, one draws its own
     // commands, while the portal Edit keeps Done drawn on the containing Resource.
     await selectResource(embedded);
     await expect(
       (await resourceToolbar(page, embedded)).getByRole('button', { name: 'Open Resource Intake' }),
     ).toBeVisible();
-    await expect(rail.getByRole('button', { name: 'Done Resource Elsewhere' })).toBeVisible();
-    await rail.getByRole('button', { name: 'Done Resource Elsewhere' }).click();
+    await expect(
+      rail.getByRole('button', { name: 'Done editing Resource Elsewhere' }),
+    ).toBeVisible();
+    await rail.getByRole('button', { name: 'Done editing Resource Elsewhere' }).click();
     await expect(embeddedOpen).toHaveCount(0);
     await selectResource(parent);
     await expect(

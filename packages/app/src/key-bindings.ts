@@ -48,7 +48,7 @@ export const CANVAS_KEYS = {
     keys: ['c'],
     press: 'plain',
     ariaKeyShortcuts: 'C',
-    description: 'Add a Resource',
+    description: 'Create a Markdown Resource',
   },
   showFullView: {
     keys: [' '],

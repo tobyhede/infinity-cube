@@ -71,7 +71,7 @@ test(
     await expect(edge).toHaveClass(/selected/);
     await page.keyboard.press('Enter');
     await expect(
-      page.getByRole('button', { name: 'Edit Edge Resource 3 → Resource 6' }),
+      page.getByRole('button', { name: 'Rename Edge Resource 3 → Resource 6' }),
     ).toBeFocused();
   },
 );

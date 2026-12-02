@@ -28,10 +28,12 @@ test(
   { tag: '@parity:delete-confirmation-asks-before-deleting-a-map' },
   async ({ page }) => {
     await page.goto(story('map'));
-    const question = page.getByRole('alertdialog', { name: 'Delete Collection 1 From Space?' });
+    const question = page.getByRole('alertdialog', {
+      name: 'Delete “Collection 1” from this Space?',
+    });
     await expect(question).toBeVisible();
     await expect(question).toContainText(
-      'Permanently deletes the Map, and all Graphs from the Space.\nResources are not deleted.',
+      'Deletes this Map and all its Graphs. Its Resources stay in the Space.',
     );
     await cancelsAndAsksAgain(page, question, 'Delete Collection 1');
   },
@@ -42,11 +44,9 @@ test(
   { tag: '@parity:delete-confirmation-asks-before-deleting-a-graph' },
   async ({ page }) => {
     await page.goto(story('graph'));
-    const question = page.getByRole('alertdialog', { name: 'Delete Long From Collection 1?' });
+    const question = page.getByRole('alertdialog', { name: 'Delete “Long” from “Collection 1”?' });
     await expect(question).toBeVisible();
-    await expect(question).toContainText(
-      'Permanently deletes the Graph and all Edges from the Map.',
-    );
+    await expect(question).toContainText('Deletes this Graph and all its Edges.');
     await cancelsAndAsksAgain(page, question, 'Delete Long');
   },
 );
@@ -58,7 +58,7 @@ test(
     await page.goto(story('edge'));
     const question = page.getByRole('alertdialog', { name: /^Delete Edge Opening → Why .+\?$/ });
     await expect(question).toBeVisible();
-    await expect(question).toContainText('Permanently deletes the Edge from the Graph.');
+    await expect(question).toContainText('Deletes this Edge from its Graph.');
     await cancelsAndAsksAgain(page, question, 'Delete Edge');
   },
 );
@@ -68,9 +68,9 @@ test(
   { tag: '@parity:delete-confirmation-lists-what-a-resource-deletion-reaches' },
   async ({ page }) => {
     await page.goto(story('resource'));
-    const question = page.getByRole('alertdialog', { name: 'Delete Opening From Space?' });
+    const question = page.getByRole('alertdialog', { name: 'Delete “Opening” from this Space?' });
     await expect(question).toContainText(
-      'Permanently deletes the Resource from the Space and all Maps and Graphs.',
+      'Deletes this Resource from the Space and removes it from every Map and Graph.',
     );
     const reach = question.getByRole('list', { name: 'Maps and Graphs' });
     await expect(reach.locator(':scope > li')).toHaveCount(2);
@@ -80,7 +80,7 @@ test(
     await expect(
       reach.getByRole('list', { name: 'Collection 2' }).getByRole('listitem'),
     ).toHaveText(['Echo']);
-    await expect(question.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+    await expect(question.getByRole('button', { name: 'Delete Resource' })).toBeFocused();
     await cancelsAndAsksAgain(page, question, 'Delete Opening from Space');
   },
 );
@@ -90,7 +90,9 @@ test(
   { tag: '@parity:delete-confirmation-warns-a-space-resource-reaches-its-space' },
   async ({ page }) => {
     await page.goto(story('space-resource'));
-    const question = page.getByRole('alertdialog', { name: 'Delete Design system From Space?' });
+    const question = page.getByRole('alertdialog', {
+      name: 'Delete “Design system” from this Space?',
+    });
     await expect(question).toContainText(
       'If it is the last reference to its Space, that Space is deleted with it, along with every Space below it that nothing else references.',
     );
@@ -103,9 +105,9 @@ test('a reach taller than the viewport scrolls inside the question, which keeps 
 }) => {
   await page.setViewportSize({ width: 800, height: 320 });
   await page.goto(story('resource'));
-  const question = page.getByRole('alertdialog', { name: 'Delete Opening From Space?' });
-  await expect(question.getByRole('button', { name: 'Delete', exact: true })).toBeInViewport();
-  await expect(question.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+  const question = page.getByRole('alertdialog', { name: 'Delete “Opening” from this Space?' });
+  await expect(question.getByRole('button', { name: 'Delete Resource' })).toBeInViewport();
+  await expect(question.getByRole('button', { name: 'Delete Resource' })).toBeFocused();
 
   const reach = question.getByRole('region', { name: 'What the deletion reaches' });
   expect(await reach.evaluate((region) => region.scrollHeight > region.clientHeight)).toBe(true);

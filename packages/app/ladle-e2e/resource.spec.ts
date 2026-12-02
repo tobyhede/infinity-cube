@@ -442,6 +442,10 @@ test(
     await page.mouse.move(0, 0);
     await expect(actions).toBeVisible();
     await expect(open).toBeVisible();
+    const tooltip = page.locator('[data-slot="tooltip-content"]');
+    await open.hover();
+    await expect(tooltip).toHaveText('Open');
+    await page.mouse.move(0, 0);
 
     const title = markdown.getByRole('heading', { name: 'Strategies' });
     const titleTreatment = async () => {
@@ -462,6 +466,8 @@ test(
     // Reachable and activatable from the keyboard alone, independent of hover.
     await open.focus();
     await expect(open).toBeFocused();
+    // Its tooltip opens on focus as well as on hover.
+    await expect(tooltip).toHaveText('Open');
     await open.press('Enter');
     await expect(page.getByText('Strategies is open.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Close Resource Strategies' })).toBeVisible();
@@ -672,7 +678,7 @@ test(
     await page.getByRole('button', { name: 'Actions for Resource Architecture' }).click();
     await expect(page.getByRole('menuitem', { name: /^Copy link to Space/ })).toBeVisible();
     await expect(page.getByTestId('independent-open-report')).toHaveText('Not sent.');
-    await page.getByRole('menuitem', { name: /^Open in New Tab/ }).click();
+    await page.getByRole('menuitem', { name: /^Open in new tab/ }).click();
     await expect(page.getByTestId('independent-open-report')).toHaveText(
       'Sent space 00000000-0000-4000-8000-000000000020 to a new tab.',
     );

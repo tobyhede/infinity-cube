@@ -32,7 +32,7 @@ const presenting = () => {
   return { run, presentFrom: { canPresentFrom: (id: string) => id === ON_GRAPH, run } };
 };
 
-describe('Present from Here', () => {
+describe('Present from here', () => {
   it('is available on the Active Graph while presenting may start, and presents from it', () => {
     const { run, presentFrom } = presenting();
     const command = presentFromHereCommand({ presentFrom, mayPresent: true });

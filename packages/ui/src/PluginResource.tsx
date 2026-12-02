@@ -62,6 +62,7 @@ import {
 } from './ResourceRailActions';
 import { resourceShapeOutline, type OutlineSize } from './resource-shape-outline';
 import { ResourceShapeOutlineDrawing } from './ResourceShapeOutlineDrawing';
+import { railCommandTooltip } from './rail-command-tooltip';
 import './canvas-resource.css';
 import './target-canvas.css';
 
@@ -127,13 +128,20 @@ function MapOwn({ children, className }: OwnProps) {
 }
 
 /** A plugin's rail commands, drawn as the rail draws every command. */
-function PluginRailCommands({ commands }: { readonly commands: readonly RailCommand[] }) {
+function PluginRailCommands({
+  commands,
+  name,
+}: {
+  readonly name: string;
+  readonly commands: readonly RailCommand[];
+}) {
   return (
     <>
       {commands.map((command) =>
         command.kind === 'action' ? (
           <ResourceRailAction
             key={command.id}
+            tooltip={railCommandTooltip(command.label, name)}
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
             // A command naming keys belongs to work running in the rect, which
@@ -416,13 +424,13 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           groups={entityActions}
           label={`Actions for Resource ${name}`}
           icon={<EntityActionsIcon />}
-          render={<ResourceRailAction />}
+          render={<ResourceRailAction tooltip="Actions" />}
         />
       )}
       {mapRail}
       {commands.length > 0 && (
         <ResourceRailKindActions kind={kind}>
-          <PluginRailCommands commands={commands} />
+          <PluginRailCommands name={name} commands={commands} />
         </ResourceRailKindActions>
       )}
     </ResourceRailActions>

@@ -469,7 +469,7 @@ function Dock({
             aria-label={`Move ${label}. ${slotLabel(dock)}.`}
             aria-haspopup="menu"
             aria-expanded={slotsOpen}
-            title="Drag to another slot, or press for the list"
+            title="Drag to move the Dock, or click to pick a position"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}

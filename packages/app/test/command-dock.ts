@@ -256,5 +256,7 @@ export const exitSpaceItem = (spaceTitle: string): HTMLElement => {
 /** Answer the delete confirmation a Delete command asked, with Delete. */
 export const confirmDeletion = (question: string): void => {
   const confirmation = screen.getByRole('alertdialog', { name: question });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(
+    within(confirmation).getByRole('button', { name: /^Delete (Map|Graph|Resource|Edges?)$/ }),
+  );
 };

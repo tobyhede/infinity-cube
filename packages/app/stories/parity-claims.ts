@@ -766,7 +766,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'space/edge-toolbar.stories.tsx',
     storyExport: 'Default',
     claim:
-      'Selecting an Active Graph Edge reveals one toolbar named for the Edge — its Title, or From → To — holding Edit, the Title eye and Delete as one `Edge commands` group; Delete asks first, then removes the Edge from its Graph.',
+      'Selecting an Active Graph Edge reveals one toolbar named for the Edge — its Title, or From → To — holding Rename, the Title eye and Delete as one `Edge commands` group; Delete asks first, then removes the Edge from its Graph.',
   },
   {
     id: 'edge-toolbar-reveals-on-hover',
@@ -845,14 +845,14 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/delete-confirmation.stories.tsx',
     storyExport: 'Map',
     claim:
-      'Delete Map asks `Delete {Map} From Space?`, saying the Map, its Graphs and their Edges are permanently deleted while its Resources stay, and Cancel closes the question with the caret back on the command that asked it.',
+      'Delete Map asks `Delete “{Map}” from this Space?`, saying the Map, its Graphs and their Edges are deleted while its Resources stay, and Cancel closes the question with the caret back on the command that asked it.',
   },
   {
     id: 'delete-confirmation-asks-before-deleting-a-graph',
     storyFile: 'components/delete-confirmation.stories.tsx',
     storyExport: 'Graph',
     claim:
-      'Delete Graph asks `Delete {Graph} From {Map}?`, saying the Graph and its Edges are permanently deleted, and Cancel closes the question with the caret back on the command that asked it.',
+      'Delete Graph asks `Delete “{Graph}” from “{Map}”?`, saying the Graph and its Edges are deleted, and Cancel closes the question with the caret back on the command that asked it.',
   },
   {
     id: 'delete-confirmation-asks-before-deleting-an-edge',
@@ -866,7 +866,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/delete-confirmation.stories.tsx',
     storyExport: 'Resource',
     claim:
-      'Delete from Space asks `Delete {Resource} From Space?` and names each Map that places the Resource with the Graphs it owns that hold an Edge connected to it beneath, and the question opens with the caret on Cancel.',
+      'Delete from Space asks `Delete “{Resource}” from this Space?` and names each Map that places the Resource with the Graphs it owns that hold an Edge connected to it beneath, and the question opens with the caret on Cancel.',
   },
   {
     id: 'delete-confirmation-warns-a-space-resource-reaches-its-space',

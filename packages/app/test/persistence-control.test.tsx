@@ -160,7 +160,7 @@ describe('PersistenceControl', () => {
 
     const reload = screen.getByRole('button', { name: 'Reload' });
     expect(reload).toBeEnabled();
-    expect(screen.getByText(/there is no stored version of this space/i)).toBeVisible();
+    expect(screen.getByText(/there is no stored version of this Space/i)).toBeVisible();
 
     fireEvent.click(reload);
     expect(onAcceptRemote).toHaveBeenCalledTimes(1);
@@ -190,7 +190,7 @@ describe('PersistenceControl', () => {
     // and reloading it is an ordinary discard rather than a dead end.
     const reload = screen.getByRole('button', { name: 'Reload' });
     expect(reload).toBeEnabled();
-    expect(screen.getByText(/returns this space to how it was before the edit/i)).toBeVisible();
+    expect(screen.getByText(/returns this Space to how it was before the edit/i)).toBeVisible();
 
     fireEvent.click(reload);
     expect(onAcceptRemote).toHaveBeenCalledTimes(1);
@@ -215,7 +215,7 @@ describe('PersistenceControl', () => {
       />,
     );
 
-    expect(screen.getByText('You do not have permission to save this space.')).toBeVisible();
+    expect(screen.getByText('You do not have permission to save this Space.')).toBeVisible();
   });
 
   /**
@@ -229,17 +229,17 @@ describe('PersistenceControl', () => {
     [
       'reload',
       { current: STORED, baseline: undefined },
-      /A newer version of this space is available\. Reload discards your local changes, including unsaved text you have typed into an open Resource\. Keep local and retry preserves that editing and tries to save it again\./,
+      /A newer version of this Space is available\. Reload discards your local changes, including unsaved text you have typed into an open Resource\. Keep local and retry preserves that editing and tries to save it again\./,
     ],
     [
       'revert',
       { current: undefined, baseline: SNAPSHOT },
-      /A related space changed while this coordinated edit was saving\. Reload returns this space to how it was before the edit and discards unsaved text typed into an open Resource\. Keep local and retry preserves that editing and tries to save it again\./,
+      /A related Space changed while this coordinated edit was saving\. Reload returns this Space to how it was before the edit and discards unsaved text typed into an open Resource\. Keep local and retry preserves that editing and tries to save it again\./,
     ],
     [
       'none',
       { current: undefined, baseline: undefined },
-      /There is no stored version of this space/,
+      /There is no stored version of this Space/,
     ],
   ] as const)('explains the %s recovery a conflict offers', (_recovery, conflict, sentence) => {
     render(
@@ -351,7 +351,7 @@ describe('PersistenceControl', () => {
     const dialog = screen.getByRole('alertdialog', { name: 'Changes couldn’t be saved' });
     expect(dialog).toBeVisible();
     expect(screen.getByText(/nothing pointing at it/i)).toBeVisible();
-    expect(screen.queryByText('You do not have permission to save this space.')).toBeNull();
+    expect(screen.queryByText('You do not have permission to save this Space.')).toBeNull();
   });
 
   /**
@@ -558,7 +558,7 @@ describe('PersistenceNotice', () => {
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent('Changes not saved');
     expect(notice).toHaveTextContent(
-      'This save is larger than the server accepts in one request, counting every space it includes. Shorten or remove content, then retry.',
+      'This save is larger than the server accepts in one request, counting every Space it includes. Shorten or remove content, then retry.',
     );
     expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

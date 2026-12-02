@@ -1,5 +1,6 @@
 import type { RailCommand } from '@project/resource-api/view';
 import { ChoiceMenu, ChoiceMenuTrigger } from './ChoiceMenu';
+import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
 import { ToolbarButton } from './components/toolbar';
 
 export interface RailChoiceMenuProps {
@@ -39,14 +40,23 @@ export function RailChoiceMenu({ command }: RailChoiceMenuProps) {
       align="start"
       className="nokey w-40"
       trigger={
-        <ChoiceMenuTrigger
-          render={<ToolbarButton size="compact" />}
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          className="nokey nodrag nopan gap-1 px-1.5"
-          aria-label={chosen === undefined ? command.label : `${command.label}: ${chosen.label}`}
-          icon={chosen?.icon}
-        />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <ChoiceMenuTrigger
+                render={<ToolbarButton size="compact" />}
+                onClick={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+                className="nokey nodrag nopan gap-1 px-1.5"
+                aria-label={
+                  chosen === undefined ? command.label : `${command.label}: ${chosen.label}`
+                }
+                icon={chosen?.icon}
+              />
+            }
+          />
+          <TooltipContent>{command.label}</TooltipContent>
+        </Tooltip>
       }
     />
   );

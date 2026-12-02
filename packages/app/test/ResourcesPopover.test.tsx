@@ -239,7 +239,7 @@ const unplugged = (): Resource => {
   return { id: id('000000000006'), title: 'Flow', kind, content: { nodes: 3 } };
 };
 
-const UNAVAILABLE = 'Resources of a kind not in this build';
+const UNAVAILABLE = 'Resources this app can’t show';
 
 const resourceButtons = () => screen.getAllByRole('button', { name: /^Add .* to Map$/ });
 
@@ -495,12 +495,14 @@ describe('ResourcesPopover', () => {
   it('distinguishes an empty Space from a Map that already contains every Resource', async () => {
     const view = render(<Fixture resources={[]} allResources={[]} />);
     await openList();
-    expect(screen.getByText('This Space has no Resources.')).toBeInTheDocument();
+    expect(
+      screen.getByText('This Space has no Resources yet. Create one from the Dock.'),
+    ).toBeInTheDocument();
 
     // Rerendering keeps the list open, so the second message is read in place
     // rather than through a toggle that would close it.
     view.rerender(<Fixture resources={[]} allResources={RESOURCES} />);
-    expect(await screen.findByText('All Resources are in this Map.')).toBeInTheDocument();
+    expect(await screen.findByText('Every Resource is already on this Map.')).toBeInTheDocument();
   });
 
   it('forgets its query and kind when it closes, so the next open lists everything', async () => {
@@ -950,7 +952,7 @@ describe('ResourcesPopover', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Space Resources in this Space, 1' }));
 
       expect(screen.queryByRole('button', { name: ROADMAP_ROW })).not.toBeInTheDocument();
-      expect(screen.getByText('No matching Resources.')).toBeInTheDocument();
+      expect(screen.getByText('No Resources match your search or filters.')).toBeInTheDocument();
     });
   });
 
@@ -1269,7 +1271,7 @@ describe('ResourcesPopover', () => {
   });
 
   /**
-   * "All Resources are in this Map." is a claim about the Resources, and it is false
+   * "Every Resource is already on this Map." is a claim about the Resources, and it is false
    * as an account of an empty list the moment the second source is offering
    * something the search has taken away.
    */
@@ -1289,8 +1291,8 @@ describe('ResourcesPopover', () => {
       target: { value: 'zzz' },
     });
 
-    expect(screen.queryByText('All Resources are in this Map.')).not.toBeInTheDocument();
-    expect(screen.getByText('No matching Resources.')).toBeInTheDocument();
+    expect(screen.queryByText('Every Resource is already on this Map.')).not.toBeInTheDocument();
+    expect(screen.getByText('No Resources match your search or filters.')).toBeInTheDocument();
   });
 
   it('deletes a Resource from its row without placing it', async () => {
@@ -1316,7 +1318,7 @@ describe('ResourcesPopover', () => {
     });
     fireEvent.click(remove, { detail: 0 });
     const confirmation = await screen.findByRole('alertdialog');
-    fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Resource' }));
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Add Zulu to Map' })).not.toBeInTheDocument();
@@ -1559,7 +1561,7 @@ describe('ResourcesPopover as a Connect list', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search resources' }), {
       target: { value: 'nothing like it' },
     });
-    expect(screen.getByText('No matching Resources.')).toBeInTheDocument();
+    expect(screen.getByText('No Resources match your search or filters.')).toBeInTheDocument();
 
     const buttons = screen.getAllByRole('button');
     const last = buttons[buttons.length - 1];

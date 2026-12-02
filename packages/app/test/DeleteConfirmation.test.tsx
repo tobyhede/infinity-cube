@@ -5,8 +5,8 @@ import type { DeleteQuestionWords } from '../src/delete-confirmation';
 
 const MAP: DeleteQuestionWords = {
   subject: { kind: 'map', name: 'Overview' },
-  from: 'Space',
-  description: 'Permanently deletes the Map.',
+  from: 'space',
+  description: 'Deletes this Map and all its Graphs.',
 };
 
 function ask(
@@ -35,17 +35,19 @@ describe('the delete confirmation', () => {
   it('asks about any subject by the name and scope it is given', () => {
     ask(MAP);
 
-    const question = screen.getByRole('alertdialog', { name: 'Delete Overview From Space?' });
-    expect(question).toHaveTextContent('Permanently deletes the Map.');
-    expect(within(question).getByRole('button', { name: 'Delete' })).toBeVisible();
+    const question = screen.getByRole('alertdialog', {
+      name: 'Delete “Overview” from this Space?',
+    });
+    expect(question).toHaveTextContent('Deletes this Map and all its Graphs.');
+    expect(within(question).getByRole('button', { name: 'Delete Map' })).toBeVisible();
     expect(within(question).getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
   it('asks about the subject alone when it names nothing it is deleted from', () => {
     ask({
-      subject: { kind: 'edge', name: '3 Edges' },
+      subject: { kind: 'edges', name: '3 Edges' },
       from: null,
-      description: 'Permanently deletes the Edges from the Graph.',
+      description: 'Deletes these Edges from their Graph.',
     });
 
     expect(screen.getByRole('alertdialog', { name: 'Delete 3 Edges?' })).toBeVisible();
@@ -56,7 +58,7 @@ describe('the delete confirmation', () => {
     const onDismiss = vi.fn();
     ask(MAP, { onConfirm, onDismiss });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Map' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onDismiss).not.toHaveBeenCalled();
 
@@ -68,7 +70,7 @@ describe('the delete confirmation', () => {
     const onDismiss = vi.fn();
     ask(MAP, { deleting: true, onDismiss });
 
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete Map' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await act(async () => {
       fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });

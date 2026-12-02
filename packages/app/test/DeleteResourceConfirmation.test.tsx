@@ -38,11 +38,11 @@ describe('the question Delete from Space asks', () => {
       content: { url: EMPTY_ASSET_REF },
     });
 
-    const question = screen.getByRole('alertdialog', { name: 'Delete Auth From Space?' });
+    const question = screen.getByRole('alertdialog', { name: 'Delete “Auth” from this Space?' });
     expect(question).toHaveTextContent(
-      'Permanently deletes the Resource from the Space and all Maps and Graphs.',
+      'Deletes this Resource from the Space and removes it from every Map and Graph.',
     );
-    expect(within(question).getByRole('button', { name: 'Delete' })).toBeVisible();
+    expect(within(question).getByRole('button', { name: 'Delete Resource' })).toBeVisible();
     expect(within(question).getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
@@ -55,7 +55,7 @@ describe('the question Delete from Space asks', () => {
     });
 
     expect(
-      screen.getByRole('alertdialog', { name: 'Delete Resource Title… From Space?' }),
+      screen.getByRole('alertdialog', { name: 'Delete “Resource Title…” from this Space?' }),
     ).toBeVisible();
   });
 
@@ -106,7 +106,7 @@ describe('the question Delete from Space asks', () => {
         ),
       );
 
-      const question = screen.getByRole('alertdialog', { name: 'Delete Auth From Space?' });
+      const question = screen.getByRole('alertdialog', { name: 'Delete “Auth” from this Space?' });
       expect(drawnReach(question)).toEqual([
         { map: 'Overview', graphs: ['Main'] },
         { map: 'Detail…', graphs: [] },
@@ -156,7 +156,7 @@ describe('the question Delete from Space asks', () => {
 
       const question = screen.getByRole('alertdialog');
       await waitFor(() =>
-        expect(within(question).getByRole('button', { name: 'Delete' })).toHaveFocus(),
+        expect(within(question).getByRole('button', { name: 'Delete Resource' })).toHaveFocus(),
       );
       expect(
         within(question).getByRole('region', { name: 'What the deletion reaches' }),
