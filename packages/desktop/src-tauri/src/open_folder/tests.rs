@@ -131,6 +131,9 @@ impl OpenFolderPort for Fake<'_> {
         _label: &str,
     ) -> Result<Started<Server>, OpenError> {
         self.record(Call::StartDatabase(database.place()));
+        if self.quit_while_starting {
+            let _taken = lock(self.registry).take_all();
+        }
         match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
             Start::Serve => Ok(Started::Serving(Server(database.place()))),
             Start::Empty => Ok(Started::Refused {
@@ -193,6 +196,11 @@ fn folder(name: &str) -> (TempDir, PathBuf) {
     std::fs::create_dir(&folder).unwrap();
     let folder = std::fs::canonicalize(folder).unwrap();
     (temporary, folder)
+}
+
+/// How many of `calls` are `call`.
+fn times(calls: &[Call], call: &Call) -> usize {
+    calls.iter().filter(|made| *made == call).count()
 }
 
 /// Reserve `directory` as another request would, answering its label.
@@ -543,6 +551,37 @@ mod given_a_start_that_fails {
         assert!(shell.asked(&Call::Stop(Server(rust))));
         assert_eq!(shell.errors().len(), 1);
     }
+
+    #[test]
+    fn opening_its_window_stops_the_server_once_and_the_same_folder_opens_again() {
+        let (_temporary, rust) = folder("rust");
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.window_fails = true;
+
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        let errors = shell.errors();
+        assert_eq!(errors.len(), 1, "the failed window is told: {errors:?}");
+        assert!(errors[0].starts_with("Could not open"), "{errors:?}");
+        shell.window_fails = false;
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+
+        let calls = shell.calls();
+        assert_eq!(
+            times(&calls, &Call::Stop(Server(rust.clone()))),
+            1,
+            "the failed window's server stops once: {calls:?}"
+        );
+        assert_eq!(
+            times(&calls, &Call::Start(rust.clone())),
+            2,
+            "asked for again, it starts again: {calls:?}"
+        );
+        assert!(
+            matches!(calls.last(), Some(Call::OpenWindow { .. })),
+            "its window opens the second time: {calls:?}"
+        );
+    }
 }
 
 mod given_a_quit {
@@ -751,6 +790,67 @@ mod given_a_database_that_does_not_open {
             )
         );
         assert!(shell.asked(&Call::Stop(Server(cube.place()))));
+        assert!(lock(&registry).is_empty(), "nothing is left reserved");
+    }
+
+    #[test]
+    fn a_window_that_fails_stops_its_server_once_and_the_same_sqlite_file_opens_again() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let mut shell = Fake::new(&registry);
+        shell.window_fails = true;
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
+        shell.window_fails = false;
+        let again = open_database(&shell, &registry, Origin::Menu, &cube);
+
+        assert_eq!(
+            refused,
+            Err(
+                "Could not open the SQLite file /spaces/cube.db: the Space's address is not a URL: empty host"
+                    .to_owned()
+            ),
+            "the first open fails on its window"
+        );
+        assert_eq!(again, Ok(()));
+        let calls = shell.calls();
+        assert_eq!(
+            times(&calls, &Call::Stop(Server(cube.place()))),
+            1,
+            "the failed window's server stops once: {calls:?}"
+        );
+        assert_eq!(
+            times(&calls, &Call::StartDatabase(cube.place())),
+            2,
+            "asked for again, it starts again: {calls:?}"
+        );
+        assert!(
+            matches!(calls.last(), Some(Call::OpenWindow { .. })),
+            "its window opens the second time: {calls:?}"
+        );
+    }
+
+    #[test]
+    fn overtaken_by_a_quit_while_it_starts_its_server_stops_once_and_nothing_is_left_reserved() {
+        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let shell = Fake {
+            quit_while_starting: true,
+            ..Fake::new(&registry)
+        };
+        let cube = sqlite_file("/spaces/cube.db");
+
+        let opened = open_database(&shell, &registry, Origin::StartWindow, &cube);
+
+        assert_eq!(opened, Ok(()), "nothing is said for an open a quit took");
+        assert_eq!(
+            shell.calls(),
+            [
+                Call::StartDatabase(cube.place()),
+                Call::Stop(Server(cube.place())),
+                Call::CloseStart,
+            ],
+            "its server stops once and no window opens"
+        );
         assert!(lock(&registry).is_empty(), "nothing is left reserved");
     }
 
