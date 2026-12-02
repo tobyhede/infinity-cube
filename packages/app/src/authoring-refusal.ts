@@ -166,9 +166,9 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
  * the author could see and nothing could explain.
  */
 const AGGREGATE_REFUSAL_REASONS = {
-  'invalid-space-snapshot': 'A Space in this edit is not valid.',
-  'duplicate-space-id': 'Two Spaces in this edit share one identity.',
-  'duplicate-resource-id': 'Two Spaces in this edit claim the same resource.',
+  'invalid-space-snapshot': 'A Space in this Edit is not valid.',
+  'duplicate-space-id': 'Two Spaces in this Edit share one identity.',
+  'duplicate-resource-id': 'Two Spaces in this Edit claim the same Resource.',
   'meta-space-missing': 'The repository’s Meta Space is missing.',
   'space-reference-missing': 'A Resource points at a Space that no longer exists.',
   'space-reference-cycle': 'A Resource would make a Space contain itself.',
@@ -425,8 +425,8 @@ export const describeSpaceResourceRefusal = (refusal: SpaceResourceRefusal): str
       return 'This Space Resource is no longer part of the Space.';
     case 'persistence-recovery-required':
       return refusal.recovery === 'retry'
-        ? 'A Space in this edit has not saved. Retry that save first.'
-        : 'A Space in this edit has a conflict. Resolve it first.';
+        ? 'A Space in this Edit has not saved. Retry that save first.'
+        : 'A Space in this Edit has a conflict. Resolve it first.';
     case 'aggregate-refused':
       return describeAggregateRefusal(refusal.errors);
     case 'persistence-read-failed':

@@ -239,7 +239,7 @@ const unplugged = (): Resource => {
   return { id: id('000000000006'), title: 'Flow', kind, content: { nodes: 3 } };
 };
 
-const UNAVAILABLE = 'Resources this app can’t show';
+const UNAVAILABLE = 'Resources of a missing kind';
 
 const resourceButtons = () => screen.getAllByRole('button', { name: /^Add .* to Map$/ });
 

@@ -101,7 +101,7 @@ const filterName = (filter: ResourcesFilter): string =>
   filter === 'spaces'
     ? 'Spaces in this Meta Space'
     : filter === 'unavailable'
-      ? 'Resources this app can’t show'
+      ? 'Resources of a missing kind'
       : kindNaming(filter).listName;
 
 /**
