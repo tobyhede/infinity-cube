@@ -13,34 +13,34 @@ function element(id) {
 }
 
 /**
- * How the question names a place: a folder by its path; a database, which
+ * How the question names a data source: a folder by its path; a database, which
  * the shell names `sqlite:` and its file's path or `postgres:` and its
  * identity (ADR 0181), as a SQLite file or a PostgreSQL database and that.
- * @param {string} place
+ * @param {string} dataSource
  */
-function placeNamed(place) {
-  if (place.startsWith('sqlite:')) return `the SQLite file ${place.slice('sqlite:'.length)}`;
-  if (place.startsWith('postgres:')) {
-    return `the PostgreSQL database ${place.slice('postgres:'.length)}`;
+function dataSourceNamed(dataSource) {
+  if (dataSource.startsWith('sqlite:')) return `the SQLite file ${dataSource.slice('sqlite:'.length)}`;
+  if (dataSource.startsWith('postgres:')) {
+    return `the PostgreSQL database ${dataSource.slice('postgres:'.length)}`;
   }
-  return place;
+  return dataSource;
 }
 
-/** @param {string} place */
-function isDatabase(place) {
-  return place.startsWith('sqlite:') || place.startsWith('postgres:');
+/** @param {string} dataSource */
+function isDatabase(dataSource) {
+  return dataSource.startsWith('sqlite:') || dataSource.startsWith('postgres:');
 }
 
 /**
- * What the question says before the places, and what closing without saving
+ * What the question says before the data source names, and what closing without saving
  * costs: a folder loses the edits not yet written to it; a database's
  * changes are committed before they are answered, so one still under way
  * may or may not land (ADR 0181).
- * @param {readonly string[]} places
+ * @param {readonly string[]} dataSources
  */
-function words(places) {
-  const one = places.length === 1;
-  const databases = places.filter(isDatabase).length;
+function words(dataSources) {
+  const one = dataSources.length === 1;
+  const databases = dataSources.filter(isDatabase).length;
   if (databases === 0) {
     return {
       lead: one
@@ -51,7 +51,7 @@ function words(places) {
         : 'Close without saving, and the edits not yet written to them are lost.',
     };
   }
-  if (databases === places.length) {
+  if (databases === dataSources.length) {
     return {
       lead: one
         ? 'InfinityCube has not yet finished the last changes to this database:'
@@ -68,17 +68,17 @@ function words(places) {
 }
 
 function show() {
-  const places = location.hash
+  const dataSources = location.hash
     .slice(1)
     .split(',')
-    .filter((place) => place !== '')
-    .map((place) => decodeURIComponent(place));
-  const { lead, consequence } = words(places);
+    .filter((dataSource) => dataSource !== '')
+    .map((dataSource) => decodeURIComponent(dataSource));
+  const { lead, consequence } = words(dataSources);
   element('lead').textContent = lead;
   element('folders').replaceChildren(
-    ...places.map((place) => {
+    ...dataSources.map((dataSource) => {
       const item = document.createElement('li');
-      item.textContent = placeNamed(place);
+      item.textContent = dataSourceNamed(dataSource);
       return item;
     }),
   );

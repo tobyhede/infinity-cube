@@ -287,7 +287,7 @@ fn open_aggregate_at<S: OpenFolderPort>(
     let source = DataSource::folder(folder);
     // A folder is spelled as its own path.
     let directory = source.spelling();
-    let opened = open_place(
+    let opened = open_data_source(
         shell,
         registry,
         &source,
@@ -298,19 +298,19 @@ fn open_aggregate_at<S: OpenFolderPort>(
         // A quit took it: [`answer`] says nothing for it.
         Ok(Opened::Overtaken) => Err(NotOpened::Abandoned(directory)),
         Ok(opened) => Ok(opened),
-        Err(PlaceNotOpened::Empty) => Err(NotOpened::Empty(directory)),
-        Err(PlaceNotOpened::Refused(message)) => Err(NotOpened::Refused(message)),
-        Err(PlaceNotOpened::Failed(error)) => Err(NotOpened::Failed {
+        Err(DataSourceNotOpened::Empty) => Err(NotOpened::Empty(directory)),
+        Err(DataSourceNotOpened::Refused(message)) => Err(NotOpened::Refused(message)),
+        Err(DataSourceNotOpened::Failed(error)) => Err(NotOpened::Failed {
             directory,
             source: error,
         }),
-        Err(PlaceNotOpened::StillWriting) => Err(NotOpened::StillWriting(directory)),
+        Err(DataSourceNotOpened::StillWriting) => Err(NotOpened::StillWriting(directory)),
     }
 }
 
-/// Why [`open_place`] did not open a place, for its caller to say in its
+/// Why [`open_data_source`] did not open a data source, for its caller to say in its
 /// own words.
-enum PlaceNotOpened {
+enum DataSourceNotOpened {
     /// Its server found no Space there.
     Empty,
     /// The shell will not serve it, saying why.
@@ -333,13 +333,13 @@ enum PlaceNotOpened {
 /// `abandoning_it_keeps_the_close_its_stop_is_writing`). A quit that
 /// overtakes it before its server is registered answers
 /// [`Opened::Overtaken`].
-fn open_place<S: OpenFolderPort>(
+fn open_data_source<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
     start: impl FnOnce(&str) -> Result<Started<S::Server>, OpenError>,
     untitled: impl FnOnce() -> String,
-) -> Result<Opened, PlaceNotOpened> {
+) -> Result<Opened, DataSourceNotOpened> {
     let reserved = lock(registry).reserve(source);
     let label = match reserved {
         Reserved::New(label) => label,
@@ -353,12 +353,12 @@ fn open_place<S: OpenFolderPort>(
                 return Ok(Opened::Shown);
             }
             if lock(registry).is_closing(&label) {
-                return Err(PlaceNotOpened::StillWriting);
+                return Err(DataSourceNotOpened::StillWriting);
             }
             return Ok(Opened::Starting);
         }
     };
-    let opened = start_place(shell, registry, source, &label, start, untitled);
+    let opened = start_data_source(shell, registry, source, &label, start, untitled);
     if opened.as_ref().is_ok_and(|opened| *opened == Opened::Shown) {
         return opened;
     }
@@ -371,17 +371,17 @@ fn open_place<S: OpenFolderPort>(
 
 /// Start `source`'s server and open its window as `label`: shown, or
 /// overtaken by a quit that took it while it started, its server stopped.
-fn start_place<S: OpenFolderPort>(
+fn start_data_source<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
     label: &str,
     start: impl FnOnce(&str) -> Result<Started<S::Server>, OpenError>,
     untitled: impl FnOnce() -> String,
-) -> Result<Opened, PlaceNotOpened> {
-    let server = match start(label).map_err(PlaceNotOpened::Failed)? {
-        Started::Empty => return Err(PlaceNotOpened::Empty),
-        Started::Refused { message } => return Err(PlaceNotOpened::Refused(message)),
+) -> Result<Opened, DataSourceNotOpened> {
+    let server = match start(label).map_err(DataSourceNotOpened::Failed)? {
+        Started::Empty => return Err(DataSourceNotOpened::Empty),
+        Started::Refused { message } => return Err(DataSourceNotOpened::Refused(message)),
         Started::Serving(server) => server,
     };
     let window = S::window_of(&server);
@@ -393,7 +393,7 @@ fn start_place<S: OpenFolderPort>(
     }
     shell
         .open_window(label, window, &title)
-        .map_err(PlaceNotOpened::Failed)?;
+        .map_err(DataSourceNotOpened::Failed)?;
     Ok(Opened::Shown)
 }
 
@@ -415,7 +415,7 @@ pub fn open_database<S: OpenFolderPort>(
     database: &Database,
 ) -> Result<(), String> {
     let source = DataSource::from(database);
-    let opened = open_place(
+    let opened = open_data_source(
         shell,
         registry,
         &source,
@@ -424,18 +424,18 @@ pub fn open_database<S: OpenFolderPort>(
     );
     let opened = match opened {
         Ok(opened) => opened,
-        Err(PlaceNotOpened::Failed(error)) => {
+        Err(DataSourceNotOpened::Failed(error)) => {
             return Err(format!("Could not open {}: {error}", database.named()));
         }
-        Err(PlaceNotOpened::Refused(message)) => return Err(message),
+        Err(DataSourceNotOpened::Refused(message)) => return Err(message),
         // A folder's answer alone: a database is never offered a new Space.
-        Err(PlaceNotOpened::Empty) => {
+        Err(DataSourceNotOpened::Empty) => {
             return Err(format!(
                 "{} holds no Space.",
                 capitalized(&database.named())
             ));
         }
-        Err(PlaceNotOpened::StillWriting) => {
+        Err(DataSourceNotOpened::StillWriting) => {
             return Err(format!(
                 "{} is still closing. Open it again once its close has ended.",
                 capitalized(&database.named())
