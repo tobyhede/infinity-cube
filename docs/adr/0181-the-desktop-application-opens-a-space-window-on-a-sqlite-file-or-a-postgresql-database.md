@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-11-28
 Refines: 0155, 0171
+Refined by: 0189
 Related: 0162, 0163, 0174, 0177
 
 The desktop application opens a Space window on an Aggregate directory and nothing else (ADR 0155, ADR 0171, Storage ST-121 and ST-131). The Rust host it embeds (`crates/host`) already holds every Repository InfinityCube has: memory, the SQLite repository and the PostgreSQL repository, all compiled into the shell, and `infinity-cube serve --store sqlite` and `--store postgres` already serve a window's worth of HTTP over each (ST-120). What is missing is a way for a person to choose a Repository in the desktop application, and the rules for a window served from one. A window on a folder Imports it into memory, Exports Edits back once they are quiet, holds the folder's lock (ADR 0162) and waits for its last write on close (ADR 0163, ST-122). Several of those rules mean nothing for a database, and two of them, the origin and the recent history, are keyed by a folder path. This ADR says what each becomes. The maintainer accepted it on 28 November 2026, settling four points in particular: a hosted InfinityCube is out of scope, the shell stores no password, the shell neither creates a SQLite file nor migrates a database, and one database reached by two host names gets two origins.
