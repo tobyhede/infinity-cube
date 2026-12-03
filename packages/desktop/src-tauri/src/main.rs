@@ -578,8 +578,8 @@ fn main() {
                         open_folder::tauri_shell::open(&handle, Origin::CommandLine, &folders);
                     });
                 }
-                Launch::Reopen(places) => {
-                    thread::spawn(move || open_folder::tauri_shell::reopen(&handle, &places));
+                Launch::Reopen(set) => {
+                    thread::spawn(move || open_folder::tauri_shell::reopen(&handle, &set));
                 }
             }
             Ok(())
@@ -618,17 +618,19 @@ fn main() {
                     api.prevent_close();
                     let label = window.label().to_owned();
                     // Its close begins a quit when no other window is left
-                    // on a platform that quits then, and the set to reopen
-                    // keeps it; otherwise it leaves the set.
+                    // on a platform that quits then, and the quit records
+                    // the set to reopen with it still in it (ADR 0189);
+                    // either way a later quit no longer records it.
                     let windows = window.app_handle().webview_windows();
                     let others = launch::other_windows_open(
                         windows.keys().map(String::as_str),
                         &aggregates.registry(),
                     );
-                    window.state::<RecentSpaces>().closing(
-                        &directory,
-                        launch::stays_in_reopen_set(Platform::CURRENT, others),
-                    );
+                    let recents = window.state::<RecentSpaces>();
+                    if launch::close_begins_quit(Platform::CURRENT, others) {
+                        recents.quit_began();
+                    }
+                    recents.closing(&directory);
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),
@@ -662,6 +664,9 @@ fn main() {
             {
                 return;
             }
+            // The quit begins: the set to reopen is the Spaces open now,
+            // unless the last window's close began it and recorded it first.
+            app.state::<RecentSpaces>().quit_began();
             let open = app.state::<Aggregates>().registry().take_all();
             let mut writing = Vec::with_capacity(open.len());
             for (label, source, server) in open {
@@ -679,6 +684,10 @@ fn main() {
             // the process ends, reported on standard error only.
             if app.state::<Closings>().exit_allowed.load(Ordering::SeqCst) {
                 return;
+            }
+            // Ending unasked is still a quit, which records the Spaces open.
+            if let Some(recents) = app.try_state::<RecentSpaces>() {
+                recents.quit_began();
             }
             let exit = app.state::<Aggregates>().registry().take_for_exit();
             let stopping: Vec<_> = exit

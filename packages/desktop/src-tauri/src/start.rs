@@ -407,15 +407,18 @@ pub fn start_open_folder(app: AppHandle) {
     tauri_shell::choose_folder(&app, Origin::StartWindow);
 }
 
-/// What `start_open_recent` answers the page for `opened`: nothing, or
+/// What `start_open_recent` answers the page for `opened`: nothing;
 /// `{ of: "needs-password", url }` for a PostgreSQL database whose server
 /// wants a password the shell did not find, `url` holding none, so the page
-/// asks for one with the PostgreSQL form.
+/// asks for one with the PostgreSQL form; or `{ of: "gone", reason }` for a
+/// folder that is gone or holds no Space, which the page shows beside the
+/// entry with Remove.
 #[must_use]
 pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
     match opened {
         RecentOpened::Answered => None,
         RecentOpened::NeedsPassword(url) => Some(json!({ "of": "needs-password", "url": url })),
+        RecentOpened::Gone(reason) => Some(json!({ "of": "gone", "reason": reason })),
     }
 }
 
@@ -442,12 +445,12 @@ pub async fn start_open_recent(app: AppHandle, folder: String, kind: String) -> 
 }
 
 /// Remove a recent Space of `kind` at `folder`, as the page was handed it,
-/// from Recent: Remove on an entry that is gone or did not open.
+/// from Recent: Remove on an entry that is gone or did not open. Answers
+/// whether the removal was kept, as it takes effect only then (ADR 0189).
 #[tauri::command]
-pub fn start_remove_recent(app: AppHandle, folder: String, kind: String) {
-    if let Some(place) = Place::named(&kind, &folder) {
-        app.state::<RecentSpaces>().remove(&place);
-    }
+pub fn start_remove_recent(app: AppHandle, folder: String, kind: String) -> bool {
+    Place::named(&kind, &folder)
+        .is_some_and(|place| app.state::<RecentSpaces>().remove(&place).is_ok())
 }
 
 /// Open SQLite File…: the platform's file chooser, as File › Open SQLite

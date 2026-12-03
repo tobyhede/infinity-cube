@@ -90,8 +90,11 @@ mod given_the_files {
             },
         ];
         let reopen = vec![
-            folder("/spaces/a"),
-            Place::SqliteFile(PathBuf::from("/x.db")),
+            entry("/spaces/a"),
+            Entry {
+                place: Place::SqliteFile(PathBuf::from("/x.db")),
+                title: "X".to_owned(),
+            },
         ];
         let kept = Kept::new(directory.path().to_path_buf());
         kept.write_recent(&recent).unwrap();
@@ -118,6 +121,8 @@ mod given_the_files {
         let (recents, reopen) = RecentSpaces::load(kept.clone());
         assert!(reopen.is_empty(), "with no data directory the set is empty");
         recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        recents.asked_for(&folder("/a"), Path::new("/a"));
+        recents.quit_began();
         assert!(
             kept.read_recent().is_empty(),
             "with no data directory Recent is empty"
@@ -193,10 +198,15 @@ mod given_a_postgresql_database {
             title: "cube".to_owned(),
         }])
         .unwrap();
-        kept.write_reopen(std::slice::from_ref(&place)).unwrap();
+        let kept_entry = Entry {
+            place: place.clone(),
+            title: "cube".to_owned(),
+        };
+        kept.write_reopen(std::slice::from_ref(&kept_entry))
+            .unwrap();
         let page = recents_page(
             &kept.read_recent(),
-            &[(place.clone(), Problem::NeedsPassword)],
+            &[(kept_entry, Problem::NeedsPassword)],
             |_| false,
         )
         .to_string();
@@ -223,7 +233,7 @@ mod given_a_postgresql_database {
         let read = kept.read_reopen();
         assert_eq!(read.len(), 1);
         for secret in secrets() {
-            assert!(!read[0].location().contains(secret));
+            assert!(!read[0].place.location().contains(secret));
         }
     }
 }
@@ -237,30 +247,78 @@ mod given_the_recent_spaces {
         (directory, kept)
     }
 
-    #[test]
-    fn a_launch_takes_the_set_to_reopen_and_keeps_it_empty_until_a_space_opens() {
-        let (_directory, kept) = kept();
-        kept.write_reopen(&[folder("/a"), folder("/b")]).unwrap();
-        let (recents, reopen) = RecentSpaces::load(kept.clone());
-        assert_eq!(reopen, [folder("/a"), folder("/b")]);
-        assert!(
-            kept.read_reopen().is_empty(),
-            "a Space that does not reopen is not reopened by the launch after"
-        );
-        recents.opened(folder("/b"), PathBuf::from("/b"), "B");
-        assert_eq!(kept.read_reopen(), [folder("/b")]);
+    /// `name` opened in a window by an explicit request: File › Open…, the
+    /// Start window, or the command line.
+    fn asked_for(recents: &RecentSpaces, name: &str) {
+        recents.opened(folder(name), PathBuf::from(name), name);
+        recents.asked_for(&folder(name), Path::new(name));
     }
 
     #[test]
-    fn three_opened_in_turn_and_closed_on_macos_are_recent_and_none_reopens() {
+    fn a_launch_reads_the_set_to_reopen_and_keeps_it() {
+        let (_directory, kept) = kept();
+        kept.write_reopen(&[entry("/a"), entry("/b")]).unwrap();
+        let (recents, reopen) = RecentSpaces::load(kept.clone());
+        assert_eq!(reopen, [entry("/a"), entry("/b")]);
+        recents.opened(folder("/b"), PathBuf::from("/b"), "b");
+        assert_eq!(
+            kept.read_reopen(),
+            [entry("/a"), entry("/b")],
+            "a restore cut short tries the same set again at the next launch"
+        );
+    }
+
+    #[test]
+    fn a_quit_records_the_spaces_open_when_it_began() {
         let (_directory, kept) = kept();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         for name in ["/a", "/b", "/c"] {
             recents.opened(folder(name), PathBuf::from(name), name);
         }
+        recents.closing(Path::new("/b"));
+        recents.quit_began();
+        assert_eq!(
+            kept.read_reopen(),
+            [
+                Entry {
+                    place: folder("/a"),
+                    title: "/a".to_owned()
+                },
+                Entry {
+                    place: folder("/c"),
+                    title: "/c".to_owned()
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_close_that_begins_a_quit_keeps_its_space_in_the_set() {
+        let (_directory, kept) = kept();
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        recents.quit_began();
+        recents.closing(Path::new("/a"));
+        recents.quit_began();
+        assert_eq!(
+            places(&kept.read_reopen()),
+            [folder("/a")],
+            "the quit's later steps do not record it again without the closed window"
+        );
+    }
+
+    #[test]
+    fn three_opened_in_turn_and_closed_on_macos_are_recent_and_none_reopens() {
+        let (_directory, kept) = kept();
+        kept.write_reopen(&[entry("/old")]).unwrap();
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
         for name in ["/a", "/b", "/c"] {
-            recents.closing(Path::new(name), false);
+            asked_for(&recents, name);
         }
+        for name in ["/a", "/b", "/c"] {
+            recents.closing(Path::new(name));
+        }
+        recents.quit_began();
         assert_eq!(
             places(&kept.read_recent()),
             [folder("/c"), folder("/b"), folder("/a")]
@@ -269,27 +327,77 @@ mod given_the_recent_spaces {
     }
 
     #[test]
-    fn the_close_that_begins_a_quit_keeps_its_space_in_the_set() {
+    fn a_space_reopened_at_launch_leaves_recent_s_order_as_it_was() {
         let (_directory, kept) = kept();
+        kept.write_recent(&[entry("/a"), entry("/b")]).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
-        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
-        recents.closing(Path::new("/a"), true);
-        assert_eq!(kept.read_reopen(), [folder("/a")]);
+        recents.opened(folder("/b"), PathBuf::from("/b"), "B");
+        assert_eq!(places(&kept.read_recent()), [folder("/a"), folder("/b")]);
+        assert_eq!(
+            recents.page(|_| false)[0]["folder"],
+            "/a",
+            "the page keeps the order too"
+        );
     }
 
     #[test]
-    fn remove_drops_an_entry_and_why_it_was_skipped() {
+    fn asking_for_a_space_already_open_moves_it_first_with_its_window_s_title() {
         let (_directory, kept) = kept();
+        kept.write_recent(&[entry("/a"), entry("/b")]).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        recents.opened(folder("/b"), PathBuf::from("/b"), "Bee");
+        recents.asked_for(&folder("/b"), Path::new("/b"));
+        let recent = kept.read_recent();
+        assert_eq!(places(&recent), [folder("/b"), folder("/a")]);
+        assert_eq!(recent[0].title, "Bee");
+    }
+
+    #[test]
+    fn remove_drops_an_entry_and_why_it_was_skipped_and_leaves_the_set() {
+        let (_directory, kept) = kept();
         let directory = tempfile::tempdir().unwrap();
         let present = Place::Folder(directory.path().to_path_buf());
-        recents.opened(present.clone(), directory.path().to_path_buf(), "P");
-        recents.closing(directory.path(), false);
-        recents.skipped(vec![(present.clone(), Problem::NotOpened("no".to_owned()))]);
+        let present_entry = Entry {
+            place: present.clone(),
+            title: "P".to_owned(),
+        };
+        kept.write_recent(std::slice::from_ref(&present_entry))
+            .unwrap();
+        kept.write_reopen(std::slice::from_ref(&present_entry))
+            .unwrap();
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        recents.skipped(vec![(
+            present_entry.clone(),
+            Problem::NotOpened("no".to_owned()),
+        )]);
         assert_eq!(recents.page(|_| false)[0]["problem"]["reason"], "no");
-        recents.remove(&present);
+        recents.remove(&present).unwrap();
         assert!(kept.read_recent().is_empty());
         assert_eq!(recents.page(|_| false), serde_json::json!([]));
+        assert_eq!(
+            kept.read_reopen(),
+            [present_entry],
+            "Remove affects only Recent"
+        );
+    }
+
+    #[test]
+    fn a_skipped_space_outside_recent_is_listed_after_it() {
+        let (_directory, kept) = kept();
+        let recent: Vec<Entry> = (0..10).map(|index| entry(&format!("/{index}"))).collect();
+        kept.write_recent(&recent).unwrap();
+        let (recents, _reopen) = RecentSpaces::load(kept);
+        let database = Entry {
+            place: Place::postgres("postgres://cube@db.example.com/cube").unwrap(),
+            title: "Cube".to_owned(),
+        };
+        recents.skipped(vec![(database, Problem::NeedsPassword)]);
+        let page = recents.page(|_| false);
+        let page = page.as_array().unwrap();
+        assert_eq!(page.len(), 11, "every skipped Space is accounted for");
+        assert_eq!(page[10]["title"], "Cube");
+        assert_eq!(page[10]["kind"], "postgres");
+        assert_eq!(page[10]["problem"]["kind"], "failed");
     }
 
     #[test]
@@ -302,8 +410,9 @@ mod given_the_recent_spaces {
             Place::postgres("postgres://cube@db.example.com/cube?sslmode=disable").unwrap();
         let registered = required.registered_as().unwrap();
         assert_eq!(disabled.registered_as(), Some(registered.clone()));
-        recents.opened(required, registered.clone(), "cube");
-        recents.opened(disabled.clone(), registered, "cube");
+        recents.opened(required.clone(), registered.clone(), "cube");
+        recents.asked_for(&required, &registered);
+        recents.asked_for(&disabled, &registered);
         assert_eq!(places(&kept.read_recent()), [disabled]);
     }
 
@@ -311,7 +420,7 @@ mod given_the_recent_spaces {
     fn a_space_open_in_a_window_is_marked_open() {
         let (_directory, kept) = kept();
         let (recents, _reopen) = RecentSpaces::load(kept);
-        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        asked_for(&recents, "/a");
         let page = recents.page(|registered| registered == Path::new("/a"));
         assert_eq!(page[0]["open"], true);
     }
@@ -387,13 +496,10 @@ mod given_the_page {
         ];
         let problems = [
             (
-                Place::Folder(directory.path().to_path_buf()),
+                recent[0].clone(),
                 Problem::NotOpened("It is broken.".to_owned()),
             ),
-            (
-                Place::postgres("postgres://cube@db/cube").unwrap(),
-                Problem::NeedsPassword,
-            ),
+            (recent[1].clone(), Problem::NeedsPassword),
         ];
         let page = recents_page(&recent, &problems, |_| false);
         assert_eq!(

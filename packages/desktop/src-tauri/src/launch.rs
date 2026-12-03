@@ -12,7 +12,7 @@ use crate::address::AggregateKey;
 use crate::aggregates::Registry;
 use crate::menu::Platform;
 use crate::question::QUESTION_WINDOW_PREFIX;
-use crate::recent::Place;
+use crate::recent::Entry;
 use crate::scheme;
 
 /// The folders a launch names, given the arguments after the program's
@@ -28,7 +28,7 @@ pub enum Launch {
     /// The folders named on the command line, alone.
     Folders(Vec<PathBuf>),
     /// The set to reopen: no folder was named.
-    Reopen(Vec<Place>),
+    Reopen(Vec<Entry>),
     /// Nothing: the Start window shows.
     Start,
 }
@@ -37,7 +37,7 @@ pub enum Launch {
 /// a folder named opens alone and reopens nothing; with none named, the set
 /// reopens; with that empty too, the Start window shows.
 #[must_use]
-pub fn what_opens(folders: Vec<PathBuf>, reopen: Vec<Place>) -> Launch {
+pub fn what_opens(folders: Vec<PathBuf>, reopen: Vec<Entry>) -> Launch {
     if !folders.is_empty() {
         Launch::Folders(folders)
     } else if reopen.is_empty() {
@@ -47,12 +47,12 @@ pub fn what_opens(folders: Vec<PathBuf>, reopen: Vec<Place>) -> Launch {
     }
 }
 
-/// Whether a Space whose window is closing stays in the set to reopen: only
-/// when its close begins a quit, as closing the last window does on Linux
-/// and Windows (`other_windows_open` false); on macOS the application runs
-/// on, and a later quit finds it closed.
+/// Whether a Space window's close begins a quit, which records the set to
+/// reopen with that Space in it (ADR 0189): only when it is the last window
+/// on Linux and Windows (`other_windows_open` false); on macOS the
+/// application runs on, and a later quit finds it closed.
 #[must_use]
-pub fn stays_in_reopen_set(platform: Platform, other_windows_open: bool) -> bool {
+pub fn close_begins_quit(platform: Platform, other_windows_open: bool) -> bool {
     !other_windows_open && last_window_closed(platform) == LastWindow::Quit
 }
 
@@ -126,12 +126,18 @@ mod tests {
 
     mod given_a_launch {
         use super::*;
-        use crate::recent::Place;
+        use crate::recent::{Entry, Place};
 
-        fn set() -> Vec<Place> {
+        fn set() -> Vec<Entry> {
             vec![
-                Place::Folder(PathBuf::from("/a")),
-                Place::SqliteFile(PathBuf::from("/b.db")),
+                Entry {
+                    place: Place::Folder(PathBuf::from("/a")),
+                    title: "A".to_owned(),
+                },
+                Entry {
+                    place: Place::SqliteFile(PathBuf::from("/b.db")),
+                    title: "B".to_owned(),
+                },
             ]
         }
 
@@ -162,14 +168,14 @@ mod tests {
         use crate::scheme::VIEW_WINDOW_PREFIX;
 
         #[test]
-        fn on_linux_and_windows_the_last_window_s_space_stays_in_the_set() {
-            assert!(stays_in_reopen_set(Platform::Other, false));
+        fn on_linux_and_windows_the_last_window_s_close_begins_a_quit() {
+            assert!(close_begins_quit(Platform::Other, false));
         }
 
         #[test]
-        fn with_another_window_open_it_leaves_the_set() {
-            assert!(!stays_in_reopen_set(Platform::Other, true));
-            assert!(!stays_in_reopen_set(Platform::MacOs, true));
+        fn with_another_window_open_no_quit_begins() {
+            assert!(!close_begins_quit(Platform::Other, true));
+            assert!(!close_begins_quit(Platform::MacOs, true));
         }
 
         #[test]
@@ -214,8 +220,8 @@ mod tests {
         }
 
         #[test]
-        fn on_macos_it_leaves_the_set_since_no_quit_follows() {
-            assert!(!stays_in_reopen_set(Platform::MacOs, false));
+        fn on_macos_no_quit_begins_since_the_application_runs_on() {
+            assert!(!close_begins_quit(Platform::MacOs, false));
         }
     }
 

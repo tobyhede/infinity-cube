@@ -498,6 +498,14 @@ mod given_the_page {
     }
 
     #[test]
+    fn a_recent_folder_that_is_gone_or_holds_no_space_says_which() {
+        assert_eq!(
+            recent_opened_page(RecentOpened::Gone("This folder holds no Space.")),
+            Some(serde_json::json!({ "of": "gone", "reason": "This folder holds no Space." }))
+        );
+    }
+
+    #[test]
     fn a_refusal_reaches_the_page_as_what_it_refused() {
         assert_eq!(
             NotCreated::Name {

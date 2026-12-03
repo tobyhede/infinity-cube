@@ -7,6 +7,7 @@ import {
   placeOf,
   recentsWithout,
   screenAfterOpening,
+  withProblem,
   withoutRecent,
   type Loaded,
 } from '../src/components/start-recent';
@@ -55,24 +56,66 @@ describe('the Start window’s decisions about Recent', () => {
     );
   });
 
+  it('keeps the screen when the shell says a recent folder is gone', () => {
+    const start: StartScreen = { screen: 'start' };
+
+    expect(screenAfterOpening(start, { of: 'gone', reason: 'This folder holds no Space.' })).toBe(
+      start,
+    );
+  });
+
   it('draws nothing new for a Space the shell opened', () => {
     const setView = vi.fn();
+    const setLoaded = vi.fn();
 
-    applyOpened(null, setView);
+    applyOpened(placeOf(folder), null, setView, setLoaded);
 
     expect(setView).not.toHaveBeenCalled();
+    expect(setLoaded).not.toHaveBeenCalled();
   });
 
   it('draws the password form from the screen shown when the shell asks for one', () => {
     let screen: StartScreen = { screen: 'start' };
 
-    applyOpened({ of: 'needs-password', url: database.folder }, (update) => {
-      screen = update(screen);
-    });
+    applyOpened(
+      placeOf(database),
+      { of: 'needs-password', url: database.folder },
+      (update) => {
+        screen = update(screen);
+      },
+      () => undefined,
+    );
 
     expect(screen).toEqual(
       screenAfterOpening({ screen: 'start' }, { of: 'needs-password', url: database.folder }),
     );
+  });
+
+  it('marks a recent folder the shell found gone with why, offering Remove', () => {
+    let loaded: Loaded = { state: 'ready', recents: [folder, sqlite] };
+
+    applyOpened(
+      placeOf(folder),
+      { of: 'gone', reason: 'This folder holds no Space.' },
+      () => undefined,
+      (update) => {
+        loaded = update(loaded);
+      },
+    );
+
+    expect(loaded).toEqual({
+      state: 'ready',
+      recents: [
+        { ...folder, problem: { kind: 'gone', reason: 'This folder holds no Space.' } },
+        sqlite,
+      ],
+    });
+  });
+
+  it('marks nothing before Recent has loaded', () => {
+    const loading: Loaded = { state: 'loading' };
+
+    expect(withProblem(loading, placeOf(folder), 'gone')).toBe(loading);
   });
 
   it('removes only the Space of that kind at that place', () => {

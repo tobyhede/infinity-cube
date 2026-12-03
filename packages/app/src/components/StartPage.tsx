@@ -180,14 +180,17 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   };
 
   const openRecent = (place: RecentPlace): void => {
-    void shell.openRecent(place).then((opened) => applyOpened(opened, setView));
+    void shell.openRecent(place).then((opened) => applyOpened(place, opened, setView, setLoaded));
   };
 
+  // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
     const place = placeOf(recent);
-    shell.removeRecent(place);
-    removed.current = [...removed.current, place];
-    setLoaded((current) => withoutRecent(current, place));
+    void shell.removeRecent(place).then((kept) => {
+      if (!kept) return;
+      removed.current = [...removed.current, place];
+      setLoaded((current) => withoutRecent(current, place));
+    });
   };
 
   const create = (): void => {

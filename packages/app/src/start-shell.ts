@@ -26,17 +26,24 @@ const recentSpaceSchema = z.object({
   folder: z.string(),
   /** Open in a window: choosing it shows that window. */
   open: z.boolean().optional(),
-  /** Why it did not open at launch, or that its folder is gone. */
+  /**
+   * Why it did not open at launch, or that its folder is gone. A Space skipped
+   * at launch that Recent does not hold is listed after Recent with why.
+   */
   problem: z.object({ kind: z.enum(['gone', 'failed']), reason: z.string() }).optional(),
 });
 
 /**
- * What opening a recent Space answers: nothing, or that a PostgreSQL database
+ * What opening a recent Space answers: nothing; that a PostgreSQL database
  * wants a password the shell did not find, by its URL with no password, so
- * the page asks for one.
+ * the page asks for one; or that a folder is gone or holds no Space, saying
+ * which, so the page shows why beside the entry with Remove (ADR 0189).
  */
 const recentOpenedSchema = z
-  .object({ of: z.literal('needs-password'), url: z.string() })
+  .union([
+    z.object({ of: z.literal('needs-password'), url: z.string() }),
+    z.object({ of: z.literal('gone'), reason: z.string() }),
+  ])
   .nullable();
 
 const startWindowViewSchema = z.object({
@@ -92,11 +99,15 @@ export interface StartShell {
   /**
    * Open a recent Space, or the folder of a new Space that did not open,
    * answering `{ of: 'needs-password' }` for a database whose password the
-   * shell did not find, or nothing.
+   * shell did not find, `{ of: 'gone' }` for a folder that is gone or holds
+   * no Space, or nothing.
    */
   openRecent(place: RecentPlace): Promise<RecentOpened>;
-  /** Remove a recent Space from Recent. */
-  removeRecent(place: RecentPlace): void;
+  /**
+   * Remove a recent Space from Recent, answering whether the shell kept the
+   * removal, which takes effect only then (ADR 0189).
+   */
+  removeRecent(place: RecentPlace): Promise<boolean>;
   /** Open SQLite File…: the platform's file chooser (ADR 0181). */
   openSqliteFile(): void;
   /**
@@ -156,8 +167,15 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
         return null;
       }
     },
-    removeRecent: ({ kind, folder }) =>
-      invokeIgnoringRefusal('start_remove_recent', { folder, kind }),
+    removeRecent: async ({ kind, folder }) => {
+      try {
+        return z.boolean().parse(await tauri.invoke('start_remove_recent', { folder, kind }));
+      } catch {
+        // An invoke the shell refused, or an answer the schema does not
+        // read: either way nothing was removed.
+        return false;
+      }
+    },
     openSqliteFile: () => invokeIgnoringRefusal('start_open_sqlite_file'),
     connectPostgres: async (url, password) => {
       try {

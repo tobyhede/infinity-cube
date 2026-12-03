@@ -128,6 +128,31 @@ describe('the Start window’s shell over invoke', () => {
     ).toEqual({ of: 'needs-password', url: 'postgres://ada@db/team' });
   });
 
+  it('answers a recent folder that is gone or holds no Space with why', async () => {
+    const { shell } = invoking({
+      start_open_recent: () =>
+        Promise.resolve({ of: 'gone', reason: 'This folder holds no Space.' }),
+    });
+
+    expect(await shell.openRecent({ kind: 'folder', folder: '/home/ada/deck' })).toEqual({
+      of: 'gone',
+      reason: 'This folder holds no Space.',
+    });
+  });
+
+  it('answers a removal the shell refused or did not keep as not removed', async () => {
+    const refused = invoking({
+      start_remove_recent: () => Promise.reject(new Error('command not allowed')),
+    });
+    expect(await refused.shell.removeRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBe(
+      false,
+    );
+    const unkept = invoking({ start_remove_recent: () => Promise.resolve(false) });
+    expect(await unkept.shell.removeRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBe(
+      false,
+    );
+  });
+
   it('answers a recent Space the shell refused to open as nothing', async () => {
     const { shell } = invoking({
       start_open_recent: () => Promise.reject(new Error('command start_open_recent not allowed')),
@@ -136,10 +161,12 @@ describe('the Start window’s shell over invoke', () => {
     expect(await shell.openRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBeNull();
   });
 
-  it('asks the shell to remove a recent Space by its kind and location', () => {
-    const { shell, calls } = invoking({});
+  it('asks the shell to remove a recent Space by its kind and location, answering whether it kept the removal', async () => {
+    const { shell, calls } = invoking({ start_remove_recent: () => Promise.resolve(true) });
 
-    shell.removeRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' });
+    expect(await shell.removeRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' })).toBe(
+      true,
+    );
 
     expect(calls).toEqual([
       {

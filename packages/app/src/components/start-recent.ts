@@ -24,7 +24,7 @@ const samePlace = (recent: RecentSpace, place: RecentPlace): boolean =>
  * none and the start screen is still shown; otherwise the screen unchanged.
  */
 export const screenAfterOpening = (current: StartScreen, opened: RecentOpened): StartScreen =>
-  opened !== null && current.screen === 'start'
+  opened?.of === 'needs-password' && current.screen === 'start'
     ? {
         screen: 'postgres',
         form: { url: opened.url, password: '', refusal: NEEDS_PASSWORD, connecting: false },
@@ -32,14 +32,37 @@ export const screenAfterOpening = (current: StartScreen, opened: RecentOpened): 
     : current;
 
 /**
- * Apply the shell's answer to opening a recent Space through `setView`, only
- * when it asks for a password: a Space that opened leaves the page as it is.
+ * Recent with the Space at `place` marked gone, saying `reason`, so it offers
+ * Remove, once it has loaded.
+ */
+export const withProblem = (loaded: Loaded, place: RecentPlace, reason: string): Loaded =>
+  loaded.state === 'ready'
+    ? {
+        state: 'ready',
+        recents: loaded.recents.map((recent) =>
+          samePlace(recent, place) ? { ...recent, problem: { kind: 'gone', reason } } : recent,
+        ),
+      }
+    : loaded;
+
+/**
+ * Apply the shell's answer to opening the recent Space at `place`: the
+ * password form through `setView` when it asks for a password, or the entry
+ * marked gone through `setLoaded` when its folder is gone or holds no Space.
+ * A Space that opened leaves the page as it is.
  */
 export const applyOpened = (
+  place: RecentPlace,
   opened: RecentOpened,
   setView: (update: (current: StartScreen) => StartScreen) => void,
+  setLoaded: (update: (current: Loaded) => Loaded) => void,
 ): void => {
-  if (opened !== null) setView((current) => screenAfterOpening(current, opened));
+  if (opened === null) return;
+  if (opened.of === 'gone') {
+    setLoaded((current) => withProblem(current, place, opened.reason));
+    return;
+  }
+  setView((current) => screenAfterOpening(current, opened));
 };
 
 /**
