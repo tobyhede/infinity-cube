@@ -56,6 +56,24 @@ pub fn close_begins_quit(platform: Platform, other_windows_open: bool) -> bool {
     !other_windows_open && last_window_closed(platform) == LastWindow::Quit
 }
 
+/// Whether the close of a Space window, which `registry` already holds as
+/// closing, begins a quit on `platform` ([`close_begins_quit`]), with
+/// `windows` the labels of the windows open. When it does, `registry` opens
+/// nothing more ([`Registry::begin_quit`]), decided under the one borrow, so
+/// no Space reserved after the quit began is left out of the set to reopen
+/// it records.
+pub fn last_close_begins_quit<'a, S>(
+    platform: Platform,
+    windows: impl IntoIterator<Item = &'a str>,
+    registry: &mut Registry<S>,
+) -> bool {
+    let begins = close_begins_quit(platform, other_windows_open(windows, registry));
+    if begins {
+        registry.begin_quit();
+    }
+    begins
+}
+
 /// Whether any of `windows`, by label, is open but a Space window whose
 /// Aggregate `registry` holds as closing, the windows its page opened, which
 /// close with it, and a close's question, or `registry` holds an Aggregate
@@ -239,6 +257,44 @@ mod tests {
             assert!(
                 other_windows_open([closing.as_str()], &registry),
                 "a Space still starting opens its window, so the last close should not begin a quit",
+            );
+        }
+
+        #[test]
+        fn once_the_last_close_begins_a_quit_nothing_more_is_reserved() {
+            let mut registry = Registry::default();
+            let Reserved::New(closing) = registry.reserve(Path::new("/a")) else {
+                panic!("the directory should be reserved");
+            };
+            assert_eq!(registry.opened(&closing, 1), Ok(()));
+            let _closing = registry.begin_close(&closing);
+            assert!(
+                last_close_begins_quit(Platform::Other, [closing.as_str()], &mut registry),
+                "the last window's close should begin a quit on Linux and Windows",
+            );
+            assert_eq!(
+                registry.reserve(Path::new("/b")),
+                Reserved::Quitting,
+                "a Space reserved after the quit began would be left out of the set to reopen it recorded",
+            );
+        }
+
+        #[test]
+        fn a_close_that_begins_no_quit_leaves_spaces_to_open() {
+            let mut registry = Registry::default();
+            let Reserved::New(closing) = registry.reserve(Path::new("/a")) else {
+                panic!("the directory should be reserved");
+            };
+            assert_eq!(registry.opened(&closing, 1), Ok(()));
+            let _closing = registry.begin_close(&closing);
+            assert!(!last_close_begins_quit(
+                Platform::MacOs,
+                [closing.as_str()],
+                &mut registry
+            ));
+            assert!(
+                matches!(registry.reserve(Path::new("/b")), Reserved::New(_)),
+                "on macOS the application runs on, so a Space should still open",
             );
         }
 

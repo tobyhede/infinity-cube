@@ -433,4 +433,36 @@ mod given_a_database_whose_meta_space_cannot_be_established {
             RepositoryError::Unavailable("(SQLSTATE 28P01)".to_owned())
         )));
     }
+
+    /// What a dialog, the Start window or a skipped launch says of a database
+    /// that did not open names it by its URL with no password, however many
+    /// secrets the URL it was opened by held, or the form added.
+    #[test]
+    fn why_it_did_not_open_holds_no_password_or_passphrase() {
+        use crate::database::PostgresDatabase;
+
+        const URL: &str = "postgres://cube:hunter2@db.example.com:5432/cube?password=letmein&sslpassword=keyphrase&sslmode=require";
+        let secrets = ["hunter2", "letmein", "keyphrase", "typed-in"];
+        for password in ["", "typed-in"] {
+            let database = Database::Postgres(PostgresDatabase::from_form(URL, password).unwrap());
+            for error in [
+                failed("password authentication failed (SQLSTATE 28P01)"),
+                EstablishError::Repository(RepositoryError::Unavailable(
+                    "connection refused".to_owned(),
+                )),
+            ] {
+                let message = not_established(&database, &error);
+                assert!(
+                    message.contains("postgres://cube@db.example.com:5432/cube"),
+                    "the message should name the database: {message}"
+                );
+                for secret in secrets {
+                    assert!(
+                        !message.contains(secret),
+                        "the message holds {secret}: {message}"
+                    );
+                }
+            }
+        }
+    }
 }

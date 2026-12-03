@@ -13,7 +13,8 @@
 //!   a launch reading it leaves it for the next launch should this one's
 //!   restore be cut short.
 //!
-//! A folder or SQLite file is kept by its canonical path, and a PostgreSQL
+//! A folder or SQLite file is kept by its canonical path, and not kept at
+//! all when that path is not UTF-8 ([`Place::is_keepable`]); a PostgreSQL
 //! database by its URL with the user-info password and every `password` and
 //! `sslpassword` parameter dropped ([`Place::postgres`]), so neither file
 //! ever holds a password or a client key's passphrase: a database reopened
@@ -22,9 +23,10 @@
 //! entry in it that cannot be read is skipped, so neither ever stops the
 //! shell from starting.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
@@ -161,15 +163,29 @@ impl Place {
     }
 
     /// Why it cannot be opened now without trying: a folder or SQLite file
-    /// that is no longer there. A database is never known to be gone.
+    /// that is no longer there ([`is_gone`]). A database is never known to
+    /// be gone.
     #[must_use]
     pub fn gone(&self) -> Option<&'static str> {
         match self {
-            Self::Folder(path) if !path.is_dir() => Some("This folder is no longer there."),
-            Self::SqliteFile(path) if !path.is_file() => {
+            Self::Folder(path) if is_gone(path, std::fs::Metadata::is_dir) => {
+                Some("This folder is no longer there.")
+            }
+            Self::SqliteFile(path) if is_gone(path, std::fs::Metadata::is_file) => {
                 Some("This SQLite file is no longer there.")
             }
             Self::Folder(_) | Self::SqliteFile(_) | Self::Postgres(_) => None,
+        }
+    }
+
+    /// Whether the files can keep it: a folder or SQLite file whose path is
+    /// not UTF-8 cannot be written in them as it is, so it is not kept,
+    /// rather than kept as another path.
+    #[must_use]
+    pub fn is_keepable(&self) -> bool {
+        match self {
+            Self::Folder(path) | Self::SqliteFile(path) => path.to_str().is_some(),
+            Self::Postgres(_) => true,
         }
     }
 
@@ -179,6 +195,21 @@ impl Place {
 
     fn from_file(value: &Value) -> Option<Self> {
         Self::named(value["kind"].as_str()?, value["location"].as_str()?)
+    }
+}
+
+/// Whether nothing of the kind `is_kind` asks for is at `path` any more:
+/// nothing is there, a file stands where a folder on the path should be, or
+/// something of another kind is there. A path that cannot be looked at, such
+/// as one below a folder without search permission, is not known to be gone,
+/// so opening it says why.
+fn is_gone(path: &Path, is_kind: fn(&std::fs::Metadata) -> bool) -> bool {
+    match std::fs::metadata(path) {
+        Ok(metadata) => !is_kind(&metadata),
+        Err(error) => matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        ),
     }
 }
 
@@ -354,7 +385,7 @@ impl Kept {
     ///
     /// The data directory or the file could not be written.
     pub fn write_recent(&self, recent: &[Entry]) -> io::Result<()> {
-        let kept = recent.iter().take(MOST).map(Entry::to_file).collect();
+        let kept = kept_entries(recent).take(MOST).collect();
         self.write(RECENT_FILE, &Value::Array(kept))
     }
 
@@ -364,36 +395,69 @@ impl Kept {
     ///
     /// The data directory or the file could not be written.
     pub fn write_reopen(&self, reopen: &[Entry]) -> io::Result<()> {
-        let kept = reopen.iter().map(Entry::to_file).collect();
+        let kept = kept_entries(reopen).collect();
         self.write(REOPEN_FILE, &Value::Array(kept))
     }
 
-    fn read<T>(&self, file: &str, entry: impl Fn(&Value) -> Option<T>) -> Vec<T> {
-        let Some(directory) = &self.directory else {
-            return Vec::new();
-        };
-        let Ok(text) = std::fs::read_to_string(directory.join(file)) else {
-            return Vec::new();
-        };
-        let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(&text) else {
-            return Vec::new();
-        };
-        entries.iter().filter_map(entry).collect()
+    /// Recent as its file holds it now, which another of the shell's
+    /// processes may have written since this one read it; `None` when there
+    /// is no data directory, or the file is missing or cannot be read.
+    fn reread_recent(&self) -> Option<Vec<Entry>> {
+        let mut recent = self.read_kept(RECENT_FILE, Entry::from_file)?;
+        recent.truncate(MOST);
+        Some(recent)
     }
 
-    /// Write `value` to `file` whole: to a file beside it, then renamed over
-    /// it, so a write cut short leaves the last one. With no data directory,
-    /// nothing is written.
+    fn read<T>(&self, file: &str, entry: impl Fn(&Value) -> Option<T>) -> Vec<T> {
+        self.read_kept(file, entry).unwrap_or_default()
+    }
+
+    fn read_kept<T>(&self, file: &str, entry: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+        let directory = self.directory.as_ref()?;
+        let text = std::fs::read_to_string(directory.join(file)).ok()?;
+        let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(&text) else {
+            return None;
+        };
+        Some(entries.iter().filter_map(entry).collect())
+    }
+
+    /// Write `value` to `file` whole: to a file beside it, named for this
+    /// write alone and made new, then renamed over it, so a write cut short
+    /// leaves the last one, and two of the shell's processes writing at once
+    /// never write into one file. With no data directory, nothing is written.
     fn write(&self, file: &str, value: &Value) -> io::Result<()> {
+        static WRITES: AtomicU64 = AtomicU64::new(0);
         let Some(directory) = &self.directory else {
             return Ok(());
         };
         std::fs::create_dir_all(directory)?;
         let target = directory.join(file);
-        let partial = directory.join(format!("{file}.partial"));
-        std::fs::write(&partial, value.to_string())?;
-        std::fs::rename(&partial, &target)
+        let partial = directory.join(format!(
+            "{file}.{}-{}.partial",
+            std::process::id(),
+            WRITES.fetch_add(1, Ordering::Relaxed)
+        ));
+        let written = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+            .and_then(|mut opened| opened.write_all(value.to_string().as_bytes()))
+            .and_then(|()| std::fs::rename(&partial, &target));
+        if written.is_err() {
+            // Nothing else writes to this file, so it is this write's to remove.
+            let _removed = std::fs::remove_file(&partial);
+        }
+        written
     }
+}
+
+/// Each of `entries` the files can keep ([`Place::is_keepable`]), as they
+/// hold it.
+fn kept_entries(entries: &[Entry]) -> impl Iterator<Item = Value> {
+    entries
+        .iter()
+        .filter(|entry| entry.place.is_keepable())
+        .map(Entry::to_file)
 }
 
 /// Recent, the Spaces open in windows and the Spaces skipped at this launch,
@@ -459,9 +523,17 @@ impl RecentSpaces {
 
     /// The person explicitly asked for `place`, which the registry holds as
     /// `registered`, and its window shows, new or focused: it goes first in
-    /// Recent, titled as its window opened.
+    /// Recent, titled as its window opened, unless the files cannot keep it
+    /// ([`Place::is_keepable`]). Recent as kept now is what changes, so a
+    /// removal another of the shell's processes kept is not undone.
     pub fn asked_for(&self, place: &Place, registered: &Path) {
+        if !place.is_keepable() {
+            return;
+        }
         let mut state = lock(&self.state);
+        if let Some(kept) = self.kept.reread_recent() {
+            state.recent = kept;
+        }
         let title = state
             .open
             .iter()
@@ -513,13 +585,24 @@ impl RecentSpaces {
 
     /// Remove `place` from Recent, and what this launch said of it, once
     /// Recent without it is kept; the set to reopen is left as it was.
+    /// Recent as kept now is what changes, so a Space another of the shell's
+    /// processes added is not dropped.
     ///
     /// # Errors
     ///
-    /// Recent could not be written, so nothing is removed.
+    /// Recent could not be written, or there is no data directory to write
+    /// it in, so nothing is removed.
     pub fn remove(&self, place: &Place) -> io::Result<()> {
+        if self.kept.directory.is_none() {
+            return Err(io::Error::other(
+                "there is no data directory to keep Recent in",
+            ));
+        }
         let mut state = lock(&self.state);
-        let mut recent = state.recent.clone();
+        let mut recent = self
+            .kept
+            .reread_recent()
+            .unwrap_or_else(|| state.recent.clone());
         removed(&mut recent, place);
         self.kept.write_recent(&recent)?;
         state.recent = recent;

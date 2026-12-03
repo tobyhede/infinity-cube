@@ -620,14 +620,17 @@ fn main() {
                     // Its close begins a quit when no other window is left
                     // on a platform that quits then, and the quit records
                     // the set to reopen with it still in it (ADR 0189);
-                    // either way a later quit no longer records it.
+                    // either way a later quit no longer records it. Once
+                    // the quit begins nothing more opens, so the set it
+                    // records holds every Space the quit waits for.
                     let windows = window.app_handle().webview_windows();
-                    let others = launch::other_windows_open(
+                    let begins_quit = launch::last_close_begins_quit(
+                        Platform::CURRENT,
                         windows.keys().map(String::as_str),
-                        &aggregates.registry(),
+                        &mut aggregates.registry(),
                     );
                     let recents = window.state::<RecentSpaces>();
-                    if launch::close_begins_quit(Platform::CURRENT, others) {
+                    if begins_quit {
                         recents.quit_began();
                     }
                     recents.closing(&directory);

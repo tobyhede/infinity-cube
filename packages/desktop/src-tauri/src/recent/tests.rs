@@ -515,3 +515,155 @@ mod given_the_page {
         );
     }
 }
+
+mod given_a_path_it_cannot_look_at {
+    use super::*;
+
+    #[test]
+    fn a_file_where_a_folder_on_the_path_should_be_is_gone() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(
+            Place::Folder(file.join("space")).gone(),
+            Some("This folder is no longer there.")
+        );
+        assert_eq!(
+            Place::SqliteFile(file.join("cube.db")).gone(),
+            Some("This SQLite file is no longer there.")
+        );
+    }
+
+    /// A folder below one the shell may not search is still there, so
+    /// opening it says why rather than Recent calling it gone.
+    #[cfg(unix)]
+    #[test]
+    fn one_below_a_folder_it_may_not_search_is_not_gone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let locked = directory.path().join("locked");
+        let space = locked.join("space");
+        let file = locked.join("cube.db");
+        std::fs::create_dir_all(&space).unwrap();
+        std::fs::write(&file, "").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let folder_gone = Place::Folder(space).gone();
+        let file_gone = Place::SqliteFile(file).gone();
+        // Searchable again, so the temporary directory can be removed.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(folder_gone, None, "a folder it cannot look at is not gone");
+        assert_eq!(
+            file_gone, None,
+            "a SQLite file it cannot look at is not gone"
+        );
+    }
+}
+
+mod given_a_path_that_is_not_utf_8 {
+    use super::*;
+
+    /// The files hold text, so a path that is not UTF-8 would be kept as
+    /// another path; it is not kept at all.
+    #[cfg(unix)]
+    #[test]
+    fn neither_recent_nor_the_set_to_reopen_keeps_it() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let kept = Kept::new(directory.path().to_path_buf());
+        let path = PathBuf::from(OsStr::from_bytes(b"/spaces/caf\xe9"));
+        let place = Place::Folder(path.clone());
+        assert!(!place.is_keepable());
+        let (recents, _reopen) = RecentSpaces::load(kept.clone());
+        recents.opened(place.clone(), path.clone(), "Cafe");
+        recents.asked_for(&place, &path);
+        recents.quit_began();
+        assert!(kept.read_recent().is_empty(), "Recent should not keep it");
+        assert!(
+            kept.read_reopen().is_empty(),
+            "the set to reopen should not keep it"
+        );
+        assert_eq!(recents.page(|_| false), serde_json::json!([]));
+    }
+}
+
+mod given_another_write {
+    use super::*;
+
+    /// Each write goes through a file of its own, so what another write left
+    /// beside the list, as one of the shell's processes writing at once
+    /// would, neither stops nor spoils it.
+    #[test]
+    fn what_it_left_beside_the_list_does_not_stop_a_write() {
+        let directory = tempfile::tempdir().unwrap();
+        let kept = Kept::new(directory.path().to_path_buf());
+        std::fs::create_dir(directory.path().join(format!("{RECENT_FILE}.partial"))).unwrap();
+        kept.write_recent(&[entry("/a")]).unwrap();
+        kept.write_recent(&[entry("/b"), entry("/a")]).unwrap();
+        assert_eq!(places(&kept.read_recent()), [folder("/b"), folder("/a")]);
+        let left: Vec<_> = std::fs::read_dir(directory.path())
+            .unwrap()
+            .map(|file| file.unwrap().file_name())
+            .filter(|name| name.to_string_lossy().ends_with(".partial"))
+            .collect();
+        assert_eq!(
+            left.len(),
+            1,
+            "a write leaves no file of its own behind: {left:?}"
+        );
+    }
+}
+
+mod given_two_processes {
+    use super::*;
+
+    fn kept() -> (tempfile::TempDir, Kept) {
+        let directory = tempfile::tempdir().unwrap();
+        let kept = Kept::new(directory.path().to_path_buf());
+        (directory, kept)
+    }
+
+    #[test]
+    fn a_removal_one_kept_is_not_undone_by_the_other_opening_a_space() {
+        let (_directory, kept) = kept();
+        kept.write_recent(&[entry("/x")]).unwrap();
+        let (first, _reopen) = RecentSpaces::load(kept.clone());
+        let (second, _reopen) = RecentSpaces::load(kept.clone());
+        first.remove(&folder("/x")).unwrap();
+        second.opened(folder("/y"), PathBuf::from("/y"), "y");
+        second.asked_for(&folder("/y"), Path::new("/y"));
+        assert_eq!(places(&kept.read_recent()), [folder("/y")]);
+    }
+
+    #[test]
+    fn a_space_one_added_is_not_dropped_by_the_other_removing_another() {
+        let (_directory, kept) = kept();
+        kept.write_recent(&[entry("/x")]).unwrap();
+        let (first, _reopen) = RecentSpaces::load(kept.clone());
+        let (second, _reopen) = RecentSpaces::load(kept.clone());
+        first.opened(folder("/y"), PathBuf::from("/y"), "y");
+        first.asked_for(&folder("/y"), Path::new("/y"));
+        second.remove(&folder("/x")).unwrap();
+        assert_eq!(places(&kept.read_recent()), [folder("/y")]);
+    }
+}
+
+mod given_no_data_directory {
+    use super::*;
+
+    /// A removal takes effect once it is kept (ADR 0189), and with no data
+    /// directory nothing is, so the page keeps the entry.
+    #[test]
+    fn remove_says_it_kept_nothing_and_leaves_recent_as_it_was() {
+        let (recents, _reopen) = RecentSpaces::load(Kept::nowhere());
+        recents.opened(folder("/a"), PathBuf::from("/a"), "A");
+        recents.asked_for(&folder("/a"), Path::new("/a"));
+        assert!(
+            recents.remove(&folder("/a")).is_err(),
+            "a removal with nowhere to keep it should not be reported kept"
+        );
+        assert_eq!(recents.page(|_| false)[0]["title"], "A");
+    }
+}
