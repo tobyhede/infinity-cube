@@ -9,6 +9,7 @@
 )]
 
 use super::*;
+use crate::data_source::DataSource;
 
 fn postgres(url: &str) -> PostgresDatabase {
     PostgresDatabase::from_form(url, "").unwrap()
@@ -46,7 +47,7 @@ mod given_a_sqlite_file {
     fn is_named_by_its_path_and_titled_by_its_file_name() {
         let file = Database::SqliteFile(PathBuf::from("/spaces/cube.db"));
         assert_eq!(file.named(), "the SQLite file /spaces/cube.db");
-        assert_eq!(file.title(), "cube.db");
+        assert_eq!(DataSource::from(&file).untitled(), "cube.db");
     }
 }
 
@@ -110,10 +111,10 @@ mod given_a_postgresql_url {
         // The user `ann lee` and the database `my@db.v_2~x`, as the
         // connection decodes them; the host in lower case.
         assert_eq!(
-            Database::Postgres(postgres(
+            DataSource::Postgres(postgres(
                 "postgres://ann%20lee@DB-1.Example.com:5433/my%40db.v_2~x"
             ))
-            .place(),
+            .spelling(),
             PathBuf::from("postgres:ann+lee@db-1.example.com:5433/my%40db.v_2%7Ex"),
             "a space is `+`, `@` and `~` are percent-encoded, and `-`, `.` and `_` are kept"
         );
@@ -200,7 +201,7 @@ mod given_a_postgresql_url {
     #[test]
     fn is_titled_by_its_database_name() {
         assert_eq!(
-            Database::Postgres(postgres("postgres://cube@db.example.com/slides")).title(),
+            DataSource::Postgres(postgres("postgres://cube@db.example.com/slides")).untitled(),
             "slides"
         );
     }

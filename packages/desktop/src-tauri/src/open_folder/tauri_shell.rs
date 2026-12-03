@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager, WebviewUrl};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::{OpenFolderPort, Origin};
+use crate::data_source::DataSource;
 use crate::database::{Database, PostgresDatabase};
 use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
 use crate::start::{self, NotCreated};
@@ -47,8 +48,8 @@ impl OpenFolderPort for TauriShell<'_> {
         open_window(self.0, label, url, title, windows).map_err(OpenError::from)
     }
 
-    fn stop(&self, server: AggregateServer, directory: &Path) {
-        stop_server(self.0, server, directory);
+    fn stop(&self, server: AggregateServer, source: &DataSource) {
+        stop_server(self.0, server, source);
     }
 
     fn focus(&self, label: &str) -> bool {

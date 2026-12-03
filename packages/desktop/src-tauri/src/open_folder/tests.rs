@@ -32,7 +32,7 @@ enum Start {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Call {
     Start(PathBuf),
-    /// A database, by its place.
+    /// A database, by its data source's spelling.
     StartDatabase(PathBuf),
     OpenWindow {
         label: String,
@@ -130,12 +130,14 @@ impl OpenFolderPort for Fake<'_> {
         database: &Database,
         _label: &str,
     ) -> Result<Started<Server>, OpenError> {
-        self.record(Call::StartDatabase(database.place()));
+        self.record(Call::StartDatabase(DataSource::from(database).spelling()));
         if self.quit_while_starting {
             let _taken = lock(self.registry).take_all();
         }
         match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
-            Start::Serve => Ok(Started::Serving(Server(database.place()))),
+            Start::Serve => Ok(Started::Serving(Server(
+                DataSource::from(database).spelling(),
+            ))),
             Start::Empty => Ok(Started::Refused {
                 message: "refused".to_owned(),
             }),
@@ -161,7 +163,7 @@ impl OpenFolderPort for Fake<'_> {
         Ok(())
     }
 
-    fn stop(&self, server: Server, _directory: &Path) {
+    fn stop(&self, server: Server, _source: &DataSource) {
         self.record(Call::Stop(server));
     }
 
@@ -205,7 +207,7 @@ fn times(calls: &[Call], call: &Call) -> usize {
 
 /// Reserve `directory` as another request would, answering its label.
 fn reserved_elsewhere(registry: &Mutex<Registry<Server>>, directory: &Path) -> String {
-    match lock(registry).reserve(directory) {
+    match lock(registry).reserve(&DataSource::Folder(canonical_path(directory))) {
         Reserved::New(label) => label,
         other => panic!(
             "expected {} to be free, found {other:?}",
@@ -703,7 +705,7 @@ mod given_a_database_that_opens {
         assert_eq!(
             shell.calls(),
             [
-                Call::StartDatabase(cube.place()),
+                Call::StartDatabase(DataSource::from(&cube).spelling()),
                 Call::OpenWindow {
                     label: "space-0".to_owned(),
                     title: "cube.db".to_owned(),
@@ -743,7 +745,7 @@ mod given_a_database_that_opens {
         let _opened = open_database(&shell, &registry, Origin::Menu, &file);
 
         assert!(
-            shell.asked(&Call::StartDatabase(file.place())),
+            shell.asked(&Call::StartDatabase(DataSource::from(&file).spelling())),
             "a file is not taken for the folder at its path"
         );
     }
@@ -789,7 +791,7 @@ mod given_a_database_that_does_not_open {
                     .to_owned()
             )
         );
-        assert!(shell.asked(&Call::Stop(Server(cube.place()))));
+        assert!(shell.asked(&Call::Stop(Server(DataSource::from(&cube).spelling()))));
         assert!(lock(&registry).is_empty(), "nothing is left reserved");
     }
 
@@ -815,12 +817,18 @@ mod given_a_database_that_does_not_open {
         assert_eq!(again, Ok(()));
         let calls = shell.calls();
         assert_eq!(
-            times(&calls, &Call::Stop(Server(cube.place()))),
+            times(
+                &calls,
+                &Call::Stop(Server(DataSource::from(&cube).spelling()))
+            ),
             1,
             "the failed window's server stops once: {calls:?}"
         );
         assert_eq!(
-            times(&calls, &Call::StartDatabase(cube.place())),
+            times(
+                &calls,
+                &Call::StartDatabase(DataSource::from(&cube).spelling())
+            ),
             2,
             "asked for again, it starts again: {calls:?}"
         );
@@ -845,8 +853,8 @@ mod given_a_database_that_does_not_open {
         assert_eq!(
             shell.calls(),
             [
-                Call::StartDatabase(cube.place()),
-                Call::Stop(Server(cube.place())),
+                Call::StartDatabase(DataSource::from(&cube).spelling()),
+                Call::Stop(Server(DataSource::from(&cube).spelling())),
                 Call::CloseStart,
             ],
             "its server stops once and no window opens"

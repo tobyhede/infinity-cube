@@ -14,14 +14,14 @@ use tokio::sync::mpsc;
 
 use super::*;
 
-fn folder(name: &str) -> PathBuf {
-    PathBuf::from(format!("/spaces/{name}"))
+fn folder(name: &str) -> DataSource {
+    DataSource::Folder(PathBuf::from(format!("/spaces/{name}")))
 }
 
 fn close(aggregate: &'static str) -> Event<&'static str> {
     Event::CloseRequested {
         aggregate,
-        folder: folder(aggregate),
+        source: folder(aggregate),
     }
 }
 
@@ -42,7 +42,7 @@ fn asking(aggregate: &'static str) -> (Waiting<&'static str>, WaitId) {
         waiting.on(Event::Elapsed(id)),
         vec![Effect::Ask {
             wait: id,
-            folders: vec![folder(aggregate)]
+            sources: vec![folder(aggregate)]
         }],
         "the question names the folder once the time has passed"
     );
@@ -99,7 +99,7 @@ mod given_a_window_closing {
             waiting.on(Event::Elapsed(id)),
             vec![Effect::Ask {
                 wait: id,
-                folders: vec![folder("rust")]
+                sources: vec![folder("rust")]
             }],
             "still writing, it asks again"
         );
@@ -214,7 +214,7 @@ mod given_a_quit {
             waiting.on(Event::Elapsed(id)),
             vec![Effect::Ask {
                 wait: id,
-                folders: vec![folder("rust"), folder("zig")]
+                sources: vec![folder("rust"), folder("zig")]
             }],
             "one question naming each folder still writing"
         );
@@ -228,7 +228,7 @@ mod given_a_quit {
             waiting.on(Event::WriteFinished("rust")),
             vec![Effect::Ask {
                 wait: id,
-                folders: vec![folder("go")]
+                sources: vec![folder("go")]
             }],
             "the question shows again naming the one left"
         );
@@ -278,7 +278,7 @@ mod given_a_quit {
             waiting.on(Event::Elapsed(id)),
             vec![Effect::Ask {
                 wait: id,
-                folders: vec![folder("go"), folder("rust")]
+                sources: vec![folder("go"), folder("rust")]
             }],
             "the one question names the closing window's folder too"
         );
@@ -318,7 +318,7 @@ mod given_a_quit {
             waiting.on(Event::Elapsed(id)),
             vec![Effect::Ask {
                 wait: id,
-                folders: vec![folder("go"), folder("rust")]
+                sources: vec![folder("go"), folder("rust")]
             }],
             "the quit's question names it"
         );
@@ -378,7 +378,7 @@ mod given_the_paused_clock {
         assert_eq!(driven.after(JUST_UNDER).await, vec![], "not yet");
         let applied = driven.after(THE_REST).await;
         assert!(
-            matches!(&applied[..], [Effect::Ask { folders, .. }] if *folders == vec![folder("rust")]),
+            matches!(&applied[..], [Effect::Ask { sources, .. }] if *sources == vec![folder("rust")]),
             "asked at ten seconds, got {applied:?}"
         );
     }
@@ -469,7 +469,7 @@ mod given_the_paused_clock {
         assert_eq!(driven.after(JUST_UNDER).await, vec![], "not yet");
         let applied = driven.after(THE_REST).await;
         assert!(
-            matches!(&applied[..], [Effect::Ask { folders, .. }] if *folders == vec![folder("go"), folder("rust")]),
+            matches!(&applied[..], [Effect::Ask { sources, .. }] if *sources == vec![folder("go"), folder("rust")]),
             "one question for both, ten seconds after the quit, got {applied:?}"
         );
     }
