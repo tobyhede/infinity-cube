@@ -44,6 +44,11 @@ test('dark command surfaces over the canvas', async ({ page }, testInfo) => {
   const toolbar = edgeToolbar(page, EDGE_TITLES.fits);
   await expect(toolbar).toBeVisible();
   await expect(toolbar).toHaveCSS('border-top-color', 'rgb(255, 43, 214)');
+  // The hollow shadow is placed and stacked against the toolbar itself, not
+  // against whatever a backdrop filter happens to make of it.
+  await expect(toolbar).toHaveCSS('position', 'relative');
+  await expect(toolbar).toHaveCSS('isolation', 'isolate');
+  await expect(toolbar).toHaveCSS('backdrop-filter', 'none');
   await page.screenshot({ path: testInfo.outputPath('dark-edge-and-dock.png') });
 
   const resource = page.locator('.react-flow__node').first();
@@ -131,9 +136,12 @@ test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's f
   const above = await titled.boundingBox();
   const titleBox = await title.boundingBox();
   if (above === null || titleBox === null) throw new Error('No box to compare.');
-  // The story fits the canvas, so compare in canvas pixels using the toolbar's
-  // 38px unscaled height rather than assuming the viewport is at 100% zoom.
-  const gap = (titleBox.y - (above.y + above.height)) / (above.height / 38);
+  // The story fits the canvas, so compare in canvas pixels using the
+  // viewport's own zoom rather than assuming it is at 100%.
+  const zoom = await page
+    .locator('.react-flow__viewport')
+    .evaluate((viewport) => new DOMMatrixReadOnly(getComputedStyle(viewport).transform).a);
+  const gap = (titleBox.y - (above.y + above.height)) / zoom;
   expect(gap).toBeGreaterThanOrEqual(13);
   expect(gap).toBeLessThanOrEqual(15);
 });
@@ -358,3 +366,21 @@ test(
     await expect(page.getByRole('alert')).toHaveCount(0);
   },
 );
+
+// Only toolbars take the dark theme's hollow shadow; the refusal keeps the
+// shared filled one.
+test('in the dark theme the refusal keeps the shared surface, not the toolbar’s', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, 'refused');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveCount(1);
+  await expect(alert).not.toHaveCSS('box-shadow', 'none');
+  await expect(alert).not.toHaveCSS('border-top-color', 'rgb(255, 43, 214)');
+  expect(await alert.evaluate((surface) => getComputedStyle(surface, '::after').content)).toBe(
+    'none',
+  );
+});

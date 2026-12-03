@@ -37,6 +37,10 @@
   --neon-magenta: #ff2bd6;
   --neon-green: #39ff88;
   --neon-red: #ff4d6d;
+  /* The one colour outside the neons: a command toolbar's hollow shadow,
+     a violet between the magenta and the canvas so the outline recedes
+     behind the magenta border rather than competing with it. */
+  --command-surface-shadow: #7a3cff;
 
   --background: #07060d;
   --foreground: #e8f7ff;
@@ -140,34 +144,41 @@
   background: var(--canvas-resource-ink-color);
 }
 
-/* **A command surface's drop shadow is hollow.** Every command surface (the
+/* **A command toolbar's drop shadow is hollow.** Every command toolbar (the
    Dock, a Resource's toolbar, an Edge's toolbar) takes the magenta as its
    border, and its drop shadow is drawn as a violet outline of the same box,
    offset as before, filled with the canvas and with no glow. Only the part of
-   the shadow outside the surface is drawn, so it covers an Edge or Resource
+   the shadow outside the toolbar is drawn, so it covers an Edge or Resource
    under it rather than letting it cross between the two lines.
 
    The shadow is a pseudo-element because a `box-shadow` cannot be hollow. The
-   Dock's strip scrolls, and a scroller clips an absolutely placed child, so
-   the Dock's shadow hangs off its frame, which is the strip's own box. Notices
-   and the canvas refusal keep the shared filled shadow. */
-[data-theme='dark'] {
-  --command-surface-shadow: #7a3cff;
-}
-
-[data-theme='dark'] .command-surface {
+   toolbar is positioned and isolated so the shadow is placed and stacked
+   against the toolbar itself. The Dock's strip scrolls, and a scroller clips
+   an absolutely placed child, so the Dock's shadow hangs off its frame, which
+   is the strip's own box, and goes with the strip while presenting. A rail
+   drawn inside a Resource is clipped by the Resource, so it draws no hollow
+   shadow rather than part of one. Surfaces that are not toolbars, such as the
+   Edge's refusal, keep the shared filled shadow. */
+[data-theme='dark'] .command-surface[role='toolbar'] {
   border-color: var(--primary);
   /* Opaque, in the canvas's own colour: a translucent panel lets the Edges
-     and Resources it is over show through, which is busy behind the neon. */
+     and Resources it is over show through, which is busy behind the neon, and
+     leaves the shared backdrop blur nothing to blur. */
   background: var(--background);
   box-shadow: none;
+  backdrop-filter: none;
+}
+
+[data-theme='dark'] .command-surface[role='toolbar']:not(.command-dock__surface) {
+  position: relative;
+  isolation: isolate;
 }
 
 [data-theme='dark'] .command-dock[data-dragging='true'] .command-dock__surface {
   box-shadow: none;
 }
 
-[data-theme='dark'] .command-surface:not(.command-dock__surface)::after,
+[data-theme='dark'] .command-surface[role='toolbar']:not(.command-dock__surface)::after,
 [data-theme='dark'] .command-dock::after {
   --shadow-offset: var(--shadow-chrome-elevated-offset);
   content: '';
@@ -188,6 +199,11 @@
       calc(100% - var(--shadow-offset) - var(--shadow-overlap, 0px))
   );
   pointer-events: none;
+}
+
+[data-theme='dark'] .command-dock[data-presenting='true']::after,
+[data-theme='dark'] .canvas-resource .command-surface[role='toolbar']::after {
+  content: none;
 }
 
 /* The Dock's shadow lies under its strip rather than inside it, so it can tuck
