@@ -111,7 +111,8 @@ test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's f
   const above = await titled.boundingBox();
   const titleBox = await title.boundingBox();
   if (above === null || titleBox === null) throw new Error('No box to compare.');
-  expect(above.y + above.height).toBeLessThanOrEqual(titleBox.y + 1);
+  expect(titleBox.y - (above.y + above.height)).toBeGreaterThanOrEqual(13);
+  expect(titleBox.y - (above.y + above.height)).toBeLessThanOrEqual(15);
 });
 
 test('a Title being written is drawn as tall as the toolbar above it', async ({ page }) => {

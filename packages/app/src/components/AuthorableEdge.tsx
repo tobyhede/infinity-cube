@@ -198,7 +198,7 @@ function EdgeChrome({
               className={
                 onLine
                   ? 'absolute top-0 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 flex-col items-center'
-                  : 'absolute bottom-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1 pb-2'
+                  : 'absolute bottom-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1 pb-3.5'
               }
             >
               <EdgeToolbar
