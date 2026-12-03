@@ -4,10 +4,10 @@ import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow'
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
 import {
   applyOpened,
+  applyOpenedCreated,
   applyRemoved,
   loadedFrom,
   placeOf,
-  screenAfterOpeningCreated,
   type Loaded,
   type Marked,
   type OpenedOutlets,
@@ -213,12 +213,9 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   // Open Folder… on a Space written and not opened: a folder gone since
   // says why on the form, as Recent may not list it.
   const openCreated = (folder: string): void => {
-    const place: RecentPlace = { kind: 'folder', folder };
-    // Opened: the shell closes this window, and neither call changes the page.
-    void shell.openRecent(place).then((opened) => {
-      applyOpened(place, opened, outlets);
-      setView((current) => screenAfterOpeningCreated(current, folder, opened));
-    });
+    void shell
+      .openRecent({ kind: 'folder', folder })
+      .then((opened) => applyOpenedCreated(folder, opened, outlets));
   };
 
   // A removal takes effect once the shell has kept it (ADR 0189).

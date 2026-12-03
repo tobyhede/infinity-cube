@@ -135,6 +135,23 @@ export const screenAfterOpeningCreated = (
     : current;
 
 /**
+ * Apply the shell's answer to Open Folder… on the Space written to `folder`
+ * and not opened: as for a recent Space (`applyOpened`), and the New Space
+ * form saying why when the folder has gone (`screenAfterOpeningCreated`).
+ * A Space that opened leaves the page as it is, as the shell closes this
+ * window.
+ */
+export const applyOpenedCreated = (
+  folder: string,
+  opened: RecentOpened,
+  outlets: OpenedOutlets,
+): void => {
+  if (opened === null) return;
+  applyOpened({ kind: 'folder', folder }, opened, outlets);
+  outlets.setView((current) => screenAfterOpeningCreated(current, folder, opened));
+};
+
+/**
  * The shell's recent Spaces without those removed while it answered, so an
  * answer to a request made before a Remove does not bring the entry back.
  */

@@ -5,6 +5,7 @@ import {
   NEEDS_PASSWORD,
   NEEDS_PASSWORD_LATER,
   applyOpened,
+  applyOpenedCreated,
   applyRemoved,
   firstPostgresField,
   loadedFrom,
@@ -162,6 +163,26 @@ describe('the Start window’s decisions about Recent', () => {
     expect(state.screen).toBe(start);
     expect(state.loaded).toEqual({ state: 'ready', recents: [{ ...folder, problem }, sqlite] });
     expect(state.marks).toEqual([{ place: placeOf(folder), problem }]);
+  });
+
+  it('changes nothing for a Space written and not opened that Open Folder… then opened', () => {
+    const start: StartScreen = { screen: 'start' };
+    const loaded: Loaded = { state: 'ready', recents: [folder] };
+    const { state, outlets } = page(start, loaded);
+    let updates = 0;
+
+    applyOpenedCreated(folder.folder, null, {
+      ...outlets,
+      setView: () => {
+        updates += 1;
+      },
+      setLoaded: () => {
+        updates += 1;
+      },
+    });
+
+    expect(updates).toBe(0);
+    expect(state).toEqual({ screen: start, loaded, marks: [] });
   });
 
   it('marks nothing before Recent has loaded', () => {
