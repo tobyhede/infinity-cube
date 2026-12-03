@@ -140,25 +140,26 @@
   background: var(--canvas-resource-ink-color);
 }
 
-/* **A command surface is outlined in the neon and echoed, not set on a slab.**
-   Every command surface (the Dock, a Resource's toolbar, an Edge's toolbar)
-   takes the magenta as its border, and in place of the filled cast shadow an
-   offset hairline of the same box in violet, with no glow. Only the part of
-   the echo outside the surface is drawn: the clip cuts away the overlap, so
-   nothing is painted through the translucent panel. The echo is filled with
-   the canvas, so an Edge or a Resource under it is covered rather than
-   crossing between the two lines.
+/* **A command surface's drop shadow is hollow.** Every command surface (the
+   Dock, a Resource's toolbar, an Edge's toolbar) takes the magenta as its
+   border, and its drop shadow is drawn as a violet outline of the same box,
+   offset as before, filled with the canvas and with no glow. Only the part of
+   the shadow outside the surface is drawn, so it covers an Edge or Resource
+   under it rather than letting it cross between the two lines.
 
-   The echo is a pseudo-element because a shadow cannot be hollow. The Dock's
-   strip scrolls, and a scroller clips an absolutely placed child, so the
-   Dock's echo hangs off its frame, which is the strip's own box. Notices and
-   the canvas refusal keep the shared lift. */
+   The shadow is a pseudo-element because a `box-shadow` cannot be hollow. The
+   Dock's strip scrolls, and a scroller clips an absolutely placed child, so
+   the Dock's shadow hangs off its frame, which is the strip's own box. Notices
+   and the canvas refusal keep the shared filled shadow. */
 [data-theme='dark'] {
-  --command-surface-echo: #7a3cff;
+  --command-surface-shadow: #7a3cff;
 }
 
 [data-theme='dark'] .command-surface {
   border-color: var(--primary);
+  /* Opaque, in the canvas's own colour: a translucent panel lets the Edges
+     and Resources it is over show through, which is busy behind the neon. */
+  background: var(--background);
   box-shadow: none;
 }
 
@@ -168,32 +169,37 @@
 
 [data-theme='dark'] .command-surface:not(.command-dock__surface)::after,
 [data-theme='dark'] .command-dock::after {
-  --echo-offset: var(--shadow-chrome-elevated-offset);
+  --shadow-offset: var(--shadow-chrome-elevated-offset);
   content: '';
   position: absolute;
   inset: -1px;
   z-index: -1;
-  border: 1px solid var(--command-surface-echo);
+  border: 1px solid var(--command-surface-shadow);
   background: var(--background);
   border-radius: var(--radius-chrome-xl);
-  translate: var(--echo-offset) var(--echo-offset);
+  translate: var(--shadow-offset) var(--shadow-offset);
   clip-path: polygon(
-    calc(100% - var(--echo-offset)) 0,
+    calc(100% - var(--shadow-offset) - var(--shadow-overlap, 0px)) 0,
     100% 0,
     100% 100%,
     0 100%,
-    0 calc(100% - var(--echo-offset)),
-    calc(100% - var(--echo-offset)) calc(100% - var(--echo-offset))
+    0 calc(100% - var(--shadow-offset) - var(--shadow-overlap, 0px)),
+    calc(100% - var(--shadow-offset) - var(--shadow-overlap, 0px))
+      calc(100% - var(--shadow-offset) - var(--shadow-overlap, 0px))
   );
   pointer-events: none;
 }
 
+/* The Dock's shadow lies under its strip rather than inside it, so it can tuck
+   a pixel under the strip's edge: a strip of fractional size otherwise leaves
+   a hairline of whatever is behind showing between the two. */
 [data-theme='dark'] .command-dock::after {
+  --shadow-overlap: 1px;
   inset: 0;
 }
 
 [data-theme='dark'] .command-dock[data-dragging='true']::after {
-  --echo-offset: var(--shadow-chrome-lifted-offset);
+  --shadow-offset: var(--shadow-chrome-lifted-offset);
 }
 
 [data-theme='dark'] .canvas-resource__title-line[data-role='title'],
