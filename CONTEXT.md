@@ -32,8 +32,14 @@ The desktop application's window for creating a Space, opening a folder or a SQL
 _Avoid_: home window, launcher, welcome window.
 
 **Recent**:
-The history of opened Spaces that the Start window lists. The set to reopen records which Spaces were open when the last quit began.
+The Start window’s history of Spaces the person explicitly opened, most recent first.
 _Avoid_: recent files, history, the set to reopen.
+
+**Set to reopen**:
+The Data sources of the Space windows open when the last quit began.
+
+**Data source**:
+The folder, SQLite file or PostgreSQL database that a Space window opens. Its location can be remembered without credentials.
 
 **Space snapshot**:
 The complete, fully identified form of one Space.
