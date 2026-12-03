@@ -1045,8 +1045,12 @@ mod given_a_space_that_opens_recent_records_it {
         shell.recents = Some(&recents);
         shell.closed_as_it_shows = Some(crate::menu::Platform::Other);
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        let starting = DataSource::folder(Path::new("/still-starting"));
+        recents.opened(starting.clone(), starting.spelling(), "Not visible yet");
         recents.last_window_quit();
-        assert_eq!(kept.read_reopen()[0].place, DataSource::Folder(rust));
+        let restored = kept.read_reopen();
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].place, DataSource::Folder(rust));
     }
 
     #[test]

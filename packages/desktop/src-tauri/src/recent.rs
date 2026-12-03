@@ -353,6 +353,23 @@ impl Kept {
         Some(recent)
     }
 
+    /// Hold a stable file across the read and replacement of Recent. The
+    /// list itself changes inode on every successful write.
+    fn lock_recent(&self) -> io::Result<Option<std::fs::File>> {
+        let Some(directory) = &self.directory else {
+            return Ok(None);
+        };
+        std::fs::create_dir_all(directory)?;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(directory.join("recent.lock"))?;
+        file.lock()?;
+        Ok(Some(file))
+    }
+
     fn read<T>(&self, file: &str, entry: impl Fn(&Value) -> Option<T>) -> Vec<T> {
         self.read_kept(file, entry).unwrap_or_default()
     }
@@ -455,7 +472,10 @@ impl RecentSpaces {
     /// removal another of the shell's processes kept is not undone.
     pub fn asked_for(&self, place: &DataSource, registered: &Path) {
         let mut state = lock(&self.state);
-        if let Some(kept) = self.kept.reread_recent() {
+        let guard = self.kept.lock_recent();
+        if guard.is_ok()
+            && let Some(kept) = self.kept.reread_recent()
+        {
             state.recent = kept;
         }
         let title = state
@@ -478,7 +498,7 @@ impl RecentSpaces {
                 title,
             },
         );
-        report(self.kept.write_recent(&state.recent));
+        report(guard.and_then(|_guard| self.kept.write_recent(&state.recent)));
     }
 
     /// The Space the registry holds as `registered` has begun closing by its
@@ -520,13 +540,13 @@ impl RecentSpaces {
             return;
         }
         state.quitting = true;
-        let mut reopen: Vec<Entry> = state.open.iter().map(|(_, entry)| entry.clone()).collect();
-        if last_window
-            && reopen.is_empty()
-            && let Some(closed) = state.last_closed.take()
-        {
-            reopen.push(closed);
-        }
+        // A server may already be registered for the next window when the
+        // shell reports that its last visible window closed.
+        let reopen = if last_window && let Some(closed) = state.last_closed.take() {
+            vec![closed]
+        } else {
+            state.open.iter().map(|(_, entry)| entry.clone()).collect()
+        };
         report(self.kept.write_reopen(&reopen));
     }
 
@@ -551,6 +571,7 @@ impl RecentSpaces {
             ));
         }
         let mut state = lock(&self.state);
+        let _guard = self.kept.lock_recent()?;
         let mut recent = self
             .kept
             .reread_recent()

@@ -9,6 +9,7 @@ import {
   applyRemoved,
   firstPostgresField,
   loadedFrom,
+  marksForReload,
   dataSourceOf,
   recentsWithout,
   screenAfterRecentOpen,
@@ -56,6 +57,18 @@ const page = (shown: StartScreen, loaded: Loaded) => {
 };
 
 describe('the Start window’s decisions about Recent', () => {
+  it('keeps a password request through a later reload and takes newer folder marks', () => {
+    const password = {
+      place: dataSourceOf(database),
+      problem: { kind: 'failed', reason: NEEDS_PASSWORD_LATER },
+    } as const;
+    const missing = {
+      place: dataSourceOf(folder),
+      problem: { kind: 'gone', reason: 'Folder moved' },
+    } as const;
+    expect(marksForReload([password, missing, missing], 2)).toEqual([password, missing]);
+  });
+
   it('names a recent Space by its kind and where it is', () => {
     expect(dataSourceOf(database)).toEqual({ kind: 'postgres', location: database.location });
   });

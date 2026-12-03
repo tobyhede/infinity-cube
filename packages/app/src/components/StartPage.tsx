@@ -7,6 +7,7 @@ import {
   applyOpenedCreated,
   applyRemoved,
   loadedFrom,
+  marksForReload,
   dataSourceOf,
   type Loaded,
   type Marked,
@@ -90,9 +91,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
           loadedFrom(
             answer.recents,
             removed.current.slice(removedBefore),
-            marks.current.filter(
-              (mark, index) => index >= marksBefore || mark.problem.kind === 'failed',
-            ),
+            marksForReload(marks.current, marksBefore),
           ),
         );
         if (form && request === formRequest.current) {

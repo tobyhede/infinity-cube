@@ -50,6 +50,10 @@ export interface Marked {
   readonly problem: RecentProblem;
 }
 
+/** The shell can rediscover a missing folder. Only the page knows a password was requested. */
+export const marksForReload = (marks: readonly Marked[], before: number): readonly Marked[] =>
+  marks.filter((mark, index) => index >= before || mark.problem.kind === 'failed');
+
 /** `recents` with the Space at `place` marked with `problem`. */
 const marked = (
   recents: readonly RecentSpace[],
