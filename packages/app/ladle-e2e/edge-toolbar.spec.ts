@@ -12,6 +12,7 @@ import {
   topmostIsWithin,
 } from '../e2e/edge-chrome';
 import { EDGE_TITLES } from '../stories/support/spaces';
+import { resourceToolbar, selectResource } from '../e2e/graph';
 
 /**
  * The story's Space draws `EDGE_TITLES` across a short gap and long ones, so
@@ -33,6 +34,25 @@ const open = async (page: Page, name = 'default'): Promise<void> => {
   await page.goto(story(name));
   await expect(page.locator('.react-flow__edge[tabindex]')).toHaveCount(5);
 };
+
+test('dark command surfaces over the canvas', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  await edgeNamed(page, EDGE.fits).focus();
+  const toolbar = edgeToolbar(page, EDGE_TITLES.fits);
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar).toHaveCSS('border-top-color', 'rgb(255, 43, 214)');
+  await page.screenshot({ path: testInfo.outputPath('dark-edge-and-dock.png') });
+
+  const resource = page.locator('.react-flow__node').first();
+  await selectResource(resource);
+  await expect(
+    (await resourceToolbar(page, resource)).getByTestId('canvas-resource-actions'),
+  ).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('dark-resource-and-dock.png') });
+});
 
 test(
   'selecting an Edge reveals its toolbar of Rename, the Title eye and Delete',
