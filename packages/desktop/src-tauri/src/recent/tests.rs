@@ -463,6 +463,19 @@ mod given_the_page {
     }
 
     #[test]
+    fn refreshing_recent_recognizes_an_existing_folder_holding_no_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let row = Entry {
+            place: DataSource::folder(dir.path()),
+            title: "Deck".to_owned(),
+        };
+        assert_eq!(
+            recents_page(&[row], &[], |_| false)[0]["problem"]["reason"],
+            "This folder holds no Space."
+        );
+    }
+
+    #[test]
     fn a_folder_or_file_that_is_gone_says_so() {
         let recent = vec![
             entry("/no/such/space"),

@@ -240,7 +240,7 @@ pub fn removed(recent: &mut Vec<Entry>, place: &DataSource) {
 }
 
 /// Recent as the Start window's page reads it, most recent first: each
-/// entry's kind, Title and location (`folder`), `open` when a window has it,
+/// entry's kind, Title and location, `open` when a window has it,
 /// and a `problem` when it is gone, or was skipped at launch; then each
 /// Space skipped at launch that Recent does not hold, with why, so every
 /// one skipped is accounted for (ADR 0189).
@@ -259,6 +259,11 @@ pub fn recents_page(
             skipped.iter().find(|(held, _)| held.place == entry.place)
         {
             page["problem"] = problem_page(problem);
+        } else if let DataSource::Folder(path) = &entry.place
+            && crate::new_space_folder::is_free(&crate::new_space_folder::FolderListing, path)
+                .unwrap_or(false)
+        {
+            page["problem"] = problem_page(&Problem::Gone("This folder holds no Space."));
         }
         page
     });
@@ -471,8 +476,8 @@ impl RecentSpaces {
     /// Recent, titled as its window opened. Recent as kept now is what changes, so a
     /// removal another of the shell's processes kept is not undone.
     pub fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
-        let mut state = lock(&self.state);
         let guard = self.kept.lock_recent();
+        let mut state = lock(&self.state);
         if guard.is_ok()
             && let Some(kept) = self.kept.reread_recent()
         {
@@ -574,8 +579,8 @@ impl RecentSpaces {
                 "there is no data directory to keep Recent in",
             ));
         }
-        let mut state = lock(&self.state);
         let _guard = self.kept.lock_recent()?;
+        let mut state = lock(&self.state);
         let mut recent = self
             .kept
             .reread_recent()
