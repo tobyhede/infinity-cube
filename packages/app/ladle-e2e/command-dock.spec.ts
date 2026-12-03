@@ -844,6 +844,20 @@ test(
   },
 );
 
+// The dark theme's hollow shadow hangs off the Dock's frame, which stays laid
+// out while presenting, so it is withdrawn with the strip it outlines.
+test('presenting in the dark theme removes the Dock’s shadow with it', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(story('presenting'));
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(dock(page)).toHaveAttribute('data-presenting', 'true');
+  await expect(surface(page)).toBeHidden();
+  expect(await dock(page).evaluate((frame) => getComputedStyle(frame, '::after').content)).toBe(
+    'none',
+  );
+});
+
 /**
  * The responsive story, which is this surface's own (ADR 0082).
  *

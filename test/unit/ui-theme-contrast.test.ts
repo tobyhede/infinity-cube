@@ -264,6 +264,18 @@ describe('the fallback Graph colour on the dark canvas', () => {
   });
 });
 
+describe("a command toolbar's hollow shadow on the dark canvas", () => {
+  it('reaches 3:1', () => {
+    const darkVariables = THEMES[1].variables;
+    expect(
+      contrast(
+        resolveColor(darkVariables, '--command-surface-shadow'),
+        resolveColor(darkVariables, '--background'),
+      ),
+    ).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('semantic theme', () => {
   // Asked of the classes `Button` actually resolves rather than of any file's
   // text, so the assertion cannot keep alive a stylesheet rule no module emits.

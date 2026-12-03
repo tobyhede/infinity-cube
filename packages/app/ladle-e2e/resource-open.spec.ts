@@ -337,6 +337,20 @@ test('the open Resource rail offers its edit action before Close', async ({ page
   await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
 });
 
+// A rail drawn inside the Resource is clipped by the Resource's own
+// `overflow: hidden`, so the dark theme's hollow shadow, which reaches past the
+// rail, is not drawn there rather than drawn in part.
+test('in the dark theme a rail inside the Resource draws no hollow shadow', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, markdownStory);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const actions = page
+    .getByRole('article', { name: 'Strategies' })
+    .getByTestId('canvas-resource-actions');
+  await expect(actions.getByRole('button', { name: 'Edit Resource Strategies' })).toBeVisible();
+  expect(await actions.evaluate((rail) => getComputedStyle(rail, '::after').content)).toBe('none');
+});
+
 test('a selected Open Resource offers only Edit and Close, and its body begins the edit', async ({
   page,
 }) => {
