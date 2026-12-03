@@ -4,30 +4,47 @@
 //! directory. A folder holding anything but dot-entries is refused and
 //! nothing is written to it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use host::{Filesystem, IdSource, Initialized, init_directory};
+use host::{Filesystem, IdSource, InitError, Initialized, init_directory};
 
-use crate::not_opened::NotOpened;
+/// Why no new Space was written to a folder. Its text is what the presenter
+/// is shown.
+#[derive(Debug, thiserror::Error)]
+pub enum NotWritten {
+    /// The folder holds something other than dot-entries.
+    #[error(
+        "{} is not empty. A new Space goes in an empty folder, so nothing was written there.",
+        .0.display()
+    )]
+    NotEmpty(PathBuf),
+    /// The folder could not be listed, or the write failed.
+    #[error("Could not create a Space in {}: {source}", .directory.display())]
+    NotCreated {
+        directory: PathBuf,
+        #[source]
+        source: InitError,
+    },
+}
 
 /// Write a new Space to `directory`, missing or holding nothing but
 /// dot-entries, its Meta Space titled `title`.
 ///
 /// # Errors
 ///
-/// [`NotOpened::NotEmpty`] for a folder holding anything else, with nothing
-/// written, and [`NotOpened::NotCreated`] when the folder could not be listed
-/// or the write failed.
+/// [`NotWritten::NotEmpty`] for a folder holding anything else, with nothing
+/// written, and [`NotWritten::NotCreated`] when the folder could not be
+/// listed or the write failed.
 pub async fn create_space<F: Filesystem, I: IdSource>(
     fs: &F,
     directory: &Path,
     title: &str,
     ids: &I,
-) -> Result<(), NotOpened> {
+) -> Result<(), NotWritten> {
     match init_directory(fs, directory, title, ids).await {
         Ok(Initialized::Written) => Ok(()),
-        Ok(_) => Err(NotOpened::NotEmpty(directory.to_path_buf())),
-        Err(source) => Err(NotOpened::NotCreated {
+        Ok(_) => Err(NotWritten::NotEmpty(directory.to_path_buf())),
+        Err(source) => Err(NotWritten::NotCreated {
             directory: directory.to_path_buf(),
             source,
         }),
@@ -44,7 +61,7 @@ mod tests {
 
     use super::*;
 
-    async fn create(directory: &Path) -> Result<(), NotOpened> {
+    async fn create(directory: &Path) -> Result<(), NotWritten> {
         create_space(&TokioFilesystem, directory, NEW_SPACE_TITLE, &RandomIds).await
     }
 
@@ -109,10 +126,17 @@ mod tests {
         let before = contents(folder.path());
         let refused = create(folder.path()).await.unwrap_err();
         assert!(
-            matches!(&refused, NotOpened::NotEmpty(directory) if directory == folder.path()),
+            matches!(&refused, NotWritten::NotEmpty(directory) if directory == folder.path()),
             "{refused:?}"
         );
-        assert!(refused.tells_the_presenter());
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} is not empty. A new Space goes in an empty folder, so nothing was written there.",
+                folder.path().display()
+            ),
+            "the presenter is told why, naming the folder"
+        );
         assert_eq!(contents(folder.path()), before, "nothing should be written");
     }
 }

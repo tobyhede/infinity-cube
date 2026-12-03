@@ -1,6 +1,6 @@
 //! The scheme handler over the PostgreSQL repository (ADR 0181): a Space
 //! window on a PostgreSQL database, served by the application
-//! [`open_database`] composes, on a fresh migrated database of the test's own
+//! [`open_postgres`] composes, on a fresh migrated database of the test's own
 //! seeded with the tracked fixture through the lifecycle doors. Through it,
 //! the HTTP conformance cases `crates/http-conformance` writes once,
 //! generated here by its `cases!`; and what opening a database does when it
@@ -11,36 +11,44 @@
 //! `INFINITY_CUBE_POSTGRES_TEST_URL` names; run that way with the variable
 //! unset, it panics rather than passing having tested nothing.
 
-use host::{PostgresSpaceRepository, TokioFilesystem, import_directory};
+use host::{
+    BuiltApplicationDirectory, PostgresSpaceRepository, Shell, TokioFilesystem, import_directory,
+};
 use http_conformance::Counted;
 
 use super::*;
-use crate::database::{Database, PostgresDatabase};
-use crate::server::{Repository, close_database, first_address, open_database};
+use crate::data_source::DataSource;
+use crate::database::PostgresDatabase;
+use crate::server::{Held, close, first_address, open_postgres};
 use crate::test_support::FreshPostgres;
 
 /// A Space window on a PostgreSQL database, served through the scheme.
 struct Postgres {
     open_aggregates: OpenAggregates,
     address: AggregateAddress,
-    repository: Repository,
+    held: Held,
     database: FreshPostgres,
     _temporary: TempDir,
 }
 
 /// `database` as the Start window's form names it.
-fn named(database: &FreshPostgres) -> Database {
-    Database::Postgres(PostgresDatabase::from_form(database.url.as_str(), "").unwrap())
+/// What [`open_postgres`] serves over `database`.
+async fn served(
+    database: &PostgresDatabase,
+    shell: Shell<BuiltApplicationDirectory>,
+) -> Result<(AggregateApplication, Held), String> {
+    open_postgres(&DataSource::Postgres(database.clone()), database, shell).await
+}
+
+fn named(database: &FreshPostgres) -> PostgresDatabase {
+    PostgresDatabase::from_form(database.url.as_str(), "").unwrap()
 }
 
 impl http_conformance::Adapter for Postgres {
     async fn open() -> Self {
         let database = FreshPostgres::new(true).await;
         let opened = named(&database);
-        let Database::Postgres(postgres) = &opened else {
-            unreachable!("named as a PostgreSQL database")
-        };
-        let seeding = PostgresSpaceRepository::open(postgres.connect_url()).unwrap();
+        let seeding = PostgresSpaceRepository::open(opened.connect_url()).unwrap();
         import_directory(
             &seeding,
             &TokioFilesystem,
@@ -52,14 +60,17 @@ impl http_conformance::Adapter for Postgres {
         seeding.close().await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, repository) = open_database(&opened, shell).await.unwrap();
-        let address = AggregateAddress::new(opened.key(), SchemeStyle::HostPerAggregate);
+        let (application, held) = served(&opened, shell).await.unwrap();
+        let address = AggregateAddress::new(
+            DataSource::Postgres(opened).key(),
+            SchemeStyle::HostPerAggregate,
+        );
         let open_aggregates = OpenAggregates::new(SchemeStyle::HostPerAggregate);
         open_aggregates.open(address.clone(), application, WINDOW);
         Self {
             open_aggregates,
             address,
-            repository,
+            held,
             database,
             _temporary: temporary,
         }
@@ -96,8 +107,7 @@ impl http_conformance::Adapter for Postgres {
     }
 
     async fn close(self) {
-        let _windows =
-            close_database(&self.open_aggregates, self.address.key(), &self.repository).await;
+        let _closed = close(&self.open_aggregates, self.address.key(), self.held).await;
         self.database.drop_database().await;
     }
 }
@@ -113,7 +123,7 @@ mod given_a_postgresql_database_to_open {
         let database = FreshPostgres::new(true).await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let (application, repository) = open_database(&named(&database), shell)
+        let (application, held) = served(&named(&database), shell)
             .await
             .expect("a migrated database opens");
         let first = first_address(&application).await;
@@ -121,7 +131,7 @@ mod given_a_postgresql_database_to_open {
             first.starts_with("/spaces/"),
             "the window opens at the Meta Space established from Default Content, not {first}"
         );
-        repository.close().await;
+        assert_eq!(held.stop().await, None, "a database has no last write");
         database.drop_database().await;
     }
 
@@ -131,7 +141,7 @@ mod given_a_postgresql_database_to_open {
         let database = FreshPostgres::new(false).await;
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let refused = open_database(&named(&database), shell)
+        let refused = served(&named(&database), shell)
             .await
             .expect_err("an unmigrated database is not served");
         assert!(
@@ -151,10 +161,9 @@ mod given_a_postgresql_database_to_open {
     async fn refuses_a_database_that_does_not_answer_naming_it_without_its_password() {
         let temporary = tempfile::tempdir().unwrap();
         let shell = built_shell(&stand_in_build(&temporary)).unwrap();
-        let database = Database::Postgres(
-            PostgresDatabase::from_form("postgres://cube@127.0.0.1:1/cube", "hunter2").unwrap(),
-        );
-        let refused = open_database(&database, shell)
+        let database =
+            PostgresDatabase::from_form("postgres://cube@127.0.0.1:1/cube", "hunter2").unwrap();
+        let refused = served(&database, shell)
             .await
             .expect_err("a database that does not answer is not served");
         assert!(

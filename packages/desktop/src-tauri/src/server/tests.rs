@@ -90,9 +90,9 @@ mod given_an_aggregate_closing {
             .await;
         assert_eq!(committed.status(), 200, "the edit is committed");
         // Closed at once, inside the quiet period: the close writes it.
-        let (windows, stopped) = close_aggregate(&open_aggregates, &key, run).await;
+        let (windows, unwritten) = close(&open_aggregates, &key, Held::Run(run)).await;
         assert_eq!(windows, vec!["space-0".to_owned()], "its window");
-        assert!(matches!(stopped, RunStopped::Stopped), "{stopped:?}");
+        assert_eq!(unwritten, None, "the last write lands");
         let written = std::fs::read_to_string(directory.join(META).join("space.json")).unwrap();
         assert!(
             written.contains("Closed with an edit"),
@@ -116,8 +116,8 @@ mod given_an_aggregate_closing {
                 response.status()
             );
         }
-        let (_windows, stopped) = close_aggregate(&open_aggregates, &key, run).await;
-        assert!(matches!(stopped, RunStopped::Stopped), "{stopped:?}");
+        let (_windows, unwritten) = close(&open_aggregates, &key, Held::Run(run)).await;
+        assert_eq!(unwritten, None, "the run stops with nothing unwritten");
         assert!(
             snapshot(&directory) == before,
             "the directory should be byte for byte as it was (ST-65)"
@@ -150,10 +150,10 @@ mod given_an_aggregate_closing {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             admitted.answer().await
         };
-        let ((_windows, stopped), committed) =
-            tokio::join!(close_aggregate(&open_aggregates, &key, run), answer_late);
+        let ((_windows, unwritten), committed) =
+            tokio::join!(close(&open_aggregates, &key, Held::Run(run)), answer_late);
         assert_eq!(committed.status(), 200, "the page is told the edit landed");
-        assert!(matches!(stopped, RunStopped::Stopped), "{stopped:?}");
+        assert_eq!(unwritten, None, "the edit still being answered is written");
         let written = std::fs::read_to_string(directory.join(META).join("space.json")).unwrap();
         assert!(
             written.contains("Answered while closing"),
@@ -165,7 +165,7 @@ mod given_an_aggregate_closing {
     async fn refuses_a_request_made_once_it_is_closing() {
         let (temporary, directory) = fixture_copy();
         let (open_aggregates, key, run) = open(&directory, &stand_in_build(&temporary)).await;
-        let (_windows, _stopped) = close_aggregate(&open_aggregates, &key, run).await;
+        let (_windows, _unwritten) = close(&open_aggregates, &key, Held::Run(run)).await;
         let response = open_aggregates
             .answer("space-0", request(&key, "GET", "/api/spaces", ""))
             .await;
@@ -189,7 +189,7 @@ mod given_a_space_window {
             crate::test_support::META_ADDRESS,
             "the root's redirect, followed by the shell"
         );
-        let (_windows, _stopped) = close_aggregate(&open_aggregates, &key, run).await;
+        let (_windows, _unwritten) = close(&open_aggregates, &key, Held::Run(run)).await;
     }
 
     fn windows() -> (SpaceWindows, Url) {
@@ -273,6 +273,44 @@ mod given_a_space_window {
             "{opened:?}"
         );
         let _stopped = run.stop().await;
+    }
+}
+
+mod given_what_an_aggregate_holds_stopping {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_folder_s_run_whose_last_write_fails_answers_why() {
+        let (temporary, directory) = fixture_copy();
+        let (open_aggregates, key, run) = open(&directory, &stand_in_build(&temporary)).await;
+        let loaded = open_aggregates
+            .answer("space-0", request(&key, "GET", &meta_api(), ""))
+            .await;
+        let loaded: serde_json::Value = serde_json::from_slice(loaded.body()).unwrap();
+        let meta_directory = directory.join(META);
+        std::fs::remove_dir_all(&meta_directory).unwrap();
+        std::fs::write(&meta_directory, b"not a folder").unwrap();
+        let committed = open_aggregates
+            .answer(
+                "space-0",
+                request(
+                    &key,
+                    "POST",
+                    "/api/spaces",
+                    &rename_text(&loaded, "Never written"),
+                ),
+            )
+            .await;
+        assert_eq!(committed.status(), 200, "the edit is committed");
+
+        let unwritten = Held::Run(run).stop().await;
+
+        assert!(
+            unwritten
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("the last write failed: ")),
+            "a failed last write is answered: {unwritten:?}"
+        );
     }
 }
 

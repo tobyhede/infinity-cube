@@ -134,8 +134,9 @@ impl<S> Registry<S> {
     ///
     /// Keys compare exact spellings, so two spellings of one path are one
     /// data source only when they arrive as one: a path resolved through
-    /// [`crate::data_source::canonical_path`] (held by its test
-    /// `two_spellings_of_one_directory_are_one_data_source`), and an
+    /// [`DataSource::folder`] or [`DataSource::sqlite_file`] (held by the
+    /// tests `two_spellings_of_one_directory_are_one_data_source` and
+    /// `two_spellings_of_one_file_are_one_data_source`), and an
     /// unresolved path by its exact spelling, including repeated or
     /// trailing separators. Once [`Self::take_all`] has been called, nothing
     /// more is reserved.
@@ -143,10 +144,11 @@ impl<S> Registry<S> {
         if self.quitting {
             return Reserved::Quitting;
         }
+        let key = source.key();
         if let Some((label, _)) = self
             .aggregates
             .iter()
-            .find(|(_, aggregate)| aggregate.source == *source)
+            .find(|(_, aggregate)| aggregate.source.key() == key)
         {
             return Reserved::Existing(label.clone());
         }

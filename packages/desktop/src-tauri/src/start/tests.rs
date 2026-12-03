@@ -429,7 +429,7 @@ mod given_a_failure_s_cause {
     use host::{ExportError, InitError};
 
     use super::*;
-    use crate::not_opened::NotOpened;
+    use crate::new_space::NotWritten;
 
     fn of_kind(kind: io::ErrorKind) -> Cause {
         cause_of(&io::Error::from(kind), true)
@@ -453,7 +453,7 @@ mod given_a_failure_s_cause {
 
     #[test]
     fn finds_the_system_s_error_beneath_the_ones_that_wrap_it() {
-        let reason = NotOpened::NotCreated {
+        let reason = NotWritten::NotCreated {
             directory: PathBuf::from("/Volumes/Archive/Untitled Space"),
             source: InitError::Export(ExportError::Io {
                 path: PathBuf::from("/Volumes/Archive/Untitled Space/aggregate.json"),
@@ -473,7 +473,7 @@ mod given_a_failure_s_cause {
 
     #[test]
     fn names_a_failure_with_no_system_error_beneath_it_as_other() {
-        let reason = NotOpened::Refused("holds no Space".to_owned());
+        let reason = NotWritten::NotEmpty(PathBuf::from("/home/ada/Documents/Deck"));
         assert_eq!(cause_of(&reason, true), Cause::Other);
         assert_eq!(cause_of(&reason, false), Cause::Other);
     }

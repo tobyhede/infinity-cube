@@ -1,58 +1,22 @@
-//! A Space window opened on a database rather than a folder (ADR 0181): a
-//! SQLite file, or a PostgreSQL database named by a URL.
+//! A PostgreSQL database a Space window opens on (ADR 0181), as the Start
+//! window's form names it by a URL: its identity, which a data source's
+//! spelling spells after `postgres:`
+//! ([`DataSource::spelling`](crate::data_source::DataSource::spelling)), and
+//! the URL it is shown and connected with.
 //!
-//! Each is keyed, for its origin ([`crate::address`]), by the first 128 bits
-//! of the SHA-256 of what [`DataSource::spelling`] spells: `sqlite:` and the
-//! file's canonical path, or `postgres:` and the database's identity, its
-//! user, host in lower case, port (5432 when none is named) and database
-//! name as the connection resolves them, each percent-encoded so that no two
-//! identities spell one text. A folder is keyed by its path alone, and no
-//! canonical path begins `sqlite:` or `postgres:`, so no folder's origin
-//! moves, and a folder, a SQLite file and a PostgreSQL database never share
-//! one. The password, TLS settings and every other parameter are no part
-//! of the key.
+//! Its identity is its user, host in lower case, port (5432 when none is
+//! named) and database name as the connection resolves them, each
+//! percent-encoded so that no two identities spell one text. The password,
+//! TLS settings and every other parameter are no part of it, so none is
+//! part of its origin's key.
 //!
 //! A PostgreSQL database is named, wherever it is shown or kept, by its URL
 //! with the user-info password and every `password` and `sslpassword`
 //! parameter dropped; the URL it is connected with, which may hold a
 //! password but never an `sslpassword`, is never printed.
 
-use std::path::{Path, PathBuf};
-
 use host::DatabaseUrl;
 use url::Url;
-
-use crate::address::AggregateKey;
-use crate::data_source::{DataSource, canonical_path};
-
-/// A database a Space window opens on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Database {
-    /// A SQLite file, by its canonical path.
-    SqliteFile(PathBuf),
-    /// A PostgreSQL database.
-    Postgres(PostgresDatabase),
-}
-
-impl Database {
-    /// The SQLite file at `path`, by its canonical path when it resolves.
-    #[must_use]
-    pub fn sqlite_file(path: &Path) -> Self {
-        Self::SqliteFile(canonical_path(path))
-    }
-
-    /// The key of its origin: the hash of its [`DataSource::spelling`].
-    #[must_use]
-    pub fn key(&self) -> AggregateKey {
-        DataSource::from(self).key()
-    }
-
-    /// How a dialog names it, with no password.
-    #[must_use]
-    pub fn named(&self) -> String {
-        DataSource::from(self).named()
-    }
-}
 
 /// A PostgreSQL database, as the Start window's form named it.
 #[derive(Clone, PartialEq, Eq)]
@@ -87,16 +51,6 @@ pub enum NotConnected {
     /// The URL is not one the PostgreSQL repository connects to.
     #[error("The URL is not one InfinityCube can connect to: {0}")]
     Invalid(String),
-}
-
-/// `text` with its first letter in upper case, to begin a sentence with
-/// what [`Database::named`] answers.
-#[must_use]
-pub fn capitalized(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
 }
 
 /// `text` percent-encoded, so `@`, `:` and `/` in it separate nothing.
@@ -188,8 +142,9 @@ impl PostgresDatabase {
         })
     }
 
-    /// `user@host:port/database`, each part percent-encoded: what its
-    /// [`DataSource::spelling`] spells after `postgres:`.
+    /// `user@host:port/database`, each part percent-encoded: what its data
+    /// source's spelling spells after `postgres:`
+    /// ([`DataSource::spelling`](crate::data_source::DataSource::spelling)).
     #[must_use]
     pub fn identity(&self) -> &str {
         &self.identity

@@ -22,11 +22,10 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
-use crate::new_space;
+use crate::new_space::{self, NotWritten};
 use crate::new_space_folder::{
     FolderListing, Listing, Platform, Refused, UNTITLED, default_name, is_free, new_space_folder,
 };
-use crate::not_opened::NotOpened;
 use crate::open_folder::{Origin, tauri_shell};
 
 /// The Start window's label, the one its capability names.
@@ -280,23 +279,16 @@ pub async fn create_new_space<L: Listing, F: Filesystem, I: IdSource>(
 ) -> Result<PathBuf, NotCreated> {
     let folder = new_space_folder(listing, location, name, platform)
         .map_err(|refusal| refused(listing, location, refusal))?;
-    let reason = match new_space::create_space(fs, &folder, name, ids).await {
+    let source = match new_space::create_space(fs, &folder, name, ids).await {
         Ok(()) => return Ok(folder),
         // Filled between the check and the write.
-        Err(NotOpened::NotEmpty(_)) => return Err(NotCreated::Folder),
-        Err(reason) => reason,
-    };
-    let (cause, detail) = match &reason {
-        // The folder is named once, in the system's words beneath.
-        NotOpened::NotCreated { source, .. } => (
-            cause_of(source, location_present(listing, location)),
-            source.to_string(),
-        ),
-        other => (Cause::Other, other.to_string()),
+        Err(NotWritten::NotEmpty(_)) => return Err(NotCreated::Folder),
+        Err(NotWritten::NotCreated { source, .. }) => source,
     };
     Err(NotCreated::Failed {
-        cause,
-        detail,
+        cause: cause_of(&source, location_present(listing, location)),
+        // The folder is named once, in the system's words beneath.
+        detail: source.to_string(),
         // A folder that cannot be listed is not said to hold nothing.
         kept: !is_free(listing, &folder).unwrap_or(false),
     })

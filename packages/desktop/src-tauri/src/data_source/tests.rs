@@ -50,17 +50,31 @@ mod given_a_folder {
         std::fs::create_dir(&directory).unwrap();
         let roundabout = temporary.path().join("rust").join("..").join("rust");
 
-        let first = DataSource::Folder(canonical_path(&directory));
-        let second = DataSource::Folder(canonical_path(&roundabout));
+        let first = DataSource::folder(&directory);
+        let second = DataSource::folder(&roundabout);
 
         assert_eq!(first, second, "both resolve to one canonical directory");
         assert_eq!(first.spelling(), std::fs::canonicalize(&directory).unwrap());
     }
 
     #[test]
-    fn a_path_that_does_not_resolve_is_kept_as_given() {
+    fn an_absolute_path_that_does_not_resolve_is_kept_as_given() {
         let missing = Path::new("/no/such/space/here");
-        assert_eq!(canonical_path(missing), missing);
+        assert_eq!(DataSource::folder(missing).spelling(), missing);
+    }
+
+    #[test]
+    fn a_relative_path_that_does_not_resolve_never_shares_a_sqlite_files_key() {
+        let missing = DataSource::folder(Path::new("sqlite:/spaces/cube.db"));
+        let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
+        assert!(
+            missing.spelling().is_absolute(),
+            "{missing:?} is made absolute, so it cannot begin with a database prefix"
+        );
+        assert_ne!(
+            missing, file,
+            "a missing folder is not the open SQLite file"
+        );
     }
 
     #[test]
@@ -82,12 +96,52 @@ mod given_a_sqlite_file {
     }
 
     #[test]
-    fn keeps_the_key_its_database_had() {
-        let database = Database::SqliteFile(PathBuf::from("/spaces/cube.db"));
+    fn is_keyed_by_the_sha256_of_sqlite_and_its_path() {
         // `printf 'sqlite:/spaces/cube.db' | shasum -a 256 | cut -c1-32`
         assert_eq!(
-            DataSource::from(&database).key().as_str(),
-            "ec4beb130912c37a76a29117db6ec000"
+            DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"))
+                .key()
+                .as_str(),
+            "ec4beb130912c37a76a29117db6ec000",
+            "the key is the hash of `sqlite:` and the file's canonical path"
+        );
+    }
+
+    #[test]
+    fn gets_another_origin_than_a_folder_at_the_same_path() {
+        assert_ne!(
+            DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")).key(),
+            AggregateKey::of(Path::new("/spaces/cube.db")),
+            "a file and a folder at one path keep their `localStorage` apart"
+        );
+    }
+
+    #[test]
+    fn two_spellings_of_one_file_are_one_data_source() {
+        let temporary = tempfile::tempdir().unwrap();
+        let file = temporary.path().join("cube.db");
+        std::fs::write(&file, b"").unwrap();
+        let roundabout = temporary.path().join(".").join("cube.db");
+
+        let first = DataSource::sqlite_file(&file);
+
+        assert_eq!(first, DataSource::sqlite_file(&roundabout));
+        assert_eq!(
+            first.spelling(),
+            PathBuf::from(format!(
+                "sqlite:{}",
+                std::fs::canonicalize(&file).unwrap().display()
+            )),
+            "a file is spelled by its canonical path"
+        );
+    }
+
+    #[test]
+    fn a_path_that_does_not_resolve_is_kept_as_given() {
+        let missing = Path::new("/no/such/cube.db");
+        assert_eq!(
+            DataSource::sqlite_file(missing).spelling(),
+            PathBuf::from("sqlite:/no/such/cube.db")
         );
     }
 
@@ -96,6 +150,19 @@ mod given_a_sqlite_file {
         let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
         assert_eq!(file.named(), "the SQLite file /spaces/cube.db");
         assert_eq!(file.untitled(), "cube.db");
+    }
+}
+
+mod given_a_sentence {
+    use super::*;
+
+    #[test]
+    fn begins_with_what_a_data_source_is_named_in_upper_case() {
+        assert_eq!(
+            capitalized("the SQLite file /spaces/cube.db"),
+            "The SQLite file /spaces/cube.db"
+        );
+        assert_eq!(capitalized(""), "");
     }
 }
 
@@ -112,15 +179,10 @@ mod given_a_postgresql_database {
     }
 
     #[test]
-    fn keeps_the_key_its_database_had() {
-        let database = Database::Postgres(
-            PostgresDatabase::from_form("postgres://cube:secret@DB.Example.com/cube", "").unwrap(),
-        );
+    fn is_keyed_by_the_sha256_of_postgres_and_its_identity() {
+        let database = postgres("postgres://cube:secret@DB.Example.com/cube", "");
         // `printf 'postgres:cube@db.example.com:5432/cube' | shasum -a 256 | cut -c1-32`
-        assert_eq!(
-            DataSource::from(&database).key().as_str(),
-            "6700a118f15446effd96ab87a4bdccac"
-        );
+        assert_eq!(database.key().as_str(), "6700a118f15446effd96ab87a4bdccac");
     }
 
     #[test]

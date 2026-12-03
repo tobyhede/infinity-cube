@@ -1,5 +1,6 @@
-//! Tests of what a Space window on a database is keyed by, named by and
-//! connected with (ADR 0181).
+//! Tests of what a Space window on a PostgreSQL database is keyed by, named
+//! by and connected with (ADR 0181). A SQLite file's key and name are held
+//! by the `data_source` tests.
 
 #![allow(
     clippy::unwrap_used,
@@ -8,7 +9,10 @@
     reason = "a test fails by panicking"
 )]
 
+use std::path::PathBuf;
+
 use super::*;
+use crate::address::AggregateKey;
 use crate::data_source::DataSource;
 
 fn postgres(url: &str) -> PostgresDatabase {
@@ -16,53 +20,11 @@ fn postgres(url: &str) -> PostgresDatabase {
 }
 
 fn key_of(url: &str) -> AggregateKey {
-    Database::Postgres(postgres(url)).key()
-}
-
-mod given_a_sqlite_file {
-    use super::*;
-
-    #[test]
-    fn is_keyed_by_the_sha256_of_sqlite_and_its_path() {
-        // `printf 'sqlite:/spaces/cube.db' | shasum -a 256 | cut -c1-32`
-        assert_eq!(
-            Database::SqliteFile(PathBuf::from("/spaces/cube.db"))
-                .key()
-                .as_str(),
-            "ec4beb130912c37a76a29117db6ec000",
-            "the key is the hash of `sqlite:` and the file's canonical path"
-        );
-    }
-
-    #[test]
-    fn gets_another_origin_than_a_folder_at_the_same_path() {
-        assert_ne!(
-            Database::SqliteFile(PathBuf::from("/spaces/cube.db")).key(),
-            AggregateKey::of(Path::new("/spaces/cube.db")),
-            "a file and a folder at one path keep their `localStorage` apart"
-        );
-    }
-
-    #[test]
-    fn is_named_by_its_path_and_titled_by_its_file_name() {
-        let file = Database::SqliteFile(PathBuf::from("/spaces/cube.db"));
-        assert_eq!(file.named(), "the SQLite file /spaces/cube.db");
-        assert_eq!(DataSource::from(&file).untitled(), "cube.db");
-    }
+    DataSource::Postgres(postgres(url)).key()
 }
 
 mod given_a_postgresql_url {
     use super::*;
-
-    #[test]
-    fn is_keyed_by_postgres_and_its_user_host_port_and_database() {
-        // `printf 'postgres:cube@db.example.com:5432/cube' | shasum -a 256 | cut -c1-32`
-        assert_eq!(
-            key_of("postgres://cube:secret@DB.Example.com/cube").as_str(),
-            "6700a118f15446effd96ab87a4bdccac",
-            "the host in lower case, port 5432 where none is named, and no password"
-        );
-    }
 
     #[test]
     fn keeps_its_key_when_the_password_or_a_tls_setting_changes() {
@@ -75,7 +37,7 @@ mod given_a_postgresql_url {
             assert_eq!(key_of(other), first, "{other} names the same database");
         }
         assert_eq!(
-            Database::Postgres(
+            DataSource::Postgres(
                 PostgresDatabase::from_form("postgres://cube@db.example.com/cube", "pw").unwrap()
             )
             .key(),
@@ -121,7 +83,7 @@ mod given_a_postgresql_url {
     }
 
     #[test]
-    fn is_kept_and_named_without_its_password() {
+    fn is_kept_without_its_password() {
         let database = postgres(
             "postgres://cube:secret@db.example.com:5433/cube?sslmode=require&password=other",
         );
@@ -129,11 +91,6 @@ mod given_a_postgresql_url {
             database.kept_url(),
             "postgres://cube@db.example.com:5433/cube?sslmode=require",
             "the user-info password and every `password` parameter are dropped"
-        );
-        let named = Database::Postgres(database).named();
-        assert_eq!(
-            named,
-            "the PostgreSQL database postgres://cube@db.example.com:5433/cube?sslmode=require"
         );
     }
 
@@ -172,7 +129,7 @@ mod given_a_postgresql_url {
                 "postgres://cube@db.example.com:5433/cube?sslmode=verify-full&application_name=desk",
                 "`sslpassword`, the client key's passphrase, is dropped beside the password"
             );
-            let named = Database::Postgres(database).named();
+            let named = DataSource::Postgres(database).named();
             assert!(
                 !named.contains("keypass"),
                 "no passphrase is named: {named}"
@@ -196,14 +153,6 @@ mod given_a_postgresql_url {
                 );
             }
         }
-    }
-
-    #[test]
-    fn is_titled_by_its_database_name() {
-        assert_eq!(
-            DataSource::Postgres(postgres("postgres://cube@db.example.com/slides")).untitled(),
-            "slides"
-        );
     }
 
     #[test]
