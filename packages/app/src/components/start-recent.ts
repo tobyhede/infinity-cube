@@ -75,6 +75,23 @@ export const recentsWithout = (
 ): readonly RecentSpace[] =>
   recents.filter((kept) => !removed.some((place) => samePlace(kept, place)));
 
+/**
+ * Apply the shell's answer to removing the recent Space at `place`: once the
+ * shell has kept the removal, which takes effect only then (ADR 0189),
+ * `remember` it, so a later answer to an earlier request leaves it out, and
+ * take it out of Recent through `setLoaded`; otherwise keep it.
+ */
+export const applyRemoved = (
+  kept: boolean,
+  place: RecentPlace,
+  remember: (place: RecentPlace) => void,
+  setLoaded: (update: (current: Loaded) => Loaded) => void,
+): void => {
+  if (!kept) return;
+  remember(place);
+  setLoaded((current) => withoutRecent(current, place));
+};
+
 /** Recent without the removed Space, once it has loaded. */
 export const withoutRecent = (loaded: Loaded, place: RecentPlace): Loaded =>
   loaded.state === 'ready'

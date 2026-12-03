@@ -3,6 +3,7 @@ import type { PostgresForm, StartScreen } from '../src/components/StartWindow';
 import {
   NEEDS_PASSWORD,
   applyOpened,
+  applyRemoved,
   firstPostgresField,
   placeOf,
   recentsWithout,
@@ -11,7 +12,7 @@ import {
   withoutRecent,
   type Loaded,
 } from '../src/components/start-recent';
-import type { RecentSpace } from '../src/start-shell';
+import type { RecentPlace, RecentSpace } from '../src/start-shell';
 
 const database: RecentSpace = {
   kind: 'postgres',
@@ -132,6 +133,33 @@ describe('the Start window’s decisions about Recent', () => {
       recentsWithout([folder, sqlite, database], [placeOf(folder), placeOf(database)]),
     ).toEqual([sqlite]);
     expect(recentsWithout([folder, sqlite], [])).toEqual([folder, sqlite]);
+  });
+
+  it('removes an entry once the shell has kept its removal, remembering it', () => {
+    let loaded: Loaded = { state: 'ready', recents: [folder, sqlite] };
+    const remembered: RecentPlace[] = [];
+
+    applyRemoved(
+      true,
+      placeOf(folder),
+      (place) => remembered.push(place),
+      (update) => {
+        loaded = update(loaded);
+      },
+    );
+
+    expect(loaded).toEqual({ state: 'ready', recents: [sqlite] });
+    expect(remembered).toEqual([placeOf(folder)]);
+  });
+
+  it('keeps an entry whose removal the shell did not keep', () => {
+    const remember = vi.fn();
+    const setLoaded = vi.fn();
+
+    applyRemoved(false, placeOf(folder), remember, setLoaded);
+
+    expect(remember).not.toHaveBeenCalled();
+    expect(setLoaded).not.toHaveBeenCalled();
   });
 
   it('removes nothing before Recent has loaded', () => {

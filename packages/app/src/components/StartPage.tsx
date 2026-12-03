@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
-import { applyOpened, placeOf, recentsWithout, withoutRecent, type Loaded } from './start-recent';
+import { applyOpened, applyRemoved, placeOf, recentsWithout, type Loaded } from './start-recent';
 import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
 /**
@@ -186,11 +186,16 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
     const place = placeOf(recent);
-    void shell.removeRecent(place).then((kept) => {
-      if (!kept) return;
-      removed.current = [...removed.current, place];
-      setLoaded((current) => withoutRecent(current, place));
-    });
+    void shell.removeRecent(place).then((kept) =>
+      applyRemoved(
+        kept,
+        place,
+        (gone) => {
+          removed.current = [...removed.current, gone];
+        },
+        setLoaded,
+      ),
+    );
   };
 
   const create = (): void => {
