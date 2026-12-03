@@ -312,6 +312,25 @@ describe('the Start window', () => {
     expect(screen.getByRole('button', { name: 'Remove Emptied from recent Spaces' })).toBeTruthy();
   });
 
+  it('keeps why a recent folder found holding no Space while New Space waits for the shell did not open', async () => {
+    const { shell, answerView } = fakeShell({
+      holdViews: true,
+      recents: [{ kind: 'folder', title: 'Emptied', folder: '/home/ada/emptied' }],
+      openRecent: () => ({ of: 'gone', reason: 'This folder holds no Space.' }),
+    });
+    render(<StartPage shell={shell} />);
+    await answerView();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Space' }));
+    fireEvent.click(screen.getByRole('button', { name: /Emptied/u }));
+    expect(await screen.findByText('This folder holds no Space.')).toBeTruthy();
+    await answerView();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('This folder holds no Space.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Emptied from recent Spaces' })).toBeTruthy();
+  });
+
   it('keeps an entry removed while New Space waits for the shell out of Recent', async () => {
     const { shell, answerView } = fakeShell({
       holdViews: true,

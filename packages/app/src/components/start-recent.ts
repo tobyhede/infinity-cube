@@ -31,38 +31,82 @@ export const screenAfterOpening = (current: StartScreen, opened: RecentOpened): 
       }
     : current;
 
+/** What a recent Space that did not open shows beside its entry. */
+export type RecentProblem = NonNullable<RecentSpace['problem']>;
+
 /**
- * Recent with the Space at `place` marked gone, saying `reason`, so it offers
- * Remove, once it has loaded.
+ * Why a recent database that needs its password is marked, when the shell
+ * said so after the start screen gave way to another: Try again asks for the
+ * password once the start screen shows.
  */
-export const withProblem = (loaded: Loaded, place: RecentPlace, reason: string): Loaded =>
+export const NEEDS_PASSWORD_LATER = 'This database needs its password. Try again to enter it.';
+
+/** A recent Space the page marked with why it did not open. */
+export interface Marked {
+  readonly place: RecentPlace;
+  readonly problem: RecentProblem;
+}
+
+/** `recents` with the Space at `place` marked with `problem`. */
+const marked = (
+  recents: readonly RecentSpace[],
+  { place, problem }: Marked,
+): readonly RecentSpace[] =>
+  recents.map((recent) => (samePlace(recent, place) ? { ...recent, problem } : recent));
+
+/**
+ * Recent with the Space at `place` marked with `problem`, so it says why and
+ * offers Remove, once it has loaded.
+ */
+export const withProblem = (loaded: Loaded, place: RecentPlace, problem: RecentProblem): Loaded =>
   loaded.state === 'ready'
-    ? {
-        state: 'ready',
-        recents: loaded.recents.map((recent) =>
-          samePlace(recent, place) ? { ...recent, problem: { kind: 'gone', reason } } : recent,
-        ),
-      }
+    ? { state: 'ready', recents: marked(loaded.recents, { place, problem }) }
     : loaded;
+
+/** Where the page applies the shell's answer to opening a recent Space. */
+export interface OpenedOutlets {
+  /** The screen shown now. */
+  readonly screen: () => StartScreen;
+  readonly setView: (update: (current: StartScreen) => StartScreen) => void;
+  readonly setLoaded: (update: (current: Loaded) => Loaded) => void;
+  /** Remember a mark, so an answer to an earlier request for Recent keeps it. */
+  readonly mark: (mark: Marked) => void;
+}
+
+/**
+ * Why the Space the shell answered `opened` for did not open, to mark its
+ * entry with, or `null` when the password form asks for its password: a
+ * database that needs one while the start screen shows.
+ */
+const problemOf = (
+  screen: StartScreen,
+  opened: NonNullable<RecentOpened>,
+): RecentProblem | null => {
+  if (opened.of === 'gone') return { kind: 'gone', reason: opened.reason };
+  return screen.screen === 'start' ? null : { kind: 'failed', reason: NEEDS_PASSWORD_LATER };
+};
 
 /**
  * Apply the shell's answer to opening the recent Space at `place`: the
- * password form through `setView` when it asks for a password, or the entry
- * marked gone through `setLoaded` when its folder is gone or holds no Space.
- * A Space that opened leaves the page as it is.
+ * password form when it asks for a password and the start screen shows; the
+ * entry marked gone when its folder is gone or holds no Space; or, when it
+ * asks for a password after the person moved on, the entry marked with Try
+ * again, so the answer is not lost. A Space that opened leaves the page as
+ * it is.
  */
 export const applyOpened = (
   place: RecentPlace,
   opened: RecentOpened,
-  setView: (update: (current: StartScreen) => StartScreen) => void,
-  setLoaded: (update: (current: Loaded) => Loaded) => void,
+  outlets: OpenedOutlets,
 ): void => {
   if (opened === null) return;
-  if (opened.of === 'gone') {
-    setLoaded((current) => withProblem(current, place, opened.reason));
+  const problem = problemOf(outlets.screen(), opened);
+  if (problem === null) {
+    outlets.setView((current) => screenAfterOpening(current, opened));
     return;
   }
-  setView((current) => screenAfterOpening(current, opened));
+  outlets.mark({ place, problem });
+  outlets.setLoaded((current) => withProblem(current, place, problem));
 };
 
 /**
@@ -99,6 +143,21 @@ export const recentsWithout = (
   removed: readonly RecentPlace[],
 ): readonly RecentSpace[] =>
   recents.filter((kept) => !removed.some((place) => samePlace(kept, place)));
+
+/**
+ * Recent as the shell answered it, without the Spaces removed and with the
+ * marks made while it answered, so an answer to a request made before a
+ * Remove, or before a Space was found gone, neither brings the entry back
+ * nor loses why it did not open.
+ */
+export const loadedFrom = (
+  recents: readonly RecentSpace[],
+  removed: readonly RecentPlace[],
+  marks: readonly Marked[],
+): Loaded => ({
+  state: 'ready',
+  recents: marks.reduce(marked, recentsWithout(recents, removed)),
+});
 
 /**
  * Apply the shell's answer to removing the recent Space at `place`: once the

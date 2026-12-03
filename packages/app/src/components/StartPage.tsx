@@ -5,10 +5,12 @@ import { newSpaceFolder, type NewSpaceForm } from './start-form';
 import {
   applyOpened,
   applyRemoved,
+  loadedFrom,
   placeOf,
-  recentsWithout,
   screenAfterOpeningCreated,
   type Loaded,
+  type Marked,
+  type OpenedOutlets,
 } from './start-recent';
 import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
@@ -71,6 +73,9 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   // The places removed from Recent, in order, so an answer the shell gave
   // to a request made before a Remove leaves the removed entry out.
   const removed = useRef<readonly RecentPlace[]>([]);
+  // The recent Spaces marked with why they did not open, in order, so an
+  // answer the shell gave to a request made before a mark keeps it.
+  const marks = useRef<readonly Marked[]>([]);
 
   /** Ask the shell what to draw, and draw the form with its defaults when `form`. */
   const load = useCallback(
@@ -78,10 +83,16 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
       formRequest.current += 1;
       const request = formRequest.current;
       const removedBefore = removed.current.length;
+      const marksBefore = marks.current.length;
       try {
         const answer = await shell.view();
-        const removedSince = removed.current.slice(removedBefore);
-        setLoaded({ state: 'ready', recents: recentsWithout(answer.recents, removedSince) });
+        setLoaded(
+          loadedFrom(
+            answer.recents,
+            removed.current.slice(removedBefore),
+            marks.current.slice(marksBefore),
+          ),
+        );
         if (form && request === formRequest.current) {
           nameTyped.current = false;
           setView({ screen: 'new', form: formFrom(answer.newSpace) });
@@ -186,18 +197,26 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     });
   };
 
+  const outlets: OpenedOutlets = {
+    screen: () => shown.current,
+    setView,
+    setLoaded,
+    mark: (mark) => {
+      marks.current = [...marks.current, mark];
+    },
+  };
+
   const openRecent = (place: RecentPlace): void => {
-    void shell.openRecent(place).then((opened) => applyOpened(place, opened, setView, setLoaded));
+    void shell.openRecent(place).then((opened) => applyOpened(place, opened, outlets));
   };
 
   // Open Folder… on a Space written and not opened: a folder gone since
   // says why on the form, as Recent may not list it.
   const openCreated = (folder: string): void => {
     const place: RecentPlace = { kind: 'folder', folder };
+    // Opened: the shell closes this window, and neither call changes the page.
     void shell.openRecent(place).then((opened) => {
-      // Opened: the shell closes this window.
-      if (opened === null) return;
-      applyOpened(place, opened, setView, setLoaded);
+      applyOpened(place, opened, outlets);
       setView((current) => screenAfterOpeningCreated(current, folder, opened));
     });
   };
