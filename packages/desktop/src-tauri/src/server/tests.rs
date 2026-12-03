@@ -444,14 +444,26 @@ mod given_a_database_whose_meta_space_cannot_be_established {
         const URL: &str = "postgres://cube:hunter2@db.example.com:5432/cube?password=letmein&sslpassword=keyphrase&sslmode=require";
         let secrets = ["hunter2", "letmein", "keyphrase", "typed-in"];
         for password in ["", "typed-in"] {
-            let database = Database::Postgres(PostgresDatabase::from_form(URL, password).unwrap());
+            let database =
+                DataSource::Postgres(PostgresDatabase::from_form(URL, password).unwrap());
+            let line = store_failure(
+                &database.named(),
+                "read",
+                &RepositoryError::Unavailable("connection refused".to_owned()),
+            );
+            for secret in secrets {
+                assert!(
+                    !line.contains(secret),
+                    "the stderr report must omit credentials"
+                );
+            }
             for error in [
                 failed("password authentication failed (SQLSTATE 28P01)"),
                 EstablishError::Repository(RepositoryError::Unavailable(
                     "connection refused".to_owned(),
                 )),
             ] {
-                let message = not_established(&database, &error);
+                let message = not_established(&database, &error, "postgres migration");
                 assert!(
                     message.contains("postgres://cube@db.example.com:5432/cube"),
                     "the message should name the database: {message}"

@@ -66,16 +66,6 @@ pub enum DatabaseNotOpened {
     Refused(String),
 }
 
-/// `text` with its first letter in upper case, to begin a sentence with
-/// what [`Database::named`] answers.
-#[must_use]
-pub fn capitalized(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
-}
-
 /// `text` percent-encoded, so `@`, `:` and `/` in it separate nothing.
 fn encoded(text: &str) -> String {
     url::form_urlencoded::byte_serialize(text.as_bytes()).collect()

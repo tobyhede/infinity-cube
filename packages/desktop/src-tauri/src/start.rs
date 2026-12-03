@@ -23,14 +23,15 @@ use tokio::sync::oneshot;
 
 use crate::Aggregates;
 use crate::aggregates::lock;
-use crate::new_space;
+use crate::new_space::{self, NotWritten};
 use crate::new_space_folder::{
     FolderListing, Listing, Platform, Refused, UNTITLED, default_name, is_free, new_space_folder,
 };
-use crate::not_opened::NotOpened;
+
+use crate::data_source::DataSource;
 use crate::open_folder::tauri_shell::RecentOpened;
 use crate::open_folder::{Origin, tauri_shell};
-use crate::recent::{Place, RecentSpaces};
+use crate::recent::RecentSpaces;
 
 /// The Start window's label, the one its capability names.
 pub const START_WINDOW_LABEL: &str = "start";
@@ -429,8 +430,8 @@ pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
 /// ([`tauri_shell::open_recent`]); answered by [`recent_opened_page`]. A
 /// task that ended without answering says so in a dialog.
 #[tauri::command]
-pub async fn start_open_recent(app: AppHandle, folder: String, kind: String) -> Option<Value> {
-    let place = Place::named(&kind, &folder)?;
+pub async fn start_open_recent(app: AppHandle, location: String, kind: String) -> Option<Value> {
+    let place = DataSource::from_location(&kind, &location)?;
     let handle = app.clone();
     let opened =
         tauri::async_runtime::spawn_blocking(move || tauri_shell::open_recent(&handle, &place))
@@ -448,8 +449,8 @@ pub async fn start_open_recent(app: AppHandle, folder: String, kind: String) -> 
 /// from Recent: Remove on an entry that is gone or did not open. Answers
 /// whether the removal was kept, as it takes effect only then (ADR 0189).
 #[tauri::command]
-pub fn start_remove_recent(app: AppHandle, folder: String, kind: String) -> bool {
-    Place::named(&kind, &folder)
+pub fn start_remove_recent(app: AppHandle, location: String, kind: String) -> bool {
+    DataSource::from_location(&kind, &location)
         .is_some_and(|place| app.state::<RecentSpaces>().remove(&place).is_ok())
 }
 

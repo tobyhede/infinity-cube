@@ -273,11 +273,11 @@ impl<S> Registry<S> {
 
     /// Each Aggregate closing, by its window's label and its directory: its
     /// server is still being stopped, though its window may be gone.
-    pub fn closing(&self) -> impl Iterator<Item = (&str, &Path)> {
+    pub fn closing(&self) -> impl Iterator<Item = (&str, &DataSource)> {
         self.aggregates
             .iter()
             .filter(|(_, aggregate)| matches!(aggregate.state, State::Closing(_)))
-            .map(|(label, aggregate)| (label.as_str(), aggregate.directory.as_path()))
+            .map(|(label, aggregate)| (label.as_str(), &aggregate.source))
     }
 
     /// Whether any Aggregate is starting: reserved, its window not yet open.
@@ -306,9 +306,9 @@ impl<S> Registry<S> {
     /// Whether `directory` is open in a window: served, neither starting nor
     /// closing.
     #[must_use]
-    pub fn is_open(&self, directory: &Path) -> bool {
+    pub fn is_open(&self, directory: &std::path::Path) -> bool {
         self.aggregates.values().any(|aggregate| {
-            aggregate.directory == directory && matches!(aggregate.state, State::Open(_))
+            aggregate.source.spelling() == directory && matches!(aggregate.state, State::Open(_))
         })
     }
 
@@ -367,7 +367,7 @@ impl<S> Registry<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// The folder at `path`, as the Registry holds it.
     fn folder(path: &str) -> DataSource {
@@ -448,7 +448,7 @@ mod tests {
             let (mut registry, label) = open("/spaces/rust", "first");
             assert!(registry.is_open(Path::new("/spaces/rust")));
             assert!(!registry.is_open(Path::new("/spaces/go")));
-            let _starting = registry.reserve(Path::new("/spaces/go"));
+            let _starting = registry.reserve(&DataSource::folder(Path::new("/spaces/go")));
             assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
             let _close = registry.begin_close(&label);
             assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
@@ -458,7 +458,7 @@ mod tests {
         fn one_is_starting_until_it_opens() {
             let mut registry: Registry<&str> = Registry::default();
             assert!(!registry.any_starting(), "nothing has been asked for");
-            let label = label_of(registry.reserve(Path::new("/spaces/rust")));
+            let label = label_of(registry.reserve(&DataSource::folder(Path::new("/spaces/rust"))));
             assert!(registry.any_starting(), "reserved and not yet open");
             assert_eq!(registry.opened(&label, "server"), Ok(()));
             assert!(!registry.any_starting(), "open is not starting");

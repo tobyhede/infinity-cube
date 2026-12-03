@@ -90,14 +90,14 @@ describe('the Start window’s shell over invoke', () => {
 
   it('reads each recent Space with its kind', async () => {
     const recents = [
-      { kind: 'folder', title: 'Deck', folder: '/home/ada/deck', open: true },
+      { kind: 'folder', title: 'Deck', location: '/home/ada/deck', open: true },
       {
         kind: 'sqlite',
         title: 'Cube',
-        folder: '/home/ada/cube.db',
+        location: '/home/ada/cube.db',
         problem: { kind: 'gone', reason: 'This SQLite file is no longer there.' },
       },
-      { kind: 'postgres', title: 'Team', folder: 'postgres://ada@db/team' },
+      { kind: 'postgres', title: 'Team', location: 'postgres://ada@db/team' },
     ];
     const { shell } = invoking({
       start_window_view: () =>
@@ -113,10 +113,10 @@ describe('the Start window’s shell over invoke', () => {
   it('opens a recent Space by its kind and location, answering a database that needs a password', async () => {
     const opened = invoking({ start_open_recent: () => Promise.resolve(null) });
     expect(
-      await opened.shell.openRecent({ kind: 'sqlite', folder: '/home/ada/cube.db' }),
+      await opened.shell.openRecent({ kind: 'sqlite', location: '/home/ada/cube.db' }),
     ).toBeNull();
     expect(opened.calls).toEqual([
-      { command: 'start_open_recent', args: { folder: '/home/ada/cube.db', kind: 'sqlite' } },
+      { command: 'start_open_recent', args: { location: '/home/ada/cube.db', kind: 'sqlite' } },
     ]);
 
     const asking = invoking({
@@ -124,7 +124,7 @@ describe('the Start window’s shell over invoke', () => {
         Promise.resolve({ of: 'needs-password', url: 'postgres://ada@db/team' }),
     });
     expect(
-      await asking.shell.openRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' }),
+      await asking.shell.openRecent({ kind: 'postgres', location: 'postgres://ada@db/team' }),
     ).toEqual({ of: 'needs-password', url: 'postgres://ada@db/team' });
   });
 
@@ -134,7 +134,7 @@ describe('the Start window’s shell over invoke', () => {
         Promise.resolve({ of: 'gone', reason: 'This folder holds no Space.' }),
     });
 
-    expect(await shell.openRecent({ kind: 'folder', folder: '/home/ada/deck' })).toEqual({
+    expect(await shell.openRecent({ kind: 'folder', location: '/home/ada/deck' })).toEqual({
       of: 'gone',
       reason: 'This folder holds no Space.',
     });
@@ -144,11 +144,11 @@ describe('the Start window’s shell over invoke', () => {
     const refused = invoking({
       start_remove_recent: () => Promise.reject(new Error('command not allowed')),
     });
-    expect(await refused.shell.removeRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBe(
+    expect(await refused.shell.removeRecent({ kind: 'folder', location: '/home/ada/deck' })).toBe(
       false,
     );
     const unkept = invoking({ start_remove_recent: () => Promise.resolve(false) });
-    expect(await unkept.shell.removeRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBe(
+    expect(await unkept.shell.removeRecent({ kind: 'folder', location: '/home/ada/deck' })).toBe(
       false,
     );
   });
@@ -158,20 +158,20 @@ describe('the Start window’s shell over invoke', () => {
       start_open_recent: () => Promise.reject(new Error('command start_open_recent not allowed')),
     });
 
-    expect(await shell.openRecent({ kind: 'folder', folder: '/home/ada/deck' })).toBeNull();
+    expect(await shell.openRecent({ kind: 'folder', location: '/home/ada/deck' })).toBeNull();
   });
 
   it('asks the shell to remove a recent Space by its kind and location, answering whether it kept the removal', async () => {
     const { shell, calls } = invoking({ start_remove_recent: () => Promise.resolve(true) });
 
-    expect(await shell.removeRecent({ kind: 'postgres', folder: 'postgres://ada@db/team' })).toBe(
+    expect(await shell.removeRecent({ kind: 'postgres', location: 'postgres://ada@db/team' })).toBe(
       true,
     );
 
     expect(calls).toEqual([
       {
         command: 'start_remove_recent',
-        args: { folder: 'postgres://ada@db/team', kind: 'postgres' },
+        args: { location: 'postgres://ada@db/team', kind: 'postgres' },
       },
     ]);
   });

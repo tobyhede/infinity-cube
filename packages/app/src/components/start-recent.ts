@@ -1,4 +1,4 @@
-import type { RecentOpened, RecentPlace, RecentSpace } from '../start-shell';
+import type { RecentOpened, RecentDataSource, RecentSpace } from '../start-shell';
 import type { PostgresForm, StartScreen } from './StartWindow';
 
 /** The Start window's decisions about Recent, outside React. */
@@ -13,17 +13,20 @@ export type Loaded =
   | { readonly state: 'ready'; readonly recents: readonly RecentSpace[] };
 
 /** What names a recent Space to the shell. */
-export const placeOf = ({ kind, folder }: RecentSpace): RecentPlace => ({ kind, folder });
+export const dataSourceOf = ({ kind, location }: RecentSpace): RecentDataSource => ({
+  kind,
+  location,
+});
 
-const samePlace = (recent: RecentSpace, place: RecentPlace): boolean =>
-  recent.kind === place.kind && recent.folder === place.folder;
+const samePlace = (recent: RecentSpace, place: RecentDataSource): boolean =>
+  recent.kind === place.kind && recent.location === place.location;
 
 /**
  * The screen after the shell answers opening a recent Space: the PostgreSQL
  * form on the database's URL, asking for its password, when the shell found
  * none and the start screen is still shown; otherwise the screen unchanged.
  */
-export const screenAfterOpening = (current: StartScreen, opened: RecentOpened): StartScreen =>
+export const screenAfterRecentOpen = (current: StartScreen, opened: RecentOpened): StartScreen =>
   opened?.of === 'needs-password' && current.screen === 'start'
     ? {
         screen: 'postgres',
@@ -43,7 +46,7 @@ export const NEEDS_PASSWORD_LATER = 'This database needs its password. Try again
 
 /** A recent Space the page marked with why it did not open. */
 export interface Marked {
-  readonly place: RecentPlace;
+  readonly place: RecentDataSource;
   readonly problem: RecentProblem;
 }
 
@@ -58,7 +61,11 @@ const marked = (
  * Recent with the Space at `place` marked with `problem`, so it says why and
  * offers Remove, once it has loaded.
  */
-export const withProblem = (loaded: Loaded, place: RecentPlace, problem: RecentProblem): Loaded =>
+export const withProblem = (
+  loaded: Loaded,
+  place: RecentDataSource,
+  problem: RecentProblem,
+): Loaded =>
   loaded.state === 'ready'
     ? { state: 'ready', recents: marked(loaded.recents, { place, problem }) }
     : loaded;
@@ -95,14 +102,14 @@ const problemOf = (
  * it is.
  */
 export const applyOpened = (
-  place: RecentPlace,
+  place: RecentDataSource,
   opened: RecentOpened,
   outlets: OpenedOutlets,
 ): void => {
   if (opened === null) return;
   const problem = problemOf(outlets.screen(), opened);
   if (problem === null) {
-    outlets.setView((current) => screenAfterOpening(current, opened));
+    outlets.setView((current) => screenAfterRecentOpen(current, opened));
     return;
   }
   outlets.mark({ place, problem });
@@ -116,7 +123,7 @@ export const applyOpened = (
  * the screen unchanged. Recent may not hold the folder, so its entry alone
  * would show nothing.
  */
-export const screenAfterOpeningCreated = (
+export const screenAfterCreatedFolderOpen = (
   current: StartScreen,
   folder: string,
   opened: RecentOpened,
@@ -137,7 +144,7 @@ export const screenAfterOpeningCreated = (
 /**
  * Apply the shell's answer to Open Folder… on the Space written to `folder`
  * and not opened: as for a recent Space (`applyOpened`), and the New Space
- * form saying why when the folder has gone (`screenAfterOpeningCreated`).
+ * form saying why when the folder has gone (`screenAfterCreatedFolderOpen`).
  * A Space that opened leaves the page as it is, as the shell closes this
  * window.
  */
@@ -147,8 +154,8 @@ export const applyOpenedCreated = (
   outlets: OpenedOutlets,
 ): void => {
   if (opened === null) return;
-  applyOpened({ kind: 'folder', folder }, opened, outlets);
-  outlets.setView((current) => screenAfterOpeningCreated(current, folder, opened));
+  applyOpened({ kind: 'folder', location: folder }, opened, outlets);
+  outlets.setView((current) => screenAfterCreatedFolderOpen(current, folder, opened));
 };
 
 /**
@@ -157,7 +164,7 @@ export const applyOpenedCreated = (
  */
 export const recentsWithout = (
   recents: readonly RecentSpace[],
-  removed: readonly RecentPlace[],
+  removed: readonly RecentDataSource[],
 ): readonly RecentSpace[] =>
   recents.filter((kept) => !removed.some((place) => samePlace(kept, place)));
 
@@ -169,7 +176,7 @@ export const recentsWithout = (
  */
 export const loadedFrom = (
   recents: readonly RecentSpace[],
-  removed: readonly RecentPlace[],
+  removed: readonly RecentDataSource[],
   marks: readonly Marked[],
 ): Loaded => ({
   state: 'ready',
@@ -184,8 +191,8 @@ export const loadedFrom = (
  */
 export const applyRemoved = (
   kept: boolean,
-  place: RecentPlace,
-  remember: (place: RecentPlace) => void,
+  place: RecentDataSource,
+  remember: (place: RecentDataSource) => void,
   setLoaded: (update: (current: Loaded) => Loaded) => void,
 ): void => {
   if (!kept) return;
@@ -194,7 +201,7 @@ export const applyRemoved = (
 };
 
 /** Recent without the removed Space, once it has loaded. */
-export const withoutRecent = (loaded: Loaded, place: RecentPlace): Loaded =>
+export const withoutRecent = (loaded: Loaded, place: RecentDataSource): Loaded =>
   loaded.state === 'ready'
     ? { state: 'ready', recents: recentsWithout(loaded.recents, [place]) }
     : loaded;

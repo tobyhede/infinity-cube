@@ -7,12 +7,12 @@ import {
   applyOpenedCreated,
   applyRemoved,
   loadedFrom,
-  placeOf,
+  dataSourceOf,
   type Loaded,
   type Marked,
   type OpenedOutlets,
 } from './start-recent';
-import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
+import type { NewSpaceDefaults, RecentDataSource, RecentSpace, StartShell } from '../start-shell';
 
 /**
  * The desktop shell's Start window page (`start.html`, Storage ST-131): it
@@ -72,7 +72,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   };
   // The places removed from Recent, in order, so an answer the shell gave
   // to a request made before a Remove leaves the removed entry out.
-  const removed = useRef<readonly RecentPlace[]>([]);
+  const removed = useRef<readonly RecentDataSource[]>([]);
   // The recent Spaces marked with why they did not open, in order, so an
   // answer the shell gave to a request made before a mark keeps it.
   const marks = useRef<readonly Marked[]>([]);
@@ -90,7 +90,9 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
           loadedFrom(
             answer.recents,
             removed.current.slice(removedBefore),
-            marks.current.slice(marksBefore),
+            marks.current.filter(
+              (mark, index) => index >= marksBefore || mark.problem.kind === 'failed',
+            ),
           ),
         );
         if (form && request === formRequest.current) {
@@ -206,7 +208,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     },
   };
 
-  const openRecent = (place: RecentPlace): void => {
+  const openRecent = (place: RecentDataSource): void => {
     void shell.openRecent(place).then((opened) => applyOpened(place, opened, outlets));
   };
 
@@ -214,13 +216,13 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   // says why on the form, as Recent may not list it.
   const openCreated = (folder: string): void => {
     void shell
-      .openRecent({ kind: 'folder', folder })
+      .openRecent({ kind: 'folder', location: folder })
       .then((opened) => applyOpenedCreated(folder, opened, outlets));
   };
 
   // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
-    const place = placeOf(recent);
+    const place = dataSourceOf(recent);
     void shell.removeRecent(place).then((kept) =>
       applyRemoved(
         kept,
@@ -259,7 +261,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
         )
       }
       onConnect={connect}
-      onOpenRecent={(recent) => openRecent(placeOf(recent))}
+      onOpenRecent={(recent) => openRecent(dataSourceOf(recent))}
       onRemoveRecent={removeRecent}
       onNameChange={(name) => {
         nameTyped.current = true;

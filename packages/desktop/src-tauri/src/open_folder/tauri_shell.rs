@@ -10,8 +10,9 @@ use tauri::{AppHandle, Manager, WebviewUrl};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::{OpenFolderPort, Origin};
-use crate::database::{Database, DatabaseNotOpened, PostgresDatabase};
-use crate::recent::{Entry, Place, Problem, RecentSpaces};
+use crate::data_source::DataSource;
+use crate::database::{DatabaseNotOpened, PostgresDatabase};
+use crate::recent::{Entry, Problem, RecentSpaces};
 use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
 use crate::start::{self, NotCreated};
 use crate::{Aggregates, open_window, show_error_and_wait, stop_server};
@@ -84,13 +85,13 @@ impl OpenFolderPort for TauriShell<'_> {
         start::close(self.0);
     }
 
-    fn opened(&self, place: &Place, registered: &Path, title: &str) {
+    fn opened(&self, place: &DataSource, registered: &Path, title: &str) {
         self.0
             .state::<RecentSpaces>()
             .opened(place.clone(), registered.to_path_buf(), title);
     }
 
-    fn asked_for(&self, place: &Place, registered: &Path) {
+    fn asked_for(&self, place: &DataSource, registered: &Path) {
         self.0.state::<RecentSpaces>().asked_for(place, registered);
     }
 
@@ -138,7 +139,7 @@ pub fn create_space(app: &AppHandle, location: &Path, name: &str) -> Result<(), 
 pub fn open_database(
     app: &AppHandle,
     origin: Origin,
-    database: &Database,
+    source: &DataSource,
 ) -> Result<(), DatabaseNotOpened> {
     super::open_database(
         &TauriShell(app),
@@ -162,7 +163,7 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
             // Opening reads the file and establishes its Meta Space, so it
             // stays off the thread the dialog answered on.
             thread::spawn(move || {
-                let database = Database::sqlite_file(&path);
+                let database = DataSource::sqlite_file(&path);
                 if let Err(refused) = open_database(&handle, origin, &database) {
                     show_error_and_wait(&handle, &refused.to_string());
                 }
@@ -178,7 +179,7 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
 /// Why it did not open, naming it without a password.
 pub fn connect_postgres(app: &AppHandle, url: &str, password: &str) -> Result<(), String> {
     let database = PostgresDatabase::from_form(url, password).map_err(|error| error.to_string())?;
-    open_database(app, Origin::StartWindow, &Database::Postgres(database))
+    open_database(app, Origin::StartWindow, &DataSource::Postgres(database))
         .map_err(|refused| refused.to_string())
 }
 
@@ -201,11 +202,8 @@ pub enum RecentOpened {
 /// offered a new Space ([`super::open_recent_folder`]); a database takes its
 /// password from where PostgreSQL's clients find one, and with none the page
 /// is told to ask. Off the event loop's thread.
-pub fn open_recent(app: &AppHandle, place: &Place) -> RecentOpened {
-    let Some(database) = place.database() else {
-        let Place::Folder(folder) = place else {
-            return RecentOpened::Answered;
-        };
+pub fn open_recent(app: &AppHandle, place: &DataSource) -> RecentOpened {
+    if let DataSource::Folder(folder) = place {
         return super::open_recent_folder(
             &TauriShell(app),
             &app.state::<Aggregates>().registry,
@@ -213,9 +211,7 @@ pub fn open_recent(app: &AppHandle, place: &Place) -> RecentOpened {
         )
         .map_or_else(RecentOpened::Gone, |()| RecentOpened::Answered);
     };
-    let opened = database
-        .map_err(|error| DatabaseNotOpened::Refused(error.to_string()))
-        .and_then(|database| open_database(app, Origin::StartWindow, &database));
+    let opened = open_database(app, Origin::StartWindow, place);
     match opened {
         Ok(()) => RecentOpened::Answered,
         Err(DatabaseNotOpened::NeedsPassword(_)) => RecentOpened::NeedsPassword(place.location()),

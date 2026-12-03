@@ -193,7 +193,7 @@ function StartScreenView({
         ) : (
           <ItemGroup aria-describedby={hintId} className="-mx-2 min-h-0 overflow-y-auto">
             {recents.map((recent) => (
-              <div role="listitem" key={`${recent.kind}:${recent.folder}`}>
+              <div role="listitem" key={`${recent.kind}:${recent.location}`}>
                 {recent.problem === undefined ? (
                   <RecentEntry recent={recent} onOpen={() => onOpenRecent(recent)} />
                 ) : (
@@ -234,7 +234,7 @@ function RecentEntry({ recent, onOpen }: { recent: RecentSpace; onOpen: () => vo
             </Badge>
           ) : null}
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.folder}</ItemDescription>
+        <ItemDescription className="truncate">{recent.location}</ItemDescription>
       </ItemContent>
     </Item>
   );
@@ -261,7 +261,7 @@ function ProblemEntry({
         <ItemTitle className="text-muted-foreground">
           <span className="truncate">{recent.title}</span>
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.folder}</ItemDescription>
+        <ItemDescription className="truncate">{recent.location}</ItemDescription>
         <ItemDescription id={reasonId} className="text-destructive">
           {problem.reason}
         </ItemDescription>

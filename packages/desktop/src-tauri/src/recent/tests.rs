@@ -10,8 +10,8 @@
 
 use super::*;
 
-fn folder(path: &str) -> Place {
-    Place::Folder(PathBuf::from(path))
+fn folder(path: &str) -> DataSource {
+    DataSource::Folder(PathBuf::from(path))
 }
 
 fn entry(path: &str) -> Entry {
@@ -21,7 +21,7 @@ fn entry(path: &str) -> Entry {
     }
 }
 
-fn places(recent: &[Entry]) -> Vec<Place> {
+fn places(recent: &[Entry]) -> Vec<DataSource> {
     recent.iter().map(|entry| entry.place.clone()).collect()
 }
 
@@ -81,18 +81,18 @@ mod given_the_files {
         let recent = vec![
             entry("/spaces/a"),
             Entry {
-                place: Place::SqliteFile(PathBuf::from("/spaces/cube.db")),
+                place: DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
                 title: "Cube".to_owned(),
             },
             Entry {
-                place: Place::postgres("postgres://cube@db.example.com:5432/cube").unwrap(),
+                place: DataSource::postgres("postgres://cube@db.example.com:5432/cube").unwrap(),
                 title: "Database".to_owned(),
             },
         ];
         let reopen = vec![
             entry("/spaces/a"),
             Entry {
-                place: Place::SqliteFile(PathBuf::from("/x.db")),
+                place: DataSource::SqliteFile(PathBuf::from("/x.db")),
                 title: "X".to_owned(),
             },
         ];
@@ -181,7 +181,7 @@ mod given_a_postgresql_database {
 
     #[test]
     fn it_is_kept_by_its_url_without_any_password() {
-        let place = Place::postgres(URL).unwrap();
+        let place = DataSource::postgres(URL).unwrap();
         assert_eq!(
             place.location(),
             "postgres://cube@db.example.com:5432/cube?sslmode=require"
@@ -192,7 +192,7 @@ mod given_a_postgresql_database {
     fn neither_list_nor_the_page_holds_a_password_or_passphrase() {
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().to_path_buf());
-        let place = Place::postgres(URL).unwrap();
+        let place = DataSource::postgres(URL).unwrap();
         kept.write_recent(&[Entry {
             place: place.clone(),
             title: "cube".to_owned(),
@@ -334,7 +334,7 @@ mod given_the_recent_spaces {
         recents.opened(folder("/b"), PathBuf::from("/b"), "B");
         assert_eq!(places(&kept.read_recent()), [folder("/a"), folder("/b")]);
         assert_eq!(
-            recents.page(|_| false)[0]["folder"],
+            recents.page(|_| false)[0]["location"],
             "/a",
             "the page keeps the order too"
         );
@@ -356,7 +356,7 @@ mod given_the_recent_spaces {
     fn remove_drops_an_entry_and_why_it_was_skipped_and_leaves_the_set() {
         let (_directory, kept) = kept();
         let directory = tempfile::tempdir().unwrap();
-        let present = Place::Folder(directory.path().to_path_buf());
+        let present = DataSource::Folder(directory.path().to_path_buf());
         let present_entry = Entry {
             place: present.clone(),
             title: "P".to_owned(),
@@ -388,7 +388,7 @@ mod given_the_recent_spaces {
         kept.write_recent(&recent).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept);
         let database = Entry {
-            place: Place::postgres("postgres://cube@db.example.com/cube").unwrap(),
+            place: DataSource::postgres("postgres://cube@db.example.com/cube").unwrap(),
             title: "Cube".to_owned(),
         };
         recents.skipped(vec![(database, Problem::NeedsPassword)]);
@@ -405,11 +405,11 @@ mod given_the_recent_spaces {
         let (_directory, kept) = kept();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         let required =
-            Place::postgres("postgres://cube@db.example.com/cube?sslmode=require").unwrap();
+            DataSource::postgres("postgres://cube@db.example.com/cube?sslmode=require").unwrap();
         let disabled =
-            Place::postgres("postgres://cube@db.example.com/cube?sslmode=disable").unwrap();
-        let registered = required.registered_as().unwrap();
-        assert_eq!(disabled.registered_as(), Some(registered.clone()));
+            DataSource::postgres("postgres://cube@db.example.com/cube?sslmode=disable").unwrap();
+        let registered = required.spelling();
+        assert_eq!(disabled.spelling(), registered);
         recents.opened(required.clone(), registered.clone(), "cube");
         recents.asked_for(&required, &registered);
         recents.asked_for(&disabled, &registered);
@@ -439,24 +439,25 @@ mod given_the_page {
         std::fs::write(&file, "").unwrap();
         let recent = vec![
             Entry {
-                place: Place::Folder(space.clone()),
+                place: DataSource::Folder(space.clone()),
                 title: "Space".to_owned(),
             },
             Entry {
-                place: Place::SqliteFile(file.clone()),
+                place: DataSource::SqliteFile(file.clone()),
                 title: "Cube".to_owned(),
             },
             Entry {
-                place: Place::postgres("postgres://cube@db/cube").unwrap(),
+                place: DataSource::postgres("postgres://cube@db/cube").unwrap(),
                 title: "Database".to_owned(),
             },
         ];
         assert_eq!(
-            recents_page(&recent, &[], |place| *place == Place::Folder(space.clone())),
+            recents_page(&recent, &[], |place| *place
+                == DataSource::Folder(space.clone())),
             json!([
-                { "kind": "folder", "title": "Space", "folder": space.display().to_string(), "open": true },
-                { "kind": "sqlite", "title": "Cube", "folder": file.display().to_string() },
-                { "kind": "postgres", "title": "Database", "folder": "postgres://cube@db/cube" },
+                { "kind": "folder", "title": "Space", "location": space.display().to_string(), "open": true },
+                { "kind": "sqlite", "title": "Cube", "location": file.display().to_string() },
+                { "kind": "postgres", "title": "Database", "location": "postgres://cube@db/cube" },
             ])
         );
     }
@@ -466,7 +467,7 @@ mod given_the_page {
         let recent = vec![
             entry("/no/such/space"),
             Entry {
-                place: Place::SqliteFile(PathBuf::from("/no/such/cube.db")),
+                place: DataSource::SqliteFile(PathBuf::from("/no/such/cube.db")),
                 title: "Cube".to_owned(),
             },
         ];
@@ -486,11 +487,11 @@ mod given_the_page {
         let directory = tempfile::tempdir().unwrap();
         let recent = vec![
             Entry {
-                place: Place::Folder(directory.path().to_path_buf()),
+                place: DataSource::Folder(directory.path().to_path_buf()),
                 title: "Space".to_owned(),
             },
             Entry {
-                place: Place::postgres("postgres://cube@db/cube").unwrap(),
+                place: DataSource::postgres("postgres://cube@db/cube").unwrap(),
                 title: "Database".to_owned(),
             },
         ];
@@ -525,11 +526,11 @@ mod given_a_path_it_cannot_look_at {
         let file = directory.path().join("file");
         std::fs::write(&file, "").unwrap();
         assert_eq!(
-            Place::Folder(file.join("space")).gone(),
+            DataSource::Folder(file.join("space")).gone(),
             Some("This folder is no longer there.")
         );
         assert_eq!(
-            Place::SqliteFile(file.join("cube.db")).gone(),
+            DataSource::SqliteFile(file.join("cube.db")).gone(),
             Some("This SQLite file is no longer there.")
         );
     }
@@ -548,8 +549,8 @@ mod given_a_path_it_cannot_look_at {
         std::fs::create_dir_all(&space).unwrap();
         std::fs::write(&file, "").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let folder_gone = Place::Folder(space).gone();
-        let file_gone = Place::SqliteFile(file).gone();
+        let folder_gone = DataSource::Folder(space).gone();
+        let file_gone = DataSource::SqliteFile(file).gone();
         // Searchable again, so the temporary directory can be removed.
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(folder_gone, None, "a folder it cannot look at is not gone");
@@ -563,29 +564,23 @@ mod given_a_path_it_cannot_look_at {
 mod given_a_path_that_is_not_utf_8 {
     use super::*;
 
-    /// The files hold text, so a path that is not UTF-8 would be kept as
-    /// another path; it is not kept at all.
     #[cfg(unix)]
     #[test]
-    fn neither_recent_nor_the_set_to_reopen_keeps_it() {
+    fn recent_and_the_set_to_reopen_keep_the_exact_path() {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
 
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().to_path_buf());
         let path = PathBuf::from(OsStr::from_bytes(b"/spaces/caf\xe9"));
-        let place = Place::Folder(path.clone());
-        assert!(!place.is_keepable());
+        let place = DataSource::Folder(path.clone());
+        assert_eq!(DataSource::from_file(&place.to_file()), Some(place.clone()));
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         recents.opened(place.clone(), path.clone(), "Cafe");
         recents.asked_for(&place, &path);
         recents.quit_began();
-        assert!(kept.read_recent().is_empty(), "Recent should not keep it");
-        assert!(
-            kept.read_reopen().is_empty(),
-            "the set to reopen should not keep it"
-        );
-        assert_eq!(recents.page(|_| false), serde_json::json!([]));
+        assert_eq!(places(&kept.read_recent()), std::slice::from_ref(&place));
+        assert_eq!(places(&kept.read_reopen()), [place]);
     }
 }
 

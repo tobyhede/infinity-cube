@@ -5,7 +5,7 @@ import { storyStartShell } from '../support/start-shell-fixture';
 
 /**
  * The production Start window page (Storage ST-131, UI-111) with Recent
- * filled in, as the shell hands it from the history it keeps (issue #641).
+ * filled in, as the shell hands it from Recent (issue #641).
  * It is still staged here rather than in the stable catalogue, which would
  * add a parity claim to `components/start-window.stories.tsx`.
  */
@@ -27,21 +27,21 @@ export const WithRecentSpaces: Story = () => (
         {
           kind: 'folder',
           title: 'Quarterly review',
-          folder: '/Users/ada/Documents/quarterly-review',
+          location: '/Users/ada/Documents/quarterly-review',
           open: true,
         },
-        { kind: 'sqlite', title: 'Untitled Space', folder: '/Users/ada/Documents/cube.db' },
-        { kind: 'postgres', title: 'Team notes', folder: 'postgres://ada@db.example.com/team' },
+        { kind: 'sqlite', title: 'Untitled Space', location: '/Users/ada/Documents/cube.db' },
+        { kind: 'postgres', title: 'Team notes', location: 'postgres://ada@db.example.com/team' },
         {
           kind: 'folder',
           title: 'Old keynote',
-          folder: '/Users/ada/Desktop/old-keynote',
+          location: '/Users/ada/Desktop/old-keynote',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
         {
           kind: 'folder',
           title: 'Design system tour',
-          folder: '/Users/ada/Projects/design-system-tour',
+          location: '/Users/ada/Projects/design-system-tour',
           problem: {
             kind: 'failed',
             reason: 'This Space didn’t open because one of its files couldn’t be read.',

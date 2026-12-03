@@ -13,10 +13,10 @@
 //!   a launch reading it leaves it for the next launch should this one's
 //!   restore be cut short.
 //!
-//! A folder or SQLite file is kept by its canonical path, and not kept at
-//! all when that path is not UTF-8 ([`Place::is_keepable`]); a PostgreSQL
+//! A folder or SQLite file is kept by its canonical path, including its native units
+//! when the path is not UTF-8; a PostgreSQL
 //! database by its URL with the user-info password and every `password` and
-//! `sslpassword` parameter dropped ([`Place::postgres`]), so neither file
+//! `sslpassword` parameter dropped ([`DataSource::postgres`]), so neither file
 //! ever holds a password or a client key's passphrase: a database reopened
 //! takes its password from where PostgreSQL's clients find one. A file that
 //! is missing, unreadable or not the JSON written is an empty list, and an
@@ -26,12 +26,12 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
 use crate::aggregates::lock;
-use crate::database::{Database, NotConnected, PostgresDatabase};
+use crate::data_source::DataSource;
+use crate::database::PostgresDatabase;
 
 /// Recent's file in the shell's data directory.
 pub const RECENT_FILE: &str = "recent.json";
@@ -45,36 +45,14 @@ const FOLDER: &str = "folder";
 const SQLITE: &str = "sqlite";
 const POSTGRES: &str = "postgres";
 
-/// A Space as Recent and the set to reopen keep it: one of the three kinds
-/// a Space window opens on (ADR 0181).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Place {
-    /// An Aggregate directory, by its canonical path.
-    Folder(PathBuf),
-    /// A SQLite file, by its canonical path.
-    SqliteFile(PathBuf),
-    /// A PostgreSQL database, by its URL with no password. Made only by
-    /// [`Place::postgres`] and [`Place::of_database`].
-    Postgres(String),
-}
-
-impl Place {
+impl DataSource {
     /// The PostgreSQL database `url` names, kept by its URL with no password,
     /// or `None` when it names none the shell can connect to.
     #[must_use]
     pub fn postgres(url: &str) -> Option<Self> {
         PostgresDatabase::from_form(url, "")
             .ok()
-            .map(|database| Self::Postgres(database.kept_url().to_owned()))
-    }
-
-    /// How `database` is kept.
-    #[must_use]
-    pub fn of_database(database: &Database) -> Self {
-        match database {
-            Database::SqliteFile(path) => Self::SqliteFile(path.clone()),
-            Database::Postgres(postgres) => Self::Postgres(postgres.kept_url().to_owned()),
-        }
+            .map(|database| Self::Postgres(database.for_registry()))
     }
 
     /// Its kind's stable code, as the page and the files spell it.
@@ -91,8 +69,8 @@ impl Place {
     #[must_use]
     pub fn location(&self) -> String {
         match self {
-            Self::Folder(path) | Self::SqliteFile(path) => path.display().to_string(),
-            Self::Postgres(url) => url.clone(),
+            Self::Folder(path) | Self::SqliteFile(path) => path_location(path),
+            Self::Postgres(database) => database.kept_url().to_owned(),
         }
     }
 
@@ -100,65 +78,12 @@ impl Place {
     /// PostgreSQL URL is kept without its password. `None` for a kind it
     /// does not know, or a URL that names no database.
     #[must_use]
-    pub fn named(kind: &str, location: &str) -> Option<Self> {
+    pub fn from_location(kind: &str, location: &str) -> Option<Self> {
         match kind {
-            FOLDER => Some(Self::Folder(PathBuf::from(location))),
-            SQLITE => Some(Self::SqliteFile(PathBuf::from(location))),
+            FOLDER => path_from_location(location).map(Self::Folder),
+            SQLITE => path_from_location(location).map(Self::SqliteFile),
             POSTGRES => Self::postgres(location),
             _ => None,
-        }
-    }
-
-    /// The database it names, connected with no password but one found where
-    /// PostgreSQL's clients find one; `None` for a folder.
-    ///
-    /// # Errors
-    ///
-    /// [`NotConnected`]: its URL names no database the shell connects to.
-    pub fn database(&self) -> Option<Result<Database, NotConnected>> {
-        match self {
-            Self::Folder(_) => None,
-            Self::SqliteFile(path) => Some(Ok(Database::SqliteFile(path.clone()))),
-            Self::Postgres(url) => {
-                Some(PostgresDatabase::from_form(url, "").map(Database::Postgres))
-            }
-        }
-    }
-
-    /// What the registry of open Spaces holds it by: a folder's path, or
-    /// [`Database::place`]. `None` for a URL that names no database.
-    #[must_use]
-    pub fn registered_as(&self) -> Option<PathBuf> {
-        match self.database() {
-            None => match self {
-                Self::Folder(path) => Some(path.clone()),
-                Self::SqliteFile(_) | Self::Postgres(_) => None,
-            },
-            Some(database) => database.ok().map(|database| database.place()),
-        }
-    }
-
-    /// Whether it and `other` are one Space: held by the registry as one
-    /// ([`Place::registered_as`]), as one database's two URLs that differ
-    /// in a parameter such as `sslmode` are; or equal, when neither is held.
-    #[must_use]
-    pub fn is_same_space(&self, other: &Self) -> bool {
-        self == other
-            || self
-                .registered_as()
-                .is_some_and(|registered| other.registered_as() == Some(registered))
-    }
-
-    /// What titles it when nothing better is known: its folder's or file's
-    /// name, or its URL.
-    #[must_use]
-    pub fn untitled(&self) -> String {
-        match self {
-            Self::Folder(path) | Self::SqliteFile(path) => path.file_name().map_or_else(
-                || path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            ),
-            Self::Postgres(url) => url.clone(),
         }
     }
 
@@ -178,24 +103,48 @@ impl Place {
         }
     }
 
-    /// Whether the files can keep it: a folder or SQLite file whose path is
-    /// not UTF-8 cannot be written in them as it is, so it is not kept,
-    /// rather than kept as another path.
-    #[must_use]
-    pub fn is_keepable(&self) -> bool {
-        match self {
-            Self::Folder(path) | Self::SqliteFile(path) => path.to_str().is_some(),
-            Self::Postgres(_) => true,
-        }
-    }
-
     fn to_file(&self) -> Value {
         json!({ "kind": self.kind(), "location": self.location() })
     }
 
     fn from_file(value: &Value) -> Option<Self> {
-        Self::named(value["kind"].as_str()?, value["location"].as_str()?)
+        Self::from_location(value["kind"].as_str()?, value["location"].as_str()?)
     }
+}
+
+/// Native path units are stored only when a path has no Unicode spelling.
+fn path_location(path: &Path) -> String {
+    if let Some(text) = path.to_str() {
+        return text.to_owned();
+    }
+    #[cfg(unix)]
+    let units = {
+        use std::os::unix::ffi::OsStrExt as _;
+        json!(path.as_os_str().as_bytes())
+    };
+    #[cfg(windows)]
+    let units = {
+        use std::os::windows::ffi::OsStrExt as _;
+        json!(path.as_os_str().encode_wide().collect::<Vec<_>>())
+    };
+    format!("native-path:{units}")
+}
+
+fn path_from_location(location: &str) -> Option<PathBuf> {
+    let Some(units) = location.strip_prefix("native-path:") else {
+        return Some(PathBuf::from(location));
+    };
+    #[cfg(unix)]
+    let name = {
+        use std::os::unix::ffi::OsStringExt as _;
+        std::ffi::OsString::from_vec(serde_json::from_str(units).ok()?)
+    };
+    #[cfg(windows)]
+    let name = {
+        use std::os::windows::ffi::OsStringExt as _;
+        std::ffi::OsString::from_wide(&serde_json::from_str::<Vec<u16>>(units).ok()?)
+    };
+    Some(PathBuf::from(name))
 }
 
 /// Whether nothing of the kind `is_kind` asks for is at `path` any more:
@@ -216,7 +165,7 @@ fn is_gone(path: &Path, is_kind: fn(&std::fs::Metadata) -> bool) -> bool {
 /// A Space in Recent: where it is, and the Title its window opened with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    pub place: Place,
+    pub place: DataSource,
     pub title: String,
 }
 
@@ -229,15 +178,15 @@ impl Entry {
 
     fn from_file(value: &Value) -> Option<Self> {
         Some(Self {
-            place: Place::from_file(value)?,
+            place: DataSource::from_file(value)?,
             title: value["title"].as_str()?.to_owned(),
         })
     }
 
     /// An entry of the set to reopen, its Title, when missing, made from
-    /// where it is ([`Place::untitled`]).
+    /// where it is ([`DataSource::untitled`]).
     fn from_set_file(value: &Value) -> Option<Self> {
-        let place = Place::from_file(value)?;
+        let place = DataSource::from_file(value)?;
         let title = value["title"]
             .as_str()
             .map_or_else(|| place.untitled(), str::to_owned);
@@ -248,7 +197,7 @@ impl Entry {
 /// Why a Space in the set to reopen was skipped at launch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Problem {
-    /// Its folder or file is no longer there, in the words [`Place::gone`]
+    /// Its folder or file is no longer there, in the words [`DataSource::gone`]
     /// says it.
     Gone(&'static str),
     /// It did not open, in the words a dialog would have said.
@@ -280,14 +229,14 @@ impl Problem {
 /// `entry` has opened: it goes first in `recent`, once, which keeps
 /// [`MOST`]. An entry for the same Space by another URL gives way to it.
 pub fn opened(recent: &mut Vec<Entry>, entry: Entry) {
-    recent.retain(|kept| !kept.place.is_same_space(&entry.place));
+    recent.retain(|kept| kept.place != entry.place);
     recent.insert(0, entry);
     recent.truncate(MOST);
 }
 
 /// Remove `place` from `recent`.
-pub fn removed(recent: &mut Vec<Entry>, place: &Place) {
-    recent.retain(|kept| !kept.place.is_same_space(place));
+pub fn removed(recent: &mut Vec<Entry>, place: &DataSource) {
+    recent.retain(|kept| &kept.place != place);
 }
 
 /// Recent as the Start window's page reads it, most recent first: each
@@ -298,7 +247,7 @@ pub fn removed(recent: &mut Vec<Entry>, place: &Place) {
 pub fn recents_page(
     recent: &[Entry],
     skipped: &[(Entry, Problem)],
-    open: impl Fn(&Place) -> bool,
+    open: impl Fn(&DataSource) -> bool,
 ) -> Value {
     let listed = recent.iter().map(|entry| {
         let mut page = entry_page(entry);
@@ -306,9 +255,8 @@ pub fn recents_page(
             page["open"] = Value::Bool(true);
         } else if let Some(reason) = entry.place.gone() {
             page["problem"] = json!({ "kind": "gone", "reason": reason });
-        } else if let Some((_, problem)) = skipped
-            .iter()
-            .find(|(held, _)| held.place.is_same_space(&entry.place))
+        } else if let Some((_, problem)) =
+            skipped.iter().find(|(held, _)| held.place == entry.place)
         {
             page["problem"] = problem_page(problem);
         }
@@ -317,10 +265,7 @@ pub fn recents_page(
     let outside = skipped
         .iter()
         .filter(|(held, _)| {
-            !open(&held.place)
-                && !recent
-                    .iter()
-                    .any(|entry| entry.place.is_same_space(&held.place))
+            !open(&held.place) && !recent.iter().any(|entry| entry.place == held.place)
         })
         .map(|(held, problem)| {
             let mut page = entry_page(held);
@@ -334,7 +279,7 @@ fn entry_page(entry: &Entry) -> Value {
     json!({
         "kind": entry.place.kind(),
         "title": entry.title,
-        "folder": entry.place.location(),
+        "location": entry.place.location(),
     })
 }
 
@@ -426,38 +371,22 @@ impl Kept {
     /// leaves the last one, and two of the shell's processes writing at once
     /// never write into one file. With no data directory, nothing is written.
     fn write(&self, file: &str, value: &Value) -> io::Result<()> {
-        static WRITES: AtomicU64 = AtomicU64::new(0);
         let Some(directory) = &self.directory else {
             return Ok(());
         };
         std::fs::create_dir_all(directory)?;
         let target = directory.join(file);
-        let partial = directory.join(format!(
-            "{file}.{}-{}.partial",
-            std::process::id(),
-            WRITES.fetch_add(1, Ordering::Relaxed)
-        ));
-        let written = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&partial)
-            .and_then(|mut opened| opened.write_all(value.to_string().as_bytes()))
-            .and_then(|()| std::fs::rename(&partial, &target));
-        if written.is_err() {
-            // Nothing else writes to this file, so it is this write's to remove.
-            let _removed = std::fs::remove_file(&partial);
-        }
-        written
+        let mut partial = tempfile::NamedTempFile::new_in(directory)?;
+        partial.write_all(value.to_string().as_bytes())?;
+        partial.persist(target)?;
+        Ok(())
     }
 }
 
-/// Each of `entries` the files can keep ([`Place::is_keepable`]), as they
+/// Each of `entries` the files can keep, as they
 /// hold it.
 fn kept_entries(entries: &[Entry]) -> impl Iterator<Item = Value> {
-    entries
-        .iter()
-        .filter(|entry| entry.place.is_keepable())
-        .map(Entry::to_file)
+    entries.iter().map(Entry::to_file)
 }
 
 /// Recent, the Spaces open in windows and the Spaces skipped at this launch,
@@ -481,6 +410,7 @@ struct State {
     skipped: Vec<(Entry, Problem)>,
     /// A quit has begun and recorded the set to reopen.
     quitting: bool,
+    last_closed: Option<Entry>,
 }
 
 impl RecentSpaces {
@@ -505,11 +435,9 @@ impl RecentSpaces {
     /// `place`, held by the registry as `registered`, has opened in a window
     /// titled `title`, by any route: a quit now records it. Recent is left
     /// as it was ([`RecentSpaces::asked_for`] records an explicit open).
-    pub fn opened(&self, place: Place, registered: PathBuf, title: &str) {
+    pub fn opened(&self, place: DataSource, registered: PathBuf, title: &str) {
         let mut state = lock(&self.state);
-        state
-            .skipped
-            .retain(|(held, _)| !held.place.is_same_space(&place));
+        state.skipped.retain(|(held, _)| held.place != place);
         let entry = Entry {
             place,
             title: title.to_owned(),
@@ -523,13 +451,9 @@ impl RecentSpaces {
 
     /// The person explicitly asked for `place`, which the registry holds as
     /// `registered`, and its window shows, new or focused: it goes first in
-    /// Recent, titled as its window opened, unless the files cannot keep it
-    /// ([`Place::is_keepable`]). Recent as kept now is what changes, so a
+    /// Recent, titled as its window opened. Recent as kept now is what changes, so a
     /// removal another of the shell's processes kept is not undone.
-    pub fn asked_for(&self, place: &Place, registered: &Path) {
-        if !place.is_keepable() {
-            return;
-        }
+    pub fn asked_for(&self, place: &DataSource, registered: &Path) {
         let mut state = lock(&self.state);
         if let Some(kept) = self.kept.reread_recent() {
             state.recent = kept;
@@ -543,7 +467,7 @@ impl RecentSpaces {
                 state
                     .recent
                     .iter()
-                    .find(|entry| entry.place.is_same_space(place))
+                    .find(|entry| &entry.place == place)
                     .map(|entry| entry.title.clone())
             })
             .unwrap_or_else(|| place.untitled());
@@ -565,16 +489,44 @@ impl RecentSpaces {
             .retain(|(held, _)| held != registered);
     }
 
+    pub fn window_closed(&self, registered: &Path, last_visible: bool) {
+        let mut state = lock(&self.state);
+        let closed = state
+            .open
+            .iter()
+            .position(|(held, _)| held == registered)
+            .map(|index| state.open.remove(index).1);
+        state.last_closed = closed.filter(|_| last_visible);
+    }
+
+    pub fn start_window_closed(&self) {
+        lock(&self.state).last_closed = None;
+    }
+
+    pub fn last_window_quit(&self) {
+        self.record_quit(true);
+    }
+
     /// An orderly quit has begun: the set to reopen becomes the Spaces open
     /// in windows now, once, so the quit's later steps, as each window
     /// closes, leave it as it began.
     pub fn quit_began(&self) {
+        self.record_quit(false);
+    }
+
+    fn record_quit(&self, last_window: bool) {
         let mut state = lock(&self.state);
         if state.quitting {
             return;
         }
         state.quitting = true;
-        let reopen: Vec<Entry> = state.open.iter().map(|(_, entry)| entry.clone()).collect();
+        let mut reopen: Vec<Entry> = state.open.iter().map(|(_, entry)| entry.clone()).collect();
+        if last_window
+            && reopen.is_empty()
+            && let Some(closed) = state.last_closed.take()
+        {
+            reopen.push(closed);
+        }
         report(self.kept.write_reopen(&reopen));
     }
 
@@ -592,7 +544,7 @@ impl RecentSpaces {
     ///
     /// Recent could not be written, or there is no data directory to write
     /// it in, so nothing is removed.
-    pub fn remove(&self, place: &Place) -> io::Result<()> {
+    pub fn remove(&self, place: &DataSource) -> io::Result<()> {
         if self.kept.directory.is_none() {
             return Err(io::Error::other(
                 "there is no data directory to keep Recent in",
@@ -606,9 +558,7 @@ impl RecentSpaces {
         removed(&mut recent, place);
         self.kept.write_recent(&recent)?;
         state.recent = recent;
-        state
-            .skipped
-            .retain(|(held, _)| !held.place.is_same_space(place));
+        state.skipped.retain(|(held, _)| &held.place != place);
         Ok(())
     }
 
@@ -620,11 +570,7 @@ impl RecentSpaces {
             let state = lock(&self.state);
             (state.recent.clone(), state.skipped.clone())
         };
-        recents_page(&recent, &skipped, |place| {
-            place
-                .registered_as()
-                .is_some_and(|registered| open(&registered))
-        })
+        recents_page(&recent, &skipped, |place| open(&place.spelling()))
     }
 }
 

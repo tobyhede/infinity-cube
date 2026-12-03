@@ -32,7 +32,7 @@ The desktop application's window for creating a Space, opening a folder or a SQL
 _Avoid_: home window, launcher, welcome window.
 
 **Recent**:
-The Start window’s history of Spaces the person explicitly opened, most recent first.
+The Start window’s list of Spaces the person explicitly opened, most recent first.
 _Avoid_: recent files, history, the set to reopen.
 
 **Set to reopen**:

@@ -23,7 +23,7 @@ const recentSpaceSchema = z.object({
   kind: z.enum(['folder', 'sqlite', 'postgres']),
   title: z.string(),
   /** Where it is: a path, or a PostgreSQL URL with no password. */
-  folder: z.string(),
+  location: z.string(),
   /** Open in a window: choosing it shows that window. */
   open: z.boolean().optional(),
   /**
@@ -79,7 +79,7 @@ const notCreatedSchema = z.union([
 export type NewSpaceDefaults = z.infer<typeof newSpaceDefaultsSchema>;
 export type RecentSpace = z.infer<typeof recentSpaceSchema>;
 /** What names a recent Space to the shell: its kind and where it is. */
-export type RecentPlace = Pick<RecentSpace, 'kind' | 'folder'>;
+export type RecentDataSource = Pick<RecentSpace, 'kind' | 'location'>;
 export type RecentOpened = z.infer<typeof recentOpenedSchema>;
 export type StartWindowView = z.infer<typeof startWindowViewSchema>;
 export type NotCreated = z.infer<typeof notCreatedSchema>;
@@ -102,12 +102,12 @@ export interface StartShell {
    * shell did not find, `{ of: 'gone' }` for a folder that is gone or holds
    * no Space, or nothing.
    */
-  openRecent(place: RecentPlace): Promise<RecentOpened>;
+  openRecent(place: RecentDataSource): Promise<RecentOpened>;
   /**
    * Remove a recent Space from Recent, answering whether the shell kept the
    * removal, which takes effect only then (ADR 0189).
    */
-  removeRecent(place: RecentPlace): Promise<boolean>;
+  removeRecent(place: RecentDataSource): Promise<boolean>;
   /** Open SQLite File…: the platform's file chooser (ADR 0181). */
   openSqliteFile(): void;
   /**
@@ -157,9 +157,11 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
       }
     },
     openFolder: () => invokeIgnoringRefusal('start_open_folder'),
-    openRecent: async ({ kind, folder }) => {
+    openRecent: async ({ kind, location }) => {
       try {
-        return recentOpenedSchema.parse(await tauri.invoke('start_open_recent', { folder, kind }));
+        return recentOpenedSchema.parse(
+          await tauri.invoke('start_open_recent', { location, kind }),
+        );
       } catch {
         // An invoke the shell refused, or an answer the schema does not
         // read: either way the page treats it as opening nothing, as it
@@ -167,9 +169,9 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
         return null;
       }
     },
-    removeRecent: async ({ kind, folder }) => {
+    removeRecent: async ({ kind, location }) => {
       try {
-        return z.boolean().parse(await tauri.invoke('start_remove_recent', { folder, kind }));
+        return z.boolean().parse(await tauri.invoke('start_remove_recent', { location, kind }));
       } catch {
         // An invoke the shell refused, or an answer the schema does not
         // read: either way nothing was removed.

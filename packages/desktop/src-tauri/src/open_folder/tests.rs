@@ -15,8 +15,8 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::aggregates::Close;
-use crate::database::Database;
-use crate::recent::{Entry, Kept, Place, Problem, RecentSpaces};
+
+use crate::recent::{Entry, Kept, Problem, RecentSpaces};
 
 /// What serves an Aggregate in these tests: the spelling of the data source
 /// it serves.
@@ -62,9 +62,9 @@ struct Fake<'r> {
     /// be read.
     meta_space_title: Option<String>,
     /// Each Space recorded as opened, with its window's title, in order.
-    opened: RefCell<Vec<(Place, PathBuf, String)>>,
+    opened: RefCell<Vec<(DataSource, PathBuf, String)>>,
     /// Each Space an explicit request opened or focused, in order.
-    asked_for: RefCell<Vec<Place>>,
+    asked_for: RefCell<Vec<DataSource>>,
     /// Each Space a launch skipped, with why.
     skipped: RefCell<Vec<(Entry, Problem)>>,
     /// The shell's real Recent Spaces, told each Space recorded as opened and
@@ -72,7 +72,7 @@ struct Fake<'r> {
     recents: Option<&'r RecentSpaces>,
     /// Its window is closed by the presenter as soon as it shows, the
     /// close handled on the event loop as `main.rs` handles it.
-    closed_as_it_shows: bool,
+    closed_as_it_shows: Option<crate::menu::Platform>,
 }
 
 impl<'r> Fake<'r> {
@@ -90,15 +90,15 @@ impl<'r> Fake<'r> {
             asked_for: RefCell::new(Vec::new()),
             skipped: RefCell::new(Vec::new()),
             recents: None,
-            closed_as_it_shows: false,
+            closed_as_it_shows: None,
         }
     }
 
-    fn opened(&self) -> Vec<(Place, PathBuf, String)> {
+    fn opened(&self) -> Vec<(DataSource, PathBuf, String)> {
         self.opened.borrow().clone()
     }
 
-    fn asked_for(&self) -> Vec<Place> {
+    fn asked_for(&self) -> Vec<DataSource> {
         self.asked_for.borrow().clone()
     }
 
@@ -148,31 +148,14 @@ impl OpenFolderPort for Fake<'_> {
         }
         match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
             Start::Serve => Ok(Started::Serving(Server(source.spelling()))),
-            Start::Empty => Ok(Started::Empty),
-            Start::Fail => Err(OpenError::Url(url::ParseError::EmptyHost)),
-            Start::NeedsPassword => unreachable!("a folder takes no password"),
-        }
-    }
-
-    /// Serves it, refuses it for [`Start::Empty`], or fails for [`Start::Fail`].
-    fn start_database(
-        &self,
-        database: &Database,
-        _label: &str,
-    ) -> Result<Started<Server>, OpenError> {
-        self.record(Call::StartDatabase(database.place()));
-        if self.quit_while_starting {
-            let _taken = lock(self.registry).take_all();
-        }
-        match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
-            Start::Serve => Ok(Started::Serving(Server(database.place()))),
-            Start::Empty => Ok(Started::Refused {
-                message: "refused".to_owned(),
-            }),
-            Start::Fail => Err(OpenError::Url(url::ParseError::EmptyHost)),
             Start::NeedsPassword => Ok(Started::NeedsPassword {
                 message: "needs a password".to_owned(),
             }),
+            Start::Empty => Ok(Started::Empty),
+            Start::Refuse => Ok(Started::Refused {
+                message: "refused".to_owned(),
+            }),
+            Start::Fail => Err(OpenError::Url(url::ParseError::EmptyHost)),
         }
     }
 
@@ -191,12 +174,18 @@ impl OpenFolderPort for Fake<'_> {
             return Err(OpenError::Url(url::ParseError::EmptyHost));
         }
         let _new = self.windows.borrow_mut().insert(label.to_owned());
-        if self.closed_as_it_shows {
+        if let Some(platform) = self.closed_as_it_shows {
             let close = lock(self.registry).begin_close(label);
-            if let Close::Stop { directory, .. } = close
+            if let Close::Stop { source, .. } = close
                 && let Some(recents) = self.recents
             {
-                recents.closing(&directory);
+                crate::launch::record_close(
+                    platform,
+                    self.windows.borrow().iter().map(String::as_str),
+                    &mut lock(self.registry),
+                    recents,
+                    &source,
+                );
             }
         }
         Ok(())
@@ -228,7 +217,7 @@ impl OpenFolderPort for Fake<'_> {
         self.record(Call::CloseStart);
     }
 
-    fn opened(&self, place: &Place, registered: &Path, title: &str) {
+    fn opened(&self, place: &DataSource, registered: &Path, title: &str) {
         self.opened
             .borrow_mut()
             .push((place.clone(), registered.to_path_buf(), title.to_owned()));
@@ -237,7 +226,7 @@ impl OpenFolderPort for Fake<'_> {
         }
     }
 
-    fn asked_for(&self, place: &Place, registered: &Path) {
+    fn asked_for(&self, place: &DataSource, registered: &Path) {
         self.asked_for.borrow_mut().push(place.clone());
         if let Some(recents) = self.recents {
             recents.asked_for(place, registered);
@@ -867,7 +856,7 @@ mod given_a_database_that_does_not_open {
                     .to_owned()
             ))
         );
-        assert!(shell.asked(&Call::Stop(Server(cube.place()))));
+        assert!(shell.asked(&Call::Stop(Server(cube.spelling()))));
         assert!(lock(&registry).is_empty(), "nothing is left reserved");
     }
 
@@ -893,12 +882,12 @@ mod given_a_database_that_does_not_open {
         assert_eq!(again, Ok(()));
         let calls = shell.calls();
         assert_eq!(
-            times(&calls, &Call::Stop(Server(cube.place()))),
+            times(&calls, &Call::Stop(Server(cube.spelling()))),
             1,
             "the failed window's server stops once: {calls:?}"
         );
         assert_eq!(
-            times(&calls, &Call::StartDatabase(cube.place())),
+            times(&calls, &Call::Start(cube.spelling())),
             2,
             "asked for again, it starts again: {calls:?}"
         );
@@ -959,12 +948,12 @@ mod given_a_space_that_opens_recent_records_it {
         assert_eq!(
             shell.opened(),
             [(
-                Place::Folder(rust.clone()),
+                DataSource::Folder(rust.clone()),
                 rust.clone(),
                 "Rust Notes".to_owned()
             )]
         );
-        assert_eq!(shell.asked_for(), [Place::Folder(rust)]);
+        assert_eq!(shell.asked_for(), [DataSource::Folder(rust)]);
     }
 
     #[test]
@@ -978,14 +967,14 @@ mod given_a_space_that_opens_recent_records_it {
         assert_eq!(
             shell.opened(),
             [(
-                Place::SqliteFile(PathBuf::from("/spaces/cube.db")),
-                cube.place(),
+                DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
+                cube.spelling(),
                 "cube.db".to_owned()
             )]
         );
         assert_eq!(
             shell.asked_for(),
-            [Place::SqliteFile(PathBuf::from("/spaces/cube.db"))]
+            [DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"))]
         );
     }
 
@@ -1018,13 +1007,13 @@ mod given_a_space_that_opens_recent_records_it {
         assert_eq!(shell.opened().len(), 1, "one window opens");
         assert_eq!(
             shell.asked_for(),
-            [Place::Folder(rust.clone()), Place::Folder(rust)],
+            [DataSource::Folder(rust.clone()), DataSource::Folder(rust)],
             "an explicit request that focuses its window is an explicit open (ADR 0189)"
         );
     }
 
     #[test]
-    fn one_whose_window_closes_as_it_shows_is_not_recorded_by_a_quit() {
+    fn on_macos_a_window_closed_as_it_shows_is_not_recorded_by_a_later_quit() {
         let (_temporary, rust) = folder("rust");
         let data = tempfile::tempdir().unwrap();
         let kept = Kept::new(data.path().to_path_buf());
@@ -1032,7 +1021,7 @@ mod given_a_space_that_opens_recent_records_it {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let mut shell = Fake::new(&registry);
         shell.recents = Some(&recents);
-        shell.closed_as_it_shows = true;
+        shell.closed_as_it_shows = Some(crate::menu::Platform::MacOs);
 
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
         recents.quit_began();
@@ -1042,6 +1031,22 @@ mod given_a_space_that_opens_recent_records_it {
             "a Space whose window closed is not reopened at the next launch: {:?}",
             kept.read_reopen()
         );
+    }
+
+    #[test]
+    fn last_window_quit_keeps_the_closing_space_when_another_start_has_no_window() {
+        let (_temporary, rust) = folder("rust");
+        let data = tempfile::tempdir().unwrap();
+        let kept = Kept::new(data.path().to_path_buf());
+        let (recents, _) = RecentSpaces::load(kept.clone());
+        let registry = Mutex::default();
+        let _reserved = reserved_elsewhere(&registry, Path::new("/still-starting"));
+        let mut shell = Fake::new(&registry);
+        shell.recents = Some(&recents);
+        shell.closed_as_it_shows = Some(crate::menu::Platform::Other);
+        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        recents.last_window_quit();
+        assert_eq!(kept.read_reopen()[0].place, DataSource::Folder(rust));
     }
 
     #[test]
@@ -1082,7 +1087,7 @@ mod given_a_recent_folder {
         assert_eq!(open_recent_folder(&shell, &registry, &rust), Ok(()));
 
         assert!(shell.asked(&Call::CloseStart));
-        assert_eq!(shell.asked_for(), [Place::Folder(rust)]);
+        assert_eq!(shell.asked_for(), [DataSource::Folder(rust)]);
     }
 
     #[test]
@@ -1156,7 +1161,7 @@ mod given_a_launch_that_reopens {
     use super::*;
 
     /// The set's entry for `place`, titled as a quit kept it.
-    fn kept(place: &Place) -> Entry {
+    fn kept(place: &DataSource) -> Entry {
         Entry {
             place: place.clone(),
             title: "Kept".to_owned(),
@@ -1167,7 +1172,7 @@ mod given_a_launch_that_reopens {
     fn reopened(
         shell: &Fake<'_>,
         registry: &Mutex<Registry<Server>>,
-        places: &[Place],
+        places: &[DataSource],
     ) -> Vec<(Entry, Problem)> {
         let set: Vec<Entry> = places.iter().map(kept).collect();
         reopen(shell, registry, &set);
@@ -1184,7 +1189,10 @@ mod given_a_launch_that_reopens {
         let skipped = reopened(
             &shell,
             &registry,
-            &[Place::Folder(rust.clone()), Place::Folder(go.clone())],
+            &[
+                DataSource::Folder(rust.clone()),
+                DataSource::Folder(go.clone()),
+            ],
         );
 
         assert!(skipped.is_empty(), "{skipped:?}");
@@ -1200,7 +1208,7 @@ mod given_a_launch_that_reopens {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry);
 
-        let _skipped = reopened(&shell, &registry, &[Place::Folder(rust.clone())]);
+        let _skipped = reopened(&shell, &registry, &[DataSource::Folder(rust.clone())]);
 
         assert_eq!(shell.opened().len(), 1, "its window opens");
         assert!(
@@ -1216,12 +1224,12 @@ mod given_a_launch_that_reopens {
         let (temporary, _space) = folder("space");
         let path = temporary.path().join("cube.db");
         std::fs::write(&path, b"").unwrap();
-        let file = Place::SqliteFile(path.clone());
+        let file = DataSource::SqliteFile(path.clone());
 
         let skipped = reopened(&shell, &registry, std::slice::from_ref(&file));
 
         assert!(skipped.is_empty(), "{skipped:?}");
-        assert!(shell.asked(&Call::StartDatabase(Database::SqliteFile(path).place())));
+        assert!(shell.asked(&Call::Start(DataSource::SqliteFile(path).spelling())));
         assert!(!shell.asked(&Call::ShowStart));
     }
 
@@ -1230,12 +1238,12 @@ mod given_a_launch_that_reopens {
         let (_one, rust) = folder("rust");
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry);
-        let moved = Place::Folder(PathBuf::from("/no/such/space"));
+        let moved = DataSource::Folder(PathBuf::from("/no/such/space"));
 
         let skipped = reopened(
             &shell,
             &registry,
-            &[moved.clone(), Place::Folder(rust.clone())],
+            &[moved.clone(), DataSource::Folder(rust.clone())],
         );
 
         assert_eq!(
@@ -1262,7 +1270,7 @@ mod given_a_launch_that_reopens {
         let _skipped = reopened(
             &shell,
             &registry,
-            &[Place::Folder(PathBuf::from("/no/such/space"))],
+            &[DataSource::Folder(PathBuf::from("/no/such/space"))],
         );
 
         assert_eq!(shell.calls(), [Call::ShowStart]);
@@ -1278,21 +1286,24 @@ mod given_a_launch_that_reopens {
         let skipped = reopened(
             &shell,
             &registry,
-            &[Place::Folder(rust.clone()), Place::Folder(empty.clone())],
+            &[
+                DataSource::Folder(rust.clone()),
+                DataSource::Folder(empty.clone()),
+            ],
         );
 
         assert_eq!(
             skipped,
             [
                 (
-                    kept(&Place::Folder(rust.clone())),
+                    kept(&DataSource::Folder(rust.clone())),
                     Problem::NotOpened(format!(
                         "Could not open {}: the Space's address is not a URL: empty host",
                         rust.display()
                     ))
                 ),
                 (
-                    kept(&Place::Folder(empty.clone())),
+                    kept(&DataSource::Folder(empty.clone())),
                     Problem::NotOpened(format!("{} holds no Space yet.", empty.display()))
                 ),
             ]
@@ -1309,7 +1320,7 @@ mod given_a_launch_that_reopens {
     fn a_database_that_needs_a_password_is_skipped_and_marked() {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry).starting([Start::NeedsPassword]);
-        let database = Place::postgres("postgres://cube@db.example.com/cube").unwrap();
+        let database = DataSource::postgres("postgres://cube@db.example.com/cube").unwrap();
 
         let skipped = reopened(&shell, &registry, std::slice::from_ref(&database));
 
@@ -1325,7 +1336,7 @@ mod given_a_launch_that_reopens {
         let _taken = lock(&registry).take_all();
         let shell = Fake::new(&registry);
 
-        let skipped = reopened(&shell, &registry, &[Place::Folder(rust)]);
+        let skipped = reopened(&shell, &registry, &[DataSource::Folder(rust)]);
 
         assert!(skipped.is_empty());
         assert!(shell.calls().is_empty(), "{:?}", shell.calls());

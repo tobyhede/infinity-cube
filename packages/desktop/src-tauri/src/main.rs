@@ -59,6 +59,7 @@ use url::Url;
 
 use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
+use crate::data_source::DataSource;
 use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
 use crate::recent::{Kept, RecentSpaces};
@@ -318,7 +319,7 @@ fn answer_menu(app: &AppHandle, command: Command) {
     clippy::print_stderr,
     reason = "Recent and the set to reopen, when they cannot be kept, are reported on standard error"
 )]
-fn kept_recents(directory: tauri::Result<PathBuf>) -> Kept {
+fn kept_recents(directory: tauri::Result<std::path::PathBuf>) -> Kept {
     directory.map_or_else(
         |error| {
             eprintln!("InfinityCube cannot keep its recent Spaces: {error}");
@@ -604,6 +605,9 @@ fn main() {
                     .send(Event::Chose(wait, Choice::KeepWaiting));
                 return;
             }
+            if window.label() == start::START_WINDOW_LABEL {
+                window.state::<RecentSpaces>().start_window_closed();
+            }
             if !window.label().starts_with(SPACE_WINDOW_PREFIX) {
                 return;
             }
@@ -624,16 +628,13 @@ fn main() {
                     // the quit begins nothing more opens, so the set it
                     // records holds every Space the quit waits for.
                     let windows = window.app_handle().webview_windows();
-                    let begins_quit = launch::last_close_begins_quit(
+                    launch::record_close(
                         Platform::CURRENT,
                         windows.keys().map(String::as_str),
                         &mut aggregates.registry(),
+                        &window.state::<RecentSpaces>(),
+                        &source,
                     );
-                    let recents = window.state::<RecentSpaces>();
-                    if begins_quit {
-                        recents.quit_began();
-                    }
-                    recents.closing(&directory);
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),
@@ -669,7 +670,11 @@ fn main() {
             }
             // The quit begins: the set to reopen is the Spaces open now,
             // unless the last window's close began it and recorded it first.
-            app.state::<RecentSpaces>().quit_began();
+            if code.is_none() {
+                app.state::<RecentSpaces>().last_window_quit();
+            } else {
+                app.state::<RecentSpaces>().quit_began();
+            }
             let open = app.state::<Aggregates>().registry().take_all();
             let mut writing = Vec::with_capacity(open.len());
             for (label, source, server) in open {

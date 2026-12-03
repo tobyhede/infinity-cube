@@ -16,7 +16,7 @@ import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src
 export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
   const documents: NewSpaceDefaults = {
     location: '/Users/ada/Documents',
-    name: recents.some((recent) => recent.folder === '/Users/ada/Documents/untitled-space')
+    name: recents.some((recent) => recent.location === '/Users/ada/Documents/untitled-space')
       ? 'Untitled Space 2'
       : 'Untitled Space',
     separator: '/',
