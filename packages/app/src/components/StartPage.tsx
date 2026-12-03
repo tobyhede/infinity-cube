@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
-import { applyOpened, applyRemoved, placeOf, recentsWithout, type Loaded } from './start-recent';
+import {
+  applyOpened,
+  applyRemoved,
+  placeOf,
+  recentsWithout,
+  screenAfterOpeningCreated,
+  type Loaded,
+} from './start-recent';
 import type { NewSpaceDefaults, RecentPlace, RecentSpace, StartShell } from '../start-shell';
 
 /**
@@ -183,6 +190,18 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     void shell.openRecent(place).then((opened) => applyOpened(place, opened, setView, setLoaded));
   };
 
+  // Open Folder… on a Space written and not opened: a folder gone since
+  // says why on the form, as Recent may not list it.
+  const openCreated = (folder: string): void => {
+    const place: RecentPlace = { kind: 'folder', folder };
+    void shell.openRecent(place).then((opened) => {
+      // Opened: the shell closes this window.
+      if (opened === null) return;
+      applyOpened(place, opened, setView, setLoaded);
+      setView((current) => screenAfterOpeningCreated(current, folder, opened));
+    });
+  };
+
   // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
     const place = placeOf(recent);
@@ -231,7 +250,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
         editForm({ name, notCreated: null });
       }}
       onBrowse={browse}
-      onOpenCreated={(folder) => openRecent({ kind: 'folder', folder })}
+      onOpenCreated={openCreated}
       onCreate={create}
       onCancel={cancel}
     />

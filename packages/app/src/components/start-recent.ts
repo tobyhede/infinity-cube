@@ -66,6 +66,31 @@ export const applyOpened = (
 };
 
 /**
+ * The screen after the shell answers Open Folder… on the Space written to
+ * `folder` and not opened: the New Space form saying why when the folder has
+ * since gone or holds no Space, while that form still offers it; otherwise
+ * the screen unchanged. Recent may not hold the folder, so its entry alone
+ * would show nothing.
+ */
+export const screenAfterOpeningCreated = (
+  current: StartScreen,
+  folder: string,
+  opened: RecentOpened,
+): StartScreen =>
+  opened?.of === 'gone' &&
+  current.screen === 'new' &&
+  current.form.notCreated?.of === 'not-opened' &&
+  current.form.notCreated.folder === folder
+    ? {
+        screen: 'new',
+        form: {
+          ...current.form,
+          notCreated: { of: 'created-gone', folder, reason: opened.reason },
+        },
+      }
+    : current;
+
+/**
  * The shell's recent Spaces without those removed while it answered, so an
  * answer to a request made before a Remove does not bring the entry back.
  */

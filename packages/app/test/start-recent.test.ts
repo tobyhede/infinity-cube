@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PostgresForm, StartScreen } from '../src/components/StartWindow';
+import type { NewSpaceForm } from '../src/components/start-form';
 import {
   NEEDS_PASSWORD,
   applyOpened,
@@ -8,6 +9,7 @@ import {
   placeOf,
   recentsWithout,
   screenAfterOpening,
+  screenAfterOpeningCreated,
   withProblem,
   withoutRecent,
   type Loaded,
@@ -55,6 +57,30 @@ describe('the Start window’s decisions about Recent', () => {
     expect(screenAfterOpening(postgres, { of: 'needs-password', url: database.folder })).toBe(
       postgres,
     );
+  });
+
+  it('says on the New Space form why the folder of a Space written and not opened did not open', () => {
+    const created = '/home/ada/Documents/untitled-space';
+    const newSpace: NewSpaceForm = {
+      location: '/home/ada/Documents',
+      name: 'Untitled Space',
+      separator: '/',
+      notCreated: { of: 'not-opened', folder: created, detail: 'Could not open it' },
+    };
+    const notOpened: StartScreen = { screen: 'new', form: newSpace };
+    const gone = { of: 'gone', reason: 'This folder holds no Space.' } as const;
+
+    expect(screenAfterOpeningCreated(notOpened, created, gone)).toEqual({
+      screen: 'new',
+      form: {
+        ...newSpace,
+        notCreated: { of: 'created-gone', folder: created, reason: gone.reason },
+      },
+    });
+    expect(screenAfterOpeningCreated(notOpened, '/elsewhere', gone)).toBe(notOpened);
+    expect(screenAfterOpeningCreated(notOpened, created, null)).toBe(notOpened);
+    const start: StartScreen = { screen: 'start' };
+    expect(screenAfterOpeningCreated(start, created, gone)).toBe(start);
   });
 
   it('keeps the screen when the shell says a recent folder is gone', () => {

@@ -663,6 +663,32 @@ describe('New Space', () => {
     });
   });
 
+  it('says why on the form when the folder of a Space written and not opened is gone by Open Folder…', async () => {
+    const { shell } = fakeShell({
+      create: () => ({
+        of: 'not-opened',
+        folder: '/home/ada/Documents/untitled-space',
+        detail: 'Could not open it',
+      }),
+      openRecent: () => ({ of: 'gone', reason: 'This folder is no longer there.' }),
+    });
+    await openForm(shell);
+
+    fireEvent.click(createButton());
+    fireEvent.click(
+      within(await screen.findByRole('alert')).getByRole('button', { name: 'Open Folder…' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'This folder is no longer there. Create the Space again, or choose another name or path.',
+      ),
+    );
+    const notice = screen.getByRole('alert');
+    expect(within(notice).queryByRole('button', { name: 'Open Folder…' })).toBeNull();
+    expect(nameField()).toHaveProperty('value', 'Untitled Space');
+  });
+
   it('takes the defaults of a Location chosen with Browse…, keeping a name already typed', async () => {
     const { shell, asked } = fakeShell({
       browse: { location: '/srv/decks', name: 'Untitled Space 2', separator: '/' },

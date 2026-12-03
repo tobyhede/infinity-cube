@@ -15,6 +15,18 @@ import type { NewSpaceDefaults, NotCreated } from './start-shell';
  * this page.
  */
 
+/**
+ * Why Open Folder… on a Space written and not opened opened nothing: its
+ * folder has since gone or holds no Space, in the shell's words. The page's
+ * own reason, since the shell answers it to opening a folder, not to Create
+ * Space.
+ */
+export interface CreatedGone {
+  readonly of: 'created-gone';
+  readonly folder: string;
+  readonly reason: string;
+}
+
 /** Where a sentence shows: the field that fixes it, or a notice. */
 export type StartRefusalPlace = 'name' | 'location' | 'notice';
 
@@ -85,7 +97,7 @@ function nameSentence(
 
 /** The sentence for `notCreated`, worded from the attempt that met it, and where it shows. */
 export function describeNotCreated(
-  notCreated: NotCreated,
+  notCreated: NotCreated | CreatedGone,
   attempt: NewSpaceDefaults,
 ): StartRefusalWords {
   const location = lastFolder(attempt.location, attempt.separator);
@@ -129,6 +141,14 @@ export function describeNotCreated(
         sentence: 'The Space was created but couldn’t be opened.',
         detail: notCreated.detail,
         openFolder: notCreated.folder,
+      };
+    case 'created-gone':
+      // No Open Folder…: opening the folder again would answer the same.
+      return {
+        place: 'notice',
+        sentence: `${notCreated.reason} Create the Space again, or choose another name or path.`,
+        detail: null,
+        openFolder: null,
       };
   }
 }
