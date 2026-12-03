@@ -121,7 +121,7 @@ mod given_the_files {
         let (recents, reopen) = RecentSpaces::load(kept.clone());
         assert!(reopen.is_empty(), "with no data directory the set is empty");
         recents.opened(folder("/a"), PathBuf::from("/a"), "A");
-        recents.asked_for(&folder("/a"), Path::new("/a"));
+        recents.asked_for(&folder("/a"), Path::new("/a"), None);
         recents.quit_began();
         assert!(
             kept.read_recent().is_empty(),
@@ -251,7 +251,7 @@ mod given_the_recent_spaces {
     /// Start window, or the command line.
     fn asked_for(recents: &RecentSpaces, name: &str) {
         recents.opened(folder(name), PathBuf::from(name), name);
-        recents.asked_for(&folder(name), Path::new(name));
+        recents.asked_for(&folder(name), Path::new(name), None);
     }
 
     #[test]
@@ -346,7 +346,7 @@ mod given_the_recent_spaces {
         kept.write_recent(&[entry("/a"), entry("/b")]).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         recents.opened(folder("/b"), PathBuf::from("/b"), "Bee");
-        recents.asked_for(&folder("/b"), Path::new("/b"));
+        recents.asked_for(&folder("/b"), Path::new("/b"), None);
         let recent = kept.read_recent();
         assert_eq!(places(&recent), [folder("/b"), folder("/a")]);
         assert_eq!(recent[0].title, "Bee");
@@ -411,8 +411,8 @@ mod given_the_recent_spaces {
         let registered = required.spelling();
         assert_eq!(disabled.spelling(), registered);
         recents.opened(required.clone(), registered.clone(), "cube");
-        recents.asked_for(&required, &registered);
-        recents.asked_for(&disabled, &registered);
+        recents.asked_for(&required, &registered, None);
+        recents.asked_for(&disabled, &registered, None);
         assert_eq!(places(&kept.read_recent()), [disabled]);
     }
 
@@ -577,7 +577,7 @@ mod given_a_path_that_is_not_utf_8 {
         assert_eq!(DataSource::from_file(&place.to_file()), Some(place.clone()));
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         recents.opened(place.clone(), path.clone(), "Cafe");
-        recents.asked_for(&place, &path);
+        recents.asked_for(&place, &path, None);
         recents.quit_began();
         assert_eq!(places(&kept.read_recent()), std::slice::from_ref(&place));
         assert_eq!(places(&kept.read_reopen()), [place]);
@@ -628,7 +628,7 @@ mod given_two_processes {
         let (second, _reopen) = RecentSpaces::load(kept.clone());
         first.remove(&folder("/x")).unwrap();
         second.opened(folder("/y"), PathBuf::from("/y"), "y");
-        second.asked_for(&folder("/y"), Path::new("/y"));
+        second.asked_for(&folder("/y"), Path::new("/y"), None);
         assert_eq!(places(&kept.read_recent()), [folder("/y")]);
     }
 
@@ -639,7 +639,7 @@ mod given_two_processes {
         let (first, _reopen) = RecentSpaces::load(kept.clone());
         let (second, _reopen) = RecentSpaces::load(kept.clone());
         first.opened(folder("/y"), PathBuf::from("/y"), "y");
-        first.asked_for(&folder("/y"), Path::new("/y"));
+        first.asked_for(&folder("/y"), Path::new("/y"), None);
         second.remove(&folder("/x")).unwrap();
         assert_eq!(places(&kept.read_recent()), [folder("/y")]);
     }
@@ -654,7 +654,7 @@ mod given_no_data_directory {
     fn remove_says_it_kept_nothing_and_leaves_recent_as_it_was() {
         let (recents, _reopen) = RecentSpaces::load(Kept::nowhere());
         recents.opened(folder("/a"), PathBuf::from("/a"), "A");
-        recents.asked_for(&folder("/a"), Path::new("/a"));
+        recents.asked_for(&folder("/a"), Path::new("/a"), None);
         assert!(
             recents.remove(&folder("/a")).is_err(),
             "a removal with nowhere to keep it should not be reported kept"

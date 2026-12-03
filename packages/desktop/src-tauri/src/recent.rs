@@ -470,7 +470,7 @@ impl RecentSpaces {
     /// `registered`, and its window shows, new or focused: it goes first in
     /// Recent, titled as its window opened. Recent as kept now is what changes, so a
     /// removal another of the shell's processes kept is not undone.
-    pub fn asked_for(&self, place: &DataSource, registered: &Path) {
+    pub fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
         let mut state = lock(&self.state);
         let guard = self.kept.lock_recent();
         if guard.is_ok()
@@ -478,11 +478,15 @@ impl RecentSpaces {
         {
             state.recent = kept;
         }
-        let title = state
-            .open
-            .iter()
-            .find(|(held, _)| held == registered)
-            .map(|(_, entry)| entry.title.clone())
+        let title = title
+            .map(str::to_owned)
+            .or_else(|| {
+                state
+                    .open
+                    .iter()
+                    .find(|(held, _)| held == registered)
+                    .map(|(_, entry)| entry.title.clone())
+            })
             .or_else(|| {
                 state
                     .recent

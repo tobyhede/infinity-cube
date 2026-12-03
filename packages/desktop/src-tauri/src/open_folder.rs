@@ -118,7 +118,7 @@ pub trait OpenFolderPort {
     /// The person explicitly asked for `place`, which the [`Registry`] holds
     /// as `registered`, and its window shows, new or focused: Recent records
     /// it first ([`crate::recent::RecentSpaces::asked_for`]).
-    fn asked_for(&self, place: &DataSource, registered: &Path);
+    fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>);
 
     /// The window of the Space told as opening, which the [`Registry`]
     /// holds as `registered`, did not open: a quit no longer records it
@@ -331,17 +331,16 @@ fn open_data_source<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
 ) -> Result<Opened, Box<NotOpened>> {
-    let opened = open_source_window(shell, registry, source);
-    if matches!(opened, Ok(Opened::Shown)) {
-        shell.asked_for(&source.for_registry(), &source.spelling());
-    }
-    opened
+    open_source_window(shell, registry, source, |title| {
+        shell.asked_for(&source.for_registry(), &source.spelling(), title);
+    })
 }
 
 fn open_source_window<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
+    shown: impl FnOnce(Option<&str>),
 ) -> Result<Opened, Box<NotOpened>> {
     // Boxed, as a data source and an [`OpenError`] together are large.
     let not_opened = |why| {
@@ -360,6 +359,7 @@ fn open_source_window<S: OpenFolderPort>(
             // opens. Closing without saving, its window is gone while its
             // last write runs on.
             if shell.focus(&label) {
+                shown(None);
                 return Ok(Opened::Shown);
             }
             if lock(registry).is_closing(&label) {
@@ -368,14 +368,19 @@ fn open_source_window<S: OpenFolderPort>(
             return Ok(Opened::Starting);
         }
     };
-    let shown = show(shell, registry, source, &label);
-    if shown.is_err() {
+    let started = show(shell, registry, source, &label);
+    if started.is_err() {
         let abandoned = lock(registry).abandon(&label);
         if let Some(server) = abandoned {
             shell.stop(server, source);
         }
     }
-    shown.map(|()| Opened::Shown).map_err(not_opened)
+    started
+        .map(|title| {
+            shown(Some(&title));
+            Opened::Shown
+        })
+        .map_err(not_opened)
 }
 
 /// Start `source`'s server and open its window as `label`, titled by its
@@ -387,7 +392,7 @@ fn show<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
     label: &str,
-) -> Result<(), Why> {
+) -> Result<String, Why> {
     let server = match shell.start(source, label).map_err(Why::Failed)? {
         Started::NeedsPassword { message } => return Err(Why::NeedsPassword(message)),
         Started::Empty => return Err(Why::Empty),
@@ -408,7 +413,8 @@ fn show<S: OpenFolderPort>(
     shell.open_window(label, window, &title).map_err(|error| {
         shell.window_not_opened(&registered);
         Why::Failed(error)
-    })
+    })?;
+    Ok(title)
 }
 
 /// Open the recent folder `folder` from the Start window, closing it once
@@ -482,8 +488,7 @@ fn reopen_one<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     place: &DataSource,
 ) -> Result<(), Problem> {
-    let source = place;
-    match open_source_window(shell, registry, source) {
+    match open_source_window(shell, registry, place, |_| {}) {
         Err(reason) if matches!(reason.why, Why::NeedsPassword(_)) => Err(Problem::NeedsPassword),
         Err(reason) if reason.tells_the_presenter() => Err(Problem::NotOpened(reason.message())),
         _ => Ok(()),

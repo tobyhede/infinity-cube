@@ -226,10 +226,10 @@ impl OpenFolderPort for Fake<'_> {
         }
     }
 
-    fn asked_for(&self, place: &DataSource, registered: &Path) {
+    fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
         self.asked_for.borrow_mut().push(place.clone());
         if let Some(recents) = self.recents {
-            recents.asked_for(place, registered);
+            recents.asked_for(place, registered, title);
         }
     }
 
@@ -1022,8 +1022,10 @@ mod given_a_space_that_opens_recent_records_it {
         let mut shell = Fake::new(&registry);
         shell.recents = Some(&recents);
         shell.closed_as_it_shows = Some(crate::menu::Platform::MacOs);
+        shell.meta_space_title = Some("Rust Notes".to_owned());
 
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        assert_eq!(kept.read_recent()[0].title, "Rust Notes");
         recents.quit_began();
 
         assert!(
