@@ -58,14 +58,19 @@ pub fn close_begins_quit(platform: Platform, other_windows_open: bool) -> bool {
 
 /// Whether any of `windows`, by label, is open but a Space window whose
 /// Aggregate `registry` holds as closing, the windows its page opened, which
-/// close with it, and a close's question. A Space window still waiting for
-/// its last write is not another window open, so the close that follows it
-/// still begins the quit.
+/// close with it, and a close's question, or `registry` holds an Aggregate
+/// still starting, whose window opens before the closing one is gone, so
+/// the application does not quit. A Space window still waiting for its last
+/// write is not another window open, so the close that follows it still
+/// begins the quit.
 #[must_use]
 pub fn other_windows_open<'a, S>(
     windows: impl IntoIterator<Item = &'a str>,
     registry: &Registry<S>,
 ) -> bool {
+    if registry.any_starting() {
+        return true;
+    }
     let closing: Vec<(&str, AggregateKey)> = registry
         .closing()
         .map(|(label, directory)| (label, AggregateKey::of(directory)))
@@ -216,6 +221,24 @@ mod tests {
             assert!(
                 other_windows_open([first.as_str(), second.as_str()], &registry),
                 "an open Space window should keep the close from beginning a quit",
+            );
+        }
+
+        #[test]
+        fn a_space_still_starting_is_another_window_open() {
+            let mut registry = Registry::default();
+            let (a, b) = (Path::new("/a"), Path::new("/b"));
+            let Reserved::New(closing) = registry.reserve(a) else {
+                panic!("the first directory should be reserved");
+            };
+            let Reserved::New(_starting) = registry.reserve(b) else {
+                panic!("the second directory should be reserved");
+            };
+            assert_eq!(registry.opened(&closing, 1), Ok(()));
+            let _closing = registry.begin_close(&closing);
+            assert!(
+                other_windows_open([closing.as_str()], &registry),
+                "a Space still starting opens its window, so the last close should not begin a quit",
             );
         }
 

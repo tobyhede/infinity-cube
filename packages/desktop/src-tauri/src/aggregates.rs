@@ -280,6 +280,14 @@ impl<S> Registry<S> {
             .map(|(label, aggregate)| (label.as_str(), aggregate.directory.as_path()))
     }
 
+    /// Whether any Aggregate is starting: reserved, its window not yet open.
+    #[must_use]
+    pub fn any_starting(&self) -> bool {
+        self.aggregates
+            .values()
+            .any(|aggregate| matches!(aggregate.state, State::Starting))
+    }
+
     /// Whether a quit has begun ([`Self::take_all`]), after which nothing
     /// opens.
     #[must_use]
@@ -436,6 +444,16 @@ mod tests {
             assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
             let _close = registry.begin_close(&label);
             assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
+        }
+
+        #[test]
+        fn one_is_starting_until_it_opens() {
+            let mut registry: Registry<&str> = Registry::default();
+            assert!(!registry.any_starting(), "nothing has been asked for");
+            let label = label_of(registry.reserve(Path::new("/spaces/rust")));
+            assert!(registry.any_starting(), "reserved and not yet open");
+            assert_eq!(registry.opened(&label, "server"), Ok(()));
+            assert!(!registry.any_starting(), "open is not starting");
         }
 
         #[test]
