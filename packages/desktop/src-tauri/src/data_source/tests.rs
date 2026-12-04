@@ -146,7 +146,7 @@ mod given_a_sqlite_file {
     }
 
     #[test]
-    fn is_named_by_kind_and_path_and_titled_by_its_name() {
+    fn is_named_as_a_sqlite_file_by_its_path_and_titled_by_its_name() {
         let file = DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"));
         assert_eq!(file.named(), "the SQLite file /spaces/cube.db");
         assert_eq!(file.untitled(), "cube.db");

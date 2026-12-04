@@ -24,7 +24,7 @@ A window the desktop application opens on an Aggregate directory, a SQLite file 
 _Avoid_: talk window, Aggregate window; Opening as the name of a folder's open, in code or a heading (Opening is a Resource's).
 
 **Data source**:
-Where an Aggregate is read from: an Aggregate directory, a SQLite file, a PostgreSQL database, a GitHub location, or memory. A Space window opens on one and can remember its location without credentials. Never shown to a person, who reads folder, SQLite file, PostgreSQL database or GitHub location.
+Where an Aggregate is read from: an Aggregate directory, a SQLite file, a PostgreSQL database, a GitHub location, or memory. A Space window opens on one and can remember its location without credentials. Each sort is named by its own term (folder, SQLite file, PostgreSQL database), never by a kind. Never shown to a person, who reads folder, SQLite file, PostgreSQL database or GitHub location.
 _Avoid_: Source (what the directory reader reads an Aggregate directory's files from), place, store, backend, kind; location as the name of the data source itself (a GitHub location is one kind); Repository for the data source rather than what one holds.
 
 **Start window**:

@@ -115,6 +115,33 @@ mod given_the_files {
     }
 
     #[test]
+    fn each_entry_names_its_data_source_by_its_own_term() {
+        let directory = tempfile::tempdir().unwrap();
+        let kept = Kept::new(directory.path().to_path_buf());
+        kept.write_recent(&[
+            entry("/a"),
+            Entry {
+                data_source: DataSource::SqliteFile(PathBuf::from("/cube.db")),
+                title: "Cube".to_owned(),
+            },
+            Entry {
+                data_source: DataSource::postgres("postgres://cube@db/cube").unwrap(),
+                title: "Database".to_owned(),
+            },
+        ])
+        .unwrap();
+        let text = std::fs::read_to_string(directory.path().join(RECENT_FILE)).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&text).unwrap(),
+            json!([
+                { "dataSource": { "folder": "/a" }, "title": "a" },
+                { "dataSource": { "sqliteFile": "/cube.db" }, "title": "Cube" },
+                { "dataSource": { "postgresDatabase": "postgres://cube@db/cube" }, "title": "Database" },
+            ])
+        );
+    }
+
+    #[test]
     fn a_missing_directory_is_made_by_the_first_write() {
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().join("not").join("yet"));
@@ -163,9 +190,11 @@ mod given_the_files {
         let kept = Kept::new(directory.path().to_path_buf());
         std::fs::write(
             directory.path().join(RECENT_FILE),
-            r#"[{"kind":"floppy","location":"/a","title":"A"},
-                {"kind":"folder","location":"/b","title":"B"},
-                {"kind":"folder"}]"#,
+            r#"[{"dataSource":{"floppy":"/a"},"title":"A"},
+                {"dataSource":{"folder":"/b"},"title":"B"},
+                {"dataSource":{"folder":"/c","sqliteFile":"/c"},"title":"C"},
+                {"kind":"folder","location":"/d","title":"D"},
+                {"dataSource":{"folder":"/e"}}]"#,
         )
         .unwrap();
         assert_eq!(data_sources(&kept.read_recent()), [folder("/b")]);
@@ -238,7 +267,7 @@ mod given_a_postgresql_database {
         let kept = Kept::new(directory.path().to_path_buf());
         std::fs::write(
             directory.path().join(REOPEN_FILE),
-            serde_json::json!([{ "kind": "postgres", "location": URL }]).to_string(),
+            serde_json::json!([{ "dataSource": { "postgresDatabase": URL } }]).to_string(),
         )
         .unwrap();
         let read = kept.read_reopen();
@@ -348,7 +377,7 @@ mod given_the_recent_spaces {
             [folder("/a"), folder("/b")]
         );
         assert_eq!(
-            recents.page(|_| false)[0]["location"],
+            recents.page(|_| false)[0]["dataSource"]["folder"],
             "/a",
             "the page keeps the order too"
         );
@@ -410,7 +439,10 @@ mod given_the_recent_spaces {
         let page = page.as_array().unwrap();
         assert_eq!(page.len(), 11, "every skipped Space is accounted for");
         assert_eq!(page[10]["title"], "Cube");
-        assert_eq!(page[10]["kind"], "postgres");
+        assert_eq!(
+            page[10]["dataSource"],
+            serde_json::json!({ "postgresDatabase": "postgres://cube@db.example.com/cube" })
+        );
         assert_eq!(page[10]["problem"]["kind"], "failed");
     }
 
@@ -445,7 +477,7 @@ mod given_the_page {
     use serde_json::json;
 
     #[test]
-    fn each_entry_carries_its_kind_title_and_location_most_recent_first() {
+    fn each_entry_carries_its_data_source_and_title_most_recent_first() {
         let directory = tempfile::tempdir().unwrap();
         let space = directory.path().join("space");
         std::fs::create_dir(&space).unwrap();
@@ -469,9 +501,9 @@ mod given_the_page {
             recents_page(&recent, &[], |data_source| *data_source
                 == DataSource::Folder(space.clone())),
             json!([
-                { "kind": "folder", "title": "Space", "location": space.display().to_string(), "open": true },
-                { "kind": "sqlite", "title": "Cube", "location": file.display().to_string() },
-                { "kind": "postgres", "title": "Database", "location": "postgres://cube@db/cube" },
+                { "dataSource": { "folder": space.display().to_string() }, "title": "Space", "open": true },
+                { "dataSource": { "sqliteFile": file.display().to_string() }, "title": "Cube" },
+                { "dataSource": { "postgresDatabase": "postgres://cube@db/cube" }, "title": "Database" },
             ])
         );
     }
@@ -602,7 +634,7 @@ mod given_a_path_that_is_not_utf_8 {
         let path = PathBuf::from(OsStr::from_bytes(b"/spaces/caf\xe9"));
         let data_source = DataSource::Folder(path.clone());
         assert_eq!(
-            DataSource::from_file(&data_source.to_file()),
+            DataSource::from_value(&data_source.to_value()),
             Some(data_source.clone())
         );
         let (recents, _reopen) = RecentSpaces::load(kept.clone());

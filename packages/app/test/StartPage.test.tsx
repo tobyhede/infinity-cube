@@ -153,11 +153,10 @@ describe('the Start window', () => {
     const { shell, asked } = fakeShell({
       recents: [
         {
-          kind: 'folder',
+          dataSource: { folder: '/home/ada/Documents/Quarterly review' },
           title: 'Quarterly review',
-          location: '/home/ada/Documents/Quarterly review',
         },
-        { kind: 'folder', title: 'Keynote', location: '/home/ada/Keynote', open: true },
+        { dataSource: { folder: '/home/ada/Keynote' }, title: 'Keynote', open: true },
       ],
     });
     render(<StartPage shell={shell} />);
@@ -175,16 +174,16 @@ describe('the Start window', () => {
     expect(asked).toEqual([
       {
         kind: 'open-recent',
-        dataSource: { kind: 'folder', location: '/home/ada/Documents/Quarterly review' },
+        dataSource: { folder: '/home/ada/Documents/Quarterly review' },
       },
     ]);
   });
 
-  it('opens a recent SQLite file or PostgreSQL database by its kind', async () => {
+  it('opens a recent SQLite file or PostgreSQL database by its Data source', async () => {
     const { shell, asked } = fakeShell({
       recents: [
-        { kind: 'sqlite', title: 'Cube', location: '/home/ada/cube.db' },
-        { kind: 'postgres', title: 'Team', location: 'postgres://ada@db/team' },
+        { dataSource: { sqliteFile: '/home/ada/cube.db' }, title: 'Cube' },
+        { dataSource: { postgresDatabase: 'postgres://ada@db/team' }, title: 'Team' },
       ],
     });
     render(<StartPage shell={shell} />);
@@ -195,10 +194,10 @@ describe('the Start window', () => {
 
     await waitFor(() => {
       expect(asked).toEqual([
-        { kind: 'open-recent', dataSource: { kind: 'sqlite', location: '/home/ada/cube.db' } },
+        { kind: 'open-recent', dataSource: { sqliteFile: '/home/ada/cube.db' } },
         {
           kind: 'open-recent',
-          dataSource: { kind: 'postgres', location: 'postgres://ada@db/team' },
+          dataSource: { postgresDatabase: 'postgres://ada@db/team' },
         },
       ]);
     });
@@ -206,7 +205,7 @@ describe('the Start window', () => {
 
   it('asks for the password of a recent database that needs one on the PostgreSQL form', async () => {
     const { shell, asked } = fakeShell({
-      recents: [{ kind: 'postgres', title: 'Team', location: 'postgres://ada@db/team' }],
+      recents: [{ dataSource: { postgresDatabase: 'postgres://ada@db/team' }, title: 'Team' }],
       openRecent: () => ({ of: 'needs-password', url: 'postgres://ada@db/team' }),
       connect: () => null,
     });
@@ -237,21 +236,18 @@ describe('the Start window', () => {
     const { shell, asked } = fakeShell({
       recents: [
         {
-          kind: 'folder',
+          dataSource: { folder: '/home/ada/moved' },
           title: 'Moved',
-          location: '/home/ada/moved',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
-        { kind: 'folder', title: 'Kept', location: '/home/ada/kept' },
+        { dataSource: { folder: '/home/ada/kept' }, title: 'Kept' },
       ],
     });
     render(<StartPage shell={shell} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
 
-    expect(asked).toEqual([
-      { kind: 'remove-recent', dataSource: { kind: 'folder', location: '/home/ada/moved' } },
-    ]);
+    expect(asked).toEqual([{ kind: 'remove-recent', dataSource: { folder: '/home/ada/moved' } }]);
     await waitFor(() => {
       expect(screen.queryByText('Moved')).toBeNull();
     });
@@ -263,9 +259,8 @@ describe('the Start window', () => {
       holdRemoves: true,
       recents: [
         {
-          kind: 'folder',
+          dataSource: { folder: '/home/ada/moved' },
           title: 'Moved',
-          location: '/home/ada/moved',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
       ],
@@ -284,9 +279,8 @@ describe('the Start window', () => {
       keepsRemoval: false,
       recents: [
         {
-          kind: 'folder',
+          dataSource: { folder: '/home/ada/moved' },
           title: 'Moved',
-          location: '/home/ada/moved',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
       ],
@@ -304,7 +298,7 @@ describe('the Start window', () => {
 
   it('shows why a recent folder that is gone or holds no Space did not open, with Remove', async () => {
     const { shell } = fakeShell({
-      recents: [{ kind: 'folder', title: 'Emptied', location: '/home/ada/emptied' }],
+      recents: [{ dataSource: { folder: '/home/ada/emptied' }, title: 'Emptied' }],
       openRecent: () => ({ of: 'gone', reason: 'This folder holds no Space.' }),
     });
     render(<StartPage shell={shell} />);
@@ -318,7 +312,7 @@ describe('the Start window', () => {
   it('keeps why a recent folder found holding no Space while New Space waits for the shell did not open', async () => {
     const { shell, answerView } = fakeShell({
       holdViews: true,
-      recents: [{ kind: 'folder', title: 'Emptied', location: '/home/ada/emptied' }],
+      recents: [{ dataSource: { folder: '/home/ada/emptied' }, title: 'Emptied' }],
       openRecent: () => ({ of: 'gone', reason: 'This folder holds no Space.' }),
     });
     render(<StartPage shell={shell} />);
@@ -339,12 +333,11 @@ describe('the Start window', () => {
       holdViews: true,
       recents: [
         {
-          kind: 'folder',
+          dataSource: { folder: '/home/ada/moved' },
           title: 'Moved',
-          location: '/home/ada/moved',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
-        { kind: 'folder', title: 'Kept', location: '/home/ada/kept' },
+        { dataSource: { folder: '/home/ada/kept' }, title: 'Kept' },
       ],
     });
     render(<StartPage shell={shell} />);
@@ -362,7 +355,7 @@ describe('the Start window', () => {
   it('shows why a recent Space the page could not ask the shell to open did not open, with Try again', async () => {
     const reason = 'The Space did not open: command start_open_recent not allowed';
     const { shell } = fakeShell({
-      recents: [{ kind: 'sqlite', title: 'Field notes', location: '/home/ada/notes.db' }],
+      recents: [{ dataSource: { sqliteFile: '/home/ada/notes.db' }, title: 'Field notes' }],
       openRecent: () => ({ of: 'failed', reason }),
     });
     render(<StartPage shell={shell} />);
@@ -380,9 +373,8 @@ describe('the Start window', () => {
           fakeShell({
             recents: [
               {
-                kind: 'folder',
+                dataSource: { folder: '/home/ada/tour' },
                 title: 'Design tour',
-                location: '/home/ada/tour',
                 problem: { kind: 'failed', reason: 'One of its files could not be read.' },
               },
             ],
@@ -695,7 +687,7 @@ describe('New Space', () => {
     fireEvent.click(within(notice).getByRole('button', { name: 'Open Folder…' }));
     expect(asked.at(-1)).toEqual({
       kind: 'open-recent',
-      dataSource: { kind: 'folder', location: '/home/ada/Documents/untitled-space' },
+      dataSource: { folder: '/home/ada/Documents/untitled-space' },
     });
   });
 

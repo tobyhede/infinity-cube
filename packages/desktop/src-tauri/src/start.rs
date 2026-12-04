@@ -423,15 +423,15 @@ pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
     }
 }
 
-/// Open a recent Space of `kind` (`folder`, `sqlite` or `postgres`) at
-/// `folder`, its location as the page was handed it, or the folder of a new
+/// Open a recent Space by `data_source`, as the page was handed it
+/// ([`DataSource::to_value`]), or the folder of a new
 /// Space that was written and did not open ([`NotCreated::NotOpened`]), as
 /// Open Folder…, Open SQLite File… or the PostgreSQL form would
 /// ([`tauri_shell::open_recent`]); answered by [`recent_opened_page`]. A
 /// task that ended without answering says so in a dialog.
 #[tauri::command]
-pub async fn start_open_recent(app: AppHandle, location: String, kind: String) -> Option<Value> {
-    let data_source = DataSource::from_location(&kind, &location)?;
+pub async fn start_open_recent(app: AppHandle, data_source: Value) -> Option<Value> {
+    let data_source = DataSource::from_value(&data_source)?;
     let handle = app.clone();
     let opened = tauri::async_runtime::spawn_blocking(move || {
         tauri_shell::open_recent(&handle, &data_source)
@@ -446,12 +446,12 @@ pub async fn start_open_recent(app: AppHandle, location: String, kind: String) -
     }
 }
 
-/// Remove a recent Space of `kind` at `folder`, as the page was handed it,
-/// from Recent: Remove on an entry that is gone or did not open. Answers
+/// Remove a recent Space by `data_source`, as the page was handed it
+/// ([`DataSource::to_value`]), from Recent: Remove on an entry that is gone or did not open. Answers
 /// whether the removal was kept, as it takes effect only then (ADR 0189).
 #[tauri::command]
-pub fn start_remove_recent(app: AppHandle, location: String, kind: String) -> bool {
-    DataSource::from_location(&kind, &location)
+pub fn start_remove_recent(app: AppHandle, data_source: Value) -> bool {
+    DataSource::from_value(&data_source)
         .is_some_and(|data_source| app.state::<RecentSpaces>().remove(&data_source).is_ok())
 }
 

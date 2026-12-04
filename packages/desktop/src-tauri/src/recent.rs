@@ -3,8 +3,8 @@
 //! file of its own in the shell's data directory.
 //!
 //! - **Recent** ([`RECENT_FILE`]): the Spaces the person explicitly opened,
-//!   most recent first, [`MOST`] at most, each with its kind and the Title
-//!   its window opened with. The Start window lists it. A Space reopened at
+//!   most recent first, [`MOST`] at most, each with its Data source and the
+//!   Title its window opened with. The Start window lists it. A Space reopened at
 //!   launch, or a window switched to, leaves its order as it was.
 //! - **The set to reopen** ([`REOPEN_FILE`]): the Data sources of the Space
 //!   windows open when the last orderly quit began, including the one whose
@@ -13,6 +13,10 @@
 //!   a launch reading it leaves it for the next launch should this one's
 //!   restore be cut short.
 //!
+//! Each entry is `{ "dataSource": …, "title": … }`, its Data source named by
+//! its own term, as the Rust [`DataSource`] is: `{ "folder": path }`,
+//! `{ "sqliteFile": path }` or `{ "postgresDatabase": url }`
+//! ([`DataSource::to_value`]). The page is handed and hands back the same.
 //! A folder or SQLite file is kept by its canonical path, including its native units
 //! when the path is not UTF-8; a PostgreSQL
 //! database by its URL with the user-info password and every `password` and
@@ -40,10 +44,10 @@ pub const REOPEN_FILE: &str = "reopen.json";
 /// How many Spaces Recent keeps.
 pub const MOST: usize = 10;
 
-/// Each kind's stable code, as the page and the files spell it.
+/// The term naming each sort of Data source, as the page and the files spell it.
 const FOLDER: &str = "folder";
-const SQLITE: &str = "sqlite";
-const POSTGRES: &str = "postgres";
+const SQLITE_FILE: &str = "sqliteFile";
+const POSTGRES_DATABASE: &str = "postgresDatabase";
 
 impl DataSource {
     /// The PostgreSQL database `url` names, kept by its URL with no password,
@@ -55,13 +59,12 @@ impl DataSource {
             .map(|database| Self::Postgres(database.for_registry()))
     }
 
-    /// Its kind's stable code, as the page and the files spell it.
-    #[must_use]
-    pub fn kind(&self) -> &'static str {
+    /// The term naming its sort, as the page and the files spell it.
+    fn term(&self) -> &'static str {
         match self {
             Self::Folder(_) => FOLDER,
-            Self::SqliteFile(_) => SQLITE,
-            Self::Postgres(_) => POSTGRES,
+            Self::SqliteFile(_) => SQLITE_FILE,
+            Self::Postgres(_) => POSTGRES_DATABASE,
         }
     }
 
@@ -74,15 +77,32 @@ impl DataSource {
         }
     }
 
-    /// The Data source of `kind` at `location`, as the page or a file names it; a
-    /// PostgreSQL URL is kept without its password. `None` for a kind it
-    /// does not know, or a URL that names no database.
+    /// It as the page and the files name it: one field, named by the term
+    /// for its sort, holding where it is ([`Self::location`]).
     #[must_use]
-    pub fn from_location(kind: &str, location: &str) -> Option<Self> {
-        match kind {
+    pub fn to_value(&self) -> Value {
+        json!({ self.term(): self.location() })
+    }
+
+    /// The Data source `value` names as [`Self::to_value`] spells it; a
+    /// PostgreSQL URL is kept without its password. `None` for anything else:
+    /// no field, more than one, a term it does not know, a location that is
+    /// not a string, or a URL that names no database.
+    #[must_use]
+    pub fn from_value(value: &Value) -> Option<Self> {
+        let Value::Object(fields) = value else {
+            return None;
+        };
+        let mut fields = fields.iter();
+        let (term, location) = fields.next()?;
+        if fields.next().is_some() {
+            return None;
+        }
+        let location = location.as_str()?;
+        match term.as_str() {
             FOLDER => path_from_location(location).map(Self::Folder),
-            SQLITE => path_from_location(location).map(Self::SqliteFile),
-            POSTGRES => Self::postgres(location),
+            SQLITE_FILE => path_from_location(location).map(Self::SqliteFile),
+            POSTGRES_DATABASE => Self::postgres(location),
             _ => None,
         }
     }
@@ -101,14 +121,6 @@ impl DataSource {
             }
             Self::Folder(_) | Self::SqliteFile(_) | Self::Postgres(_) => None,
         }
-    }
-
-    fn to_file(&self) -> Value {
-        json!({ "kind": self.kind(), "location": self.location() })
-    }
-
-    fn from_file(value: &Value) -> Option<Self> {
-        Self::from_location(value["kind"].as_str()?, value["location"].as_str()?)
     }
 }
 
@@ -171,14 +183,12 @@ pub struct Entry {
 
 impl Entry {
     fn to_file(&self) -> Value {
-        let mut value = self.data_source.to_file();
-        value["title"] = Value::String(self.title.clone());
-        value
+        json!({ "dataSource": self.data_source.to_value(), "title": self.title })
     }
 
     fn from_file(value: &Value) -> Option<Self> {
         Some(Self {
-            data_source: DataSource::from_file(value)?,
+            data_source: DataSource::from_value(&value["dataSource"])?,
             title: value["title"].as_str()?.to_owned(),
         })
     }
@@ -186,7 +196,7 @@ impl Entry {
     /// An entry of the set to reopen, its Title, when missing, made from
     /// where it is ([`DataSource::untitled`]).
     fn from_set_file(value: &Value) -> Option<Self> {
-        let data_source = DataSource::from_file(value)?;
+        let data_source = DataSource::from_value(&value["dataSource"])?;
         let title = value["title"]
             .as_str()
             .map_or_else(|| data_source.untitled(), str::to_owned);
@@ -240,7 +250,7 @@ pub fn removed(recent: &mut Vec<Entry>, data_source: &DataSource) {
 }
 
 /// Recent as the Start window's page reads it, most recent first: each
-/// entry's kind, Title and location, `open` when a window has it,
+/// entry's Data source and Title, `open` when a window has it,
 /// and a `problem` when it is gone, or was skipped at launch; then each
 /// Space skipped at launch that Recent does not hold, with why, so every
 /// one skipped is accounted for (ADR 0189).
@@ -285,11 +295,7 @@ pub fn recents_page(
 }
 
 fn entry_page(entry: &Entry) -> Value {
-    json!({
-        "kind": entry.data_source.kind(),
-        "title": entry.title,
-        "location": entry.data_source.location(),
-    })
+    json!({ "dataSource": entry.data_source.to_value(), "title": entry.title })
 }
 
 fn problem_page(problem: &Problem) -> Value {

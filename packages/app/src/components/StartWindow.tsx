@@ -42,7 +42,7 @@ import type { NewSpaceForm } from './start-form';
 import { firstPostgresField } from './start-recent';
 import { spaceFolderName } from '../space-folder-name';
 import { describeNotCreated } from '../start-refusal';
-import type { RecentSpace } from '../start-shell';
+import { locationOf, type RecentSpace } from '../start-shell';
 
 /**
  * The desktop application's Start window (Storage ST-131, UI-111), drawn
@@ -193,7 +193,7 @@ function StartScreenView({
         ) : (
           <ItemGroup aria-describedby={hintId} className="-mx-2 min-h-0 overflow-y-auto">
             {recents.map((recent) => (
-              <div role="listitem" key={`${recent.kind}:${recent.location}`}>
+              <div role="listitem" key={JSON.stringify(recent.dataSource)}>
                 {recent.problem === undefined ? (
                   <RecentEntry recent={recent} onOpen={() => onOpenRecent(recent)} />
                 ) : (
@@ -234,7 +234,7 @@ function RecentEntry({ recent, onOpen }: { recent: RecentSpace; onOpen: () => vo
             </Badge>
           ) : null}
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.location}</ItemDescription>
+        <ItemDescription className="truncate">{locationOf(recent.dataSource)}</ItemDescription>
       </ItemContent>
     </Item>
   );
@@ -261,7 +261,7 @@ function ProblemEntry({
         <ItemTitle className="text-muted-foreground">
           <span className="truncate">{recent.title}</span>
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.location}</ItemDescription>
+        <ItemDescription className="truncate">{locationOf(recent.dataSource)}</ItemDescription>
         <ItemDescription id={reasonId} className="text-destructive">
           {problem.reason}
         </ItemDescription>

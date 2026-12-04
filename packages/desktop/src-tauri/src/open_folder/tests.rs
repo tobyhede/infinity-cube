@@ -959,7 +959,7 @@ mod given_a_space_that_opens_recent_records_it {
     }
 
     #[test]
-    fn a_database_by_its_kind() {
+    fn a_sqlite_file_by_its_path_and_its_name() {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let shell = Fake::new(&registry);
         let cube = sqlite_file("/spaces/cube.db");

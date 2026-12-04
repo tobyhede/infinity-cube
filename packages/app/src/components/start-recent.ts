@@ -1,4 +1,9 @@
-import type { RecentOpened, RecentDataSource, RecentSpace } from '../start-shell';
+import {
+  locationOf,
+  type RecentOpened,
+  type RecentDataSource,
+  type RecentSpace,
+} from '../start-shell';
 import type { PostgresForm, StartScreen } from './StartWindow';
 
 /** The Start window's decisions about Recent, outside React. */
@@ -12,14 +17,10 @@ export type Loaded =
   | { readonly state: 'failed'; readonly reason: string }
   | { readonly state: 'ready'; readonly recents: readonly RecentSpace[] };
 
-/** What names a recent Space to the shell. */
-export const dataSourceOf = ({ kind, location }: RecentSpace): RecentDataSource => ({
-  kind,
-  location,
-});
-
+/** Whether two Data sources are one: the same sort, at the same location. */
 const sameDataSource = (recent: RecentSpace, dataSource: RecentDataSource): boolean =>
-  recent.kind === dataSource.kind && recent.location === dataSource.location;
+  Object.keys(recent.dataSource)[0] === Object.keys(dataSource)[0] &&
+  locationOf(recent.dataSource) === locationOf(dataSource);
 
 /**
  * The screen after the shell answers opening a recent Space: the PostgreSQL
@@ -161,7 +162,7 @@ export const applyOpenedCreated = (
   outlets: OpenedOutlets,
 ): void => {
   if (opened === null) return;
-  applyOpened({ kind: 'folder', location: folder }, opened, outlets);
+  applyOpened({ folder }, opened, outlets);
   outlets.setView((current) => screenAfterCreatedFolderOpen(current, folder, opened));
 };
 

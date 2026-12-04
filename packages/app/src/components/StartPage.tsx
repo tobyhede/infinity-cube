@@ -8,7 +8,6 @@ import {
   applyRemoved,
   loadedFrom,
   marksForReload,
-  dataSourceOf,
   type Loaded,
   type Marked,
   type OpenedOutlets,
@@ -214,14 +213,12 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   // Open Folder… on a Space written and not opened: a folder gone since
   // says why on the form, as Recent may not list it.
   const openCreated = (folder: string): void => {
-    void shell
-      .openRecent({ kind: 'folder', location: folder })
-      .then((opened) => applyOpenedCreated(folder, opened, outlets));
+    void shell.openRecent({ folder }).then((opened) => applyOpenedCreated(folder, opened, outlets));
   };
 
   // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
-    const dataSource = dataSourceOf(recent);
+    const { dataSource } = recent;
     void shell.removeRecent(dataSource).then((kept) =>
       applyRemoved(
         kept,
@@ -260,7 +257,7 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
         )
       }
       onConnect={connect}
-      onOpenRecent={(recent) => openRecent(dataSourceOf(recent))}
+      onOpenRecent={(recent) => openRecent(recent.dataSource)}
       onRemoveRecent={removeRecent}
       onNameChange={(name) => {
         nameTyped.current = true;

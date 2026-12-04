@@ -25,23 +25,23 @@ export const WithRecentSpaces: Story = () => (
     <StartPage
       shell={storyStartShell([
         {
-          kind: 'folder',
+          dataSource: { folder: '/Users/ada/Documents/quarterly-review' },
           title: 'Quarterly review',
-          location: '/Users/ada/Documents/quarterly-review',
           open: true,
         },
-        { kind: 'sqlite', title: 'Untitled Space', location: '/Users/ada/Documents/cube.db' },
-        { kind: 'postgres', title: 'Team notes', location: 'postgres://ada@db.example.com/team' },
+        { dataSource: { sqliteFile: '/Users/ada/Documents/cube.db' }, title: 'Untitled Space' },
         {
-          kind: 'folder',
+          dataSource: { postgresDatabase: 'postgres://ada@db.example.com/team' },
+          title: 'Team notes',
+        },
+        {
+          dataSource: { folder: '/Users/ada/Desktop/old-keynote' },
           title: 'Old keynote',
-          location: '/Users/ada/Desktop/old-keynote',
           problem: { kind: 'gone', reason: 'This folder is no longer there.' },
         },
         {
-          kind: 'folder',
+          dataSource: { folder: '/Users/ada/Projects/design-system-tour' },
           title: 'Design system tour',
-          location: '/Users/ada/Projects/design-system-tour',
           problem: {
             kind: 'failed',
             reason: 'This Space didn’t open because one of its files couldn’t be read.',
