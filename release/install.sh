@@ -180,7 +180,7 @@ cleanup() {
 
 install_desktop() {
 	archive="InfinityCube-$version-$target.dmg"
-	say "Installing InfinityCube $version for Apple silicon"
+	say "Installing InfinityCube ${preview_label:-$version} for Apple silicon"
 	download_checked
 
 	volume="$work/volume"
@@ -322,6 +322,7 @@ main() {
 	target="$(detect_target)"
 	repo="${INFINITY_CUBE_REPO:-tobyhede/infinity-cube}"
 	download_url="${INFINITY_CUBE_DOWNLOAD_URL:-}"
+	preview_label=''
 	requested="${INFINITY_CUBE_VERSION:-}"
 	if [ "$mode" = desktop ]; then
 		[ "$target" = aarch64-apple-darwin ] || offer_cli
@@ -344,17 +345,28 @@ main() {
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
-		status="$(request '=https' -H 'Accept: application/vnd.github.sha' \
+		need jq
+		status="$(request '=https' -H 'Accept: application/vnd.github+json' \
 			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			source="$(cat "$work/source")"
+			source="$(jq -er '.sha' "$work/source")" || fail "invalid desktop preview commit"
 			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
 			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-			tag="main-preview-$source"
+			day="$(jq -er '.commit.committer.date | capture("^(?<day>[0-9]{4}-[0-9]{2}-[0-9]{2})T.*Z$").day' "$work/source")" || fail "invalid desktop preview date"
+			short="$(printf '%.8s' "$source")"
+			preview_label="preview $day ($short)"
+			tag="main-preview-$day-$short"
+			base="https://github.com/$repo/releases/download"
+			status="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$base/$tag/VERSION")" || fail "could not read the version for $tag"
+			case "$status" in
+			200) ;;
+			404) tag="main-preview-$source"
+				fetch "$base/$tag/VERSION" "$work/VERSION" || fail "could not read the version for $tag" ;;
+			*) fail "could not read the version for $tag (HTTP $status)" ;;
+			esac
 			download_url="https://github.com/$repo/releases/download/$tag"
-			fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
 			say "Desktop preview from main commit $source"
 			say "This build does not check for updates. Rerun this installer to upgrade, or set INFINITY_CUBE_VERSION to install a tagged release with the updater."
 			;;

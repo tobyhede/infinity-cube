@@ -563,8 +563,9 @@ describe('release/install.sh', () => {
         [
           'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'case "$url" in',
-          `${api}/commits/desktop-preview) test "$accept" = 'Accept: application/vnd.github.sha' || exit 1; cat "$HOME/selected" > "$out"; echo ${status} ;;`,
+          `${api}/commits/desktop-preview) test "$accept" = 'Accept: application/vnd.github+json' || exit 1; cat "$HOME/selected" > "$out"; echo ${status} ;;`,
           `${api}/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
+          `${downloads}*/VERSION) if cp "$HOME/\${url#${downloads}}" "$out" 2>/dev/null; then echo 200; else echo 404; fi ;;`,
           `${downloads}*) cp "$HOME/\${url#${downloads}}" "$out" ;;`,
           '*) exit 22 ;;',
           'esac',
@@ -574,7 +575,10 @@ describe('release/install.sh', () => {
       // Both main disk images use the same Cargo version and filename.
       const sources = status === 200 ? ['a'.repeat(40), 'b'.repeat(40)] : ['a'.repeat(40)];
       for (const source of sources) {
-        const tag = status === 200 ? `main-preview-${source}` : `v${version}`;
+        const previewTag = source.startsWith('a')
+          ? `main-preview-2026-12-04-${source.slice(0, 8)}`
+          : `main-preview-${source}`;
+        const tag = status === 200 ? previewTag : `v${version}`;
         const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
         const image = `image from ${source}`;
         const release = join(root, tag);
@@ -585,7 +589,10 @@ describe('release/install.sh', () => {
           join(release, 'SHA256SUMS'),
           `${createHash('sha256').update(image).digest('hex')}  ${archive}\n`,
         );
-        await writeFile(join(root, 'selected'), source);
+        await writeFile(
+          join(root, 'selected'),
+          JSON.stringify({ sha: source, commit: { committer: { date: '2026-12-04T06:00:00Z' } } }),
+        );
         const destination = join(root, `Applications-${source}`);
         const run = install(
           path,
@@ -597,6 +604,9 @@ describe('release/install.sh', () => {
         expect(run.status).toBe(0);
         expect(run.stdout).toContain(status === 200 ? source : `tagged release v${version}`);
         if (status === 200) {
+          expect(run.stdout).toContain(
+            `Installing InfinityCube preview 2026-12-04 (${source.slice(0, 8)}) for Apple silicon`,
+          );
           expect(run.stdout).toMatch(/does not check for updates/i);
           expect(run.stdout).toContain('INFINITY_CUBE_VERSION');
         }
@@ -622,8 +632,8 @@ describe('release/install.sh', () => {
         [
           'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'case "$url" in',
-          `*/commits/desktop-preview) echo '${source}' > "$out"; echo ${status} ;;`,
-          `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out" ;;`,
+          `*/commits/desktop-preview) echo '{"sha":"${source}","commit":{"committer":{"date":"2026-12-04T06:00:00Z"}}}' > "$out"; echo ${status} ;;`,
+          `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out"; echo 200 ;;`,
           '*) exit 22 ;;',
           'esac',
         ].join('\n'),
