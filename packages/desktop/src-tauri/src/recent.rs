@@ -421,10 +421,7 @@ fn kept_entries(entries: &[Entry]) -> impl Iterator<Item = Value> {
     entries.iter().map(Entry::to_file)
 }
 
-/// Recent, the Spaces open in windows and the Spaces skipped at this launch,
-/// as the running shell holds them. Recent is written through to [`Kept`] on
-/// each change; the set to reopen only when a quit begins
-/// ([`RecentSpaces::quit_began`]).
+/// Recent and the Spaces skipped at this launch.
 #[derive(Debug)]
 pub struct RecentSpaces {
     kept: Kept,
@@ -434,15 +431,9 @@ pub struct RecentSpaces {
 #[derive(Debug, Default)]
 struct State {
     recent: Vec<Entry>,
-    /// Each Space open in a window, by what the registry holds it by, in
-    /// the order they opened: what a quit records as the set to reopen.
-    open: Vec<(PathBuf, Entry)>,
     /// The outcomes of this launch's restore, kept apart from Recent's ten
     /// entries so a Space Recent does not hold is still accounted for.
     skipped: Vec<(Entry, Problem)>,
-    /// A quit has begun and recorded the set to reopen.
-    quitting: bool,
-    last_closed: Option<Entry>,
 }
 
 impl RecentSpaces {
@@ -464,30 +455,19 @@ impl RecentSpaces {
         )
     }
 
-    /// `data_source`, held by the registry as `registered`, has opened in a window
-    /// titled `title`, by any route: a quit now records it. Recent is left
-    /// as it was ([`RecentSpaces::asked_for`] records an explicit open).
-    pub fn opened(&self, data_source: DataSource, registered: PathBuf, title: &str) {
-        let mut state = lock(&self.state);
-        state
-            .skipped
-            .retain(|(held, _)| held.data_source != data_source);
-        let entry = Entry {
-            data_source,
-            title: title.to_owned(),
-        };
-        if let Some((_, held)) = state.open.iter_mut().find(|(held, _)| *held == registered) {
-            *held = entry;
-        } else {
-            state.open.push((registered, entry));
-        }
+    pub fn kept(&self) -> &Kept {
+        &self.kept
     }
 
-    /// The person explicitly asked for `data_source`, which the registry holds as
-    /// `registered`, and its window shows, new or focused: it goes first in
-    /// Recent, titled as its window opened. Recent as kept now is what changes, so a
-    /// removal another of the shell's processes kept is not undone.
-    pub fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
+    /// A successful open clears the problem from an earlier launch attempt.
+    pub fn opened(&self, data_source: &DataSource) {
+        lock(&self.state)
+            .skipped
+            .retain(|(held, _)| &held.data_source != data_source);
+    }
+
+    /// Move an explicitly opened or focused Space to the front of Recent.
+    pub fn asked_for(&self, data_source: &DataSource, title: Option<&str>) {
         let guard = self.kept.lock_recent();
         let mut state = lock(&self.state);
         if guard.is_ok()
@@ -497,13 +477,6 @@ impl RecentSpaces {
         }
         let title = title
             .map(str::to_owned)
-            .or_else(|| {
-                state
-                    .open
-                    .iter()
-                    .find(|(held, _)| held == registered)
-                    .map(|(_, entry)| entry.title.clone())
-            })
             .or_else(|| {
                 state
                     .recent
@@ -520,55 +493,6 @@ impl RecentSpaces {
             },
         );
         report(guard.and_then(|_guard| self.kept.write_recent(&state.recent)));
-    }
-
-    /// The Space the registry holds as `registered` has begun closing by its
-    /// window, or its window did not open: a quit no longer records it.
-    pub fn closing(&self, registered: &Path) {
-        lock(&self.state)
-            .open
-            .retain(|(held, _)| held != registered);
-    }
-
-    pub fn window_closed(&self, registered: &Path, last_visible: bool) {
-        let mut state = lock(&self.state);
-        let closed = state
-            .open
-            .iter()
-            .position(|(held, _)| held == registered)
-            .map(|index| state.open.remove(index).1);
-        state.last_closed = closed.filter(|_| last_visible);
-    }
-
-    pub fn start_window_closed(&self) {
-        lock(&self.state).last_closed = None;
-    }
-
-    pub fn last_window_quit(&self) {
-        self.record_quit(true);
-    }
-
-    /// An orderly quit has begun: the set to reopen becomes the Spaces open
-    /// in windows now, once, so the quit's later steps, as each window
-    /// closes, leave it as it began.
-    pub fn quit_began(&self) {
-        self.record_quit(false);
-    }
-
-    fn record_quit(&self, last_window: bool) {
-        let mut state = lock(&self.state);
-        if state.quitting {
-            return;
-        }
-        state.quitting = true;
-        // A server may already be registered for the next window when the
-        // shell reports that its last visible window closed.
-        let reopen = if last_window && let Some(closed) = state.last_closed.take() {
-            vec![closed]
-        } else {
-            state.open.iter().map(|(_, entry)| entry.clone()).collect()
-        };
-        report(self.kept.write_reopen(&reopen));
     }
 
     /// Each of `skipped` was skipped at launch, saying why.
@@ -609,14 +533,12 @@ impl RecentSpaces {
     /// Recent as the page reads it ([`recents_page`]), `open` answering for
     /// what the registry holds. Read from a copy, so neither `open` nor a
     /// look on disk holds up a window's close behind this lock.
-    pub fn page(&self, open: impl Fn(&Path) -> bool) -> Value {
+    pub fn page(&self, open: impl Fn(&DataSource) -> bool) -> Value {
         let (recent, skipped) = {
             let state = lock(&self.state);
             (state.recent.clone(), state.skipped.clone())
         };
-        recents_page(&recent, &skipped, |data_source| {
-            open(&data_source.spelling())
-        })
+        recents_page(&recent, &skipped, open)
     }
 }
 
@@ -625,7 +547,7 @@ impl RecentSpaces {
     clippy::print_stderr,
     reason = "Recent and the set to reopen, when they could not be kept, are reported on standard error"
 )]
-fn report(written: io::Result<()>) {
+pub fn report(written: io::Result<()>) {
     // The error names the shell's own data directory, never a URL.
     if let Err(error) = written {
         eprintln!("InfinityCube could not keep its recent Spaces: {error}");

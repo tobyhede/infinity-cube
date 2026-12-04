@@ -85,20 +85,12 @@ impl OpenFolderPort for TauriShell<'_> {
         start::close(self.0);
     }
 
-    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
-        self.0
-            .state::<RecentSpaces>()
-            .opened(data_source.clone(), registered.to_path_buf(), title);
+    fn opened(&self, data_source: &DataSource) {
+        self.0.state::<RecentSpaces>().opened(data_source);
     }
 
-    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
-        self.0
-            .state::<RecentSpaces>()
-            .asked_for(data_source, registered, title);
-    }
-
-    fn window_not_opened(&self, registered: &Path) {
-        self.0.state::<RecentSpaces>().closing(registered);
+    fn asked_for(&self, data_source: &DataSource, title: Option<&str>) {
+        self.0.state::<RecentSpaces>().asked_for(data_source, title);
     }
 
     fn skipped(&self, skipped: Vec<(Entry, Problem)>) {
