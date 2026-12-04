@@ -350,9 +350,11 @@ main() {
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			# grep, awk and sed, not jq: macOS ships jq only from macOS 15. The
-			# commit list, unlike a single commit, carries no file patches. This
-			# reads the first "sha", which GitHub lists first as the commit's own,
+			# grep, awk and sed, not jq, so a stock macOS can run it; the test
+			# "installs the desktop preview when the main lookup returns 200" in
+			# test/unit/install-script.test.ts runs with a jq that fails. The commit list,
+			# unlike a single commit, carries no file patches. This reads the
+			# first "sha", which GitHub lists first as the commit's own,
 			# and the first "date" after the first "committer" object, which is
 			# commit.committer. A quote inside a JSON string is escaped, so no
 			# name, email or message can pose as either key.
@@ -367,6 +369,9 @@ main() {
 					print substr(rest, RSTART, RLENGTH)
 			}' "$work/source.json" | sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
 			[ -n "$day" ] || fail "invalid desktop preview date"
+			# publish-main-preview.sh builds the same tag; the test "names the
+			# release that the installer looks for" in
+			# test/unit/publish-main-preview.test.ts holds them together.
 			short="$(printf '%.8s' "$source")"
 			preview_label="preview $day ($short)"
 			tag="main-preview-$day-$short"

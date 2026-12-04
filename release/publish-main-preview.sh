@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# install.sh builds the same tag; the test "names the release that the
+# installer looks for" in test/unit/publish-main-preview.test.ts holds them together.
 day=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y-%m-%d "$SOURCE")
 short=${SOURCE:0:8}
 tag="main-preview-$day-$short"
