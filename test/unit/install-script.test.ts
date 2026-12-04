@@ -571,6 +571,8 @@ describe('release/install.sh', () => {
           'esac',
         ].join('\n'),
       );
+      // macOS 14 and earlier ship no jq, so the lookup must not need one.
+      await executable(join(root, 'tools'), 'jq', 'echo "jq: command not found" >&2; exit 127');
 
       // Both main disk images use the same Cargo version and filename.
       const sources = status === 200 ? ['a'.repeat(40), 'b'.repeat(40)] : ['a'.repeat(40)];
@@ -591,7 +593,20 @@ describe('release/install.sh', () => {
         );
         await writeFile(
           join(root, 'selected'),
-          JSON.stringify({ sha: source, commit: { committer: { date: '2026-12-04T06:00:00Z' } } }),
+          // Shaped like GitHub's answer: the author's date, the tree's sha and
+          // the committer's account sit around the fields the installer reads.
+          JSON.stringify({
+            sha: source,
+            node_id: 'C_node',
+            commit: {
+              author: { name: 'A', email: 'a@example.com', date: '2026-11-30T23:00:00Z' },
+              committer: { name: 'C', email: 'c@example.com', date: '2026-12-04T06:00:00Z' },
+              message: 'Say "sha": "x" and "committer": {"date": "1999-01-01T00:00:00Z"}',
+              tree: { sha: 'c'.repeat(40) },
+            },
+            author: { login: 'a' },
+            committer: { login: 'c' },
+          }),
         );
         const destination = join(root, `Applications-${source}`);
         const run = install(

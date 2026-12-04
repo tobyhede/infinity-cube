@@ -345,16 +345,23 @@ main() {
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
-		need jq
 		status="$(request '=https' -H 'Accept: application/vnd.github+json' \
 			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			source="$(jq -er '.sha' "$work/source")" || fail "invalid desktop preview commit"
+			# grep and sed, not jq: macOS ships jq only from macOS 15. The commit's
+			# own sha is the answer's first, and its committer the first object
+			# named so; a quote inside a JSON string is escaped, so a commit
+			# message cannot pose as either.
+			tr -d '\r\n' < "$work/source" > "$work/source.json"
+			source="$(grep -o '"sha" *: *"[^"]*"' "$work/source.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
 			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
 			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-			day="$(jq -er '.commit.committer.date | capture("^(?<day>[0-9]{4}-[0-9]{2}-[0-9]{2})T.*Z$").day' "$work/source")" || fail "invalid desktop preview date"
+			day="$(grep -o '"committer" *: *{[^}]*}' "$work/source.json" | head -n 1 |
+				grep -o '"date" *: *"[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[^"]*Z"' | head -n 1 |
+				sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
+			[ -n "$day" ] || fail "invalid desktop preview date"
 			short="$(printf '%.8s' "$source")"
 			preview_label="preview $day ($short)"
 			tag="main-preview-$day-$short"
