@@ -18,8 +18,8 @@ export const dataSourceOf = ({ kind, location }: RecentSpace): RecentDataSource 
   location,
 });
 
-const samePlace = (recent: RecentSpace, place: RecentDataSource): boolean =>
-  recent.kind === place.kind && recent.location === place.location;
+const sameDataSource = (recent: RecentSpace, dataSource: RecentDataSource): boolean =>
+  recent.kind === dataSource.kind && recent.location === dataSource.location;
 
 /**
  * The screen after the shell answers opening a recent Space: the PostgreSQL
@@ -46,7 +46,7 @@ export const NEEDS_PASSWORD_LATER = 'This database needs its password. Try again
 
 /** A recent Space the page marked with why it did not open. */
 export interface Marked {
-  readonly place: RecentDataSource;
+  readonly dataSource: RecentDataSource;
   readonly problem: RecentProblem;
 }
 
@@ -54,24 +54,24 @@ export interface Marked {
 export const marksForReload = (marks: readonly Marked[], before: number): readonly Marked[] =>
   marks.filter((mark, index) => index >= before || mark.problem.kind === 'failed');
 
-/** `recents` with the Space at `place` marked with `problem`. */
+/** `recents` with the Space at `dataSource` marked with `problem`. */
 const marked = (
   recents: readonly RecentSpace[],
-  { place, problem }: Marked,
+  { dataSource, problem }: Marked,
 ): readonly RecentSpace[] =>
-  recents.map((recent) => (samePlace(recent, place) ? { ...recent, problem } : recent));
+  recents.map((recent) => (sameDataSource(recent, dataSource) ? { ...recent, problem } : recent));
 
 /**
- * Recent with the Space at `place` marked with `problem`, so it says why and
+ * Recent with the Space at `dataSource` marked with `problem`, so it says why and
  * offers Remove, once it has loaded.
  */
 export const withProblem = (
   loaded: Loaded,
-  place: RecentDataSource,
+  dataSource: RecentDataSource,
   problem: RecentProblem,
 ): Loaded =>
   loaded.state === 'ready'
-    ? { state: 'ready', recents: marked(loaded.recents, { place, problem }) }
+    ? { state: 'ready', recents: marked(loaded.recents, { dataSource, problem }) }
     : loaded;
 
 /** Where the page applies the shell's answer to opening a recent Space. */
@@ -99,7 +99,7 @@ const problemOf = (
 };
 
 /**
- * Apply the shell's answer to opening the recent Space at `place`: the
+ * Apply the shell's answer to opening the recent Space at `dataSource`: the
  * password form when it asks for a password and the start screen shows; the
  * entry marked gone when its folder is gone or holds no Space; the entry
  * marked with why and Try again when the page could not ask the shell or
@@ -109,7 +109,7 @@ const problemOf = (
  * it is.
  */
 export const applyOpened = (
-  place: RecentDataSource,
+  dataSource: RecentDataSource,
   opened: RecentOpened,
   outlets: OpenedOutlets,
 ): void => {
@@ -119,8 +119,8 @@ export const applyOpened = (
     outlets.setView((current) => screenAfterRecentOpen(current, opened));
     return;
   }
-  outlets.mark({ place, problem });
-  outlets.setLoaded((current) => withProblem(current, place, problem));
+  outlets.mark({ dataSource, problem });
+  outlets.setLoaded((current) => withProblem(current, dataSource, problem));
 };
 
 /**
@@ -173,7 +173,7 @@ export const recentsWithout = (
   recents: readonly RecentSpace[],
   removed: readonly RecentDataSource[],
 ): readonly RecentSpace[] =>
-  recents.filter((kept) => !removed.some((place) => samePlace(kept, place)));
+  recents.filter((kept) => !removed.some((dataSource) => sameDataSource(kept, dataSource)));
 
 /**
  * Recent as the shell answered it, without the Spaces removed and with the
@@ -191,26 +191,26 @@ export const loadedFrom = (
 });
 
 /**
- * Apply the shell's answer to removing the recent Space at `place`: once the
+ * Apply the shell's answer to removing the recent Space at `dataSource`: once the
  * shell has kept the removal, which takes effect only then (ADR 0189),
  * `remember` it, so a later answer to an earlier request leaves it out, and
  * take it out of Recent through `setLoaded`; otherwise keep it.
  */
 export const applyRemoved = (
   kept: boolean,
-  place: RecentDataSource,
-  remember: (place: RecentDataSource) => void,
+  dataSource: RecentDataSource,
+  remember: (dataSource: RecentDataSource) => void,
   setLoaded: (update: (current: Loaded) => Loaded) => void,
 ): void => {
   if (!kept) return;
-  remember(place);
-  setLoaded((current) => withoutRecent(current, place));
+  remember(dataSource);
+  setLoaded((current) => withoutRecent(current, dataSource));
 };
 
 /** Recent without the removed Space, once it has loaded. */
-export const withoutRecent = (loaded: Loaded, place: RecentDataSource): Loaded =>
+export const withoutRecent = (loaded: Loaded, dataSource: RecentDataSource): Loaded =>
   loaded.state === 'ready'
-    ? { state: 'ready', recents: recentsWithout(loaded.recents, [place]) }
+    ? { state: 'ready', recents: recentsWithout(loaded.recents, [dataSource]) }
     : loaded;
 
 /**

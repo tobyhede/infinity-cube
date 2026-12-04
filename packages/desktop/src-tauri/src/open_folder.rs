@@ -113,12 +113,12 @@ pub trait OpenFolderPort {
 
     /// Close the Start window.
     fn close_start(&self);
-    fn opened(&self, place: &DataSource, registered: &Path, title: &str);
+    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str);
 
-    /// The person explicitly asked for `place`, which the [`Registry`] holds
+    /// The person explicitly asked for `data_source`, which the [`Registry`] holds
     /// as `registered`, and its window shows, new or focused: Recent records
     /// it first ([`crate::recent::RecentSpaces::asked_for`]).
-    fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>);
+    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>);
 
     /// The window of the Space told as opening, which the [`Registry`]
     /// holds as `registered`, did not open: a quit no longer records it
@@ -465,9 +465,9 @@ pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>
         if lock(registry).is_quitting() {
             break;
         }
-        let reopened = match entry.place.gone() {
+        let reopened = match entry.data_source.gone() {
             Some(reason) => Err(Problem::Gone(reason)),
-            None => reopen_one(shell, registry, &entry.place),
+            None => reopen_one(shell, registry, &entry.data_source),
         };
         if let Err(problem) = reopened {
             skipped.push((entry.clone(), problem));
@@ -486,9 +486,9 @@ pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>
 fn reopen_one<S: OpenFolderPort>(
     shell: &S,
     registry: &Mutex<Registry<S::Server>>,
-    place: &DataSource,
+    data_source: &DataSource,
 ) -> Result<(), Problem> {
-    match open_source_window(shell, registry, place, |_| {}) {
+    match open_source_window(shell, registry, data_source, |_| {}) {
         Err(reason) if matches!(reason.why, Why::NeedsPassword(_)) => Err(Problem::NeedsPassword),
         Err(reason) if reason.tells_the_presenter() => Err(Problem::NotOpened(reason.message())),
         _ => Ok(()),

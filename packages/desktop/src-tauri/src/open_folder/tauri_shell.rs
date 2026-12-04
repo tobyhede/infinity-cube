@@ -85,16 +85,16 @@ impl OpenFolderPort for TauriShell<'_> {
         start::close(self.0);
     }
 
-    fn opened(&self, place: &DataSource, registered: &Path, title: &str) {
+    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
         self.0
             .state::<RecentSpaces>()
-            .opened(place.clone(), registered.to_path_buf(), title);
+            .opened(data_source.clone(), registered.to_path_buf(), title);
     }
 
-    fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
+    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
         self.0
             .state::<RecentSpaces>()
-            .asked_for(place, registered, title);
+            .asked_for(data_source, registered, title);
     }
 
     fn window_not_opened(&self, registered: &Path) {
@@ -204,8 +204,8 @@ pub enum RecentOpened {
 /// offered a new Space ([`super::open_recent_folder`]); a database takes its
 /// password from where PostgreSQL's clients find one, and with none the page
 /// is told to ask. Off the event loop's thread.
-pub fn open_recent(app: &AppHandle, place: &DataSource) -> RecentOpened {
-    if let DataSource::Folder(folder) = place {
+pub fn open_recent(app: &AppHandle, data_source: &DataSource) -> RecentOpened {
+    if let DataSource::Folder(folder) = data_source {
         return super::open_recent_folder(
             &TauriShell(app),
             &app.state::<Aggregates>().registry,
@@ -213,10 +213,12 @@ pub fn open_recent(app: &AppHandle, place: &DataSource) -> RecentOpened {
         )
         .map_or_else(RecentOpened::Gone, |()| RecentOpened::Answered);
     };
-    let opened = open_database(app, Origin::StartWindow, place);
+    let opened = open_database(app, Origin::StartWindow, data_source);
     match opened {
         Ok(()) => RecentOpened::Answered,
-        Err(DatabaseNotOpened::NeedsPassword(_)) => RecentOpened::NeedsPassword(place.location()),
+        Err(DatabaseNotOpened::NeedsPassword(_)) => {
+            RecentOpened::NeedsPassword(data_source.location())
+        }
         Err(DatabaseNotOpened::Refused(message)) => {
             show_error_and_wait(app, &message);
             RecentOpened::Answered

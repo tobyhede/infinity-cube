@@ -431,11 +431,12 @@ pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
 /// task that ended without answering says so in a dialog.
 #[tauri::command]
 pub async fn start_open_recent(app: AppHandle, location: String, kind: String) -> Option<Value> {
-    let place = DataSource::from_location(&kind, &location)?;
+    let data_source = DataSource::from_location(&kind, &location)?;
     let handle = app.clone();
-    let opened =
-        tauri::async_runtime::spawn_blocking(move || tauri_shell::open_recent(&handle, &place))
-            .await;
+    let opened = tauri::async_runtime::spawn_blocking(move || {
+        tauri_shell::open_recent(&handle, &data_source)
+    })
+    .await;
     match opened {
         Ok(opened) => recent_opened_page(opened),
         Err(error) => {
@@ -451,7 +452,7 @@ pub async fn start_open_recent(app: AppHandle, location: String, kind: String) -
 #[tauri::command]
 pub fn start_remove_recent(app: AppHandle, location: String, kind: String) -> bool {
     DataSource::from_location(&kind, &location)
-        .is_some_and(|place| app.state::<RecentSpaces>().remove(&place).is_ok())
+        .is_some_and(|data_source| app.state::<RecentSpaces>().remove(&data_source).is_ok())
 }
 
 /// Open SQLite File…: the platform's file chooser, as File › Open SQLite

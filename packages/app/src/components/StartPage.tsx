@@ -207,8 +207,8 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     },
   };
 
-  const openRecent = (place: RecentDataSource): void => {
-    void shell.openRecent(place).then((opened) => applyOpened(place, opened, outlets));
+  const openRecent = (dataSource: RecentDataSource): void => {
+    void shell.openRecent(dataSource).then((opened) => applyOpened(dataSource, opened, outlets));
   };
 
   // Open Folder… on a Space written and not opened: a folder gone since
@@ -221,11 +221,11 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
 
   // A removal takes effect once the shell has kept it (ADR 0189).
   const removeRecent = (recent: RecentSpace): void => {
-    const place = dataSourceOf(recent);
-    void shell.removeRecent(place).then((kept) =>
+    const dataSource = dataSourceOf(recent);
+    void shell.removeRecent(dataSource).then((kept) =>
       applyRemoved(
         kept,
-        place,
+        dataSource,
         (gone) => {
           removed.current = [...removed.current, gone];
         },

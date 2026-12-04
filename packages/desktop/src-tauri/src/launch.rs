@@ -177,11 +177,11 @@ mod tests {
         fn set() -> Vec<Entry> {
             vec![
                 Entry {
-                    place: DataSource::Folder(PathBuf::from("/a")),
+                    data_source: DataSource::Folder(PathBuf::from("/a")),
                     title: "A".to_owned(),
                 },
                 Entry {
-                    place: DataSource::SqliteFile(PathBuf::from("/b.db")),
+                    data_source: DataSource::SqliteFile(PathBuf::from("/b.db")),
                     title: "B".to_owned(),
                 },
             ]

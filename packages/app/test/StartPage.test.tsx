@@ -21,8 +21,8 @@ type Asked =
   | { readonly kind: 'create'; readonly location: string; readonly name: string }
   | { readonly kind: 'browse'; readonly location: string }
   | { readonly kind: 'open-folder' }
-  | { readonly kind: 'open-recent'; readonly place: RecentDataSource }
-  | { readonly kind: 'remove-recent'; readonly place: RecentDataSource }
+  | { readonly kind: 'open-recent'; readonly dataSource: RecentDataSource }
+  | { readonly kind: 'remove-recent'; readonly dataSource: RecentDataSource }
   | { readonly kind: 'open-sqlite-file' }
   | { readonly kind: 'connect-postgres'; readonly url: string; readonly password: string }
   | { readonly kind: 'close' };
@@ -39,7 +39,7 @@ function fakeShell(
     /** Why a database did not open; held until `finishConnect` when not given. */
     readonly connect?: (url: string, password: string) => string | null;
     /** What opening a recent Space answers; nothing when not given. */
-    readonly openRecent?: (place: RecentDataSource) => RecentOpened;
+    readonly openRecent?: (dataSource: RecentDataSource) => RecentOpened;
     /** Hold each answer to `removeRecent` until `answerRemove` gives it. */
     readonly holdRemoves?: boolean;
     /** Whether the shell keeps each removal; it does when not given. */
@@ -74,12 +74,12 @@ function fakeShell(
       });
     },
     openFolder: () => asked.push({ kind: 'open-folder' }),
-    openRecent: (place) => {
-      asked.push({ kind: 'open-recent', place });
-      return Promise.resolve(options.openRecent?.(place) ?? null);
+    openRecent: (dataSource) => {
+      asked.push({ kind: 'open-recent', dataSource });
+      return Promise.resolve(options.openRecent?.(dataSource) ?? null);
     },
-    removeRecent: (place) => {
-      asked.push({ kind: 'remove-recent', place });
+    removeRecent: (dataSource) => {
+      asked.push({ kind: 'remove-recent', dataSource });
       const kept = options.keepsRemoval ?? true;
       if (options.holdRemoves !== true) return Promise.resolve(kept);
       return new Promise((resolve) => {
@@ -175,7 +175,7 @@ describe('the Start window', () => {
     expect(asked).toEqual([
       {
         kind: 'open-recent',
-        place: { kind: 'folder', location: '/home/ada/Documents/Quarterly review' },
+        dataSource: { kind: 'folder', location: '/home/ada/Documents/Quarterly review' },
       },
     ]);
   });
@@ -195,10 +195,10 @@ describe('the Start window', () => {
 
     await waitFor(() => {
       expect(asked).toEqual([
-        { kind: 'open-recent', place: { kind: 'sqlite', location: '/home/ada/cube.db' } },
+        { kind: 'open-recent', dataSource: { kind: 'sqlite', location: '/home/ada/cube.db' } },
         {
           kind: 'open-recent',
-          place: { kind: 'postgres', location: 'postgres://ada@db/team' },
+          dataSource: { kind: 'postgres', location: 'postgres://ada@db/team' },
         },
       ]);
     });
@@ -250,7 +250,7 @@ describe('the Start window', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
 
     expect(asked).toEqual([
-      { kind: 'remove-recent', place: { kind: 'folder', location: '/home/ada/moved' } },
+      { kind: 'remove-recent', dataSource: { kind: 'folder', location: '/home/ada/moved' } },
     ]);
     await waitFor(() => {
       expect(screen.queryByText('Moved')).toBeNull();
@@ -695,7 +695,7 @@ describe('New Space', () => {
     fireEvent.click(within(notice).getByRole('button', { name: 'Open Folder…' }));
     expect(asked.at(-1)).toEqual({
       kind: 'open-recent',
-      place: { kind: 'folder', location: '/home/ada/Documents/untitled-space' },
+      dataSource: { kind: 'folder', location: '/home/ada/Documents/untitled-space' },
     });
   });
 

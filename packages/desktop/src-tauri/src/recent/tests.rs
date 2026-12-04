@@ -16,13 +16,16 @@ fn folder(path: &str) -> DataSource {
 
 fn entry(path: &str) -> Entry {
     Entry {
-        place: folder(path),
+        data_source: folder(path),
         title: path.trim_start_matches('/').to_owned(),
     }
 }
 
-fn places(recent: &[Entry]) -> Vec<DataSource> {
-    recent.iter().map(|entry| entry.place.clone()).collect()
+fn data_sources(recent: &[Entry]) -> Vec<DataSource> {
+    recent
+        .iter()
+        .map(|entry| entry.data_source.clone())
+        .collect()
 }
 
 mod given_a_space_that_opens {
@@ -32,7 +35,10 @@ mod given_a_space_that_opens {
     fn it_goes_first_in_recent() {
         let mut recent = vec![entry("/a"), entry("/b")];
         opened(&mut recent, entry("/c"));
-        assert_eq!(places(&recent), [folder("/c"), folder("/a"), folder("/b")]);
+        assert_eq!(
+            data_sources(&recent),
+            [folder("/c"), folder("/a"), folder("/b")]
+        );
     }
 
     #[test]
@@ -41,11 +47,11 @@ mod given_a_space_that_opens {
         opened(
             &mut recent,
             Entry {
-                place: folder("/b"),
+                data_source: folder("/b"),
                 title: "Renamed".to_owned(),
             },
         );
-        assert_eq!(places(&recent), [folder("/b"), folder("/a")]);
+        assert_eq!(data_sources(&recent), [folder("/b"), folder("/a")]);
         assert_eq!(recent[0].title, "Renamed");
     }
 
@@ -56,8 +62,12 @@ mod given_a_space_that_opens {
             opened(&mut recent, entry(&format!("/{index}")));
         }
         assert_eq!(recent.len(), 10, "Recent holds ten at most");
-        assert_eq!(recent[0].place, folder("/11"));
-        assert_eq!(recent[9].place, folder("/2"), "the two oldest are dropped");
+        assert_eq!(recent[0].data_source, folder("/11"));
+        assert_eq!(
+            recent[9].data_source,
+            folder("/2"),
+            "the two oldest are dropped"
+        );
     }
 }
 
@@ -68,7 +78,7 @@ mod given_remove {
     fn it_drops_that_entry_alone() {
         let mut recent = vec![entry("/a"), entry("/b"), entry("/c")];
         removed(&mut recent, &folder("/b"));
-        assert_eq!(places(&recent), [folder("/a"), folder("/c")]);
+        assert_eq!(data_sources(&recent), [folder("/a"), folder("/c")]);
     }
 }
 
@@ -81,18 +91,19 @@ mod given_the_files {
         let recent = vec![
             entry("/spaces/a"),
             Entry {
-                place: DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
+                data_source: DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
                 title: "Cube".to_owned(),
             },
             Entry {
-                place: DataSource::postgres("postgres://cube@db.example.com:5432/cube").unwrap(),
+                data_source: DataSource::postgres("postgres://cube@db.example.com:5432/cube")
+                    .unwrap(),
                 title: "Database".to_owned(),
             },
         ];
         let reopen = vec![
             entry("/spaces/a"),
             Entry {
-                place: DataSource::SqliteFile(PathBuf::from("/x.db")),
+                data_source: DataSource::SqliteFile(PathBuf::from("/x.db")),
                 title: "X".to_owned(),
             },
         ];
@@ -110,7 +121,7 @@ mod given_the_files {
         assert!(kept.read_recent().is_empty(), "a missing list is empty");
         assert!(kept.read_reopen().is_empty(), "a missing set is empty");
         kept.write_recent(&[entry("/a")]).unwrap();
-        assert_eq!(places(&kept.read_recent()), [folder("/a")]);
+        assert_eq!(data_sources(&kept.read_recent()), [folder("/a")]);
     }
 
     #[test]
@@ -157,7 +168,7 @@ mod given_the_files {
                 {"kind":"folder"}]"#,
         )
         .unwrap();
-        assert_eq!(places(&kept.read_recent()), [folder("/b")]);
+        assert_eq!(data_sources(&kept.read_recent()), [folder("/b")]);
     }
 
     #[test]
@@ -181,9 +192,9 @@ mod given_a_postgresql_database {
 
     #[test]
     fn it_is_kept_by_its_url_without_any_password() {
-        let place = DataSource::postgres(URL).unwrap();
+        let data_source = DataSource::postgres(URL).unwrap();
         assert_eq!(
-            place.location(),
+            data_source.location(),
             "postgres://cube@db.example.com:5432/cube?sslmode=require"
         );
     }
@@ -192,14 +203,14 @@ mod given_a_postgresql_database {
     fn neither_list_nor_the_page_holds_a_password_or_passphrase() {
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().to_path_buf());
-        let place = DataSource::postgres(URL).unwrap();
+        let data_source = DataSource::postgres(URL).unwrap();
         kept.write_recent(&[Entry {
-            place: place.clone(),
+            data_source: data_source.clone(),
             title: "cube".to_owned(),
         }])
         .unwrap();
         let kept_entry = Entry {
-            place: place.clone(),
+            data_source: data_source.clone(),
             title: "cube".to_owned(),
         };
         kept.write_reopen(std::slice::from_ref(&kept_entry))
@@ -233,7 +244,7 @@ mod given_a_postgresql_database {
         let read = kept.read_reopen();
         assert_eq!(read.len(), 1);
         for secret in secrets() {
-            assert!(!read[0].place.location().contains(secret));
+            assert!(!read[0].data_source.location().contains(secret));
         }
     }
 }
@@ -281,11 +292,11 @@ mod given_the_recent_spaces {
             kept.read_reopen(),
             [
                 Entry {
-                    place: folder("/a"),
+                    data_source: folder("/a"),
                     title: "/a".to_owned()
                 },
                 Entry {
-                    place: folder("/c"),
+                    data_source: folder("/c"),
                     title: "/c".to_owned()
                 },
             ]
@@ -301,7 +312,7 @@ mod given_the_recent_spaces {
         recents.closing(Path::new("/a"));
         recents.quit_began();
         assert_eq!(
-            places(&kept.read_reopen()),
+            data_sources(&kept.read_reopen()),
             [folder("/a")],
             "the quit's later steps do not record it again without the closed window"
         );
@@ -320,7 +331,7 @@ mod given_the_recent_spaces {
         }
         recents.quit_began();
         assert_eq!(
-            places(&kept.read_recent()),
+            data_sources(&kept.read_recent()),
             [folder("/c"), folder("/b"), folder("/a")]
         );
         assert!(kept.read_reopen().is_empty());
@@ -332,7 +343,10 @@ mod given_the_recent_spaces {
         kept.write_recent(&[entry("/a"), entry("/b")]).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         recents.opened(folder("/b"), PathBuf::from("/b"), "B");
-        assert_eq!(places(&kept.read_recent()), [folder("/a"), folder("/b")]);
+        assert_eq!(
+            data_sources(&kept.read_recent()),
+            [folder("/a"), folder("/b")]
+        );
         assert_eq!(
             recents.page(|_| false)[0]["location"],
             "/a",
@@ -348,7 +362,7 @@ mod given_the_recent_spaces {
         recents.opened(folder("/b"), PathBuf::from("/b"), "Bee");
         recents.asked_for(&folder("/b"), Path::new("/b"), None);
         let recent = kept.read_recent();
-        assert_eq!(places(&recent), [folder("/b"), folder("/a")]);
+        assert_eq!(data_sources(&recent), [folder("/b"), folder("/a")]);
         assert_eq!(recent[0].title, "Bee");
     }
 
@@ -358,7 +372,7 @@ mod given_the_recent_spaces {
         let directory = tempfile::tempdir().unwrap();
         let present = DataSource::Folder(directory.path().to_path_buf());
         let present_entry = Entry {
-            place: present.clone(),
+            data_source: present.clone(),
             title: "P".to_owned(),
         };
         kept.write_recent(std::slice::from_ref(&present_entry))
@@ -388,7 +402,7 @@ mod given_the_recent_spaces {
         kept.write_recent(&recent).unwrap();
         let (recents, _reopen) = RecentSpaces::load(kept);
         let database = Entry {
-            place: DataSource::postgres("postgres://cube@db.example.com/cube").unwrap(),
+            data_source: DataSource::postgres("postgres://cube@db.example.com/cube").unwrap(),
             title: "Cube".to_owned(),
         };
         recents.skipped(vec![(database, Problem::NeedsPassword)]);
@@ -413,7 +427,7 @@ mod given_the_recent_spaces {
         recents.opened(required.clone(), registered.clone(), "cube");
         recents.asked_for(&required, &registered, None);
         recents.asked_for(&disabled, &registered, None);
-        assert_eq!(places(&kept.read_recent()), [disabled]);
+        assert_eq!(data_sources(&kept.read_recent()), [disabled]);
     }
 
     #[test]
@@ -439,20 +453,20 @@ mod given_the_page {
         std::fs::write(&file, "").unwrap();
         let recent = vec![
             Entry {
-                place: DataSource::Folder(space.clone()),
+                data_source: DataSource::Folder(space.clone()),
                 title: "Space".to_owned(),
             },
             Entry {
-                place: DataSource::SqliteFile(file.clone()),
+                data_source: DataSource::SqliteFile(file.clone()),
                 title: "Cube".to_owned(),
             },
             Entry {
-                place: DataSource::postgres("postgres://cube@db/cube").unwrap(),
+                data_source: DataSource::postgres("postgres://cube@db/cube").unwrap(),
                 title: "Database".to_owned(),
             },
         ];
         assert_eq!(
-            recents_page(&recent, &[], |place| *place
+            recents_page(&recent, &[], |data_source| *data_source
                 == DataSource::Folder(space.clone())),
             json!([
                 { "kind": "folder", "title": "Space", "location": space.display().to_string(), "open": true },
@@ -466,7 +480,7 @@ mod given_the_page {
     fn refreshing_recent_recognizes_an_existing_folder_holding_no_space() {
         let dir = tempfile::tempdir().unwrap();
         let row = Entry {
-            place: DataSource::folder(dir.path()),
+            data_source: DataSource::folder(dir.path()),
             title: "Deck".to_owned(),
         };
         assert_eq!(
@@ -480,7 +494,7 @@ mod given_the_page {
         let recent = vec![
             entry("/no/such/space"),
             Entry {
-                place: DataSource::SqliteFile(PathBuf::from("/no/such/cube.db")),
+                data_source: DataSource::SqliteFile(PathBuf::from("/no/such/cube.db")),
                 title: "Cube".to_owned(),
             },
         ];
@@ -500,11 +514,11 @@ mod given_the_page {
         let directory = tempfile::tempdir().unwrap();
         let recent = vec![
             Entry {
-                place: DataSource::Folder(directory.path().to_path_buf()),
+                data_source: DataSource::Folder(directory.path().to_path_buf()),
                 title: "Space".to_owned(),
             },
             Entry {
-                place: DataSource::postgres("postgres://cube@db/cube").unwrap(),
+                data_source: DataSource::postgres("postgres://cube@db/cube").unwrap(),
                 title: "Database".to_owned(),
             },
         ];
@@ -586,14 +600,20 @@ mod given_a_path_that_is_not_utf_8 {
         let directory = tempfile::tempdir().unwrap();
         let kept = Kept::new(directory.path().to_path_buf());
         let path = PathBuf::from(OsStr::from_bytes(b"/spaces/caf\xe9"));
-        let place = DataSource::Folder(path.clone());
-        assert_eq!(DataSource::from_file(&place.to_file()), Some(place.clone()));
+        let data_source = DataSource::Folder(path.clone());
+        assert_eq!(
+            DataSource::from_file(&data_source.to_file()),
+            Some(data_source.clone())
+        );
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
-        recents.opened(place.clone(), path.clone(), "Cafe");
-        recents.asked_for(&place, &path, None);
+        recents.opened(data_source.clone(), path.clone(), "Cafe");
+        recents.asked_for(&data_source, &path, None);
         recents.quit_began();
-        assert_eq!(places(&kept.read_recent()), std::slice::from_ref(&place));
-        assert_eq!(places(&kept.read_reopen()), [place]);
+        assert_eq!(
+            data_sources(&kept.read_recent()),
+            std::slice::from_ref(&data_source)
+        );
+        assert_eq!(data_sources(&kept.read_reopen()), [data_source]);
     }
 }
 
@@ -610,7 +630,10 @@ mod given_another_write {
         std::fs::create_dir(directory.path().join(format!("{RECENT_FILE}.partial"))).unwrap();
         kept.write_recent(&[entry("/a")]).unwrap();
         kept.write_recent(&[entry("/b"), entry("/a")]).unwrap();
-        assert_eq!(places(&kept.read_recent()), [folder("/b"), folder("/a")]);
+        assert_eq!(
+            data_sources(&kept.read_recent()),
+            [folder("/b"), folder("/a")]
+        );
         let left: Vec<_> = std::fs::read_dir(directory.path())
             .unwrap()
             .map(|file| file.unwrap().file_name())
@@ -642,7 +665,7 @@ mod given_two_processes {
         first.remove(&folder("/x")).unwrap();
         second.opened(folder("/y"), PathBuf::from("/y"), "y");
         second.asked_for(&folder("/y"), Path::new("/y"), None);
-        assert_eq!(places(&kept.read_recent()), [folder("/y")]);
+        assert_eq!(data_sources(&kept.read_recent()), [folder("/y")]);
     }
 
     #[test]
@@ -654,7 +677,7 @@ mod given_two_processes {
         first.opened(folder("/y"), PathBuf::from("/y"), "y");
         first.asked_for(&folder("/y"), Path::new("/y"), None);
         second.remove(&folder("/x")).unwrap();
-        assert_eq!(places(&kept.read_recent()), [folder("/y")]);
+        assert_eq!(data_sources(&kept.read_recent()), [folder("/y")]);
     }
 }
 

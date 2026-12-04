@@ -74,7 +74,7 @@ impl DataSource {
         }
     }
 
-    /// The place of `kind` at `location`, as the page or a file names it; a
+    /// The Data source of `kind` at `location`, as the page or a file names it; a
     /// PostgreSQL URL is kept without its password. `None` for a kind it
     /// does not know, or a URL that names no database.
     #[must_use]
@@ -165,20 +165,20 @@ fn is_gone(path: &Path, is_kind: fn(&std::fs::Metadata) -> bool) -> bool {
 /// A Space in Recent: where it is, and the Title its window opened with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    pub place: DataSource,
+    pub data_source: DataSource,
     pub title: String,
 }
 
 impl Entry {
     fn to_file(&self) -> Value {
-        let mut value = self.place.to_file();
+        let mut value = self.data_source.to_file();
         value["title"] = Value::String(self.title.clone());
         value
     }
 
     fn from_file(value: &Value) -> Option<Self> {
         Some(Self {
-            place: DataSource::from_file(value)?,
+            data_source: DataSource::from_file(value)?,
             title: value["title"].as_str()?.to_owned(),
         })
     }
@@ -186,11 +186,11 @@ impl Entry {
     /// An entry of the set to reopen, its Title, when missing, made from
     /// where it is ([`DataSource::untitled`]).
     fn from_set_file(value: &Value) -> Option<Self> {
-        let place = DataSource::from_file(value)?;
+        let data_source = DataSource::from_file(value)?;
         let title = value["title"]
             .as_str()
-            .map_or_else(|| place.untitled(), str::to_owned);
-        Some(Self { place, title })
+            .map_or_else(|| data_source.untitled(), str::to_owned);
+        Some(Self { data_source, title })
     }
 }
 
@@ -229,14 +229,14 @@ impl Problem {
 /// `entry` has opened: it goes first in `recent`, once, which keeps
 /// [`MOST`]. An entry for the same Space by another URL gives way to it.
 pub fn opened(recent: &mut Vec<Entry>, entry: Entry) {
-    recent.retain(|kept| kept.place != entry.place);
+    recent.retain(|kept| kept.data_source != entry.data_source);
     recent.insert(0, entry);
     recent.truncate(MOST);
 }
 
-/// Remove `place` from `recent`.
-pub fn removed(recent: &mut Vec<Entry>, place: &DataSource) {
-    recent.retain(|kept| &kept.place != place);
+/// Remove `data_source` from `recent`.
+pub fn removed(recent: &mut Vec<Entry>, data_source: &DataSource) {
+    recent.retain(|kept| &kept.data_source != data_source);
 }
 
 /// Recent as the Start window's page reads it, most recent first: each
@@ -251,15 +251,16 @@ pub fn recents_page(
 ) -> Value {
     let listed = recent.iter().map(|entry| {
         let mut page = entry_page(entry);
-        if open(&entry.place) {
+        if open(&entry.data_source) {
             page["open"] = Value::Bool(true);
-        } else if let Some(reason) = entry.place.gone() {
+        } else if let Some(reason) = entry.data_source.gone() {
             page["problem"] = json!({ "kind": "gone", "reason": reason });
-        } else if let Some((_, problem)) =
-            skipped.iter().find(|(held, _)| held.place == entry.place)
+        } else if let Some((_, problem)) = skipped
+            .iter()
+            .find(|(held, _)| held.data_source == entry.data_source)
         {
             page["problem"] = problem_page(problem);
-        } else if let DataSource::Folder(path) = &entry.place
+        } else if let DataSource::Folder(path) = &entry.data_source
             && crate::new_space_folder::is_free(&crate::new_space_folder::FolderListing, path)
                 .unwrap_or(false)
         {
@@ -270,7 +271,10 @@ pub fn recents_page(
     let outside = skipped
         .iter()
         .filter(|(held, _)| {
-            !open(&held.place) && !recent.iter().any(|entry| entry.place == held.place)
+            !open(&held.data_source)
+                && !recent
+                    .iter()
+                    .any(|entry| entry.data_source == held.data_source)
         })
         .map(|(held, problem)| {
             let mut page = entry_page(held);
@@ -282,9 +286,9 @@ pub fn recents_page(
 
 fn entry_page(entry: &Entry) -> Value {
     json!({
-        "kind": entry.place.kind(),
+        "kind": entry.data_source.kind(),
         "title": entry.title,
-        "location": entry.place.location(),
+        "location": entry.data_source.location(),
     })
 }
 
@@ -454,14 +458,16 @@ impl RecentSpaces {
         )
     }
 
-    /// `place`, held by the registry as `registered`, has opened in a window
+    /// `data_source`, held by the registry as `registered`, has opened in a window
     /// titled `title`, by any route: a quit now records it. Recent is left
     /// as it was ([`RecentSpaces::asked_for`] records an explicit open).
-    pub fn opened(&self, place: DataSource, registered: PathBuf, title: &str) {
+    pub fn opened(&self, data_source: DataSource, registered: PathBuf, title: &str) {
         let mut state = lock(&self.state);
-        state.skipped.retain(|(held, _)| held.place != place);
+        state
+            .skipped
+            .retain(|(held, _)| held.data_source != data_source);
         let entry = Entry {
-            place,
+            data_source,
             title: title.to_owned(),
         };
         if let Some((_, held)) = state.open.iter_mut().find(|(held, _)| *held == registered) {
@@ -471,11 +477,11 @@ impl RecentSpaces {
         }
     }
 
-    /// The person explicitly asked for `place`, which the registry holds as
+    /// The person explicitly asked for `data_source`, which the registry holds as
     /// `registered`, and its window shows, new or focused: it goes first in
     /// Recent, titled as its window opened. Recent as kept now is what changes, so a
     /// removal another of the shell's processes kept is not undone.
-    pub fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
+    pub fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
         let guard = self.kept.lock_recent();
         let mut state = lock(&self.state);
         if guard.is_ok()
@@ -496,14 +502,14 @@ impl RecentSpaces {
                 state
                     .recent
                     .iter()
-                    .find(|entry| &entry.place == place)
+                    .find(|entry| &entry.data_source == data_source)
                     .map(|entry| entry.title.clone())
             })
-            .unwrap_or_else(|| place.untitled());
+            .unwrap_or_else(|| data_source.untitled());
         opened(
             &mut state.recent,
             Entry {
-                place: place.clone(),
+                data_source: data_source.clone(),
                 title,
             },
         );
@@ -564,7 +570,7 @@ impl RecentSpaces {
         lock(&self.state).skipped.extend(skipped);
     }
 
-    /// Remove `place` from Recent, and what this launch said of it, once
+    /// Remove `data_source` from Recent, and what this launch said of it, once
     /// Recent without it is kept; the set to reopen is left as it was.
     /// Recent as kept now is what changes, so a Space another of the shell's
     /// processes added is not dropped.
@@ -573,7 +579,7 @@ impl RecentSpaces {
     ///
     /// Recent could not be written, or there is no data directory to write
     /// it in, so nothing is removed.
-    pub fn remove(&self, place: &DataSource) -> io::Result<()> {
+    pub fn remove(&self, data_source: &DataSource) -> io::Result<()> {
         if self.kept.directory.is_none() {
             return Err(io::Error::other(
                 "there is no data directory to keep Recent in",
@@ -585,10 +591,12 @@ impl RecentSpaces {
             .kept
             .reread_recent()
             .unwrap_or_else(|| state.recent.clone());
-        removed(&mut recent, place);
+        removed(&mut recent, data_source);
         self.kept.write_recent(&recent)?;
         state.recent = recent;
-        state.skipped.retain(|(held, _)| &held.place != place);
+        state
+            .skipped
+            .retain(|(held, _)| &held.data_source != data_source);
         Ok(())
     }
 
@@ -600,7 +608,9 @@ impl RecentSpaces {
             let state = lock(&self.state);
             (state.recent.clone(), state.skipped.clone())
         };
-        recents_page(&recent, &skipped, |place| open(&place.spelling()))
+        recents_page(&recent, &skipped, |data_source| {
+            open(&data_source.spelling())
+        })
     }
 }
 

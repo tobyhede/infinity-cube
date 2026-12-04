@@ -217,19 +217,21 @@ impl OpenFolderPort for Fake<'_> {
         self.record(Call::CloseStart);
     }
 
-    fn opened(&self, place: &DataSource, registered: &Path, title: &str) {
-        self.opened
-            .borrow_mut()
-            .push((place.clone(), registered.to_path_buf(), title.to_owned()));
+    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
+        self.opened.borrow_mut().push((
+            data_source.clone(),
+            registered.to_path_buf(),
+            title.to_owned(),
+        ));
         if let Some(recents) = self.recents {
-            recents.opened(place.clone(), registered.to_path_buf(), title);
+            recents.opened(data_source.clone(), registered.to_path_buf(), title);
         }
     }
 
-    fn asked_for(&self, place: &DataSource, registered: &Path, title: Option<&str>) {
-        self.asked_for.borrow_mut().push(place.clone());
+    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
+        self.asked_for.borrow_mut().push(data_source.clone());
         if let Some(recents) = self.recents {
-            recents.asked_for(place, registered, title);
+            recents.asked_for(data_source, registered, title);
         }
     }
 
@@ -1052,7 +1054,7 @@ mod given_a_space_that_opens_recent_records_it {
         recents.last_window_quit();
         let restored = kept.read_reopen();
         assert_eq!(restored.len(), 1);
-        assert_eq!(restored[0].place, DataSource::Folder(rust));
+        assert_eq!(restored[0].data_source, DataSource::Folder(rust));
     }
 
     #[test]
@@ -1166,21 +1168,21 @@ mod given_a_database_that_needs_a_password {
 mod given_a_launch_that_reopens {
     use super::*;
 
-    /// The set's entry for `place`, titled as a quit kept it.
-    fn kept(place: &DataSource) -> Entry {
+    /// The set's entry for `data_source`, titled as a quit kept it.
+    fn kept(data_source: &DataSource) -> Entry {
         Entry {
-            place: place.clone(),
+            data_source: data_source.clone(),
             title: "Kept".to_owned(),
         }
     }
 
-    /// Reopen `places`, answering what the shell was told was skipped.
+    /// Reopen `data_sources`, answering what the shell was told was skipped.
     fn reopened(
         shell: &Fake<'_>,
         registry: &Mutex<Registry<Server>>,
-        places: &[DataSource],
+        data_sources: &[DataSource],
     ) -> Vec<(Entry, Problem)> {
-        let set: Vec<Entry> = places.iter().map(kept).collect();
+        let set: Vec<Entry> = data_sources.iter().map(kept).collect();
         reopen(shell, registry, &set);
         shell.skipped.borrow().clone()
     }

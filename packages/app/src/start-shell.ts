@@ -109,12 +109,12 @@ export interface StartShell {
    * no Space, `{ of: 'failed' }` when the shell refused the invoke or its
    * answer could not be read, or nothing.
    */
-  openRecent(place: RecentDataSource): Promise<RecentOpened>;
+  openRecent(dataSource: RecentDataSource): Promise<RecentOpened>;
   /**
    * Remove a recent Space from Recent, answering whether the shell kept the
    * removal, which takes effect only then (ADR 0189).
    */
-  removeRecent(place: RecentDataSource): Promise<boolean>;
+  removeRecent(dataSource: RecentDataSource): Promise<boolean>;
   /** Open SQLite File…: the platform's file chooser (ADR 0181). */
   openSqliteFile(): void;
   /**

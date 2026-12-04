@@ -59,11 +59,11 @@ const page = (shown: StartScreen, loaded: Loaded) => {
 describe('the Start window’s decisions about Recent', () => {
   it('keeps a password request through a later reload and takes newer folder marks', () => {
     const password = {
-      place: dataSourceOf(database),
+      dataSource: dataSourceOf(database),
       problem: { kind: 'failed', reason: NEEDS_PASSWORD_LATER },
     } as const;
     const missing = {
-      place: dataSourceOf(folder),
+      dataSource: dataSourceOf(folder),
       problem: { kind: 'gone', reason: 'Folder moved' },
     } as const;
     expect(marksForReload([password, missing, missing], 2)).toEqual([password, missing]);
@@ -163,7 +163,7 @@ describe('the Start window’s decisions about Recent', () => {
     const problem = { kind: 'failed', reason: NEEDS_PASSWORD_LATER } as const;
     expect(state.screen).toBe(newSpace);
     expect(state.loaded).toEqual({ state: 'ready', recents: [{ ...database, problem }, folder] });
-    expect(state.marks).toEqual([{ place: dataSourceOf(database), problem }]);
+    expect(state.marks).toEqual([{ dataSource: dataSourceOf(database), problem }]);
   });
 
   it('marks a recent folder the shell found gone with why, offering Remove', () => {
@@ -179,7 +179,7 @@ describe('the Start window’s decisions about Recent', () => {
     const problem = { kind: 'gone', reason: 'This folder holds no Space.' } as const;
     expect(state.screen).toBe(start);
     expect(state.loaded).toEqual({ state: 'ready', recents: [{ ...folder, problem }, sqlite] });
-    expect(state.marks).toEqual([{ place: dataSourceOf(folder), problem }]);
+    expect(state.marks).toEqual([{ dataSource: dataSourceOf(folder), problem }]);
   });
 
   it('marks a recent Space the page could not ask the shell to open with why, offering Try again', () => {
@@ -192,7 +192,7 @@ describe('the Start window’s decisions about Recent', () => {
     const problem = { kind: 'failed', reason } as const;
     expect(state.screen).toBe(start);
     expect(state.loaded).toEqual({ state: 'ready', recents: [folder, { ...sqlite, problem }] });
-    expect(state.marks).toEqual([{ place: dataSourceOf(sqlite), problem }]);
+    expect(state.marks).toEqual([{ dataSource: dataSourceOf(sqlite), problem }]);
   });
 
   it('changes nothing for a Space written and not opened that Open Folder… then opened', () => {
@@ -230,13 +230,13 @@ describe('the Start window’s decisions about Recent', () => {
       loadedFrom(
         [folder, sqlite, database],
         [dataSourceOf(database)],
-        [{ place: dataSourceOf(folder), problem: gone }],
+        [{ dataSource: dataSourceOf(folder), problem: gone }],
       ),
     ).toEqual({ state: 'ready', recents: [{ ...folder, problem: gone }, sqlite] });
     expect(loadedFrom([folder], [], [])).toEqual({ state: 'ready', recents: [folder] });
   });
 
-  it('removes only the Space of that kind at that place', () => {
+  it('removes only the Space of that kind at that location', () => {
     const loaded: Loaded = { state: 'ready', recents: [folder, sqlite, database] };
 
     expect(withoutRecent(loaded, dataSourceOf(folder))).toEqual({
@@ -245,7 +245,7 @@ describe('the Start window’s decisions about Recent', () => {
     });
   });
 
-  it('leaves out of the shell’s recent Spaces each place removed while it answered', () => {
+  it('leaves out of the shell’s recent Spaces each Data source removed while it answered', () => {
     expect(
       recentsWithout([folder, sqlite, database], [dataSourceOf(folder), dataSourceOf(database)]),
     ).toEqual([sqlite]);
@@ -259,7 +259,7 @@ describe('the Start window’s decisions about Recent', () => {
     applyRemoved(
       true,
       dataSourceOf(folder),
-      (place) => remembered.push(place),
+      (dataSource) => remembered.push(dataSource),
       (update) => {
         loaded = update(loaded);
       },
