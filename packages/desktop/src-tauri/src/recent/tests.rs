@@ -314,11 +314,17 @@ mod given_a_desktop_quit {
 
         fn open(&mut self, path: &str) -> String {
             let label = self.reserve(path);
-            self.registry.opened(&label, ()).unwrap();
+            self.finish_start(&label, path);
+            label
+        }
+
+        /// The start reserved as `label` for `path` finishes: its server is
+        /// registered, before its window shows.
+        fn finish_start(&mut self, label: &str, path: &str) {
+            self.registry.opened(label, ()).unwrap();
             let entry = entry(path);
             self.recent
                 .opened(entry.data_source, path.into(), &entry.title);
-            label
         }
 
         fn close(&mut self, platform: Platform, label: &str, path: &str, visible: &[&str]) {
@@ -333,36 +339,43 @@ mod given_a_desktop_quit {
             self.registry.closed(label);
         }
 
-        fn close_while_another_starts(&mut self) {
+        /// Close `/closed`, the last visible window, while `/starting` is
+        /// still starting; returns the label reserved for `/starting`.
+        fn close_while_another_starts(&mut self) -> String {
             let closing = self.open("/closed");
-            self.reserve("/starting");
+            let starting = self.reserve("/starting");
             self.close(Platform::Other, &closing, "/closed", &[&closing]);
             assert_eq!(
                 self.kept.read_reopen(),
                 [entry("/previous")],
                 "the pending start postpones quit"
             );
+            starting
         }
     }
 
     #[test]
-    fn the_last_visible_close_on_linux_and_windows_keeps_the_closing_space_in_opening_order() {
+    fn the_last_visible_close_on_linux_and_windows_keeps_the_closing_space() {
         let mut windows = Windows::new();
-        windows.open("/z");
-        let closing = windows.open("/middle");
-        windows.open("/a");
-        windows.close(Platform::Other, &closing, "/middle", &[&closing]);
+        let z = windows.open("/z");
+        let middle = windows.open("/middle");
+        let a = windows.open("/a");
+        windows.close(Platform::Other, &z, "/z", &[&z, &middle, &a]);
+        windows.close(Platform::Other, &a, "/a", &[&middle, &a]);
         assert_eq!(
             windows.kept.read_reopen(),
-            [entry("/z"), entry("/middle"), entry("/a")]
+            [entry("/previous")],
+            "a close with another window visible begins no quit"
         );
+        windows.close(Platform::Other, &middle, "/middle", &[&middle]);
+        assert_eq!(windows.kept.read_reopen(), [entry("/middle")]);
     }
 
     #[test]
     fn the_last_window_quit_keeps_only_the_remembered_window() {
         let mut windows = Windows::new();
-        windows.close_while_another_starts();
-        windows.open("/other");
+        let starting = windows.close_while_another_starts();
+        windows.finish_start(&starting, "/starting");
         windows.recent.last_window_quit();
         assert_eq!(windows.kept.read_reopen(), [entry("/closed")]);
         windows.recent.quit_began();
