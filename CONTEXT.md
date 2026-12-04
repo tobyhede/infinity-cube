@@ -33,7 +33,11 @@ _Avoid_: home window, launcher, welcome window.
 
 **Recent**:
 The Start window’s list of Spaces the person explicitly opened, most recent first.
-_Avoid_: recent files, history, the set to reopen.
+_Avoid_: recent files, history; Set to reopen (the open windows at the last quit, a separate term).
+
+**Marked in Recent**:
+A Recent entry the shell keeps after it failed to open, because its folder is missing or empty, its SQLite file is missing, or its database cannot be reached or refuses the connection. It shows why, with Try again and Remove.
+_Avoid_: broken entry, stale entry.
 
 **Set to reopen**:
 The Data sources of the Space windows open when the last quit began.
