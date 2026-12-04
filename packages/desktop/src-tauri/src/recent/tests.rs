@@ -467,7 +467,7 @@ mod given_the_recent_spaces {
         let (_directory, kept) = kept();
         let (recents, _reopen) = RecentSpaces::load(kept);
         asked_for(&recents, "/a");
-        let page = recents.page(|registered| registered == Path::new("/a"));
+        let page = recents.page(|source| source == &folder("/a"));
         assert_eq!(page[0]["open"], true);
     }
 }

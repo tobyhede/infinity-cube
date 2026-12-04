@@ -303,12 +303,12 @@ impl<S> Registry<S> {
         self.quitting
     }
 
-    /// Whether `directory` is open in a window: served, neither starting nor
+    /// Whether `source` is open in a window: served, neither starting nor
     /// closing.
     #[must_use]
-    pub fn is_open(&self, directory: &std::path::Path) -> bool {
+    pub fn is_open(&self, source: &DataSource) -> bool {
         self.aggregates.values().any(|aggregate| {
-            aggregate.source.spelling() == directory && matches!(aggregate.state, State::Open(_))
+            &aggregate.source == source && matches!(aggregate.state, State::Open(_))
         })
     }
 
@@ -446,12 +446,12 @@ mod tests {
         #[test]
         fn it_is_open_and_one_starting_closing_or_never_asked_for_is_not() {
             let (mut registry, label) = open("/spaces/rust", "first");
-            assert!(registry.is_open(Path::new("/spaces/rust")));
-            assert!(!registry.is_open(Path::new("/spaces/go")));
+            assert!(registry.is_open(&folder("/spaces/rust")));
+            assert!(!registry.is_open(&folder("/spaces/go")));
             let _starting = registry.reserve(&DataSource::folder(Path::new("/spaces/go")));
-            assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
+            assert!(!registry.is_open(&folder("/spaces/go")), "still starting");
             let _close = registry.begin_close(&label);
-            assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
+            assert!(!registry.is_open(&folder("/spaces/rust")), "closing");
         }
 
         #[test]
