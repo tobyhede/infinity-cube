@@ -80,7 +80,13 @@ export type NewSpaceDefaults = z.infer<typeof newSpaceDefaultsSchema>;
 export type RecentSpace = z.infer<typeof recentSpaceSchema>;
 /** What names a recent Space to the shell: its kind and where it is. */
 export type RecentDataSource = Pick<RecentSpace, 'kind' | 'location'>;
-export type RecentOpened = z.infer<typeof recentOpenedSchema>;
+/**
+ * What the page holds of opening a recent Space: the shell's answer, or that
+ * the page could not ask it or read its answer, saying why, which the shell
+ * never answers itself.
+ */
+export type RecentOpened =
+  z.infer<typeof recentOpenedSchema> | { readonly of: 'failed'; readonly reason: string };
 export type StartWindowView = z.infer<typeof startWindowViewSchema>;
 export type NotCreated = z.infer<typeof notCreatedSchema>;
 
@@ -100,7 +106,8 @@ export interface StartShell {
    * Open a recent Space, or the folder of a new Space that did not open,
    * answering `{ of: 'needs-password' }` for a database whose password the
    * shell did not find, `{ of: 'gone' }` for a folder that is gone or holds
-   * no Space, or nothing.
+   * no Space, `{ of: 'failed' }` when the shell refused the invoke or its
+   * answer could not be read, or nothing.
    */
   openRecent(place: RecentDataSource): Promise<RecentOpened>;
   /**
@@ -162,11 +169,12 @@ export function tauriStartShell(tauri: TauriInvoke): StartShell {
         return recentOpenedSchema.parse(
           await tauri.invoke('start_open_recent', { location, kind }),
         );
-      } catch {
+      } catch (error) {
         // An invoke the shell refused, or an answer the schema does not
-        // read: either way the page treats it as opening nothing, as it
-        // has nowhere to show it, as for the commands above.
-        return null;
+        // read: either way the Space did not open, and the page says why
+        // beside its entry (ADR 0171).
+        const detail = error instanceof Error ? error.message : String(error);
+        return { of: 'failed', reason: `The Space did not open: ${detail}` };
       }
     },
     removeRecent: async ({ kind, location }) => {

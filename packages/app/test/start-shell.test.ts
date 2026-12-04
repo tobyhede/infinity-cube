@@ -153,12 +153,25 @@ describe('the Start window’s shell over invoke', () => {
     );
   });
 
-  it('answers a recent Space the shell refused to open as nothing', async () => {
+  it('answers a recent Space the shell refused to open as not opened, saying why', async () => {
     const { shell } = invoking({
       start_open_recent: () => Promise.reject(new Error('command start_open_recent not allowed')),
     });
 
-    expect(await shell.openRecent({ kind: 'folder', location: '/home/ada/deck' })).toBeNull();
+    expect(await shell.openRecent({ kind: 'folder', location: '/home/ada/deck' })).toEqual({
+      of: 'failed',
+      reason: 'The Space did not open: command start_open_recent not allowed',
+    });
+  });
+
+  it('answers an answer to opening a recent Space it cannot read as not opened', async () => {
+    const { shell } = invoking({
+      start_open_recent: () => Promise.resolve({ of: 'opened-somehow' }),
+    });
+
+    expect(await shell.openRecent({ kind: 'folder', location: '/home/ada/deck' })).toMatchObject({
+      of: 'failed',
+    });
   });
 
   it('asks the shell to remove a recent Space by its kind and location, answering whether it kept the removal', async () => {

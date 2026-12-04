@@ -196,7 +196,10 @@ describe('the Start window', () => {
     await waitFor(() => {
       expect(asked).toEqual([
         { kind: 'open-recent', place: { kind: 'sqlite', location: '/home/ada/cube.db' } },
-        { kind: 'open-recent', place: { kind: 'postgres', location: 'postgres://ada@db/team' } },
+        {
+          kind: 'open-recent',
+          place: { kind: 'postgres', location: 'postgres://ada@db/team' },
+        },
       ]);
     });
   });
@@ -354,6 +357,20 @@ describe('the Start window', () => {
 
     expect(await screen.findByText('Kept')).toBeTruthy();
     expect(screen.queryByText('Moved')).toBeNull();
+  });
+
+  it('shows why a recent Space the page could not ask the shell to open did not open, with Try again', async () => {
+    const reason = 'The Space did not open: command start_open_recent not allowed';
+    const { shell } = fakeShell({
+      recents: [{ kind: 'sqlite', title: 'Field notes', location: '/home/ada/notes.db' }],
+      openRecent: () => ({ of: 'failed', reason }),
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Field notes/u }));
+
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Try again/u })).toBeTruthy();
   });
 
   it('names Try again and Remove for an entry that did not open by their visible text', async () => {

@@ -94,13 +94,16 @@ const problemOf = (
   opened: NonNullable<RecentOpened>,
 ): RecentProblem | null => {
   if (opened.of === 'gone') return { kind: 'gone', reason: opened.reason };
+  if (opened.of === 'failed') return { kind: 'failed', reason: opened.reason };
   return screen.screen === 'start' ? null : { kind: 'failed', reason: NEEDS_PASSWORD_LATER };
 };
 
 /**
  * Apply the shell's answer to opening the recent Space at `place`: the
  * password form when it asks for a password and the start screen shows; the
- * entry marked gone when its folder is gone or holds no Space; or, when it
+ * entry marked gone when its folder is gone or holds no Space; the entry
+ * marked with why and Try again when the page could not ask the shell or
+ * read its answer; or, when it
  * asks for a password after the person moved on, the entry marked with Try
  * again, so the answer is not lost. A Space that opened leaves the page as
  * it is.

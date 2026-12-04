@@ -182,6 +182,19 @@ describe('the Start window’s decisions about Recent', () => {
     expect(state.marks).toEqual([{ place: dataSourceOf(folder), problem }]);
   });
 
+  it('marks a recent Space the page could not ask the shell to open with why, offering Try again', () => {
+    const start: StartScreen = { screen: 'start' };
+    const { state, outlets } = page(start, { state: 'ready', recents: [folder, sqlite] });
+    const reason = 'The Space did not open: command start_open_recent not allowed';
+
+    applyOpened(dataSourceOf(sqlite), { of: 'failed', reason }, outlets);
+
+    const problem = { kind: 'failed', reason } as const;
+    expect(state.screen).toBe(start);
+    expect(state.loaded).toEqual({ state: 'ready', recents: [folder, { ...sqlite, problem }] });
+    expect(state.marks).toEqual([{ place: dataSourceOf(sqlite), problem }]);
+  });
+
   it('changes nothing for a Space written and not opened that Open Folder… then opened', () => {
     const start: StartScreen = { screen: 'start' };
     const loaded: Loaded = { state: 'ready', recents: [folder] };
