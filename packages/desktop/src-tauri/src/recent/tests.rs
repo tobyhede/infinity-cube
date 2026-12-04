@@ -278,6 +278,141 @@ mod given_a_postgresql_database {
     }
 }
 
+mod given_a_desktop_quit {
+    use super::*;
+    use crate::aggregates::{Registry, Reserved};
+    use crate::launch::record_close;
+    use crate::menu::Platform;
+
+    struct Windows {
+        registry: Registry<()>,
+        recent: RecentSpaces,
+        kept: Kept,
+        _directory: tempfile::TempDir,
+    }
+
+    impl Windows {
+        fn new() -> Self {
+            let directory = tempfile::tempdir().unwrap();
+            let kept = Kept::new(directory.path().to_owned());
+            kept.write_reopen(&[entry("/previous")]).unwrap();
+            let (recent, _) = RecentSpaces::load(kept.clone());
+            Self {
+                registry: Registry::default(),
+                recent,
+                kept,
+                _directory: directory,
+            }
+        }
+
+        fn reserve(&mut self, path: &str) -> String {
+            let Reserved::New(label) = self.registry.reserve(&folder(path)) else {
+                panic!("expected a new window for {path}");
+            };
+            label
+        }
+
+        fn open(&mut self, path: &str) -> String {
+            let label = self.reserve(path);
+            self.registry.opened(&label, ()).unwrap();
+            let entry = entry(path);
+            self.recent
+                .opened(entry.data_source, path.into(), &entry.title);
+            label
+        }
+
+        fn close(&mut self, platform: Platform, label: &str, path: &str, visible: &[&str]) {
+            let _closing = self.registry.begin_close(label);
+            record_close(
+                platform,
+                visible.iter().copied(),
+                &mut self.registry,
+                &self.recent,
+                &folder(path),
+            );
+            self.registry.closed(label);
+        }
+
+        fn close_while_another_starts(&mut self) {
+            let closing = self.open("/closed");
+            self.reserve("/starting");
+            self.close(Platform::Other, &closing, "/closed", &[&closing]);
+            assert_eq!(
+                self.kept.read_reopen(),
+                [entry("/previous")],
+                "the pending start postpones quit"
+            );
+        }
+    }
+
+    #[test]
+    fn the_last_visible_close_on_linux_and_windows_keeps_the_closing_space_in_opening_order() {
+        let mut windows = Windows::new();
+        windows.open("/z");
+        let closing = windows.open("/middle");
+        windows.open("/a");
+        windows.close(Platform::Other, &closing, "/middle", &[&closing]);
+        assert_eq!(
+            windows.kept.read_reopen(),
+            [entry("/z"), entry("/middle"), entry("/a")]
+        );
+    }
+
+    #[test]
+    fn the_last_window_quit_keeps_only_the_remembered_window() {
+        let mut windows = Windows::new();
+        windows.close_while_another_starts();
+        windows.open("/other");
+        windows.recent.last_window_quit();
+        assert_eq!(windows.kept.read_reopen(), [entry("/closed")]);
+        windows.recent.quit_began();
+        assert_eq!(
+            windows.kept.read_reopen(),
+            [entry("/closed")],
+            "the later exit preserves the first quit"
+        );
+    }
+
+    #[test]
+    fn closing_start_forgets_the_last_visible_space() {
+        let mut windows = Windows::new();
+        windows.close_while_another_starts();
+        windows.recent.start_window_closed();
+        windows.recent.last_window_quit();
+        assert!(windows.kept.read_reopen().is_empty());
+    }
+
+    #[test]
+    fn closing_with_another_window_visible_forgets_the_last_visible_space() {
+        let mut windows = Windows::new();
+        windows.close_while_another_starts();
+        let remaining = windows.open("/remaining");
+        let closing = windows.open("/next");
+        windows.close(Platform::Other, &closing, "/next", &[&remaining, &closing]);
+        windows.recent.last_window_quit();
+        assert_eq!(windows.kept.read_reopen(), [entry("/remaining")]);
+    }
+
+    #[test]
+    fn an_exit_requested_with_a_code_or_an_unasked_exit_records_only_open_windows() {
+        let mut windows = Windows::new();
+        windows.close_while_another_starts();
+        windows.open("/open");
+        windows.recent.quit_began();
+        assert_eq!(windows.kept.read_reopen(), [entry("/open")]);
+    }
+
+    #[test]
+    fn the_last_close_on_macos_leaves_the_previous_set_until_quit() {
+        let mut windows = Windows::new();
+        let closing = windows.open("/closed");
+        windows.close(Platform::MacOs, &closing, "/closed", &[&closing]);
+        assert_eq!(windows.kept.read_reopen(), [entry("/previous")]);
+        windows.recent.quit_began();
+        assert!(windows.kept.read_reopen().is_empty());
+    }
+}
+
 mod given_the_recent_spaces {
     use super::*;
 
