@@ -429,9 +429,21 @@ pub fn recent_opened_page(opened: RecentOpened) -> Option<Value> {
 /// Open Folder…, Open SQLite File… or the PostgreSQL form would
 /// ([`tauri_shell::open_recent`]); answered by [`recent_opened_page`]. A
 /// task that ended without answering says so in a dialog.
+///
+/// The page hands back only a Data source Recent wrote, so one the shell
+/// cannot read comes from a bug or a call made by hand. It opens nothing and
+/// is reported on standard error, not in a dialog no one in use would see.
+/// The report leaves out what was handed, which may hold a password.
 #[tauri::command]
+#[expect(
+    clippy::print_stderr,
+    reason = "a Data source the page could not have sent is reported on standard error"
+)]
 pub async fn start_open_recent(app: AppHandle, data_source: Value) -> Option<Value> {
-    let data_source = DataSource::from_value(&data_source)?;
+    let Some(data_source) = DataSource::from_value(&data_source) else {
+        eprintln!("start_open_recent was handed no Data source it can read, so nothing opened.");
+        return None;
+    };
     let handle = app.clone();
     let opened = tauri::async_runtime::spawn_blocking(move || {
         tauri_shell::open_recent(&handle, &data_source)
