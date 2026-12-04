@@ -180,7 +180,7 @@ cleanup() {
 
 install_desktop() {
 	archive="InfinityCube-$version-$target.dmg"
-	say "Installing InfinityCube $version for Apple silicon"
+	say "Installing InfinityCube ${preview_label:-$version} for Apple silicon"
 	download_checked
 
 	volume="$work/volume"
@@ -322,6 +322,7 @@ main() {
 	target="$(detect_target)"
 	repo="${INFINITY_CUBE_REPO:-tobyhede/infinity-cube}"
 	download_url="${INFINITY_CUBE_DOWNLOAD_URL:-}"
+	preview_label=''
 	requested="${INFINITY_CUBE_VERSION:-}"
 	if [ "$mode" = desktop ]; then
 		[ "$target" = aarch64-apple-darwin ] || offer_cli
@@ -344,23 +345,45 @@ main() {
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
-		status="$(request '=https' -H 'Accept: application/vnd.github.sha' \
-			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
+		status="$(request '=https' -H 'Accept: application/vnd.github+json' \
+			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits?sha=desktop-preview&per_page=1")" ||
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			source="$(cat "$work/source")"
+			# grep, awk and sed, not jq, so a stock macOS can run it; the test
+			# "installs the desktop preview when the main lookup returns 200" in
+			# test/unit/install-script.test.ts runs with a jq that fails. The commit list,
+			# unlike a single commit, carries no file patches. This reads the
+			# first "sha", which GitHub lists first as the commit's own,
+			# and the first "date" after the first "committer" object, which is
+			# commit.committer. A quote inside a JSON string is escaped, so no
+			# name, email or message can pose as either key.
+			tr -d '\r\n' < "$work/source" > "$work/source.json"
+			source="$(grep -o '"sha" *: *"[^"]*"' "$work/source.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
 			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
 			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-			tag="main-preview-$source"
+			day="$(awk '{
+				if (!match($0, /"committer" *: *[{]/)) exit
+				rest = substr($0, RSTART)
+				if (match(rest, /"date" *: *"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[^"]*Z"/))
+					print substr(rest, RSTART, RLENGTH)
+			}' "$work/source.json" | sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
+			[ -n "$day" ] || fail "invalid desktop preview date"
+			# publish-main-preview.sh builds the same tag; the test "names the
+			# release that the installer looks for" in
+			# test/unit/publish-main-preview.test.ts holds them together.
+			short="$(printf '%.8s' "$source")"
+			preview_label="preview $day ($short)"
+			tag="main-preview-$day-$short"
 			download_url="https://github.com/$repo/releases/download/$tag"
-			fetch "$download_url/VERSION" "$work/VERSION" || fail "could not read the version for $tag"
+			probe="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$download_url/VERSION")" ||
+				fail "could not read the version for $tag"
+			[ "$probe" = 200 ] || fail "could not read the version for $tag (HTTP $probe)"
 			say "Desktop preview from main commit $source"
 			say "This build does not check for updates. Rerun this installer to upgrade, or set INFINITY_CUBE_VERSION to install a tagged release with the updater."
 			;;
-		404 | 422)
-			# The public commits/desktop-preview lookup returned 422 with “No commit
-			# found for SHA” before the first publication (2026-12-01, PR #648).
+		404)
+			# GitHub answers 404 while the desktop-preview branch does not exist.
 			tag="$(latest_tag "$repo" "$work")"
 			say "No main preview is available yet. Installing tagged release $tag."
 			;;
