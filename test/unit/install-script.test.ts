@@ -706,7 +706,7 @@ describe('release/install.sh', () => {
   });
 
   const sha = 'a'.repeat(40);
-  const reply = (fields: object): string =>
+  const reply = (fields: { readonly sha?: string }): string =>
     JSON.stringify({ commit: { committer: { date: '2026-12-04T06:00:00Z' } }, ...fields });
   it.each([
     { name: 'HTTP 429', status: 429, body: reply({ sha }), error: 'HTTP 429' },
