@@ -609,14 +609,12 @@ impl RecentSpaces {
     /// Recent as the page reads it ([`recents_page`]), `open` answering for
     /// what the registry holds. Read from a copy, so neither `open` nor a
     /// look on disk holds up a window's close behind this lock.
-    pub fn page(&self, open: impl Fn(&Path) -> bool) -> Value {
+    pub fn page(&self, open: impl Fn(&DataSource) -> bool) -> Value {
         let (recent, skipped) = {
             let state = lock(&self.state);
             (state.recent.clone(), state.skipped.clone())
         };
-        recents_page(&recent, &skipped, |data_source| {
-            open(&data_source.spelling())
-        })
+        recents_page(&recent, &skipped, open)
     }
 }
 
