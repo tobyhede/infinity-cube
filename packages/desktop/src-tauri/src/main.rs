@@ -1,9 +1,10 @@
 //! The InfinityCube desktop application (ADR 0155).
 //!
-//! A directory named on the command line opens at once; with none named, or
-//! none that opens, the Start window shows ([`launch`], [`start`]), which
-//! offers New Space, Open Folder… and the recent Spaces, and File › Open…
-//! asks for another folder. A folder holding no Space is offered a new one
+//! A directory named on the command line opens at once, alone; with none
+//! named, the Spaces open when the last quit began reopen ([`recent`]); with
+//! none of those, or none that opens, the Start window shows ([`launch`],
+//! [`start`]), which offers New Space, Open Folder… and the recent Spaces,
+//! and File › Open… asks for another folder. A folder holding no Space is offered a new one
 //! ([`new_space`]). Every window is the Start window, a Space's, a window a
 //! Space's page opened, or a close's question. Each directory opens in a
 //! window of its own, served by a run of the Rust host of its own, in this
@@ -30,6 +31,7 @@ mod new_space_folder;
 mod not_opened;
 mod open_folder;
 mod question;
+mod recent;
 mod saving;
 mod scheme;
 mod server;
@@ -58,8 +60,9 @@ use url::Url;
 use crate::address::{SCHEME, SchemeStyle};
 use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
 use crate::data_source::DataSource;
-use crate::launch::LastWindow;
+use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
+use crate::recent::{Kept, RecentSpaces};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
 use crate::server::{
     AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, SpaceWindows,
@@ -310,6 +313,22 @@ fn answer_menu(app: &AppHandle, command: Command) {
     }
 }
 
+/// Where Recent and the set to reopen are kept: the shell's data
+/// directory, or nowhere when it cannot be named, reported on standard error.
+#[expect(
+    clippy::print_stderr,
+    reason = "Recent and the set to reopen, when they cannot be kept, are reported on standard error"
+)]
+fn kept_recents(directory: tauri::Result<std::path::PathBuf>) -> Kept {
+    directory.map_or_else(
+        |error| {
+            eprintln!("InfinityCube cannot keep its recent Spaces: {error}");
+            Kept::nowhere()
+        },
+        Kept::new,
+    )
+}
+
 /// The window the person is using, which a menu item acts on.
 fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     app.webview_windows()
@@ -514,6 +533,7 @@ fn main() {
             start::start_create_space,
             start::start_open_folder,
             start::start_open_recent,
+            start::start_remove_recent,
             start::start_open_sqlite_file,
             start::start_connect_postgres,
             start::start_close,
@@ -537,19 +557,31 @@ fn main() {
                     update::Checking::AtLaunch,
                 )));
             }
-            // A directory named on the command line opens at once, as one
-            // chosen from File › Open… would; with none named, the shell
-            // shows the Start window.
+            // Recent and the set to reopen, kept in the shell's own data
+            // directory; with none that can be named, both are empty and
+            // nothing is kept.
+            let (recents, reopen) = RecentSpaces::load(kept_recents(app.path().app_data_dir()));
+            app.manage(recents);
+            // A directory named on the command line opens at once, alone, as
+            // one chosen from File › Open… would; with none named, the set
+            // to reopen reopens; with neither, the shell shows the Start
+            // window.
             let folders = launch::launch(std::env::args_os().skip(1));
-            if folders.is_empty() {
+            let handle = app.handle().clone();
+            match launch::what_opens(folders, reopen) {
                 // Nothing to start, so the Start window shows here, before
                 // the event loop can begin a quit or show it itself.
-                open_folder::tauri_shell::open(app.handle(), Origin::CommandLine, &[]);
-            } else {
-                let handle = app.handle().clone();
-                thread::spawn(move || {
-                    open_folder::tauri_shell::open(&handle, Origin::CommandLine, &folders);
-                });
+                Launch::Start => {
+                    open_folder::tauri_shell::open(&handle, Origin::CommandLine, &[]);
+                }
+                Launch::Folders(folders) => {
+                    thread::spawn(move || {
+                        open_folder::tauri_shell::open(&handle, Origin::CommandLine, &folders);
+                    });
+                }
+                Launch::Reopen(set) => {
+                    thread::spawn(move || open_folder::tauri_shell::reopen(&handle, &set));
+                }
             }
             Ok(())
         })
@@ -573,6 +605,9 @@ fn main() {
                     .send(Event::Chose(wait, Choice::KeepWaiting));
                 return;
             }
+            if window.label() == start::START_WINDOW_LABEL {
+                window.state::<RecentSpaces>().start_window_closed();
+            }
             if !window.label().starts_with(SPACE_WINDOW_PREFIX) {
                 return;
             }
@@ -586,6 +621,20 @@ fn main() {
                 Close::Stop { server, source } => {
                     api.prevent_close();
                     let label = window.label().to_owned();
+                    // Its close begins a quit when no other window is left
+                    // on a platform that quits then, and the quit records
+                    // the set to reopen with it still in it (ADR 0189);
+                    // either way a later quit no longer records it. Once
+                    // the quit begins nothing more opens, so the set it
+                    // records holds every Space the quit waits for.
+                    let windows = window.app_handle().webview_windows();
+                    launch::record_close(
+                        Platform::CURRENT,
+                        windows.keys().map(String::as_str),
+                        &mut aggregates.registry(),
+                        &window.state::<RecentSpaces>(),
+                        &source,
+                    );
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),
@@ -619,6 +668,13 @@ fn main() {
             {
                 return;
             }
+            // The quit begins: the set to reopen is the Spaces open now,
+            // unless the last window's close began it and recorded it first.
+            if code.is_none() {
+                app.state::<RecentSpaces>().last_window_quit();
+            } else {
+                app.state::<RecentSpaces>().quit_began();
+            }
             let open = app.state::<Aggregates>().registry().take_all();
             let mut writing = Vec::with_capacity(open.len());
             for (label, source, server) in open {
@@ -636,6 +692,10 @@ fn main() {
             // the process ends, reported on standard error only.
             if app.state::<Closings>().exit_allowed.load(Ordering::SeqCst) {
                 return;
+            }
+            // Ending unasked is still a quit, which records the Spaces open.
+            if let Some(recents) = app.try_state::<RecentSpaces>() {
+                recents.quit_began();
             }
             let exit = app.state::<Aggregates>().registry().take_for_exit();
             let stopping: Vec<_> = exit

@@ -404,3 +404,77 @@ mod given_a_folder_intake_refuses {
         );
     }
 }
+
+mod given_a_database_whose_meta_space_cannot_be_established {
+    use super::*;
+    use host::{EstablishError, RepositoryError};
+
+    fn failed(described: &str) -> EstablishError {
+        EstablishError::Repository(RepositoryError::Unclassified(described.to_owned()))
+    }
+
+    #[test]
+    fn a_password_the_server_refused_is_one_that_needs_a_password() {
+        assert!(refuses_its_password(&failed(
+            "error returned from database: password authentication failed for user \"cube\" (SQLSTATE 28P01)"
+        )));
+    }
+
+    #[test]
+    fn any_other_failure_is_not() {
+        for described in [
+            "error returned from database: no pg_hba.conf entry (SQLSTATE 28000)",
+            "error returned from database: relation \"spaces\" does not exist (SQLSTATE 42P01)",
+            "pool timed out while waiting for an open connection",
+        ] {
+            assert!(!refuses_its_password(&failed(described)), "{described}");
+        }
+        assert!(!refuses_its_password(&EstablishError::Repository(
+            RepositoryError::Unavailable("(SQLSTATE 28P01)".to_owned())
+        )));
+    }
+
+    /// What a dialog, the Start window or a skipped launch says of a database
+    /// that did not open names it by its URL with no password, however many
+    /// secrets the URL it was opened by held, or the form added.
+    #[test]
+    fn why_it_did_not_open_holds_no_password_or_passphrase() {
+        use crate::database::PostgresDatabase;
+
+        const URL: &str = "postgres://cube:hunter2@db.example.com:5432/cube?password=letmein&sslpassword=keyphrase&sslmode=require";
+        let secrets = ["hunter2", "letmein", "keyphrase", "typed-in"];
+        for password in ["", "typed-in"] {
+            let database =
+                DataSource::Postgres(PostgresDatabase::from_form(URL, password).unwrap());
+            let line = store_failure(
+                &database.named(),
+                "read",
+                &RepositoryError::Unavailable("connection refused".to_owned()),
+            );
+            for secret in secrets {
+                assert!(
+                    !line.contains(secret),
+                    "the stderr report must omit credentials"
+                );
+            }
+            for error in [
+                failed("password authentication failed (SQLSTATE 28P01)"),
+                EstablishError::Repository(RepositoryError::Unavailable(
+                    "connection refused".to_owned(),
+                )),
+            ] {
+                let message = not_established(&database, &error, "postgres migration");
+                assert!(
+                    message.contains("postgres://cube@db.example.com:5432/cube"),
+                    "the message should name the database: {message}"
+                );
+                for secret in secrets {
+                    assert!(
+                        !message.contains(secret),
+                        "the message holds {secret}: {message}"
+                    );
+                }
+            }
+        }
+    }
+}

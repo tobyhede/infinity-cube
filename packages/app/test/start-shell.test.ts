@@ -1,10 +1,10 @@
 import type { JsonValue } from '@project/core';
 import { describe, expect, it } from 'vitest';
-import { tauriStartShell, type TauriInvoke } from '../src/start-shell';
+import { locationOf, tauriStartShell, type TauriInvoke } from '../src/start-shell';
 
 /** An invoke that answers each command as told, recording each call. */
 function invoking(answers: Record<string, () => Promise<JsonValue>>) {
-  const calls: { command: string; args: Record<string, string> | undefined }[] = [];
+  const calls: { command: string; args: Record<string, JsonValue> | undefined }[] = [];
   const tauri: TauriInvoke = {
     invoke: (command, args) => {
       calls.push({ command, args });
@@ -86,6 +86,124 @@ describe('the Start window’s shell over invoke', () => {
 
     expect(await shell.browse('/home/ada/Documents')).toBeNull();
     expect(calls).toEqual([{ command: 'start_browse', args: { location: '/home/ada/Documents' } }]);
+  });
+
+  it('reads each recent Space by its Data source', async () => {
+    const recents = [
+      { dataSource: { folder: '/home/ada/deck' }, title: 'Deck', open: true },
+      {
+        dataSource: { sqliteFile: '/home/ada/cube.db' },
+        title: 'Cube',
+        problem: { kind: 'gone', reason: 'This SQLite file is no longer there.' },
+      },
+      { dataSource: { postgresDatabase: 'postgres://ada@db/team' }, title: 'Team' },
+    ];
+    const { shell } = invoking({
+      start_window_view: () =>
+        Promise.resolve({
+          recents,
+          newSpace: { location: '/home/ada/Documents', name: 'Untitled Space', separator: '/' },
+        }),
+    });
+
+    expect((await shell.view()).recents).toEqual(recents);
+  });
+
+  it('tells where a recent Space is, whichever its Data source', () => {
+    expect(locationOf({ folder: '/home/ada/deck' })).toBe('/home/ada/deck');
+    expect(locationOf({ sqliteFile: '/home/ada/cube.db' })).toBe('/home/ada/cube.db');
+    expect(locationOf({ postgresDatabase: 'postgres://ada@db/team' })).toBe(
+      'postgres://ada@db/team',
+    );
+  });
+
+  it('refuses a recent Space named by more than one Data source, or by none it knows', async () => {
+    const view = (dataSource: JsonValue) =>
+      invoking({
+        start_window_view: () =>
+          Promise.resolve({
+            recents: [{ dataSource, title: 'Deck' }],
+            newSpace: { location: '/home/ada/Documents', name: 'Untitled Space', separator: '/' },
+          }),
+      }).shell.view();
+
+    await expect(view({ folder: '/a', sqliteFile: '/a' })).rejects.toThrow();
+    await expect(view({ floppy: '/a' })).rejects.toThrow();
+  });
+
+  it('opens a recent Space by its Data source, answering a database that needs a password', async () => {
+    const opened = invoking({ start_open_recent: () => Promise.resolve(null) });
+    expect(await opened.shell.openRecent({ sqliteFile: '/home/ada/cube.db' })).toBeNull();
+    expect(opened.calls).toEqual([
+      {
+        command: 'start_open_recent',
+        args: { dataSource: { sqliteFile: '/home/ada/cube.db' } },
+      },
+    ]);
+
+    const asking = invoking({
+      start_open_recent: () =>
+        Promise.resolve({ of: 'needs-password', url: 'postgres://ada@db/team' }),
+    });
+    expect(await asking.shell.openRecent({ postgresDatabase: 'postgres://ada@db/team' })).toEqual({
+      of: 'needs-password',
+      url: 'postgres://ada@db/team',
+    });
+  });
+
+  it('answers a recent folder that is gone or holds no Space with why', async () => {
+    const { shell } = invoking({
+      start_open_recent: () =>
+        Promise.resolve({ of: 'gone', reason: 'This folder holds no Space.' }),
+    });
+
+    expect(await shell.openRecent({ folder: '/home/ada/deck' })).toEqual({
+      of: 'gone',
+      reason: 'This folder holds no Space.',
+    });
+  });
+
+  it('answers a removal the shell refused or did not keep as not removed', async () => {
+    const refused = invoking({
+      start_remove_recent: () => Promise.reject(new Error('command not allowed')),
+    });
+    expect(await refused.shell.removeRecent({ folder: '/home/ada/deck' })).toBe(false);
+    const unkept = invoking({ start_remove_recent: () => Promise.resolve(false) });
+    expect(await unkept.shell.removeRecent({ folder: '/home/ada/deck' })).toBe(false);
+  });
+
+  it('answers a recent Space the shell refused to open as not opened, saying why', async () => {
+    const { shell } = invoking({
+      start_open_recent: () => Promise.reject(new Error('command start_open_recent not allowed')),
+    });
+
+    expect(await shell.openRecent({ folder: '/home/ada/deck' })).toEqual({
+      of: 'failed',
+      reason: 'The Space did not open: command start_open_recent not allowed',
+    });
+  });
+
+  it('answers an answer to opening a recent Space it cannot read as not opened', async () => {
+    const { shell } = invoking({
+      start_open_recent: () => Promise.resolve({ of: 'opened-somehow' }),
+    });
+
+    expect(await shell.openRecent({ folder: '/home/ada/deck' })).toMatchObject({
+      of: 'failed',
+    });
+  });
+
+  it('asks the shell to remove a recent Space by its Data source, answering whether it kept the removal', async () => {
+    const { shell, calls } = invoking({ start_remove_recent: () => Promise.resolve(true) });
+
+    expect(await shell.removeRecent({ postgresDatabase: 'postgres://ada@db/team' })).toBe(true);
+
+    expect(calls).toEqual([
+      {
+        command: 'start_remove_recent',
+        args: { dataSource: { postgresDatabase: 'postgres://ada@db/team' } },
+      },
+    ]);
   });
 
   it('asks for the SQLite file chooser', () => {

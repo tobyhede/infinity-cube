@@ -1,5 +1,11 @@
 import { spaceFolderName } from '#src/space-folder-name';
-import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src/start-shell';
+import {
+  locationOf,
+  type NewSpaceDefaults,
+  type NotCreated,
+  type RecentSpace,
+  type StartShell,
+} from '#src/start-shell';
 
 /**
  * Answers in the desktop shell's place for the Start window's stories,
@@ -16,7 +22,9 @@ import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '#src
 export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
   const documents: NewSpaceDefaults = {
     location: '/Users/ada/Documents',
-    name: recents.some((recent) => recent.folder === '/Users/ada/Documents/untitled-space')
+    name: recents.some(
+      (recent) => locationOf(recent.dataSource) === '/Users/ada/Documents/untitled-space',
+    )
       ? 'Untitled Space 2'
       : 'Untitled Space',
     separator: '/',
@@ -38,7 +46,8 @@ export function storyStartShell(recents: readonly RecentSpace[]): StartShell {
       return new Promise(() => undefined);
     },
     openFolder: () => undefined,
-    openRecent: () => undefined,
+    openRecent: () => Promise.resolve(null),
+    removeRecent: () => Promise.resolve(true),
     openSqliteFile: () => undefined,
     connectPostgres: (url): Promise<string | null> => {
       if (url.endsWith('/unmigrated')) {

@@ -29,9 +29,11 @@ use host::{NEW_SPACE_TITLE, RandomIds, TokioFilesystem};
 
 use crate::aggregates::{Registry, Reserved, lock};
 use crate::data_source::DataSource;
+use crate::database::DatabaseNotOpened;
 use crate::new_space;
 use crate::new_space_folder::{FolderListing, Platform};
 use crate::not_opened::{NotOpened, Why};
+use crate::recent::{Entry, Problem};
 use crate::server::{OpenError, Started};
 use crate::start::{NotCreated, create_new_space};
 
@@ -111,6 +113,22 @@ pub trait OpenFolderPort {
 
     /// Close the Start window.
     fn close_start(&self);
+    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str);
+
+    /// The person explicitly asked for `data_source`, which the [`Registry`] holds
+    /// as `registered`, and its window shows, new or focused: Recent records
+    /// it first ([`crate::recent::RecentSpaces::asked_for`]).
+    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>);
+
+    /// The window of the Space told as opening, which the [`Registry`]
+    /// holds as `registered`, did not open: a quit no longer records it
+    /// ([`crate::recent::RecentSpaces::closing`]).
+    fn window_not_opened(&self, registered: &Path);
+
+    /// Each of `skipped` was skipped at launch, for the Start window to say
+    /// why ([`crate::recent::RecentSpaces::skipped`]). Told before the Start
+    /// window shows, so its page reads them.
+    fn skipped(&self, skipped: Vec<(Entry, Problem)>);
 }
 
 /// Open each of `folders`, asked for from `origin`, offering a new Space in
@@ -222,13 +240,18 @@ pub fn open_database<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     origin: Origin,
     source: &DataSource,
-) -> Result<(), String> {
+) -> Result<(), DatabaseNotOpened> {
     let opened = open_data_source(shell, registry, source);
     if closes_start(origin, &opened) {
         shell.close_start();
     }
     match opened {
-        Err(reason) if reason.tells_the_presenter() => Err(reason.message()),
+        Err(reason) if matches!(reason.why, Why::NeedsPassword(_)) => {
+            Err(DatabaseNotOpened::NeedsPassword(reason.message()))
+        }
+        Err(reason) if reason.tells_the_presenter() => {
+            Err(DatabaseNotOpened::Refused(reason.message()))
+        }
         _ => Ok(()),
     }
 }
@@ -308,6 +331,17 @@ fn open_data_source<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
 ) -> Result<Opened, Box<NotOpened>> {
+    open_source_window(shell, registry, source, |title| {
+        shell.asked_for(&source.for_registry(), &source.spelling(), title);
+    })
+}
+
+fn open_source_window<S: OpenFolderPort>(
+    shell: &S,
+    registry: &Mutex<Registry<S::Server>>,
+    source: &DataSource,
+    shown: impl FnOnce(Option<&str>),
+) -> Result<Opened, Box<NotOpened>> {
     // Boxed, as a data source and an [`OpenError`] together are large.
     let not_opened = |why| {
         Box::new(NotOpened {
@@ -325,6 +359,7 @@ fn open_data_source<S: OpenFolderPort>(
             // opens. Closing without saving, its window is gone while its
             // last write runs on.
             if shell.focus(&label) {
+                shown(None);
                 return Ok(Opened::Shown);
             }
             if lock(registry).is_closing(&label) {
@@ -333,14 +368,19 @@ fn open_data_source<S: OpenFolderPort>(
             return Ok(Opened::Starting);
         }
     };
-    let shown = show(shell, registry, source, &label);
-    if shown.is_err() {
+    let started = show(shell, registry, source, &label);
+    if started.is_err() {
         let abandoned = lock(registry).abandon(&label);
         if let Some(server) = abandoned {
             shell.stop(server, source);
         }
     }
-    shown.map(|()| Opened::Shown).map_err(not_opened)
+    started
+        .map(|title| {
+            shown(Some(&title));
+            Opened::Shown
+        })
+        .map_err(not_opened)
 }
 
 /// Start `source`'s server and open its window as `label`, titled by its
@@ -352,8 +392,9 @@ fn show<S: OpenFolderPort>(
     registry: &Mutex<Registry<S::Server>>,
     source: &DataSource,
     label: &str,
-) -> Result<(), Why> {
+) -> Result<String, Why> {
     let server = match shell.start(source, label).map_err(Why::Failed)? {
+        Started::NeedsPassword { message } => return Err(Why::NeedsPassword(message)),
         Started::Empty => return Err(Why::Empty),
         Started::Refused { message } => return Err(Why::Refused(message)),
         Started::Serving(server) => server,
@@ -367,9 +408,91 @@ fn show<S: OpenFolderPort>(
         shell.stop(server, source);
         return Err(Why::Abandoned);
     }
-    shell
-        .open_window(label, window, &title)
-        .map_err(Why::Failed)
+    let registered = source.spelling();
+    shell.opened(&source.for_registry(), &registered, &title);
+    shell.open_window(label, window, &title).map_err(|error| {
+        shell.window_not_opened(&registered);
+        Why::Failed(error)
+    })?;
+    Ok(title)
+}
+
+/// Open the recent folder `folder` from the Start window, closing it once
+/// its Space window shows, and saying in a dialog why it did not open. A
+/// folder that is gone, or holds no Space, is answered with why, for the
+/// page to show beside the entry with Remove: from Recent no new Space is
+/// offered, as one could replace a Space moved away with an empty one at
+/// its former address (ADR 0189).
+///
+/// # Errors
+///
+/// Why the folder is not a Space to open: it is gone or holds no Space.
+pub fn open_recent_folder<S: OpenFolderPort>(
+    shell: &S,
+    registry: &Mutex<Registry<S::Server>>,
+    folder: &Path,
+) -> Result<(), &'static str> {
+    if let Some(reason) = DataSource::Folder(folder.to_path_buf()).gone() {
+        return Err(reason);
+    }
+    let opened = open_data_source(shell, registry, &DataSource::folder(folder));
+    if closes_start(Origin::StartWindow, &opened) {
+        shell.close_start();
+    }
+    if let Err(reason) = opened {
+        if matches!(reason.why, Why::Empty) {
+            return Err("This folder holds no Space.");
+        }
+        if reason.tells_the_presenter() {
+            shell.show_error(&reason.message());
+        }
+    }
+    Ok(())
+}
+
+/// A launch naming no folder: reopen each of `set`, the Spaces open when the
+/// last quit began (ADR 0171, ADR 0189), telling the shell each one skipped
+/// and why, whether or not Recent holds it. Reopening is not an explicit
+/// open, so Recent's order is left as it was. One that is gone is skipped
+/// without trying ([`DataSource::gone`]); one that does not open is skipped with
+/// why, never in a dialog, and a folder holding no Space is not offered one;
+/// a database whose server wants a password is skipped, since a launch never
+/// asks for one. If none opens, no Aggregate is open, starting or closing,
+/// and no quit has begun, the Start window shows.
+pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>>, set: &[Entry]) {
+    let mut skipped = Vec::new();
+    for entry in set {
+        if lock(registry).is_quitting() {
+            break;
+        }
+        let reopened = match entry.data_source.gone() {
+            Some(reason) => Err(Problem::Gone(reason)),
+            None => reopen_one(shell, registry, &entry.data_source),
+        };
+        if let Err(problem) = reopened {
+            skipped.push((entry.clone(), problem));
+        }
+    }
+    shell.skipped(skipped);
+    let nothing_open = {
+        let registry = lock(registry);
+        registry.is_empty() && !registry.is_quitting()
+    };
+    if nothing_open {
+        shell.show_start();
+    }
+}
+
+fn reopen_one<S: OpenFolderPort>(
+    shell: &S,
+    registry: &Mutex<Registry<S::Server>>,
+    data_source: &DataSource,
+) -> Result<(), Problem> {
+    match open_source_window(shell, registry, data_source, |_| {}) {
+        Err(reason) if matches!(reason.why, Why::NeedsPassword(_)) => Err(Problem::NeedsPassword),
+        Err(reason) if reason.tells_the_presenter() => Err(Problem::NotOpened(reason.message())),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

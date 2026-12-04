@@ -23,6 +23,7 @@ pub enum Why {
     /// The shell will not serve it, in the words of the intake or the
     /// repository.
     Refused(String),
+    NeedsPassword(String),
     /// Its server or its window could not be started.
     Failed(OpenError),
     /// Its window is gone while its close runs on: a folder's last write
@@ -40,7 +41,7 @@ impl NotOpened {
         let named = self.data_source.named();
         let folder = matches!(self.data_source, DataSource::Folder(_));
         match &self.why {
-            Why::Refused(message) => message.clone(),
+            Why::Refused(message) | Why::NeedsPassword(message) => message.clone(),
             Why::Failed(error) => format!("Could not open {named}: {error}"),
             Why::Empty => format!("{} holds no Space yet.", capitalized(&named)),
             Why::StillWriting if folder => {

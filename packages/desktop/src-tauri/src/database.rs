@@ -53,6 +53,19 @@ pub enum NotConnected {
     Invalid(String),
 }
 
+/// Why a database did not open, in words naming it without a password.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DatabaseNotOpened {
+    /// The server refused the password it was given, or the none it was
+    /// given: asking for one is the fix. A launch never asks, so a database
+    /// reopened then is skipped and marked in Recent (ADR 0181).
+    #[error("{0}")]
+    NeedsPassword(String),
+    /// Anything else.
+    #[error("{0}")]
+    Refused(String),
+}
+
 /// `text` percent-encoded, so `@`, `:` and `/` in it separate nothing.
 fn encoded(text: &str) -> String {
     url::form_urlencoded::byte_serialize(text.as_bytes()).collect()

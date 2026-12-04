@@ -483,6 +483,29 @@ mod given_the_page {
     use super::*;
 
     #[test]
+    fn a_recent_space_that_opened_answers_nothing() {
+        assert_eq!(recent_opened_page(RecentOpened::Answered), None);
+    }
+
+    #[test]
+    fn a_recent_database_that_needs_a_password_asks_by_its_url() {
+        assert_eq!(
+            recent_opened_page(RecentOpened::NeedsPassword(
+                "postgres://cube@db/cube".to_owned()
+            )),
+            Some(serde_json::json!({ "of": "needs-password", "url": "postgres://cube@db/cube" }))
+        );
+    }
+
+    #[test]
+    fn a_recent_folder_that_is_gone_or_holds_no_space_says_which() {
+        assert_eq!(
+            recent_opened_page(RecentOpened::Gone("This folder holds no Space.")),
+            Some(serde_json::json!({ "of": "gone", "reason": "This folder holds no Space." }))
+        );
+    }
+
+    #[test]
     fn a_refusal_reaches_the_page_as_what_it_refused() {
         assert_eq!(
             NotCreated::Name {
@@ -641,6 +664,7 @@ mod given_the_capabilities {
                 "start_create_space",
                 "start_open_folder",
                 "start_open_recent",
+                "start_remove_recent",
                 "start_open_sqlite_file",
                 "start_connect_postgres",
                 "start_close",

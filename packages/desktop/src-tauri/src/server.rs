@@ -29,7 +29,7 @@ use url::Url;
 
 use crate::address::{AggregateAddress, AggregateKey, SchemeStyle};
 use crate::data_source::{DataSource, capitalized};
-use crate::database::PostgresDatabase;
+use crate::database::{DatabaseNotOpened, PostgresDatabase};
 use crate::saving::{SaveNotice, SaveStreak};
 use crate::scheme::{AggregateApplication, Closed, DatabaseApplication, OpenAggregates};
 
@@ -71,7 +71,12 @@ pub enum Started<S = AggregateServer> {
     Empty,
     /// The data source cannot be served; `message` says why, in the words
     /// of the intake or the repository.
-    Refused { message: String },
+    Refused {
+        message: String,
+    },
+    NeedsPassword {
+        message: String,
+    },
 }
 
 /// Every open Aggregate, which the scheme handler reads.
@@ -177,6 +182,7 @@ pub async fn open_sqlite_file(
         Held::Sqlite,
     )
     .await
+    .map_err(|error| error.to_string())
 }
 
 /// The application over `database`'s repository, which `source` names,
@@ -191,9 +197,10 @@ pub async fn open_postgres(
     source: &DataSource,
     database: &PostgresDatabase,
     shell: Shell<BuiltApplicationDirectory>,
-) -> Result<(AggregateApplication, Held), String> {
-    let repository = PostgresSpaceRepository::open(database.connect_url())
-        .map_err(|error| error.to_string().replacen("DATABASE_URL", "The URL", 1))?;
+) -> Result<(AggregateApplication, Held), DatabaseNotOpened> {
+    let repository = PostgresSpaceRepository::open(database.connect_url()).map_err(|error| {
+        DatabaseNotOpened::Refused(error.to_string().replacen("DATABASE_URL", "The URL", 1))
+    })?;
     served_over(
         source,
         Arc::new(repository),
@@ -215,7 +222,7 @@ async fn served_over<R: SpaceRepository>(
     migration: &str,
     application: impl FnOnce(DatabaseApplication<R>) -> AggregateApplication,
     held: impl FnOnce(Arc<R>) -> Held,
-) -> Result<(AggregateApplication, Held), String> {
+) -> Result<(AggregateApplication, Held), DatabaseNotOpened> {
     let application = application(
         Application::new(Arc::clone(&repository), RandomIds, shell).on_error(reporter(source)),
     );
@@ -239,8 +246,12 @@ async fn served_over<R: SpaceRepository>(
 fn reporter(source: &DataSource) -> impl Fn(&str, &RepositoryError) + Send + Sync + 'static {
     let reported = source.named();
     move |failed: &str, error: &RepositoryError| {
-        eprintln!("{failed} for {reported}: {error}");
+        eprintln!("{}", store_failure(&reported, failed, error));
     }
+}
+
+fn store_failure(reported: &str, operation: &str, error: &RepositoryError) -> String {
+    format!("{operation} for {reported}: {error}")
 }
 
 /// `application` and what it holds once `source`'s Meta Space is
@@ -253,22 +264,50 @@ async fn served_once_established<T>(
     application: AggregateApplication,
     held: Held,
     established: Result<T, EstablishError>,
-) -> Result<(AggregateApplication, Held), String> {
+) -> Result<(AggregateApplication, Held), DatabaseNotOpened> {
     let error = match established {
         Ok(_meta_space_id) => return Ok((application, held)),
         Err(error) => error,
     };
     let _unwritten = held.stop().await;
-    let named = capitalized(&source.named());
+    let message = not_established(source, &error, migration);
+    Err(if refuses_its_password(&error) {
+        DatabaseNotOpened::NeedsPassword(message)
+    } else {
+        DatabaseNotOpened::Refused(message)
+    })
+}
+/// Whether establishing a Meta Space failed because the PostgreSQL server
+/// refused the password, or the none it was sent (SQLSTATE 28P01,
+/// `invalid_password`), which the PostgreSQL repository writes after the
+/// server's words (`host::sql::postgres::classify`; `crates/host`
+/// `src/sql/postgres/tests.rs` › `classify_a_failure` ›
+/// `keeps_the_sqlstate_with_the_words`). A database that needs a password
+/// and is given none fails this way (`scheme/tests/postgres.rs` ›
+/// `given_a_postgresql_database_to_open` ›
+/// `refuses_a_database_named_without_the_password_it_needs_as_needing_one`).
+fn refuses_its_password(error: &EstablishError) -> bool {
+    matches!(
+        error,
+        EstablishError::Repository(RepositoryError::Unclassified(described))
+            if described.ends_with("(SQLSTATE 28P01)")
+    )
+}
+
+/// Why `database`'s Meta Space could not be established, naming the
+/// migration to run where the database may not have been migrated: any
+/// failure but one of a store that did not answer.
+fn not_established(database: &DataSource, error: &EstablishError, migration: &str) -> String {
+    let named = capitalized(&database.named());
     if matches!(
         error,
         EstablishError::Repository(RepositoryError::Unavailable(_))
     ) {
-        return Err(format!("{named} did not answer: {error}."));
+        return format!("{named} did not answer: {error}.");
     }
-    Err(format!(
+    format!(
         "{named} could not be opened: {error}. InfinityCube migrates nothing: if it has not been migrated, run {migration}, then open it again."
-    ))
+    )
 }
 
 /// Start a run of `directory` with the built application `shell`. A failed
@@ -541,6 +580,7 @@ impl AggregateServer {
             }
             DataSource::SqliteFile(file) => {
                 tauri::async_runtime::block_on(open_sqlite_file(source, file, shell))
+                    .map_err(DatabaseNotOpened::Refused)
             }
             DataSource::Postgres(database) => {
                 tauri::async_runtime::block_on(open_postgres(source, database, shell))
@@ -548,7 +588,10 @@ impl AggregateServer {
         };
         let (application, held) = match opened {
             Ok(opened) => opened,
-            Err(message) => return Ok(Started::Refused { message }),
+            Err(DatabaseNotOpened::Refused(message)) => return Ok(Started::Refused { message }),
+            Err(DatabaseNotOpened::NeedsPassword(message)) => {
+                return Ok(Started::NeedsPassword { message });
+            }
         };
         let address = AggregateAddress::new(source.key(), SchemeStyle::CURRENT);
         Self::serve(app, address, application, held, closing, label)

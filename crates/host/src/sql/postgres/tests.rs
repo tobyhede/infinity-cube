@@ -311,7 +311,10 @@ mod classify_a_failure {
         let RepositoryError::Unclassified(words) = classify(&database("28P01")) else {
             panic!("unclassified");
         };
-        assert!(words.contains("SQLSTATE 28P01"), "{words}");
+        assert!(
+            words.ends_with("(SQLSTATE 28P01)"),
+            "the desktop shell reads a refused password from this suffix: {words}"
+        );
     }
 }
 

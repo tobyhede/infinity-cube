@@ -2,14 +2,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusFailure } from '@project/ui';
 import { StartWindow, type PostgresForm, type StartScreen } from './StartWindow';
 import { newSpaceFolder, type NewSpaceForm } from './start-form';
-import type { NewSpaceDefaults, RecentSpace, StartShell } from '../start-shell';
+import {
+  applyOpened,
+  applyOpenedCreated,
+  applyRemoved,
+  loadedFrom,
+  marksForReload,
+  type Loaded,
+  type Marked,
+  type OpenedOutlets,
+} from './start-recent';
+import type { NewSpaceDefaults, RecentDataSource, RecentSpace, StartShell } from '../start-shell';
 
 /**
  * The desktop shell's Start window page (`start.html`, Storage ST-131): it
  * asks the shell for the recent Spaces and New Space's defaults, and hands
  * it New Space, Open Folder…, Open SQLite File…, a PostgreSQL URL and
- * password (ADR 0181), Browse…, a recent Space, and Cancel on a form a menu
- * item opened.
+ * password (ADR 0181), Browse…, a recent Space or its Remove, and Cancel on
+ * a form a menu item opened. A recent database whose password the shell did
+ * not find opens the PostgreSQL form on its URL, asking for one.
  *
  * The shell asks for a form with a fragment, `#new-space` for New Space or
  * `#postgres` for the PostgreSQL form: at load (a window opened by File ›
@@ -41,11 +52,6 @@ const forgetFragment = (): void => {
   }
 };
 
-type Loaded =
-  | { readonly state: 'loading' }
-  | { readonly state: 'failed'; readonly reason: string }
-  | { readonly state: 'ready'; readonly recents: readonly RecentSpace[] };
-
 export function StartPage({ shell }: { readonly shell: StartShell }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [view, setView] = useState<StartScreen>(() =>
@@ -64,15 +70,29 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
   const forgetFormRequests = (): void => {
     formRequest.current += 1;
   };
+  // The places removed from Recent, in order, so an answer the shell gave
+  // to a request made before a Remove leaves the removed entry out.
+  const removed = useRef<readonly RecentDataSource[]>([]);
+  // The recent Spaces marked with why they did not open, in order, so an
+  // answer the shell gave to a request made before a mark keeps it.
+  const marks = useRef<readonly Marked[]>([]);
 
   /** Ask the shell what to draw, and draw the form with its defaults when `form`. */
   const load = useCallback(
     async (form: boolean): Promise<void> => {
       formRequest.current += 1;
       const request = formRequest.current;
+      const removedBefore = removed.current.length;
+      const marksBefore = marks.current.length;
       try {
         const answer = await shell.view();
-        setLoaded({ state: 'ready', recents: answer.recents });
+        setLoaded(
+          loadedFrom(
+            answer.recents,
+            removed.current.slice(removedBefore),
+            marksForReload(marks.current, marksBefore),
+          ),
+        );
         if (form && request === formRequest.current) {
           nameTyped.current = false;
           setView({ screen: 'new', form: formFrom(answer.newSpace) });
@@ -177,6 +197,40 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
     });
   };
 
+  const outlets: OpenedOutlets = {
+    screen: () => shown.current,
+    setView,
+    setLoaded,
+    mark: (mark) => {
+      marks.current = [...marks.current, mark];
+    },
+  };
+
+  const openRecent = (dataSource: RecentDataSource): void => {
+    void shell.openRecent(dataSource).then((opened) => applyOpened(dataSource, opened, outlets));
+  };
+
+  // Open Folder… on a Space written and not opened: a folder gone since
+  // says why on the form, as Recent may not list it.
+  const openCreated = (folder: string): void => {
+    void shell.openRecent({ folder }).then((opened) => applyOpenedCreated(folder, opened, outlets));
+  };
+
+  // A removal takes effect once the shell has kept it (ADR 0189).
+  const removeRecent = (recent: RecentSpace): void => {
+    const { dataSource } = recent;
+    void shell.removeRecent(dataSource).then((kept) =>
+      applyRemoved(
+        kept,
+        dataSource,
+        (gone) => {
+          removed.current = [...removed.current, gone];
+        },
+        setLoaded,
+      ),
+    );
+  };
+
   const create = (): void => {
     if (form === null) return;
     forgetFormRequests();
@@ -203,13 +257,14 @@ export function StartPage({ shell }: { readonly shell: StartShell }) {
         )
       }
       onConnect={connect}
-      onOpenRecent={(recent) => shell.openRecent(recent.folder)}
+      onOpenRecent={(recent) => openRecent(recent.dataSource)}
+      onRemoveRecent={removeRecent}
       onNameChange={(name) => {
         nameTyped.current = true;
         editForm({ name, notCreated: null });
       }}
       onBrowse={browse}
-      onOpenCreated={(folder) => shell.openRecent(folder)}
+      onOpenCreated={openCreated}
       onCreate={create}
       onCancel={cancel}
     />

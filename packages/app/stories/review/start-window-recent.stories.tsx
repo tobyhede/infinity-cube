@@ -5,11 +5,9 @@ import { storyStartShell } from '../support/start-shell-fixture';
 
 /**
  * The production Start window page (Storage ST-131, UI-111) with Recent
- * filled in. The shell hands the page no recent Space until ticket 03 of
- * `.scratch/start-window` keeps a history, so production cannot reach this
- * state yet, and it is staged here rather than in the stable catalogue; it
- * moves to `components/start-window.stories.tsx`, with its parity claim,
- * once 03 is built.
+ * filled in, as the shell hands it from Recent (issue #641).
+ * It is still staged here rather than in the stable catalogue, which would
+ * add a parity claim to `components/start-window.stories.tsx`.
  */
 export default { title: 'Review/Start Window Recent' };
 
@@ -18,20 +16,32 @@ const Window = ({ children }: { children: ReactNode }) => (
 );
 
 /**
- * Recent as the shell will hand it: each Space's Title over its folder, one
- * open in a window, and one that did not open at launch with its reason and
- * Try again. (Remove is offered once the shell keeps a history to remove
- * from.)
+ * Recent as the shell hands it: each Space's Title over its folder, SQLite
+ * file or database URL, one open in a window, one that did not open at
+ * launch with its reason, Try again and Remove, and one that is gone.
  */
 export const WithRecentSpaces: Story = () => (
   <Window>
     <StartPage
       shell={storyStartShell([
-        { title: 'Quarterly review', folder: '/Users/ada/Documents/quarterly-review', open: true },
-        { title: 'Untitled Space', folder: '/Users/ada/Documents/untitled-space' },
         {
+          dataSource: { folder: '/Users/ada/Documents/quarterly-review' },
+          title: 'Quarterly review',
+          open: true,
+        },
+        { dataSource: { sqliteFile: '/Users/ada/Documents/cube.db' }, title: 'Untitled Space' },
+        {
+          dataSource: { postgresDatabase: 'postgres://ada@db.example.com/team' },
+          title: 'Team notes',
+        },
+        {
+          dataSource: { folder: '/Users/ada/Desktop/old-keynote' },
+          title: 'Old keynote',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+        {
+          dataSource: { folder: '/Users/ada/Projects/design-system-tour' },
           title: 'Design system tour',
-          folder: '/Users/ada/Projects/design-system-tour',
           problem: {
             kind: 'failed',
             reason: 'This Space didn’t open because one of its files couldn’t be read.',

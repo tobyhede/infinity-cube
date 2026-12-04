@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StartPage } from '../src/components/StartPage';
-import type { NewSpaceDefaults, NotCreated, RecentSpace, StartShell } from '../src/start-shell';
+import type {
+  NewSpaceDefaults,
+  NotCreated,
+  RecentOpened,
+  RecentDataSource,
+  RecentSpace,
+  StartShell,
+} from '../src/start-shell';
 
 const DOCUMENTS: NewSpaceDefaults = {
   location: '/home/ada/Documents',
@@ -14,7 +21,8 @@ type Asked =
   | { readonly kind: 'create'; readonly location: string; readonly name: string }
   | { readonly kind: 'browse'; readonly location: string }
   | { readonly kind: 'open-folder' }
-  | { readonly kind: 'open-recent'; readonly folder: string }
+  | { readonly kind: 'open-recent'; readonly dataSource: RecentDataSource }
+  | { readonly kind: 'remove-recent'; readonly dataSource: RecentDataSource }
   | { readonly kind: 'open-sqlite-file' }
   | { readonly kind: 'connect-postgres'; readonly url: string; readonly password: string }
   | { readonly kind: 'close' };
@@ -30,6 +38,12 @@ function fakeShell(
     readonly holdViews?: boolean;
     /** Why a database did not open; held until `finishConnect` when not given. */
     readonly connect?: (url: string, password: string) => string | null;
+    /** What opening a recent Space answers; nothing when not given. */
+    readonly openRecent?: (dataSource: RecentDataSource) => RecentOpened;
+    /** Hold each answer to `removeRecent` until `answerRemove` gives it. */
+    readonly holdRemoves?: boolean;
+    /** Whether the shell keeps each removal; it does when not given. */
+    readonly keepsRemoval?: boolean;
   } = {},
 ) {
   const asked: Asked[] = [];
@@ -37,6 +51,7 @@ function fakeShell(
   let finishConnect: ((answer: string | null) => void) | undefined;
   const view = { recents: options.recents ?? [], newSpace: options.defaults ?? DOCUMENTS };
   const heldViews: { readonly answer: () => void; readonly fail: () => void }[] = [];
+  const heldRemoves: (() => void)[] = [];
   const shell: StartShell = {
     view: () =>
       options.holdViews === true
@@ -59,7 +74,18 @@ function fakeShell(
       });
     },
     openFolder: () => asked.push({ kind: 'open-folder' }),
-    openRecent: (folder) => asked.push({ kind: 'open-recent', folder }),
+    openRecent: (dataSource) => {
+      asked.push({ kind: 'open-recent', dataSource });
+      return Promise.resolve(options.openRecent?.(dataSource) ?? null);
+    },
+    removeRecent: (dataSource) => {
+      asked.push({ kind: 'remove-recent', dataSource });
+      const kept = options.keepsRemoval ?? true;
+      if (options.holdRemoves !== true) return Promise.resolve(kept);
+      return new Promise((resolve) => {
+        heldRemoves.push(() => resolve(kept));
+      });
+    },
     openSqliteFile: () => asked.push({ kind: 'open-sqlite-file' }),
     connectPostgres: (url, password) => {
       asked.push({ kind: 'connect-postgres', url, password });
@@ -84,6 +110,13 @@ function fakeShell(
     answerView: async (which: 'oldest' | 'newest' = 'oldest') => {
       await act(async () => {
         (which === 'oldest' ? heldViews.shift() : heldViews.pop())?.answer();
+        await Promise.resolve();
+      });
+    },
+    /** Give the oldest held answer to `removeRecent`. */
+    answerRemove: async () => {
+      await act(async () => {
+        heldRemoves.shift()?.();
         await Promise.resolve();
       });
     },
@@ -119,8 +152,11 @@ describe('the Start window', () => {
   it('lists each recent Space by Title over folder, and opens one when it is chosen', async () => {
     const { shell, asked } = fakeShell({
       recents: [
-        { title: 'Quarterly review', folder: '/home/ada/Documents/Quarterly review' },
-        { title: 'Keynote', folder: '/home/ada/Keynote', open: true },
+        {
+          dataSource: { folder: '/home/ada/Documents/Quarterly review' },
+          title: 'Quarterly review',
+        },
+        { dataSource: { folder: '/home/ada/Keynote' }, title: 'Keynote', open: true },
       ],
     });
     render(<StartPage shell={shell} />);
@@ -136,8 +172,198 @@ describe('the Start window', () => {
     ).toBeTruthy();
 
     expect(asked).toEqual([
-      { kind: 'open-recent', folder: '/home/ada/Documents/Quarterly review' },
+      {
+        kind: 'open-recent',
+        dataSource: { folder: '/home/ada/Documents/Quarterly review' },
+      },
     ]);
+  });
+
+  it('opens a recent SQLite file or PostgreSQL database by its Data source', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [
+        { dataSource: { sqliteFile: '/home/ada/cube.db' }, title: 'Cube' },
+        { dataSource: { postgresDatabase: 'postgres://ada@db/team' }, title: 'Team' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    const list = await screen.findByRole('list');
+    fireEvent.click(within(list).getByRole('button', { name: /Cube/u }));
+    fireEvent.click(within(list).getByRole('button', { name: /Team/u }));
+
+    await waitFor(() => {
+      expect(asked).toEqual([
+        { kind: 'open-recent', dataSource: { sqliteFile: '/home/ada/cube.db' } },
+        {
+          kind: 'open-recent',
+          dataSource: { postgresDatabase: 'postgres://ada@db/team' },
+        },
+      ]);
+    });
+  });
+
+  it('asks for the password of a recent database that needs one on the PostgreSQL form', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [{ dataSource: { postgresDatabase: 'postgres://ada@db/team' }, title: 'Team' }],
+      openRecent: () => ({ of: 'needs-password', url: 'postgres://ada@db/team' }),
+      connect: () => null,
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Team/u }));
+
+    const form = await screen.findByRole('form', { name: 'Connect to a PostgreSQL Database' });
+    expect(within(form).getByRole('textbox', { name: 'URL' })).toHaveProperty(
+      'value',
+      'postgres://ada@db/team',
+    );
+    const password = within(form).getByLabelText('Password');
+    expect(document.activeElement).toBe(password);
+    expect(within(form).getByRole('alert').textContent).toBe(
+      'This database needs its password. Enter it to connect.',
+    );
+    fireEvent.change(password, { target: { value: 'secret' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+    expect(asked.at(-1)).toEqual({
+      kind: 'connect-postgres',
+      url: 'postgres://ada@db/team',
+      password: 'secret',
+    });
+  });
+
+  it('removes an entry that is gone from Recent, asking the shell to forget it', async () => {
+    const { shell, asked } = fakeShell({
+      recents: [
+        {
+          dataSource: { folder: '/home/ada/moved' },
+          title: 'Moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+        { dataSource: { folder: '/home/ada/kept' }, title: 'Kept' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
+
+    expect(asked).toEqual([{ kind: 'remove-recent', dataSource: { folder: '/home/ada/moved' } }]);
+    await waitFor(() => {
+      expect(screen.queryByText('Moved')).toBeNull();
+    });
+    expect(screen.getByText('Kept')).toBeTruthy();
+  });
+
+  it('keeps an entry until the shell has kept its removal', async () => {
+    const { shell, answerRemove } = fakeShell({
+      holdRemoves: true,
+      recents: [
+        {
+          dataSource: { folder: '/home/ada/moved' },
+          title: 'Moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
+    expect(screen.getByText('Moved')).toBeTruthy();
+
+    await answerRemove();
+    expect(screen.queryByText('Moved')).toBeNull();
+  });
+
+  it('keeps an entry whose removal the shell could not keep', async () => {
+    const { shell, asked } = fakeShell({
+      keepsRemoval: false,
+      recents: [
+        {
+          dataSource: { folder: '/home/ada/moved' },
+          title: 'Moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Moved from recent Spaces' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(asked.at(-1)?.kind).toBe('remove-recent');
+    expect(screen.getByText('Moved')).toBeTruthy();
+  });
+
+  it('shows why a recent folder that is gone or holds no Space did not open, with Remove', async () => {
+    const { shell } = fakeShell({
+      recents: [{ dataSource: { folder: '/home/ada/emptied' }, title: 'Emptied' }],
+      openRecent: () => ({ of: 'gone', reason: 'This folder holds no Space.' }),
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Emptied/u }));
+
+    expect(await screen.findByText('This folder holds no Space.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Emptied from recent Spaces' })).toBeTruthy();
+  });
+
+  it('keeps why a recent folder found holding no Space while New Space waits for the shell did not open', async () => {
+    const { shell, answerView } = fakeShell({
+      holdViews: true,
+      recents: [{ dataSource: { folder: '/home/ada/emptied' }, title: 'Emptied' }],
+      openRecent: () => ({ of: 'gone', reason: 'This folder holds no Space.' }),
+    });
+    render(<StartPage shell={shell} />);
+    await answerView();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Space' }));
+    fireEvent.click(screen.getByRole('button', { name: /Emptied/u }));
+    expect(await screen.findByText('This folder holds no Space.')).toBeTruthy();
+    await answerView();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('This folder holds no Space.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Emptied from recent Spaces' })).toBeTruthy();
+  });
+
+  it('keeps an entry removed while New Space waits for the shell out of Recent', async () => {
+    const { shell, answerView } = fakeShell({
+      holdViews: true,
+      recents: [
+        {
+          dataSource: { folder: '/home/ada/moved' },
+          title: 'Moved',
+          problem: { kind: 'gone', reason: 'This folder is no longer there.' },
+        },
+        { dataSource: { folder: '/home/ada/kept' }, title: 'Kept' },
+      ],
+    });
+    render(<StartPage shell={shell} />);
+    await answerView();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New Space' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Moved from recent Spaces' }));
+    await answerView();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Kept')).toBeTruthy();
+    expect(screen.queryByText('Moved')).toBeNull();
+  });
+
+  it('shows why a recent Space the page could not ask the shell to open did not open, with Try again', async () => {
+    const reason = 'The Space did not open: command start_open_recent not allowed';
+    const { shell } = fakeShell({
+      recents: [{ dataSource: { sqliteFile: '/home/ada/notes.db' }, title: 'Field notes' }],
+      openRecent: () => ({ of: 'failed', reason }),
+    });
+    render(<StartPage shell={shell} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Field notes/u }));
+
+    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Try again/u })).toBeTruthy();
   });
 
   it('names Try again and Remove for an entry that did not open by their visible text', async () => {
@@ -147,8 +373,8 @@ describe('the Start window', () => {
           fakeShell({
             recents: [
               {
+                dataSource: { folder: '/home/ada/tour' },
                 title: 'Design tour',
-                folder: '/home/ada/tour',
                 problem: { kind: 'failed', reason: 'One of its files could not be read.' },
               },
             ],
@@ -461,8 +687,34 @@ describe('New Space', () => {
     fireEvent.click(within(notice).getByRole('button', { name: 'Open Folder…' }));
     expect(asked.at(-1)).toEqual({
       kind: 'open-recent',
-      folder: '/home/ada/Documents/untitled-space',
+      dataSource: { folder: '/home/ada/Documents/untitled-space' },
     });
+  });
+
+  it('says why on the form when the folder of a Space written and not opened is gone by Open Folder…', async () => {
+    const { shell } = fakeShell({
+      create: () => ({
+        of: 'not-opened',
+        folder: '/home/ada/Documents/untitled-space',
+        detail: 'Could not open it',
+      }),
+      openRecent: () => ({ of: 'gone', reason: 'This folder is no longer there.' }),
+    });
+    await openForm(shell);
+
+    fireEvent.click(createButton());
+    fireEvent.click(
+      within(await screen.findByRole('alert')).getByRole('button', { name: 'Open Folder…' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        'This folder is no longer there. Create the Space again, or choose another name or path.',
+      ),
+    );
+    const notice = screen.getByRole('alert');
+    expect(within(notice).queryByRole('button', { name: 'Open Folder…' })).toBeNull();
+    expect(nameField()).toHaveProperty('value', 'Untitled Space');
   });
 
   it('takes the defaults of a Location chosen with Browse…, keeping a name already typed', async () => {

@@ -271,11 +271,45 @@ impl<S> Registry<S> {
             .is_some_and(|aggregate| matches!(aggregate.state, State::Closing(_)))
     }
 
-    /// Whether a quit has begun ([`Self::take_all`]), after which nothing
-    /// opens.
+    /// Each Aggregate closing, by its window's label and its directory: its
+    /// server is still being stopped, though its window may be gone.
+    pub fn closing(&self) -> impl Iterator<Item = (&str, &DataSource)> {
+        self.aggregates
+            .iter()
+            .filter(|(_, aggregate)| matches!(aggregate.state, State::Closing(_)))
+            .map(|(label, aggregate)| (label.as_str(), &aggregate.source))
+    }
+
+    /// Whether any Aggregate is starting: reserved, its window not yet open.
+    #[must_use]
+    pub fn any_starting(&self) -> bool {
+        self.aggregates
+            .values()
+            .any(|aggregate| matches!(aggregate.state, State::Starting))
+    }
+
+    /// A quit has begun ahead of [`Self::take_all`], by the last window's
+    /// close (ADR 0189): from now on nothing is reserved and nothing opens,
+    /// so no Space opens that the set to reopen, recorded as it began, leaves
+    /// out.
+    pub fn begin_quit(&mut self) {
+        self.quitting = true;
+    }
+
+    /// Whether a quit has begun ([`Self::begin_quit`] or [`Self::take_all`]),
+    /// after which nothing opens.
     #[must_use]
     pub fn is_quitting(&self) -> bool {
         self.quitting
+    }
+
+    /// Whether `directory` is open in a window: served, neither starting nor
+    /// closing.
+    #[must_use]
+    pub fn is_open(&self, directory: &std::path::Path) -> bool {
+        self.aggregates.values().any(|aggregate| {
+            aggregate.source.spelling() == directory && matches!(aggregate.state, State::Open(_))
+        })
     }
 
     /// Whether no Aggregate is starting, open or closing.
@@ -333,7 +367,7 @@ impl<S> Registry<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// The folder at `path`, as the Registry holds it.
     fn folder(path: &str) -> DataSource {
@@ -407,6 +441,27 @@ mod tests {
                 matches!(&other, Reserved::New(new) if *new != label),
                 "a different directory should get a new window, got {other:?}"
             );
+        }
+
+        #[test]
+        fn it_is_open_and_one_starting_closing_or_never_asked_for_is_not() {
+            let (mut registry, label) = open("/spaces/rust", "first");
+            assert!(registry.is_open(Path::new("/spaces/rust")));
+            assert!(!registry.is_open(Path::new("/spaces/go")));
+            let _starting = registry.reserve(&DataSource::folder(Path::new("/spaces/go")));
+            assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
+            let _close = registry.begin_close(&label);
+            assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
+        }
+
+        #[test]
+        fn one_is_starting_until_it_opens() {
+            let mut registry: Registry<&str> = Registry::default();
+            assert!(!registry.any_starting(), "nothing has been asked for");
+            let label = label_of(registry.reserve(&DataSource::folder(Path::new("/spaces/rust"))));
+            assert!(registry.any_starting(), "reserved and not yet open");
+            assert_eq!(registry.opened(&label, "server"), Ok(()));
+            assert!(!registry.any_starting(), "open is not starting");
         }
 
         #[test]

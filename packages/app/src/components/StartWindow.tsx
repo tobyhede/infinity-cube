@@ -39,9 +39,10 @@ import {
   StatusBusy,
 } from '@project/ui';
 import type { NewSpaceForm } from './start-form';
+import { firstPostgresField } from './start-recent';
 import { spaceFolderName } from '../space-folder-name';
 import { describeNotCreated } from '../start-refusal';
-import type { RecentSpace } from '../start-shell';
+import { locationOf, type RecentSpace } from '../start-shell';
 
 /**
  * The desktop application's Start window (Storage ST-131, UI-111), drawn
@@ -78,7 +79,7 @@ export interface StartWindowProps {
   readonly onPostgresChange: (next: Pick<PostgresForm, 'url' | 'password'>) => void;
   readonly onConnect: () => void;
   readonly onOpenRecent: (recent: RecentSpace) => void;
-  /** Remove is offered only when the shell keeps a history to remove from. */
+  /** Remove is offered only when the shell keeps Recent to remove from. */
   readonly onRemoveRecent?: ((recent: RecentSpace) => void) | undefined;
   readonly onNameChange: (name: string) => void;
   readonly onBrowse: () => void;
@@ -192,7 +193,7 @@ function StartScreenView({
         ) : (
           <ItemGroup aria-describedby={hintId} className="-mx-2 min-h-0 overflow-y-auto">
             {recents.map((recent) => (
-              <div role="listitem" key={recent.folder}>
+              <div role="listitem" key={JSON.stringify(recent.dataSource)}>
                 {recent.problem === undefined ? (
                   <RecentEntry recent={recent} onOpen={() => onOpenRecent(recent)} />
                 ) : (
@@ -233,7 +234,7 @@ function RecentEntry({ recent, onOpen }: { recent: RecentSpace; onOpen: () => vo
             </Badge>
           ) : null}
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.folder}</ItemDescription>
+        <ItemDescription className="truncate">{locationOf(recent.dataSource)}</ItemDescription>
       </ItemContent>
     </Item>
   );
@@ -260,7 +261,7 @@ function ProblemEntry({
         <ItemTitle className="text-muted-foreground">
           <span className="truncate">{recent.title}</span>
         </ItemTitle>
-        <ItemDescription className="truncate">{recent.folder}</ItemDescription>
+        <ItemDescription className="truncate">{locationOf(recent.dataSource)}</ItemDescription>
         <ItemDescription id={reasonId} className="text-destructive">
           {problem.reason}
         </ItemDescription>
@@ -494,8 +495,10 @@ function PostgresScreen({
   const passwordId = useId();
   const passwordHelpId = useId();
   const urlInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const firstField = useRef(firstPostgresField(form));
   useEffect(() => {
-    urlInput.current?.focus();
+    ({ url: urlInput, password: passwordInput })[firstField.current].current?.focus();
   }, []);
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -536,6 +539,7 @@ function PostgresScreen({
         <Field>
           <FieldLabel htmlFor={passwordId}>Password</FieldLabel>
           <Input
+            ref={passwordInput}
             id={passwordId}
             type="password"
             value={form.password}

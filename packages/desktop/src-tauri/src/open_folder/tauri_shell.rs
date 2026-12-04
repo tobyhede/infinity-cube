@@ -1,6 +1,6 @@
 //! The Tauri adapter of [`OpenFolderPort`], and the shell's requests for a
-//! data source to open: the platform's folder and SQLite file choosers, a
-//! list of folders, a PostgreSQL database, and New Space.
+//! folder to open: the platform's folder chooser, a list of folders, New
+//! Space, a recent Space, and the set a launch reopens.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,7 +11,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use super::{OpenFolderPort, Origin};
 use crate::data_source::DataSource;
-use crate::database::PostgresDatabase;
+use crate::database::{DatabaseNotOpened, PostgresDatabase};
+use crate::recent::{Entry, Problem, RecentSpaces};
 use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
 use crate::start::{self, NotCreated};
 use crate::{Aggregates, open_window, show_error_and_wait, stop_server};
@@ -83,6 +84,26 @@ impl OpenFolderPort for TauriShell<'_> {
     fn close_start(&self) {
         start::close(self.0);
     }
+
+    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
+        self.0
+            .state::<RecentSpaces>()
+            .opened(data_source.clone(), registered.to_path_buf(), title);
+    }
+
+    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
+        self.0
+            .state::<RecentSpaces>()
+            .asked_for(data_source, registered, title);
+    }
+
+    fn window_not_opened(&self, registered: &Path) {
+        self.0.state::<RecentSpaces>().closing(registered);
+    }
+
+    fn skipped(&self, skipped: Vec<(Entry, Problem)>) {
+        self.0.state::<RecentSpaces>().skipped(skipped);
+    }
 }
 
 /// Open each of `folders`, asked for from `origin` ([`super::open`]).
@@ -117,7 +138,11 @@ pub fn create_space(app: &AppHandle, location: &Path, name: &str) -> Result<(), 
 /// # Errors
 ///
 /// Why it did not open, naming it without a password.
-fn open_database(app: &AppHandle, origin: Origin, source: &DataSource) -> Result<(), String> {
+pub fn open_database(
+    app: &AppHandle,
+    origin: Origin,
+    source: &DataSource,
+) -> Result<(), DatabaseNotOpened> {
     super::open_database(
         &TauriShell(app),
         &app.state::<Aggregates>().registry,
@@ -140,9 +165,9 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
             // Opening reads the file and establishes its Meta Space, so it
             // stays off the thread the dialog answered on.
             thread::spawn(move || {
-                let file = DataSource::sqlite_file(&path);
-                if let Err(message) = open_database(&handle, origin, &file) {
-                    show_error_and_wait(&handle, &message);
+                let database = DataSource::sqlite_file(&path);
+                if let Err(refused) = open_database(&handle, origin, &database) {
+                    show_error_and_wait(&handle, &refused.to_string());
                 }
             });
         });
@@ -157,6 +182,54 @@ pub fn choose_sqlite_file(app: &AppHandle, origin: Origin) {
 pub fn connect_postgres(app: &AppHandle, url: &str, password: &str) -> Result<(), String> {
     let database = PostgresDatabase::from_form(url, password).map_err(|error| error.to_string())?;
     open_database(app, Origin::StartWindow, &DataSource::Postgres(database))
+        .map_err(|refused| refused.to_string())
+}
+
+/// What opening a recent Space from the Start window came to, for its page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecentOpened {
+    /// It opened, or was said in a dialog not to.
+    Answered,
+    /// A folder that is gone or holds no Space, saying which: the page
+    /// shows why beside the entry, with Remove.
+    Gone(&'static str),
+    /// A PostgreSQL database wants a password the shell did not find, kept
+    /// by its URL with no password: the page asks for one.
+    NeedsPassword(String),
+}
+
+/// Open a recent Space from the Start window, as Open Folder…, Open SQLite
+/// File… or the PostgreSQL form would, saying in a dialog why it did not
+/// open; a folder that is gone or holds no Space is answered so, never
+/// offered a new Space ([`super::open_recent_folder`]); a database takes its
+/// password from where PostgreSQL's clients find one, and with none the page
+/// is told to ask. Off the event loop's thread.
+pub fn open_recent(app: &AppHandle, data_source: &DataSource) -> RecentOpened {
+    if let DataSource::Folder(folder) = data_source {
+        return super::open_recent_folder(
+            &TauriShell(app),
+            &app.state::<Aggregates>().registry,
+            folder,
+        )
+        .map_or_else(RecentOpened::Gone, |()| RecentOpened::Answered);
+    };
+    let opened = open_database(app, Origin::StartWindow, data_source);
+    match opened {
+        Ok(()) => RecentOpened::Answered,
+        Err(DatabaseNotOpened::NeedsPassword(_)) => {
+            RecentOpened::NeedsPassword(data_source.location())
+        }
+        Err(DatabaseNotOpened::Refused(message)) => {
+            show_error_and_wait(app, &message);
+            RecentOpened::Answered
+        }
+    }
+}
+
+/// A launch naming no folder: reopen `set` ([`super::reopen`]). Off the
+/// event loop's thread.
+pub fn reopen(app: &AppHandle, set: &[Entry]) {
+    super::reopen(&TauriShell(app), &app.state::<Aggregates>().registry, set);
 }
 
 /// Ask for a folder with the platform's chooser, and open it as an

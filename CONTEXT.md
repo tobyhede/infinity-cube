@@ -24,7 +24,7 @@ A window the desktop application opens on an Aggregate directory, a SQLite file 
 _Avoid_: talk window, Aggregate window; Opening as the name of a folder's open, in code or a heading (Opening is a Resource's).
 
 **Data source**:
-Where an Aggregate is read from: an Aggregate directory, a SQLite file, a PostgreSQL database, a GitHub location, or memory. A Space window opens on one. Never shown to a person, who reads folder, SQLite file, PostgreSQL database or GitHub location.
+Where an Aggregate is read from: an Aggregate directory, a SQLite file, a PostgreSQL database, a GitHub location, or memory. A Space window opens on one and can remember its location without credentials. Each sort is named by its own term (folder, SQLite file, PostgreSQL database). Never shown to a person, who reads folder, SQLite file, PostgreSQL database or GitHub location.
 _Avoid_: Source (what the directory reader reads an Aggregate directory's files from), place, store, backend, kind; location as the name of the data source itself (a GitHub location is one kind); Repository for the data source rather than what one holds.
 
 **Start window**:
@@ -32,8 +32,11 @@ The desktop application's window for creating a Space, opening a folder or a SQL
 _Avoid_: home window, launcher, welcome window.
 
 **Recent**:
-The history of opened Spaces that the Start window lists. The set to reopen records which Spaces were open when the last quit began.
+The Start window’s list of Spaces the person explicitly opened, most recent first.
 _Avoid_: recent files, history, the set to reopen.
+
+**Set to reopen**:
+The Data sources of the Space windows open when the last quit began.
 
 **Space snapshot**:
 The complete, fully identified form of one Space.
@@ -476,11 +479,11 @@ The store for the live Aggregate. The Repository serves reads and commits using 
 
 **SQLite file**:
 A file holding a SQLite Repository.
-_Avoid_: database file, store, backend; kind for which of a folder, a SQLite file or a PostgreSQL database a window is on (kind is a Resource's).
+_Avoid_: database file, store, backend.
 
 **PostgreSQL database**:
 A PostgreSQL database holding a Repository, named by its URL.
-_Avoid_: server, connection, store, backend; kind, as for SQLite file.
+_Avoid_: server, connection, store, backend.
 
 **Invariant failure**:
 A Repository holding something InfinityCube cannot read an Aggregate from: stored state that contradicts itself, such as Meta naming a Space the Repository does not hold, or a Repository missing what an Aggregate is kept in. It is not expected to clear on its own, so a failure the next read does not repeat was not one.

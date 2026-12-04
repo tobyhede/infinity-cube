@@ -143,4 +143,22 @@ describe('the Start window’s sentences for Create Space', () => {
       openFolder: '/Users/ada/Documents/untitled-space',
     });
   });
+  it('words a written Space whose folder went before Open Folder… as the shell said, with no Open Folder…', () => {
+    expect(
+      describeNotCreated(
+        {
+          of: 'created-gone',
+          folder: '/Users/ada/Documents/untitled-space',
+          reason: 'This folder holds no Space.',
+        },
+        AT,
+      ),
+    ).toEqual({
+      place: 'notice',
+      sentence:
+        'This folder holds no Space. Create the Space again, or choose another name or path.',
+      detail: null,
+      openFolder: null,
+    });
+  });
 });
