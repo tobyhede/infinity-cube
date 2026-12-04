@@ -149,6 +149,49 @@ async function fakeDesktopRelease(root: string): Promise<string> {
   return `${tools}${delimiter}${realPath}`;
 }
 
+// The opening of a curl stand-in for the desktop preview lookup. Its VERSION
+// arm acts as curl does: with -w it prints the HTTP status, and without it
+// (fetch's -f) a missing file fails with exit 22.
+function previewCurl(downloads: string): readonly string[] {
+  return [
+    'format=""',
+    'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -w) format="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+    'case "$url" in',
+    `${downloads}*/VERSION) if cp "$HOME/\${url#${downloads}}" "$out" 2>/dev/null; then code=200; else code=404; fi`,
+    '  if [ -n "$format" ]; then echo "$code"; elif [ "$code" = 404 ]; then exit 22; fi ;;',
+  ];
+}
+
+// A main preview release under tag, as publish-main-preview.sh leaves it.
+async function previewRelease(root: string, tag: string, image: string): Promise<void> {
+  const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
+  const release = join(root, tag);
+  await mkdir(release);
+  await writeFile(join(release, 'VERSION'), version);
+  await writeFile(join(release, archive), image);
+  await writeFile(
+    join(release, 'SHA256SUMS'),
+    `${createHash('sha256').update(image).digest('hex')}  ${archive}\n`,
+  );
+}
+
+// Shaped like GitHub's answer: the author's date, the tree's sha and the
+// committer's account sit around the fields the installer reads.
+function commitReply(source: string): string {
+  return JSON.stringify({
+    sha: source,
+    node_id: 'C_node',
+    commit: {
+      author: { name: 'A', email: 'a@example.com', date: '2026-11-30T23:00:00Z' },
+      committer: { name: 'C', email: 'c@example.com', date: '2026-12-04T06:00:00Z' },
+      message: 'Say "sha": "x" and "committer": {"date": "1999-01-01T00:00:00Z"}',
+      tree: { sha: 'c'.repeat(40) },
+    },
+    author: { login: 'a' },
+    committer: { login: 'c' },
+  });
+}
+
 // The app goes in root/Applications in place of /Applications, and HOME is
 // root/home, so a copy an earlier installer left in ~/Applications is apart.
 function installDesktop(
@@ -561,11 +604,9 @@ describe('release/install.sh', () => {
         join(root, 'tools'),
         'curl',
         [
-          'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
-          'case "$url" in',
+          ...previewCurl(downloads),
           `${api}/commits/desktop-preview) test "$accept" = 'Accept: application/vnd.github+json' || exit 1; cat "$HOME/selected" > "$out"; echo ${status} ;;`,
           `${api}/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
-          `${downloads}*/VERSION) if cp "$HOME/\${url#${downloads}}" "$out" 2>/dev/null; then echo 200; else echo 404; fi ;;`,
           `${downloads}*) cp "$HOME/\${url#${downloads}}" "$out" ;;`,
           '*) exit 22 ;;',
           'esac',
@@ -574,40 +615,18 @@ describe('release/install.sh', () => {
       // macOS 14 and earlier ship no jq, so the lookup must not need one.
       await executable(join(root, 'tools'), 'jq', 'echo "jq: command not found" >&2; exit 127');
 
-      // Both main disk images use the same Cargo version and filename.
+      // Both main disk images use the same Cargo version and filename. Source a
+      // is published under a dated tag, and source b only under the legacy
+      // main-preview-<sha> tag of commits published before dated tags.
       const sources = status === 200 ? ['a'.repeat(40), 'b'.repeat(40)] : ['a'.repeat(40)];
       for (const source of sources) {
         const previewTag = source.startsWith('a')
           ? `main-preview-2026-12-04-${source.slice(0, 8)}`
           : `main-preview-${source}`;
         const tag = status === 200 ? previewTag : `v${version}`;
-        const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
         const image = `image from ${source}`;
-        const release = join(root, tag);
-        await mkdir(release);
-        await writeFile(join(release, 'VERSION'), version);
-        await writeFile(join(release, archive), image);
-        await writeFile(
-          join(release, 'SHA256SUMS'),
-          `${createHash('sha256').update(image).digest('hex')}  ${archive}\n`,
-        );
-        await writeFile(
-          join(root, 'selected'),
-          // Shaped like GitHub's answer: the author's date, the tree's sha and
-          // the committer's account sit around the fields the installer reads.
-          JSON.stringify({
-            sha: source,
-            node_id: 'C_node',
-            commit: {
-              author: { name: 'A', email: 'a@example.com', date: '2026-11-30T23:00:00Z' },
-              committer: { name: 'C', email: 'c@example.com', date: '2026-12-04T06:00:00Z' },
-              message: 'Say "sha": "x" and "committer": {"date": "1999-01-01T00:00:00Z"}',
-              tree: { sha: 'c'.repeat(40) },
-            },
-            author: { login: 'a' },
-            committer: { login: 'c' },
-          }),
-        );
+        await previewRelease(root, tag, image);
+        await writeFile(join(root, 'selected'), commitReply(source));
         const destination = join(root, `Applications-${source}`);
         const run = install(
           path,
@@ -630,15 +649,89 @@ describe('release/install.sh', () => {
     },
   );
 
+  it('prefers the dated release when the legacy one exists too', async () => {
+    const root = await temporaryDirectory();
+    const path = await fakeDesktopRelease(root);
+    const downloads = 'https://github.com/owner/repo/releases/download/';
+    await executable(
+      join(root, 'tools'),
+      'curl',
+      [
+        ...previewCurl(downloads),
+        `*/commits/desktop-preview) cat "$HOME/selected" > "$out"; echo 200 ;;`,
+        `${downloads}*) cp "$HOME/\${url#${downloads}}" "$out" ;;`,
+        '*) exit 22 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    const source = 'a'.repeat(40);
+    await previewRelease(root, `main-preview-2026-12-04-${source.slice(0, 8)}`, 'dated image');
+    await previewRelease(root, `main-preview-${source}`, 'legacy image');
+    await writeFile(join(root, 'selected'), commitReply(source));
+    const destination = join(root, 'Applications');
+    const run = install(
+      path,
+      root,
+      { INFINITY_CUBE_REPO: 'owner/repo', INFINITY_CUBE_APP_DIR: destination },
+      [],
+    );
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(await readFile(join(destination, 'InfinityCube.app/fixture'), 'utf8')).toBe(
+      'dated image',
+    );
+  });
+
+  it('names the legacy tag when neither preview release exists', async () => {
+    const root = await temporaryDirectory();
+    const path = await fakeDesktopRelease(root);
+    const downloads = 'https://github.com/owner/repo/releases/download/';
+    await executable(
+      join(root, 'tools'),
+      'curl',
+      [
+        ...previewCurl(downloads),
+        `*/commits/desktop-preview) cat "$HOME/selected" > "$out"; echo 200 ;;`,
+        '*) exit 22 ;;',
+        'esac',
+      ].join('\n'),
+    );
+    const source = 'a'.repeat(40);
+    await writeFile(join(root, 'selected'), commitReply(source));
+    const run = install(path, root, { INFINITY_CUBE_REPO: 'owner/repo' }, []);
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain(`could not read the version for main-preview-${source}`);
+    expect(run.stdout).not.toMatch(/^(200|404)$/m);
+    expect(existsSync(join(root, 'Applications', 'InfinityCube.app'))).toBe(false);
+  });
+
+  const sha = 'a'.repeat(40);
+  const reply = (fields: object): string =>
+    JSON.stringify({ commit: { committer: { date: '2026-12-04T06:00:00Z' } }, ...fields });
   it.each([
-    [429, 'a'.repeat(40), version, 'HTTP 429'],
-    [200, 'short', version, 'invalid desktop preview commit'],
-    [200, 'a'.repeat(7), version, 'invalid desktop preview commit'],
-    [200, 'a'.repeat(40), '../bad', 'invalid desktop preview version'],
-    [200, 'a'.repeat(40), '', 'could not read the version'],
-  ] as const)(
-    'leaves the desktop app alone when lookup returns %i, %s and %s',
-    async (status, source, buildVersion, error) => {
+    { name: 'HTTP 429', status: 429, body: reply({ sha }), error: 'HTTP 429' },
+    { name: 'a short sha', body: reply({ sha: 'short' }), error: 'invalid desktop preview commit' },
+    {
+      name: 'a seven-character sha',
+      body: reply({ sha: 'a'.repeat(7) }),
+      error: 'invalid desktop preview commit',
+    },
+    { name: 'no sha', body: reply({}), error: 'invalid desktop preview commit' },
+    {
+      name: 'a date without Z',
+      body: JSON.stringify({ sha, commit: { committer: { date: '2026-12-04T06:00:00+00:00' } } }),
+      error: 'invalid desktop preview date',
+    },
+    { name: 'a bad version', buildVersion: '../bad', error: 'invalid desktop preview version' },
+    { name: 'no version', buildVersion: '', error: 'could not read the version' },
+    {
+      name: 'HTTP 500 for the version',
+      probe: 500,
+      error: 'could not read the version for main-preview-2026-12-04-aaaaaaaa (HTTP 500)',
+    },
+  ])(
+    'leaves the desktop app alone after $name',
+    async ({ status = 200, body = reply({ sha }), probe = 200, buildVersion = version, error }) => {
       const root = await temporaryDirectory();
       const path = await fakeDesktopRelease(root);
       await executable(
@@ -647,8 +740,8 @@ describe('release/install.sh', () => {
         [
           'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'case "$url" in',
-          `*/commits/desktop-preview) echo '{"sha":"${source}","commit":{"committer":{"date":"2026-12-04T06:00:00Z"}}}' > "$out"; echo ${status} ;;`,
-          `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out"; echo 200 ;;`,
+          `*/commits/desktop-preview) echo '${body}' > "$out"; echo ${status} ;;`,
+          `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out"; echo ${probe} ;;`,
           '*) exit 22 ;;',
           'esac',
         ].join('\n'),

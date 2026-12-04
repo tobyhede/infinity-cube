@@ -9,18 +9,23 @@ gh_repo="repos/$GITHUB_REPOSITORY"
 ref=heads/desktop-preview
 
 # A retry may find a draft with incomplete uploads, or a complete public build.
-if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1); then
-  if [[ $draft != 'release not found' ]]; then
-    printf 'Could not look up %s: %s\n' "$tag" "$draft" >&2
+if ! view=$(gh release view "$tag" --json isDraft,targetCommitish --jq '"\(.isDraft) \(.targetCommitish)"' 2>&1); then
+  if [[ $view != 'release not found' ]]; then
+    printf 'Could not look up %s: %s\n' "$tag" "$view" >&2
     exit 1
   fi
   gh release create "$tag" --target "$SOURCE" --draft --prerelease --latest=false \
     --title "Desktop preview $day ($short)" \
     --notes "Apple silicon desktop preview from $SOURCE. Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
   draft=true
-elif [[ $(gh release view "$tag" --json targetCommitish --jq .targetCommitish) != "$SOURCE" ]]; then
-  echo "Release $tag belongs to a different commit" >&2
-  exit 1
+else
+  read -r draft target <<< "$view"
+  # Only a release this workflow made for the full SHA is reused. A release
+  # made by hand or aimed at a branch may hold another commit's build.
+  if [[ $target != "$SOURCE" ]]; then
+    printf 'Release %s targets %s, not %s\n' "$tag" "$target" "$SOURCE" >&2
+    exit 1
+  fi
 fi
 if [[ $draft == true ]]; then
   printf '%s\n' "$VERSION" > VERSION

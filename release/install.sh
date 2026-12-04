@@ -366,14 +366,16 @@ main() {
 			preview_label="preview $day ($short)"
 			tag="main-preview-$day-$short"
 			base="https://github.com/$repo/releases/download"
-			status="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$base/$tag/VERSION")" || fail "could not read the version for $tag"
-			case "$status" in
+			probe="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$base/$tag/VERSION")" || fail "could not read the version for $tag"
+			case "$probe" in
 			200) ;;
+			# Commits published before dated tags have only main-preview-<sha>.
+			# Remove this fallback once desktop-preview points at a dated release.
 			404) tag="main-preview-$source"
 				fetch "$base/$tag/VERSION" "$work/VERSION" || fail "could not read the version for $tag" ;;
-			*) fail "could not read the version for $tag (HTTP $status)" ;;
+			*) fail "could not read the version for $tag (HTTP $probe)" ;;
 			esac
-			download_url="https://github.com/$repo/releases/download/$tag"
+			download_url="$base/$tag"
 			say "Desktop preview from main commit $source"
 			say "This build does not check for updates. Rerun this installer to upgrade, or set INFINITY_CUBE_VERSION to install a tagged release with the updater."
 			;;

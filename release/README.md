@@ -40,7 +40,7 @@ After CI passes for a push to `main`, open the **Build from main** run for that 
 
 For the CLI, extract the archive and run the included binary. For the desktop app, open the disk image and drag InfinityCube to Applications. This desktop build does not check for updates. Rerun the README desktop installer to get the newest successful build from main. Set `INFINITY_CUBE_VERSION` on `sh` to switch to a tagged preview with the updater.
 
-The `desktop-preview` branch selects a disk image by its source commit. New tags use `main-preview-YYYY-MM-DD-<short-sha>`, with the UTC commit date and the first eight characters of the commit SHA. Keep the selected release and its assets available while the branch points to that commit.
+The `desktop-preview` branch selects a disk image by its source commit. New tags use `main-preview-YYYY-MM-DD-<short-sha>`, with the UTC committer date and the first eight characters of the commit SHA. Keep the selected release and its assets available while the branch points to that commit.
 
 ## Checking the download
 
