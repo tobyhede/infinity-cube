@@ -1,5 +1,5 @@
 //! The data source a Space window shows an Aggregate from (CONTEXT.md: Data
-//! source), as the Registry holds it, a close's question names it and a
+//! source), as `SpaceWindows` holds it, a close's question names it and a
 //! stop reports it.
 //!
 //! Each data source is spelled as one path ([`DataSource::spelling`]): a
@@ -59,9 +59,9 @@ impl DataSource {
 
     /// The data source kept through close, with PostgreSQL credentials omitted.
     #[must_use]
-    pub fn for_registry(&self) -> Self {
+    pub fn for_space_windows(&self) -> Self {
         match self {
-            Self::Postgres(database) => Self::Postgres(database.for_registry()),
+            Self::Postgres(database) => Self::Postgres(database.for_space_windows()),
             Self::Folder(_) | Self::SqliteFile(_) => self.clone(),
         }
     }

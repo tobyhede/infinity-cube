@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::address::AggregateKey;
-use crate::aggregates::Registry;
+use crate::aggregates::SpaceWindows;
 use crate::menu::Platform;
 use crate::question::QUESTION_WINDOW_PREFIX;
 use crate::recent::Entry;
@@ -57,24 +57,24 @@ pub fn close_begins_quit(platform: Platform, others_open: bool) -> bool {
 }
 
 /// Record the close of Space window `label`, with `windows` the labels of
-/// the windows open, and any quit it begins, under one borrow of `registry`,
+/// the windows open, and any quit it begins, under one borrow of `space_windows`,
 /// so no Space reserved after the quit began is left out of the set to
 /// reopen. The caller writes the returned set after releasing the lock.
 ///
 /// The quit begins, and takes the set, before the close moves the Space to
 /// closing: ADR 0189 has the set include the window whose close triggered
 /// the quit. A Space still starting, or open with its window not yet shown,
-/// holds the quit back ([`Registry::any_window_to_show`]), since its window
+/// holds the quit back ([`SpaceWindows::any_window_to_show`]), since its window
 /// opens before the closing one is gone (Storage ST-131); the close is then
 /// remembered, for a quit the window count begins later.
 pub fn record_close<'a, S>(
     platform: Platform,
     windows: impl IntoIterator<Item = &'a str>,
-    registry: &mut Registry<S>,
+    space_windows: &mut SpaceWindows<S>,
     label: &str,
 ) -> (crate::aggregates::Close<S>, Option<Vec<Entry>>) {
-    let Some((source, _)) = registry.open_space(label) else {
-        return (registry.begin_close(label, false), None);
+    let Some((source, _)) = space_windows.open_space(label) else {
+        return (space_windows.begin_close(label, false), None);
     };
     let key = source.key();
     let windows: Vec<&str> = windows.into_iter().collect();
@@ -82,20 +82,20 @@ pub fn record_close<'a, S>(
         .iter()
         .copied()
         .filter(|other| *other != label && !scheme::is_view_of(other, &key));
-    let last_visible = close_begins_quit(platform, other_visible_windows(others, registry));
-    let reopen = if last_visible && !registry.any_window_to_show(&windows) {
-        registry.begin_quit(false)
+    let last_visible = close_begins_quit(platform, other_visible_windows(others, space_windows));
+    let reopen = if last_visible && !space_windows.any_window_to_show(&windows) {
+        space_windows.begin_quit(false)
     } else {
         None
     };
-    (registry.begin_close(label, last_visible), reopen)
+    (space_windows.begin_close(label, last_visible), reopen)
 }
 
 fn other_visible_windows<'a, S>(
     windows: impl IntoIterator<Item = &'a str>,
-    registry: &Registry<S>,
+    space_windows: &SpaceWindows<S>,
 ) -> bool {
-    let closing: Vec<(&str, AggregateKey)> = registry
+    let closing: Vec<(&str, AggregateKey)> = space_windows
         .closing()
         .map(|(label, directory)| (label, directory.key()))
         .collect();
@@ -194,7 +194,7 @@ mod tests {
         use super::*;
         use std::path::Path;
 
-        use crate::aggregates::{Registry, Reserved};
+        use crate::aggregates::{Reserved, SpaceWindows};
         use crate::scheme::VIEW_WINDOW_PREFIX;
 
         #[test]
@@ -210,24 +210,25 @@ mod tests {
 
         #[test]
         fn a_window_still_closing_is_not_another_window_open() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let (a, b) = (Path::new("/a"), Path::new("/b"));
-            let Reserved::New(first) = registry.reserve(&crate::data_source::DataSource::folder(a))
+            let Reserved::New(first) =
+                space_windows.reserve(&crate::data_source::DataSource::folder(a))
             else {
                 panic!("the first directory should be reserved");
             };
             let Reserved::New(second) =
-                registry.reserve(&crate::data_source::DataSource::folder(b))
+                space_windows.reserve(&crate::data_source::DataSource::folder(b))
             else {
                 panic!("the second directory should be reserved");
             };
-            assert_eq!(registry.opened(&first, 1, "Space"), Ok(()));
-            assert_eq!(registry.opened(&second, 2, "Space"), Ok(()));
-            let _first = registry.begin_close(&first, false);
+            assert_eq!(space_windows.opened(&first, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&second, 2, "Space"), Ok(()));
+            let _first = space_windows.begin_close(&first, false);
             let first_view = format!("{VIEW_WINDOW_PREFIX}{}-0", AggregateKey::of(a).as_str());
             let windows = [first.as_str(), first_view.as_str(), second.as_str()];
             assert!(
-                record_close(Platform::Other, windows, &mut registry, &second)
+                record_close(Platform::Other, windows, &mut space_windows, &second)
                     .1
                     .is_some(),
                 "a Space window whose close is under way, and its views, should not keep the last close from beginning a quit",
@@ -236,24 +237,25 @@ mod tests {
 
         #[test]
         fn a_window_still_open_is_another_window_open() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let (a, b) = (Path::new("/a"), Path::new("/b"));
-            let Reserved::New(first) = registry.reserve(&crate::data_source::DataSource::folder(a))
+            let Reserved::New(first) =
+                space_windows.reserve(&crate::data_source::DataSource::folder(a))
             else {
                 panic!("the first directory should be reserved");
             };
             let Reserved::New(second) =
-                registry.reserve(&crate::data_source::DataSource::folder(b))
+                space_windows.reserve(&crate::data_source::DataSource::folder(b))
             else {
                 panic!("the second directory should be reserved");
             };
-            assert_eq!(registry.opened(&first, 1, "Space"), Ok(()));
-            assert_eq!(registry.opened(&second, 2, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&first, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&second, 2, "Space"), Ok(()));
             assert!(
                 record_close(
                     Platform::Other,
                     [first.as_str(), second.as_str()],
-                    &mut registry,
+                    &mut space_windows,
                     &second
                 )
                 .1
@@ -264,74 +266,89 @@ mod tests {
 
         #[test]
         fn a_space_still_starting_is_another_window_open() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let (a, b) = (Path::new("/a"), Path::new("/b"));
             let Reserved::New(closing) =
-                registry.reserve(&crate::data_source::DataSource::folder(a))
+                space_windows.reserve(&crate::data_source::DataSource::folder(a))
             else {
                 panic!("the first directory should be reserved");
             };
             let Reserved::New(_starting) =
-                registry.reserve(&crate::data_source::DataSource::folder(b))
+                space_windows.reserve(&crate::data_source::DataSource::folder(b))
             else {
                 panic!("the second directory should be reserved");
             };
-            assert_eq!(registry.opened(&closing, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&closing, 1, "Space"), Ok(()));
             assert!(
-                record_close(Platform::Other, [closing.as_str()], &mut registry, &closing)
-                    .1
-                    .is_none(),
+                record_close(
+                    Platform::Other,
+                    [closing.as_str()],
+                    &mut space_windows,
+                    &closing
+                )
+                .1
+                .is_none(),
                 "a Space still starting opens its window, so the last close should not begin a quit",
             );
         }
 
         #[test]
         fn a_space_open_before_its_window_shows_is_another_window_open() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let (a, b) = (Path::new("/a"), Path::new("/b"));
             let Reserved::New(closing) =
-                registry.reserve(&crate::data_source::DataSource::folder(a))
+                space_windows.reserve(&crate::data_source::DataSource::folder(a))
             else {
                 panic!("the first directory should be reserved");
             };
             let Reserved::New(showing) =
-                registry.reserve(&crate::data_source::DataSource::folder(b))
+                space_windows.reserve(&crate::data_source::DataSource::folder(b))
             else {
                 panic!("the second directory should be reserved");
             };
-            assert_eq!(registry.opened(&closing, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&closing, 1, "Space"), Ok(()));
             // Opened, as `open_folder::show` marks it just before it creates
             // the window, so the window is not among those open yet.
-            assert_eq!(registry.opened(&showing, 2, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&showing, 2, "Space"), Ok(()));
             assert!(
-                record_close(Platform::Other, [closing.as_str()], &mut registry, &closing)
-                    .1
-                    .is_none(),
+                record_close(
+                    Platform::Other,
+                    [closing.as_str()],
+                    &mut space_windows,
+                    &closing
+                )
+                .1
+                .is_none(),
                 "a Space whose window is about to show counts as a window open, so the last close should not begin a quit",
             );
             assert!(
-                !registry.is_quitting(),
+                !space_windows.is_quitting(),
                 "the window about to show should still open"
             );
         }
 
         #[test]
         fn once_the_last_close_begins_a_quit_nothing_more_is_reserved() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let Reserved::New(closing) =
-                registry.reserve(&crate::data_source::DataSource::folder(Path::new("/a")))
+                space_windows.reserve(&crate::data_source::DataSource::folder(Path::new("/a")))
             else {
                 panic!("the directory should be reserved");
             };
-            assert_eq!(registry.opened(&closing, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&closing, 1, "Space"), Ok(()));
             assert!(
-                record_close(Platform::Other, [closing.as_str()], &mut registry, &closing)
-                    .1
-                    .is_some(),
+                record_close(
+                    Platform::Other,
+                    [closing.as_str()],
+                    &mut space_windows,
+                    &closing
+                )
+                .1
+                .is_some(),
                 "the last window's close should begin a quit on Linux and Windows",
             );
             assert_eq!(
-                registry.reserve(&crate::data_source::DataSource::folder(Path::new("/b"))),
+                space_windows.reserve(&crate::data_source::DataSource::folder(Path::new("/b"))),
                 Reserved::Quitting,
                 "a Space reserved after the quit began would be left out of the set to reopen it recorded",
             );
@@ -339,21 +356,26 @@ mod tests {
 
         #[test]
         fn a_close_that_begins_no_quit_leaves_spaces_to_open() {
-            let mut registry = Registry::default();
+            let mut space_windows = SpaceWindows::default();
             let Reserved::New(closing) =
-                registry.reserve(&crate::data_source::DataSource::folder(Path::new("/a")))
+                space_windows.reserve(&crate::data_source::DataSource::folder(Path::new("/a")))
             else {
                 panic!("the directory should be reserved");
             };
-            assert_eq!(registry.opened(&closing, 1, "Space"), Ok(()));
+            assert_eq!(space_windows.opened(&closing, 1, "Space"), Ok(()));
             assert!(
-                record_close(Platform::MacOs, [closing.as_str()], &mut registry, &closing)
-                    .1
-                    .is_none()
+                record_close(
+                    Platform::MacOs,
+                    [closing.as_str()],
+                    &mut space_windows,
+                    &closing
+                )
+                .1
+                .is_none()
             );
             assert!(
                 matches!(
-                    registry.reserve(&crate::data_source::DataSource::folder(Path::new("/b"))),
+                    space_windows.reserve(&crate::data_source::DataSource::folder(Path::new("/b"))),
                     Reserved::New(_)
                 ),
                 "on macOS the application runs on, so a Space should still open",
@@ -420,7 +442,7 @@ mod given_a_desktop_quit {
     }
 
     struct Windows {
-        registry: Registry<()>,
+        space_windows: SpaceWindows<()>,
         kept: Kept,
         _directory: tempfile::TempDir,
     }
@@ -431,14 +453,14 @@ mod given_a_desktop_quit {
             let kept = Kept::new(directory.path().to_owned());
             kept.write_reopen(&[entry("/previous")]).unwrap();
             Self {
-                registry: Registry::default(),
+                space_windows: SpaceWindows::default(),
                 kept,
                 _directory: directory,
             }
         }
 
         fn reserve(&mut self, path: &str) -> String {
-            let Reserved::New(label) = self.registry.reserve(&folder(path)) else {
+            let Reserved::New(label) = self.space_windows.reserve(&folder(path)) else {
                 panic!("expected a new window for {path}");
             };
             label
@@ -453,23 +475,29 @@ mod given_a_desktop_quit {
         /// The start reserved as `label` for `path` finishes: its server is
         /// registered, before its window shows.
         fn finish_start(&mut self, label: &str, path: &str) {
-            self.registry.opened(label, (), &entry(path).title).unwrap();
+            self.space_windows
+                .opened(label, (), &entry(path).title)
+                .unwrap();
         }
 
         fn abandon_start(&mut self, label: &str) {
             assert!(
-                self.registry.abandon(label).is_none(),
+                self.space_windows.abandon(label).is_none(),
                 "{label} was still starting"
             );
             assert!(
-                !self.registry.any_window_to_show(&[]),
+                !self.space_windows.any_window_to_show(&[]),
                 "nothing is left starting"
             );
         }
 
         fn close(&mut self, platform: Platform, label: &str, visible: &[&str]) {
-            let (close, reopen) =
-                record_close(platform, visible.iter().copied(), &mut self.registry, label);
+            let (close, reopen) = record_close(
+                platform,
+                visible.iter().copied(),
+                &mut self.space_windows,
+                label,
+            );
             assert!(
                 matches!(close, crate::aggregates::Close::Stop { .. }),
                 "{label} is an open Space window"
@@ -477,11 +505,11 @@ mod given_a_desktop_quit {
             if let Some(entries) = reopen {
                 self.kept.write_reopen(&entries).unwrap();
             }
-            self.registry.closed(label);
+            self.space_windows.closed(label);
         }
 
         fn quit(&mut self, last_window: bool) {
-            if let Some(entries) = self.registry.begin_quit(last_window) {
+            if let Some(entries) = self.space_windows.begin_quit(last_window) {
                 self.kept.write_reopen(&entries).unwrap();
             }
         }
@@ -538,7 +566,7 @@ mod given_a_desktop_quit {
         let mut windows = Windows::new();
         let starting = windows.close_while_another_starts();
         windows.abandon_start(&starting);
-        windows.registry.start_window_closed();
+        windows.space_windows.start_window_closed();
         windows.quit(true);
         assert!(windows.kept.read_reopen().is_empty());
     }

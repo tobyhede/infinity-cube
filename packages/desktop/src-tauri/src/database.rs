@@ -177,7 +177,7 @@ impl PostgresDatabase {
 
     /// The URL kept for a window and its close carries no connection password.
     #[must_use]
-    pub fn for_registry(&self) -> Self {
+    pub fn for_space_windows(&self) -> Self {
         Self {
             kept: self.kept.clone(),
             identity: self.identity.clone(),

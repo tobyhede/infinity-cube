@@ -103,7 +103,7 @@ impl OpenFolderPort for TauriShell<'_> {
 pub fn open(app: &AppHandle, origin: Origin, folders: &[PathBuf]) {
     super::open(
         &TauriShell(app),
-        &app.state::<Aggregates>().registry,
+        &app.state::<Aggregates>().space_windows,
         origin,
         folders,
     );
@@ -118,7 +118,7 @@ pub fn open(app: &AppHandle, origin: Origin, folders: &[PathBuf]) {
 pub fn create_space(app: &AppHandle, location: &Path, name: &str) -> Result<(), NotCreated> {
     super::create_space(
         &TauriShell(app),
-        &app.state::<Aggregates>().registry,
+        &app.state::<Aggregates>().space_windows,
         location,
         name,
     )
@@ -137,7 +137,7 @@ pub fn open_database(
 ) -> Result<(), DatabaseNotOpened> {
     super::open_database(
         &TauriShell(app),
-        &app.state::<Aggregates>().registry,
+        &app.state::<Aggregates>().space_windows,
         origin,
         source,
     )
@@ -200,7 +200,7 @@ pub fn open_recent(app: &AppHandle, data_source: &DataSource) -> RecentOpened {
     if let DataSource::Folder(folder) = data_source {
         return super::open_recent_folder(
             &TauriShell(app),
-            &app.state::<Aggregates>().registry,
+            &app.state::<Aggregates>().space_windows,
             folder,
         )
         .map_or_else(RecentOpened::Gone, |()| RecentOpened::Answered);
@@ -221,7 +221,11 @@ pub fn open_recent(app: &AppHandle, data_source: &DataSource) -> RecentOpened {
 /// A launch naming no folder: reopen `set` ([`super::reopen`]). Off the
 /// event loop's thread.
 pub fn reopen(app: &AppHandle, set: &[Entry]) {
-    super::reopen(&TauriShell(app), &app.state::<Aggregates>().registry, set);
+    super::reopen(
+        &TauriShell(app),
+        &app.state::<Aggregates>().space_windows,
+        set,
+    );
 }
 
 /// Ask for a folder with the platform's chooser, and open it as an

@@ -6,7 +6,7 @@
 //! Three entry points: [`open`] for folders, always a batch,
 //! [`create_space`] for the Start window's New Space, and [`open_database`]
 //! for a SQLite file or a PostgreSQL database, whose callers read an answer.
-//! All take one path: reserve the data source in the [`Registry`], start
+//! All take one path: reserve the data source in [`SpaceWindows`], start
 //! it, register its server and open its window, undoing what was done if a
 //! later step fails, and decide whether the Start window closes or shows.
 //! Only [`open`] offers a new Space in a folder that holds none;
@@ -27,7 +27,7 @@ use std::sync::Mutex;
 
 use host::{NEW_SPACE_TITLE, RandomIds, TokioFilesystem};
 
-use crate::aggregates::{Registry, Reserved, lock};
+use crate::aggregates::{Reserved, SpaceWindows, lock};
 use crate::data_source::DataSource;
 use crate::database::DatabaseNotOpened;
 use crate::new_space;
@@ -67,10 +67,10 @@ pub enum Opened {
 /// method returns once its work is done, a dialog's once the presenter has
 /// answered it.
 pub trait OpenFolderPort {
-    /// What serves one Aggregate, held by the [`Registry`] while it is open.
+    /// What serves one Aggregate, held by [`SpaceWindows`] while it is open.
     type Server;
     /// What a Space window is opened on, taken from its server before the
-    /// server goes to the [`Registry`].
+    /// server goes to [`SpaceWindows`].
     type Window;
 
     /// Start serving `source` for the Space window `label`.
@@ -135,7 +135,7 @@ pub trait OpenFolderPort {
 /// Aggregate is open, starting or closing, and no quit has begun.
 pub fn open<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     origin: Origin,
     folders: &[PathBuf],
 ) {
@@ -146,18 +146,18 @@ pub fn open<S: OpenFolderPort>(
             let unopened: Vec<Box<NotOpened>> = folders
                 .iter()
                 .filter_map(|folder| {
-                    open_data_source(shell, registry, &DataSource::folder(folder)).err()
+                    open_data_source(shell, space_windows, &DataSource::folder(folder)).err()
                 })
                 .collect();
             let mut still_unopened = folders.is_empty();
             for reason in unopened {
                 // One a close or a quit took is not left unopened.
-                still_unopened |= answer(shell, registry, reason)
+                still_unopened |= answer(shell, space_windows, reason)
                     .is_err_and(|reason| reason.tells_the_presenter());
             }
             let nothing_open = {
-                let registry = lock(registry);
-                registry.is_empty() && !registry.is_quitting()
+                let space_windows = lock(space_windows);
+                space_windows.is_empty() && !space_windows.is_quitting()
             };
             if still_unopened && nothing_open {
                 shell.show_start();
@@ -165,8 +165,8 @@ pub fn open<S: OpenFolderPort>(
         }
         Origin::StartWindow | Origin::Menu => {
             for folder in folders {
-                let opened = open_data_source(shell, registry, &DataSource::folder(folder))
-                    .or_else(|reason| answer(shell, registry, reason));
+                let opened = open_data_source(shell, space_windows, &DataSource::folder(folder))
+                    .or_else(|reason| answer(shell, space_windows, reason));
                 if closes_start(origin, &opened) {
                     shell.close_start();
                 }
@@ -187,7 +187,7 @@ pub fn open<S: OpenFolderPort>(
 /// folder refused, the write failed, or the Space written did not open.
 pub fn create_space<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     location: &Path,
     name: &str,
 ) -> Result<(), NotCreated> {
@@ -199,7 +199,7 @@ pub fn create_space<S: OpenFolderPort>(
         name,
         Platform::CURRENT,
     ))?;
-    match open_data_source(shell, registry, &DataSource::folder(&written)) {
+    match open_data_source(shell, space_windows, &DataSource::folder(&written)) {
         Ok(Opened::Shown) => {
             shell.close_start();
             Ok(())
@@ -223,7 +223,7 @@ pub fn create_space<S: OpenFolderPort>(
 /// Open `source`, a SQLite file or a PostgreSQL database asked for from
 /// `origin`, in a Space window of its own, or focus the window that already
 /// has it (ADR 0181). A Space window that shows from the Start window
-/// closes it. It holds no Import, Export or lock, so the registry's claim on
+/// closes it. It holds no Import, Export or lock, so the window state's claim on
 /// its data source is all that keeps two windows from serving it in this
 /// process.
 ///
@@ -234,11 +234,11 @@ pub fn create_space<S: OpenFolderPort>(
 /// Nothing is said when a quit took it.
 pub fn open_database<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     origin: Origin,
     source: &DataSource,
 ) -> Result<(), DatabaseNotOpened> {
-    let opened = open_data_source(shell, registry, source);
+    let opened = open_data_source(shell, space_windows, source);
     if closes_start(origin, &opened) {
         shell.close_start();
     }
@@ -283,7 +283,7 @@ fn one_write_at_a_time<T>(write: impl Future<Output = T>) -> T {
 /// the write error before returning.
 fn answer<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     reason: Box<NotOpened>,
 ) -> Result<Opened, Box<NotOpened>> {
     match (&reason.data_source, &reason.why) {
@@ -302,8 +302,8 @@ fn answer<S: OpenFolderPort>(
                 return Err(reason);
             }
             // A folder that was missing resolves now that it is written.
-            open_data_source(shell, registry, &DataSource::folder(directory))
-                .or_else(|reason| answer(shell, registry, reason))
+            open_data_source(shell, space_windows, &DataSource::folder(directory))
+                .or_else(|reason| answer(shell, space_windows, reason))
         }
         _ if reason.tells_the_presenter() => {
             shell.show_error(&reason.message());
@@ -318,24 +318,24 @@ fn answer<S: OpenFolderPort>(
 /// fails after `source` is reserved frees it again, stopping its server if
 /// one was registered, so it can be asked for again, with one exception:
 /// when a quit has taken its registered server before its window fails,
-/// the quit owns that server's last write, and [`Registry::abandon`] keeps
+/// the quit owns that server's last write, and [`SpaceWindows::abandon`] keeps
 /// `source` reserved until the write has ended (the `aggregates` test
 /// `abandoning_it_keeps_the_close_its_stop_is_writing`). A quit that prevents
 /// reservation or registration answers [`Why::Abandoned`]. If the window
 /// fails after registration, the caller can still report [`Why::Failed`].
 fn open_data_source<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     source: &DataSource,
 ) -> Result<Opened, Box<NotOpened>> {
-    open_source_window(shell, registry, source, |title| {
-        shell.asked_for(&source.for_registry(), title);
+    open_source_window(shell, space_windows, source, |title| {
+        shell.asked_for(&source.for_space_windows(), title);
     })
 }
 
 fn open_source_window<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     source: &DataSource,
     shown: impl FnOnce(Option<&str>),
 ) -> Result<Opened, Box<NotOpened>> {
@@ -346,7 +346,7 @@ fn open_source_window<S: OpenFolderPort>(
             why,
         })
     };
-    let reserved = lock(registry).reserve(source);
+    let reserved = lock(space_windows).reserve(source);
     let label = match reserved {
         Reserved::New(label) => label,
         // A quit has begun: it overtakes this open.
@@ -356,21 +356,21 @@ fn open_source_window<S: OpenFolderPort>(
             // opens. Closing without saving, its window is gone while its
             // last write runs on.
             if shell.focus(&label) {
-                let title = lock(registry)
+                let title = lock(space_windows)
                     .open_space(&label)
                     .map(|(_, title)| title.to_owned());
                 shown(title.as_deref());
                 return Ok(Opened::Shown);
             }
-            if lock(registry).is_closing(&label) {
+            if lock(space_windows).is_closing(&label) {
                 return Err(not_opened(Why::StillWriting));
             }
             return Ok(Opened::Starting);
         }
     };
-    let started = show(shell, registry, source, &label);
+    let started = show(shell, space_windows, source, &label);
     if started.is_err() {
-        let abandoned = lock(registry).abandon(&label);
+        let abandoned = lock(space_windows).abandon(&label);
         if let Some(server) = abandoned {
             shell.stop(server, source);
         }
@@ -389,7 +389,7 @@ fn open_source_window<S: OpenFolderPort>(
 /// started has its server stopped.
 fn show<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     source: &DataSource,
     label: &str,
 ) -> Result<String, Why> {
@@ -403,12 +403,12 @@ fn show<S: OpenFolderPort>(
     let title = shell
         .meta_space_title(&server)
         .unwrap_or_else(|| source.untitled());
-    let opened = lock(registry).opened(label, server, &title);
+    let opened = lock(space_windows).opened(label, server, &title);
     if let Err(server) = opened {
         shell.stop(server, source);
         return Err(Why::Abandoned);
     }
-    shell.opened(&source.for_registry());
+    shell.opened(&source.for_space_windows());
     shell
         .open_window(label, window, &title)
         .map_err(Why::Failed)?;
@@ -427,13 +427,13 @@ fn show<S: OpenFolderPort>(
 /// Why the folder is not a Space to open: it is gone or holds no Space.
 pub fn open_recent_folder<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     folder: &Path,
 ) -> Result<(), &'static str> {
     if let Some(reason) = DataSource::Folder(folder.to_path_buf()).gone() {
         return Err(reason);
     }
-    let opened = open_data_source(shell, registry, &DataSource::folder(folder));
+    let opened = open_data_source(shell, space_windows, &DataSource::folder(folder));
     if closes_start(Origin::StartWindow, &opened) {
         shell.close_start();
     }
@@ -457,15 +457,19 @@ pub fn open_recent_folder<S: OpenFolderPort>(
 /// a database whose server wants a password is skipped, since a launch never
 /// asks for one. If none opens, no Aggregate is open, starting or closing,
 /// and no quit has begun, the Start window shows.
-pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>>, set: &[Entry]) {
+pub fn reopen<S: OpenFolderPort>(
+    shell: &S,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
+    set: &[Entry],
+) {
     let mut skipped = Vec::new();
     for entry in set {
-        if lock(registry).is_quitting() {
+        if lock(space_windows).is_quitting() {
             break;
         }
         let reopened = match entry.data_source.gone() {
             Some(reason) => Err(Problem::Gone(reason)),
-            None => reopen_one(shell, registry, &entry.data_source),
+            None => reopen_one(shell, space_windows, &entry.data_source),
         };
         if let Err(problem) = reopened {
             skipped.push((entry.clone(), problem));
@@ -473,8 +477,8 @@ pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>
     }
     shell.skipped(skipped);
     let nothing_open = {
-        let registry = lock(registry);
-        registry.is_empty() && !registry.is_quitting()
+        let space_windows = lock(space_windows);
+        space_windows.is_empty() && !space_windows.is_quitting()
     };
     if nothing_open {
         shell.show_start();
@@ -483,10 +487,10 @@ pub fn reopen<S: OpenFolderPort>(shell: &S, registry: &Mutex<Registry<S::Server>
 
 fn reopen_one<S: OpenFolderPort>(
     shell: &S,
-    registry: &Mutex<Registry<S::Server>>,
+    space_windows: &Mutex<SpaceWindows<S::Server>>,
     data_source: &DataSource,
 ) -> Result<(), Problem> {
-    match open_source_window(shell, registry, data_source, |_| {}) {
+    match open_source_window(shell, space_windows, data_source, |_| {}) {
         Err(reason) if matches!(reason.why, Why::NeedsPassword(_)) => Err(Problem::NeedsPassword),
         Err(reason) if reason.tells_the_presenter() => Err(Problem::NotOpened(reason.message())),
         _ => Ok(()),
