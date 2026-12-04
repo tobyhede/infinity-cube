@@ -346,42 +346,39 @@ main() {
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
 		status="$(request '=https' -H 'Accept: application/vnd.github+json' \
-			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits/desktop-preview")" ||
+			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits?sha=desktop-preview&per_page=1")" ||
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			# grep and sed, not jq: macOS ships jq only from macOS 15. The commit's
-			# own sha is the answer's first, and its committer the first object
-			# named so; a quote inside a JSON string is escaped, so a commit
-			# message cannot pose as either.
+			# grep, awk and sed, not jq: macOS ships jq only from macOS 15. The
+			# commit list, unlike a single commit, carries no file patches. This
+			# reads the first "sha", which GitHub lists first as the commit's own,
+			# and the first "date" after the first "committer" object, which is
+			# commit.committer. A quote inside a JSON string is escaped, so no
+			# name, email or message can pose as either key.
 			tr -d '\r\n' < "$work/source" > "$work/source.json"
 			source="$(grep -o '"sha" *: *"[^"]*"' "$work/source.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
 			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
 			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-			day="$(grep -o '"committer" *: *{[^}]*}' "$work/source.json" | head -n 1 |
-				grep -o '"date" *: *"[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[^"]*Z"' | head -n 1 |
-				sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
+			day="$(awk '{
+				if (!match($0, /"committer" *: *[{]/)) exit
+				rest = substr($0, RSTART)
+				if (match(rest, /"date" *: *"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[^"]*Z"/))
+					print substr(rest, RSTART, RLENGTH)
+			}' "$work/source.json" | sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
 			[ -n "$day" ] || fail "invalid desktop preview date"
 			short="$(printf '%.8s' "$source")"
 			preview_label="preview $day ($short)"
 			tag="main-preview-$day-$short"
-			base="https://github.com/$repo/releases/download"
-			probe="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$base/$tag/VERSION")" || fail "could not read the version for $tag"
-			case "$probe" in
-			200) ;;
-			# Commits published before dated tags have only main-preview-<sha>.
-			# Remove this fallback once desktop-preview points at a dated release.
-			404) tag="main-preview-$source"
-				fetch "$base/$tag/VERSION" "$work/VERSION" || fail "could not read the version for $tag" ;;
-			*) fail "could not read the version for $tag (HTTP $probe)" ;;
-			esac
-			download_url="$base/$tag"
+			download_url="https://github.com/$repo/releases/download/$tag"
+			probe="$(request '=https' -o "$work/VERSION" -w '%{http_code}' "$download_url/VERSION")" ||
+				fail "could not read the version for $tag"
+			[ "$probe" = 200 ] || fail "could not read the version for $tag (HTTP $probe)"
 			say "Desktop preview from main commit $source"
 			say "This build does not check for updates. Rerun this installer to upgrade, or set INFINITY_CUBE_VERSION to install a tagged release with the updater."
 			;;
-		404 | 422)
-			# The public commits/desktop-preview lookup returned 422 with “No commit
-			# found for SHA” before the first publication (2026-12-01, PR #648).
+		404)
+			# GitHub answers 404 while the desktop-preview branch does not exist.
 			tag="$(latest_tag "$repo" "$work")"
 			say "No main preview is available yet. Installing tagged release $tag."
 			;;

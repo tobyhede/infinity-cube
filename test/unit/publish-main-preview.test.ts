@@ -53,8 +53,10 @@ async function sourceCommit(): Promise<{ directory: string; source: string; tag:
   return { directory, source, tag: `main-preview-2026-12-04-${source.slice(0, 8)}` };
 }
 
-// The gh stand-in records each call. `release view` prints VIEW when it is
-// set, and otherwise fails with LOOKUP_ERROR; every other call fails.
+// The gh stand-in records each call, and the arguments of `release create`.
+// `release view` prints VIEW when it is set, and otherwise fails with
+// LOOKUP_ERROR; every other call fails. curl fails too, so a run that reaches
+// the public download check stops there.
 async function runPublish(
   directory: string,
   source: string,
@@ -62,10 +64,13 @@ async function runPublish(
 ) {
   await executable(directory, 'gh', [
     'echo "$1 $2 $3" >> calls',
+    `if [ "$1 $2" = "release create" ]; then printf '%s\\n' "$@" > create-args; fi`,
     'if [ "$1 $2" = "release view" ] && [ -n "$VIEW" ]; then echo "$VIEW"; exit 0; fi',
     'if [ "$1 $2" = "release view" ]; then echo "$LOOKUP_ERROR" >&2; fi',
     'exit 1',
   ]);
+  await executable(directory, 'sha256sum', ['echo "sum  $1"']);
+  await executable(directory, 'curl', ['exit 22']);
   const run = spawnSync('bash', [publish], {
     cwd: directory,
     encoding: 'utf8',
@@ -96,7 +101,12 @@ it.each([
     expect(calls).toEqual(
       expectCreate ? [`release view ${tag}`, `release create ${tag}`] : [`release view ${tag}`],
     );
-    if (!expectCreate) {
+    if (expectCreate) {
+      const args = (await readFile(join(directory, 'create-args'), 'utf8')).split('\n');
+      expect(args[args.indexOf('--title') + 1]).toBe(
+        `Desktop preview 2026-12-04 (${source.slice(0, 8)})`,
+      );
+    } else {
       expect(run.stderr).toContain(lookupError);
       expect(run.stderr).not.toContain('targets');
     }
@@ -109,6 +119,16 @@ it.each(['main', 'b'.repeat(40)])('refuses an existing release that targets %s',
   expect(run.status).toBe(1);
   expect(run.stderr).toContain(`Release ${tag} targets ${target}, not ${source}`);
   expect(calls).toEqual([`release view ${tag}`]);
+});
+
+it.each([
+  { draft: true, expected: ['view', 'upload'] },
+  { draft: false, expected: ['view'] },
+])('reuses its own release when draft is $draft', async ({ draft, expected }) => {
+  const { directory, source, tag } = await sourceCommit();
+  const { calls } = await runPublish(directory, source, { view: `${draft} ${source}` });
+  // A draft gets its uploads, and a published build goes straight to the check.
+  expect(calls).toEqual(expected.map((call) => `release ${call} ${tag}`));
 });
 
 // install.sh and this script each build the tag; this ties the two together.
@@ -131,7 +151,8 @@ it('names the release that the installer looks for', async () => {
     'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
     'echo "$url" >> "$HOME/urls"',
     'case "$url" in',
-    `*/commits/desktop-preview) echo '{"sha":"${source}","commit":{"committer":{"date":"${date}"}}}' > "$out"; echo 200 ;;`,
+    String.raw`*/commits\?sha=desktop-preview\&per_page=1)` +
+      ` echo '[{"sha":"${source}","commit":{"committer":{"date":"${date}"}}}]' > "$out"; echo 200 ;;`,
     '*) echo 500 ;;',
     'esac',
   ]);
