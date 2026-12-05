@@ -75,7 +75,12 @@ export type SourceDrawing<D> =
   | { readonly state: 'drawn'; readonly drawn: D }
   | { readonly state: 'failed'; readonly error: unknown };
 
-/** What a plugin draws its Open content with. */
+/**
+ * What a plugin draws its Open content with. It is drawn in a positioned box
+ * filling the rect below the Title, which a drawing may fill, as a Mermaid
+ * diagram does (ADR 0191); on a surface with no height of its own, as a list
+ * of presented notes, that box is as tall as its content.
+ */
 export interface SourceDrawnProps<D> {
   readonly drawing: SourceDrawing<D>;
   /** The Resource's Title as a name, already drawn above the content. */

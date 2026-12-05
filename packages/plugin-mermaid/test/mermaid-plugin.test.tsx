@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { z } from 'zod';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EMPTY_ASSET, lineFeedText, type AssetRef } from '@project/resource-api/domain';
 import { renderPlugin } from '@project/resource-api/view/testing';
 import {
@@ -285,6 +285,136 @@ describe('a drawn Mermaid diagram', () => {
     show({ drawing: { state: 'drawn', drawn: { svg: '<svg role="img"><text>A</text></svg>' } } });
     expect(screen.getByTestId('mermaid-diagram').querySelector('svg')).toHaveTextContent('A');
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('fills the room below the Title with the diagram, scaled to fit and keeping its proportions (ADR 0191)', () => {
+    // As Mermaid answers a flowchart: as wide as its rect, but no wider than it was laid out.
+    show({
+      drawing: {
+        state: 'drawn',
+        drawn: {
+          svg: '<svg width="100%" style="max-width: 200px; background-color: white;" viewBox="0 0 200 100"><text>A</text></svg>',
+        },
+      },
+    });
+    const diagram = screen.getByTestId('mermaid-diagram');
+    // Filling its positioned room on both axes, whatever the diagram's own size.
+    expect(diagram.parentElement).toHaveStyle({ position: 'absolute', inset: '0' });
+    expect(diagram).toHaveStyle({ width: '100%', height: '100%' });
+    const svg = diagram.querySelector('svg');
+    expect(svg).toHaveStyle({ width: '100%', height: '100%', maxWidth: 'none' });
+    // Mermaid's own styling of the SVG is kept.
+    expect(svg).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
+    // Scaled to meet the rect on its limiting axis, never stretched or clipped.
+    expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(svg).toHaveAttribute('viewBox', '0 0 200 100');
+  });
+
+  it('scales a diagram that declares its size but no view box, from that size', () => {
+    show({
+      drawing: {
+        state: 'drawn',
+        drawn: { svg: '<svg width="300" height="120"><text>A</text></svg>' },
+      },
+    });
+    const svg = screen.getByTestId('mermaid-diagram').querySelector('svg');
+    expect(svg).toHaveAttribute('viewBox', '0 0 300 120');
+    expect(svg).toHaveStyle({ width: '100%', height: '100%' });
+  });
+
+  it('fits a diagram drawn again in place of another', () => {
+    const { rerender } = show({
+      drawing: { state: 'drawn', drawn: { svg: '<svg viewBox="0 0 10 10"><text>A</text></svg>' } },
+    });
+    rerender(
+      <DrawnDiagram
+        drawing={{
+          state: 'drawn',
+          drawn: { svg: '<svg viewBox="0 0 40 10"><text>B</text></svg>' },
+        }}
+        name="Notes"
+        mayEdit={false}
+      />,
+    );
+    const svg = screen.getByTestId('mermaid-diagram').querySelector('svg');
+    expect(svg).toHaveTextContent('B');
+    expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
+    expect(svg).toHaveStyle({ height: '100%' });
+  });
+
+  it('keeps its notes in flow, at the top of the room', () => {
+    show({ drawing: { state: 'drawn', drawn: 'empty' } });
+    expect(screen.getByRole('note').parentElement).toHaveStyle({ position: 'relative' });
+  });
+
+  describe('in a room with no height of its own, as a list of presented notes is', () => {
+    /** The rooms the stand-in observer watches, each with the call that tells it of a resize. */
+    const watched: { readonly room: Element; readonly told: () => void }[] = [];
+    class RoomObserver {
+      private readonly told: () => void;
+      constructor(told: () => void) {
+        this.told = told;
+      }
+      observe(room: Element): void {
+        watched.push({ room, told: this.told });
+      }
+      disconnect(): void {
+        watched.length = 0;
+      }
+    }
+
+    /** Draw a diagram in a room whose height, as laid out, is `height()`. */
+    const drawIn = (height: () => number) => {
+      const room = document.createElement('div');
+      Object.defineProperty(room, 'clientHeight', { get: height });
+      document.body.append(room);
+      render(
+        <DrawnDiagram
+          drawing={{ state: 'drawn', drawn: { svg: '<svg viewBox="0 0 100 300"></svg>' } }}
+          name="Notes"
+          mayEdit={false}
+        />,
+        { container: room },
+      );
+      return room;
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', RoomObserver);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      watched.length = 0;
+      document.body.replaceChildren();
+    });
+
+    it('draws the diagram in flow, as wide as the room, rather than in a room of no height', () => {
+      drawIn(() => 0);
+      const diagram = screen.getByTestId('mermaid-diagram');
+      expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
+      expect(diagram.querySelector('svg')).toHaveStyle({ width: '100%', height: 'auto' });
+    });
+
+    it('fills a room that has a height, and stays drawn in flow in one only its drawing sizes', () => {
+      let height = 300;
+      drawIn(() => height);
+      const diagram = screen.getByTestId('mermaid-diagram');
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+      expect(diagram.querySelector('svg')).toHaveStyle({ height: '100%' });
+      // A room that loses its height draws the diagram in flow ...
+      height = 0;
+      act(() => watched.forEach(({ told }) => told()));
+      expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
+      // ... and a room as tall as that drawing is its drawing's, so it stays.
+      Object.defineProperty(diagram.parentElement, 'offsetHeight', { value: 120 });
+      height = 120;
+      act(() => watched.forEach(({ told }) => told()));
+      expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
+      // A room taller than the drawing has a height of its own, which it fills.
+      height = 400;
+      act(() => watched.forEach(({ told }) => told()));
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+    });
   });
 
   it('says an empty diagram is empty, naming Edit only where Edit is offered', () => {

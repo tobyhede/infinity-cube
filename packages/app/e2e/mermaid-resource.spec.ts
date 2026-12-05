@@ -5,7 +5,11 @@ import {
   boxOf,
   createResource,
   nodeByTitle,
+  openResource,
+  persistedAt,
+  persistedRevision,
   resourceControls,
+  resourceToolbar,
   selectResource,
   settled,
 } from './graph';
@@ -233,4 +237,214 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
   await expect.poll(rect).toEqual(size);
   await edit();
   await expect.poll(rect).toEqual(edited);
+});
+
+/**
+ * How the diagram is drawn in `resource`, in the Resource's own pixels: the
+ * box the SVG fills, below the Title, and the size Mermaid's view box is drawn
+ * at inside it. Mermaid needs a browser's layout, so only a browser can see
+ * the diagram scaled (ADR 0191).
+ */
+const mermaidDrawing = (resource: Locator) =>
+  resource.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    const resourceBox = element.getBoundingClientRect();
+    const zoom = resourceBox.width / Number.parseFloat(getComputedStyle(element).width);
+    const svg = element.querySelector('svg[aria-roledescription]');
+    if (!(svg instanceof SVGSVGElement)) throw new Error('No diagram is drawn.');
+    const box = svg.getBoundingClientRect();
+    const view = svg.viewBox.baseVal;
+    const matrix = svg.getScreenCTM();
+    if (matrix === null) throw new Error('The diagram is not on screen.');
+    return {
+      room: { width: box.width / zoom, height: box.height / zoom },
+      drawn: { width: (view.width * matrix.a) / zoom, height: (view.height * matrix.d) / zoom },
+      natural: { width: view.width, height: view.height },
+      inside:
+        box.left >= resourceBox.left - 1 &&
+        box.top >= resourceBox.top - 1 &&
+        box.right <= resourceBox.right + 1 &&
+        box.bottom <= resourceBox.bottom + 1,
+    };
+  });
+
+interface Extent {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Whether the diagram meets its room on one axis and fits inside it on both. */
+const fitsRoom = ({ room, drawn }: { readonly room: Extent; readonly drawn: Extent }): boolean =>
+  drawn.width <= room.width + 1 &&
+  drawn.height <= room.height + 1 &&
+  (Math.abs(drawn.width - room.width) <= 1 || Math.abs(drawn.height - room.height) <= 1);
+
+test('an Open Mermaid diagram is scaled to fit its rect, keeping its proportions, and again on every Resize', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await settled(page);
+  await createResource(page, 'Mermaid Resource');
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(title).toBeFocused();
+  await title.fill('Tall');
+  await title.press('Enter');
+
+  const tall = nodeByTitle(page, 'Tall').first();
+  await (
+    await resourceControls(page, tall)
+  )
+    .getByRole('button', { name: 'Edit Resource Tall' })
+    .click();
+  const source = page.getByRole('textbox', { name: 'Mermaid source of Tall' });
+  await expect(source).toBeFocused();
+  // Taller than the Closed Size at Mermaid's own size.
+  await source.fill('flowchart TD\n  Alpha --> Bravo --> Charlie');
+  await saveThenOpen(tall, 'Tall');
+  await expect(tall.locator('svg[aria-roledescription] .node')).toHaveCount(3, {
+    timeout: 20_000,
+  });
+
+  // Smaller than its diagram: the whole diagram is drawn, scaled down, not clipped.
+  await expect.poll(async () => fitsRoom(await mermaidDrawing(tall))).toBe(true);
+  const small = await mermaidDrawing(tall);
+  expect(small.natural.height).toBeGreaterThan(small.room.height);
+  expect(small.inside).toBe(true);
+  expect(small.drawn.height).toBeLessThan(small.natural.height);
+  expect(small.drawn.width / small.drawn.height).toBeCloseTo(
+    small.natural.width / small.natural.height,
+    1,
+  );
+
+  // A Resize rescales the diagram, and writes nothing but the Resize.
+  const revision = await persistedRevision(page);
+  await selectResource(tall);
+  const handle = await boxOf(
+    tall.locator('.react-flow__resize-control.handle.bottom.right'),
+    'resize control',
+  );
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 300, handle.y + handle.height / 2 + 250, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await persistedAt(page, revision + 1);
+
+  // Larger than its diagram: scaled up to fill the rect on its limiting axis.
+  await expect.poll(async () => fitsRoom(await mermaidDrawing(tall))).toBe(true);
+  const large = await mermaidDrawing(tall);
+  expect(large.drawn.height).toBeGreaterThan(large.natural.height);
+  expect(large.drawn.height).toBeGreaterThan(small.drawn.height);
+  expect(large.drawn.width / large.drawn.height).toBeCloseTo(
+    large.natural.width / large.natural.height,
+    1,
+  );
+  expect(await persistedRevision(page)).toBe(revision + 1);
+});
+
+test('a Reference Resource draws its Mermaid Target’s diagram whole, scaled to fit its own rect', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await settled(page);
+  await createResource(page, 'Mermaid Resource');
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(title).toBeFocused();
+  await title.fill('Tall');
+  await title.press('Enter');
+  const tall = nodeByTitle(page, 'Tall').first();
+  await (
+    await resourceControls(page, tall)
+  )
+    .getByRole('button', { name: 'Edit Resource Tall' })
+    .click();
+  const source = page.getByRole('textbox', { name: 'Mermaid source of Tall' });
+  await expect(source).toBeFocused();
+  await source.fill('flowchart TD\n  Alpha --> Bravo --> Charlie');
+  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await expect(source).toHaveCount(0);
+
+  await selectResource(tall);
+  await (
+    await resourceToolbar(page, tall)
+  )
+    .getByRole('button', { name: 'Actions for Resource Tall' })
+    .click({ delay: 120 });
+  await page.getByRole('menu').last().getByRole('menuitem', { name: 'Create Reference' }).click();
+  const rename = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(rename).toBeFocused();
+  await rename.press('Enter');
+  await expect(rename).toHaveCount(0);
+  await settled(page);
+
+  const reference = nodeByTitle(page, 'Tall').filter({
+    has: page.locator('[data-kind="reference"]'),
+  });
+  await expect(reference).toHaveCount(1);
+  await openResource(reference, 'Tall');
+  await expect(reference.locator('svg[aria-roledescription] .node')).toHaveCount(3, {
+    timeout: 20_000,
+  });
+
+  // At the Closed Size the diagram is taller than the room: drawn whole, scaled down.
+  await expect.poll(async () => fitsRoom(await mermaidDrawing(reference))).toBe(true);
+  const embedded = await mermaidDrawing(reference);
+  expect(embedded.natural.height).toBeGreaterThan(embedded.room.height);
+  expect(embedded.inside).toBe(true);
+  expect(embedded.drawn.height).toBeLessThan(embedded.natural.height);
+});
+
+/** Only a Mermaid diagram is scaled to fit (ADR 0191): Open Markdown longer than its rect is clipped there (RD-5). */
+test('Open Markdown longer than its rect is clipped at its own size, not scaled to fit', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await settled(page);
+  await createResource(page, 'Markdown Resource');
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(title).toBeFocused();
+  await title.fill('Long');
+  await title.press('Enter');
+  const long = nodeByTitle(page, 'Long').first();
+  await (
+    await resourceControls(page, long)
+  )
+    .getByRole('button', { name: 'Edit Resource Long' })
+    .click();
+  const source = page.getByRole('textbox', { name: 'Markdown source of Long' });
+  await expect(source).toBeFocused();
+  await source.fill(
+    Array.from({ length: 12 }, (_, line) => `Paragraph ${String(line + 1)}`).join('\n\n'),
+  );
+  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await expect(source).toHaveCount(0);
+  await openResource(long, 'Long');
+
+  const rendered = long.locator('.markdown-resource-body__rendered');
+  await expect(rendered).toContainText('Paragraph 12');
+  const drawn = await rendered.evaluate((body) => {
+    const resource = body.closest('.react-flow__node');
+    if (resource === null) throw new Error('The body is drawn outside a Resource.');
+    const last = [...body.children].at(-1);
+    if (last === undefined) throw new Error('The body draws nothing.');
+    const resourceBottom = resource.getBoundingClientRect().bottom;
+    // The boxes from the body out to the rect that clip what they hold.
+    const clips: number[] = [];
+    for (let box: Element | null = body; box !== null && box !== resource.parentElement;) {
+      if (['hidden', 'clip'].includes(getComputedStyle(box).overflowY)) {
+        clips.push(box.getBoundingClientRect().bottom);
+      }
+      box = box.parentElement;
+    }
+    return {
+      lastTop: last.getBoundingClientRect().top,
+      clipBottom: Math.min(...clips),
+      resourceBottom,
+    };
+  });
+  // Drawn at its own size, not shrunk to fit, its last paragraph lies past
+  // the rect, clipped there.
+  expect(drawn.lastTop).toBeGreaterThan(drawn.resourceBottom);
+  expect(drawn.clipBottom).toBeLessThanOrEqual(drawn.resourceBottom + 1);
 });
