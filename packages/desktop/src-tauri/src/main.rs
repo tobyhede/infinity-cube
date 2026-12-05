@@ -426,11 +426,15 @@ pub(crate) fn respond(
     tauri::async_runtime::spawn(async move {
         let (response, titled) = open_aggregates.answer_titled(&window, request).await;
         responder.respond(response);
-        // A change that renamed the Meta Space retitles its Space window.
-        if let Some(titled) = titled
-            && let Some(space_window) = app.get_webview_window(&titled.window)
-        {
-            let _ = space_window.set_title(&titled.title);
+        // A change that renamed the Meta Space retitles its Space window,
+        // and the Title the set to reopen and Recent record for it.
+        if let Some(titled) = titled {
+            app.state::<Aggregates>()
+                .registry()
+                .retitled(&titled.window, &titled.title);
+            if let Some(space_window) = app.get_webview_window(&titled.window) {
+                let _ = space_window.set_title(&titled.title);
+            }
         }
     });
 }
@@ -606,13 +610,25 @@ fn main() {
                 return;
             }
             if window.label() == start::START_WINDOW_LABEL {
-                window.state::<RecentSpaces>().start_window_closed();
+                window
+                    .state::<Aggregates>()
+                    .registry()
+                    .start_window_closed();
             }
             if !window.label().starts_with(SPACE_WINDOW_PREFIX) {
                 return;
             }
             let aggregates = window.state::<Aggregates>();
-            let close = aggregates.registry().begin_close(window.label());
+            let windows = window.app_handle().webview_windows();
+            let (close, reopen) = launch::record_close(
+                Platform::CURRENT,
+                windows.keys().map(String::as_str),
+                &mut aggregates.registry(),
+                window.label(),
+            );
+            if let Some(entries) = reopen {
+                recent::report(window.state::<RecentSpaces>().kept().write_reopen(&entries));
+            }
             match close {
                 Close::NotOpen => {}
                 // The window stays until its run has written the last edit,
@@ -621,20 +637,6 @@ fn main() {
                 Close::Stop { server, source } => {
                     api.prevent_close();
                     let label = window.label().to_owned();
-                    // Its close begins a quit when no other window is left
-                    // on a platform that quits then, and the quit records
-                    // the set to reopen with it still in it (ADR 0189);
-                    // either way a later quit no longer records it. Once
-                    // the quit begins nothing more opens, so the set it
-                    // records holds every Space the quit waits for.
-                    let windows = window.app_handle().webview_windows();
-                    launch::record_close(
-                        Platform::CURRENT,
-                        windows.keys().map(String::as_str),
-                        &mut aggregates.registry(),
-                        &window.state::<RecentSpaces>(),
-                        &source,
-                    );
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),
@@ -670,10 +672,12 @@ fn main() {
             }
             // The quit begins: the set to reopen is the Spaces open now,
             // unless the last window's close began it and recorded it first.
-            if code.is_none() {
-                app.state::<RecentSpaces>().last_window_quit();
-            } else {
-                app.state::<RecentSpaces>().quit_began();
+            let reopen = app
+                .state::<Aggregates>()
+                .registry()
+                .begin_quit(code.is_none());
+            if let Some(entries) = reopen {
+                recent::report(app.state::<RecentSpaces>().kept().write_reopen(&entries));
             }
             let open = app.state::<Aggregates>().registry().take_all();
             let mut writing = Vec::with_capacity(open.len());
@@ -694,8 +698,9 @@ fn main() {
                 return;
             }
             // Ending unasked is still a quit, which records the Spaces open.
-            if let Some(recents) = app.try_state::<RecentSpaces>() {
-                recents.quit_began();
+            let reopen = app.state::<Aggregates>().registry().begin_quit(false);
+            if let (Some(recents), Some(entries)) = (app.try_state::<RecentSpaces>(), reopen) {
+                recent::report(recents.kept().write_reopen(&entries));
             }
             let exit = app.state::<Aggregates>().registry().take_for_exit();
             let stopping: Vec<_> = exit

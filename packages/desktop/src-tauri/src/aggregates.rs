@@ -13,6 +13,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::data_source::DataSource;
+use crate::recent::Entry;
 
 /// The prefix every Space window's label starts with.
 pub const SPACE_WINDOW_PREFIX: &str = "space-";
@@ -28,6 +29,8 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Registry<S> {
     aggregates: HashMap<String, Aggregate<S>>,
     next: u64,
+    next_open: u64,
+    last_closed: Option<Entry>,
     quitting: bool,
 }
 
@@ -40,7 +43,11 @@ struct Aggregate<S> {
 #[derive(Debug)]
 enum State<S> {
     Starting,
-    Open(S),
+    Open {
+        server: S,
+        title: String,
+        order: u64,
+    },
     Closing(Closing),
 }
 
@@ -123,6 +130,8 @@ impl<S> Default for Registry<S> {
         Self {
             aggregates: HashMap::new(),
             next: 0,
+            next_open: 0,
+            last_closed: None,
             quitting: false,
         }
     }
@@ -170,10 +179,15 @@ impl<S> Registry<S> {
     ///
     /// Hands `server` back if `label` is not an Aggregate still starting, or
     /// once [`Self::take_all`] has been called.
-    pub fn opened(&mut self, label: &str, server: S) -> Result<(), S> {
+    pub fn opened(&mut self, label: &str, server: S, title: &str) -> Result<(), S> {
         match self.aggregates.get_mut(label) {
             Some(aggregate) if !self.quitting && matches!(aggregate.state, State::Starting) => {
-                aggregate.state = State::Open(server);
+                aggregate.state = State::Open {
+                    server,
+                    title: title.to_owned(),
+                    order: self.next_open,
+                };
+                self.next_open += 1;
                 Ok(())
             }
             _ => Err(server),
@@ -189,18 +203,22 @@ impl<S> Registry<S> {
             return None;
         }
         match self.aggregates.remove(label)?.state {
-            State::Open(server) => Some(server),
+            State::Open { server, .. } => Some(server),
             State::Starting | State::Closing(_) => None,
         }
     }
 
     /// Begin closing window `label`.
-    pub fn begin_close(&mut self, label: &str) -> Close<S> {
+    pub fn begin_close(&mut self, label: &str, last_visible: bool) -> Close<S> {
         let Some(aggregate) = self.aggregates.get_mut(label) else {
             return Close::NotOpen;
         };
         match std::mem::replace(&mut aggregate.state, State::Starting) {
-            State::Open(server) => {
+            State::Open { server, title, .. } => {
+                self.last_closed = last_visible.then(|| Entry {
+                    data_source: aggregate.source.clone(),
+                    title,
+                });
                 aggregate.state = State::Closing(Closing::by(ClosedBy::Window));
                 Close::Stop {
                     server,
@@ -253,7 +271,7 @@ impl<S> Registry<S> {
     fn closing_mut(&mut self, label: &str) -> Option<&mut Closing> {
         match &mut self.aggregates.get_mut(label)?.state {
             State::Closing(closing) => Some(closing),
-            State::Starting | State::Open(_) => None,
+            State::Starting | State::Open { .. } => None,
         }
     }
 
@@ -280,20 +298,80 @@ impl<S> Registry<S> {
             .map(|(label, aggregate)| (label.as_str(), &aggregate.source))
     }
 
-    /// Whether any Aggregate is starting: reserved, its window not yet open.
+    /// Whether any Aggregate's window is still to show, given `windows`, the
+    /// labels of the windows open: one starting, or one open whose window is
+    /// not among them yet, as [`crate::open_folder`] marks a Space open just
+    /// before it creates the window.
     #[must_use]
-    pub fn any_starting(&self) -> bool {
+    pub fn any_window_to_show(&self, windows: &[&str]) -> bool {
         self.aggregates
-            .values()
-            .any(|aggregate| matches!(aggregate.state, State::Starting))
+            .iter()
+            .any(|(label, aggregate)| match aggregate.state {
+                State::Starting => true,
+                State::Open { .. } => !windows.contains(&label.as_str()),
+                State::Closing(_) => false,
+            })
     }
 
-    /// A quit has begun ahead of [`Self::take_all`], by the last window's
-    /// close (ADR 0189): from now on nothing is reserved and nothing opens,
-    /// so no Space opens that the set to reopen, recorded as it began, leaves
-    /// out.
-    pub fn begin_quit(&mut self) {
+    /// Stop accepting opens and return the set to reopen once, in opening order.
+    /// A quit triggered by the last window uses the remembered close, if any.
+    pub fn begin_quit(&mut self, last_window: bool) -> Option<Vec<Entry>> {
+        if self.quitting {
+            return None;
+        }
         self.quitting = true;
+        if last_window && let Some(entry) = &self.last_closed {
+            return Some(vec![entry.clone()]);
+        }
+        let mut open: Vec<_> = self
+            .aggregates
+            .values()
+            .filter_map(|aggregate| {
+                let State::Open { title, order, .. } = &aggregate.state else {
+                    return None;
+                };
+                Some((
+                    *order,
+                    Entry {
+                        data_source: aggregate.source.clone(),
+                        title: title.clone(),
+                    },
+                ))
+            })
+            .collect();
+        open.sort_unstable_by_key(|(order, _)| *order);
+        Some(open.into_iter().map(|(_, entry)| entry).collect())
+    }
+
+    /// The Start window closed: a quit the window count begins from now on
+    /// records the Spaces open, not the last Space window that closed.
+    pub fn start_window_closed(&mut self) {
+        self.last_closed = None;
+    }
+
+    /// The data source and Title of window `label`'s Aggregate, if it is
+    /// open: served, neither starting nor closing.
+    #[must_use]
+    pub fn open_space(&self, label: &str) -> Option<(&DataSource, &str)> {
+        let aggregate = self.aggregates.get(label)?;
+        match &aggregate.state {
+            State::Open { title, .. } => Some((&aggregate.source, title)),
+            State::Starting | State::Closing(_) => None,
+        }
+    }
+
+    /// A change renamed the Meta Space open in window `label`, which is now
+    /// titled `title`: a quit's set to reopen records that Title, as does
+    /// Recent when the window is focused again. A window not open keeps what
+    /// it has.
+    pub fn retitled(&mut self, label: &str, title: &str) {
+        if let Some(Aggregate {
+            state: State::Open { title: held, .. },
+            ..
+        }) = self.aggregates.get_mut(label)
+        {
+            title.clone_into(held);
+        }
     }
 
     /// Whether a quit has begun ([`Self::begin_quit`] or [`Self::take_all`]),
@@ -303,12 +381,12 @@ impl<S> Registry<S> {
         self.quitting
     }
 
-    /// Whether `directory` is open in a window: served, neither starting nor
+    /// Whether `source` is open in a window: served, neither starting nor
     /// closing.
     #[must_use]
-    pub fn is_open(&self, directory: &std::path::Path) -> bool {
+    pub fn is_open(&self, source: &DataSource) -> bool {
         self.aggregates.values().any(|aggregate| {
-            aggregate.source.spelling() == directory && matches!(aggregate.state, State::Open(_))
+            &aggregate.source == source && matches!(aggregate.state, State::Open { .. })
         })
     }
 
@@ -330,8 +408,8 @@ impl<S> Registry<S> {
             if let State::Closing(closing) = &mut aggregate.state {
                 closing.by = ClosedBy::Quit;
             }
-            if matches!(aggregate.state, State::Open(_))
-                && let State::Open(server) = std::mem::replace(
+            if matches!(aggregate.state, State::Open { .. })
+                && let State::Open { server, .. } = std::mem::replace(
                     &mut aggregate.state,
                     State::Closing(Closing::by(ClosedBy::Quit)),
                 )
@@ -352,7 +430,7 @@ impl<S> Registry<S> {
             .values_mut()
             .filter_map(|aggregate| match &mut aggregate.state {
                 State::Closing(closing) => closing.written.take(),
-                State::Starting | State::Open(_) => None,
+                State::Starting | State::Open { .. } => None,
             })
             .collect();
         let open = self
@@ -386,7 +464,7 @@ mod tests {
         let mut registry = Registry::default();
         let label = label_of(registry.reserve(&folder(directory)));
         assert_eq!(
-            registry.opened(&label, server),
+            registry.opened(&label, server, "Space"),
             Ok(()),
             "a reserved Aggregate should take its server"
         );
@@ -404,12 +482,12 @@ mod tests {
             let mut registry = Registry::default();
             let label = label_of(registry.reserve(&DataSource::Postgres(database)));
             registry
-                .opened(&label, ())
+                .opened(&label, (), "Space")
                 .expect("the window was reserved");
             let Close::Stop {
                 source: DataSource::Postgres(retained),
                 ..
-            } = registry.begin_close(&label)
+            } = registry.begin_close(&label, false)
             else {
                 panic!("the open window must stop its PostgreSQL database");
             };
@@ -446,22 +524,40 @@ mod tests {
         #[test]
         fn it_is_open_and_one_starting_closing_or_never_asked_for_is_not() {
             let (mut registry, label) = open("/spaces/rust", "first");
-            assert!(registry.is_open(Path::new("/spaces/rust")));
-            assert!(!registry.is_open(Path::new("/spaces/go")));
+            assert!(registry.is_open(&folder("/spaces/rust")));
+            assert!(!registry.is_open(&folder("/spaces/go")));
             let _starting = registry.reserve(&DataSource::folder(Path::new("/spaces/go")));
-            assert!(!registry.is_open(Path::new("/spaces/go")), "still starting");
-            let _close = registry.begin_close(&label);
-            assert!(!registry.is_open(Path::new("/spaces/rust")), "closing");
+            assert!(!registry.is_open(&folder("/spaces/go")), "still starting");
+            let _close = registry.begin_close(&label, false);
+            assert!(!registry.is_open(&folder("/spaces/rust")), "closing");
         }
 
         #[test]
-        fn one_is_starting_until_it_opens() {
+        fn its_window_is_to_show_until_it_is_among_those_open() {
             let mut registry: Registry<&str> = Registry::default();
-            assert!(!registry.any_starting(), "nothing has been asked for");
+            assert!(
+                !registry.any_window_to_show(&[]),
+                "nothing has been asked for"
+            );
             let label = label_of(registry.reserve(&DataSource::folder(Path::new("/spaces/rust"))));
-            assert!(registry.any_starting(), "reserved and not yet open");
-            assert_eq!(registry.opened(&label, "server"), Ok(()));
-            assert!(!registry.any_starting(), "open is not starting");
+            assert!(
+                registry.any_window_to_show(&[]),
+                "reserved and not yet open"
+            );
+            assert_eq!(registry.opened(&label, "server", "Space"), Ok(()));
+            assert!(
+                registry.any_window_to_show(&[]),
+                "open, its window not yet created"
+            );
+            assert!(
+                !registry.any_window_to_show(&[label.as_str()]),
+                "open in its window"
+            );
+            let _close = registry.begin_close(&label, false);
+            assert!(
+                !registry.any_window_to_show(&[]),
+                "closing has no window to show"
+            );
         }
 
         #[test]
@@ -483,7 +579,7 @@ mod tests {
         fn the_first_request_stops_its_server() {
             let (mut registry, label) = open("/spaces/rust", "server");
             assert_eq!(
-                registry.begin_close(&label),
+                registry.begin_close(&label, false),
                 Close::Stop {
                     server: "server",
                     source: folder("/spaces/rust")
@@ -495,9 +591,9 @@ mod tests {
         #[test]
         fn a_repeated_request_keeps_the_window_while_the_server_writes() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             assert_eq!(
-                registry.begin_close(&label),
+                registry.begin_close(&label, false),
                 Close::StillClosing,
                 "a second close request should still be held"
             );
@@ -506,7 +602,7 @@ mod tests {
         #[test]
         fn its_directory_is_not_opened_again_until_the_server_has_stopped() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             assert_eq!(
                 registry.reserve(&folder("/spaces/rust")),
                 Reserved::Existing(label.clone()),
@@ -522,7 +618,7 @@ mod tests {
         #[test]
         fn a_closing_aggregate_is_not_stopped_again_on_quit() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             assert!(
                 registry.take_all().is_empty(),
                 "quitting should not take a server a close already took"
@@ -536,7 +632,7 @@ mod tests {
                 !registry.is_closing(&label),
                 "an open Aggregate is not closing"
             );
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             assert!(registry.is_closing(&label), "its server is being stopped");
             registry.closed(&label);
             assert!(!registry.is_closing(&label), "a closed Aggregate is gone");
@@ -550,8 +646,8 @@ mod tests {
                 panic!("a new directory should be reserved");
             };
             assert!(!registry.is_empty(), "a starting Aggregate counts");
-            registry.opened(&label, "server").unwrap();
-            let _ = registry.begin_close(&label);
+            registry.opened(&label, "server", "Space").unwrap();
+            let _ = registry.begin_close(&label, false);
             assert!(!registry.is_empty(), "a closing Aggregate counts");
             registry.closed(&label);
             assert!(registry.is_empty(), "a closed Aggregate is gone");
@@ -561,7 +657,7 @@ mod tests {
         fn a_window_that_is_no_aggregate_closes() {
             let mut registry: Registry<&str> = Registry::default();
             assert_eq!(
-                registry.begin_close("closing-0"),
+                registry.begin_close("closing-0", false),
                 Close::NotOpen,
                 "a question window should close at once"
             );
@@ -574,7 +670,7 @@ mod tests {
         #[test]
         fn a_failure_after_a_window_close_is_shown_in_a_dialog() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             assert_eq!(
                 registry.stopped(&label),
                 ReportIn::Dialog,
@@ -596,7 +692,7 @@ mod tests {
         #[test]
         fn a_failure_after_close_without_saving_goes_to_standard_error() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             registry.abandon_close(&label);
             assert_eq!(
                 registry.stopped(&label),
@@ -608,7 +704,7 @@ mod tests {
         #[test]
         fn a_failure_of_a_window_close_a_quit_overtook_goes_to_standard_error() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             let _taken = registry.take_all();
             assert_eq!(
                 registry.stopped(&label),
@@ -620,7 +716,7 @@ mod tests {
         #[test]
         fn its_directory_stays_refused_until_the_report_is_done() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             let _report = registry.stopped(&label);
             assert_eq!(
                 registry.reserve(&folder("/spaces/rust")),
@@ -643,8 +739,8 @@ mod tests {
         fn it_takes_every_open_server_and_waits_for_every_close_under_way() {
             let (mut registry, closing) = open("/spaces/rust", "first");
             let second = label_of(registry.reserve(&folder("/spaces/go")));
-            registry.opened(&second, "second").unwrap();
-            let _ = registry.begin_close(&closing);
+            registry.opened(&second, "second", "Space").unwrap();
+            let _ = registry.begin_close(&closing, false);
             let (landed, written) = channel();
             registry.stopping(&closing, written);
 
@@ -677,7 +773,7 @@ mod tests {
         #[test]
         fn it_does_not_wait_for_a_close_without_saving() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             let (_landed, written) = channel();
             registry.stopping(&label, written);
             registry.abandon_close(&label);
@@ -691,7 +787,7 @@ mod tests {
         #[test]
         fn a_signal_kept_after_close_without_saving_is_not_waited_for() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             registry.abandon_close(&label);
             let (_landed, written) = channel();
             registry.stopping(&label, written);
@@ -705,7 +801,7 @@ mod tests {
         #[test]
         fn a_stop_that_ended_before_its_signal_was_kept_is_not_waited_for() {
             let (mut registry, label) = open("/spaces/rust", "server");
-            let _ = registry.begin_close(&label);
+            let _ = registry.begin_close(&label, false);
             let _report = registry.stopped(&label);
             registry.closed(&label);
             let (_landed, written) = channel();
@@ -754,7 +850,7 @@ mod tests {
             let (mut registry, _) = open("/spaces/rust", "first");
             let second = label_of(registry.reserve(&folder("/spaces/go")));
             assert_eq!(
-                registry.opened(&second, "second"),
+                registry.opened(&second, "second", "Space"),
                 Ok(()),
                 "a second directory should open beside the first"
             );
@@ -764,6 +860,29 @@ mod tests {
                 taken,
                 vec!["first", "second"],
                 "quitting should stop every open Aggregate"
+            );
+        }
+    }
+
+    mod given_a_space_renamed_after_it_opened {
+        use super::*;
+
+        #[test]
+        fn the_set_to_reopen_carries_its_new_title() {
+            let (mut registry, label) = open("/spaces/rust", "first");
+            registry.retitled(&label, "Renamed");
+            assert_eq!(
+                registry.open_space(&label).map(|(_, title)| title),
+                Some("Renamed"),
+                "focusing the window again should record the Title it shows now"
+            );
+            assert_eq!(
+                registry.begin_quit(false),
+                Some(vec![Entry {
+                    data_source: folder("/spaces/rust"),
+                    title: "Renamed".to_owned(),
+                }]),
+                "a quit should record the Title the window shows, not the one it opened with"
             );
         }
     }
@@ -788,7 +907,7 @@ mod tests {
             let label = label_of(registry.reserve(&folder("/spaces/rust")));
             let _taken = registry.take_all();
             assert_eq!(
-                registry.opened(&label, "late"),
+                registry.opened(&label, "late", "Space"),
                 Err("late"),
                 "an Aggregate that finished starting after the quit collected the open ones would not be waited for"
             );

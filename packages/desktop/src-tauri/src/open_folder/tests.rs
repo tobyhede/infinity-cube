@@ -61,8 +61,8 @@ struct Fake<'r> {
     /// The Meta Space Title every server answers; `None` as when it cannot
     /// be read.
     meta_space_title: Option<String>,
-    /// Each Space recorded as opened, with its window's title, in order.
-    opened: RefCell<Vec<(DataSource, PathBuf, String)>>,
+    /// Each Space recorded as opened, in order.
+    opened: RefCell<Vec<DataSource>>,
     /// Each Space an explicit request opened or focused, in order.
     asked_for: RefCell<Vec<DataSource>>,
     /// Each Space a launch skipped, with why.
@@ -94,7 +94,7 @@ impl<'r> Fake<'r> {
         }
     }
 
-    fn opened(&self) -> Vec<(DataSource, PathBuf, String)> {
+    fn opened(&self) -> Vec<DataSource> {
         self.opened.borrow().clone()
     }
 
@@ -175,17 +175,14 @@ impl OpenFolderPort for Fake<'_> {
         }
         let _new = self.windows.borrow_mut().insert(label.to_owned());
         if let Some(platform) = self.closed_as_it_shows {
-            let close = lock(self.registry).begin_close(label);
-            if let Close::Stop { source, .. } = close
-                && let Some(recents) = self.recents
-            {
-                crate::launch::record_close(
-                    platform,
-                    self.windows.borrow().iter().map(String::as_str),
-                    &mut lock(self.registry),
-                    recents,
-                    &source,
-                );
+            let (_, reopen) = crate::launch::record_close(
+                platform,
+                self.windows.borrow().iter().map(String::as_str),
+                &mut lock(self.registry),
+                label,
+            );
+            if let (Some(entries), Some(recents)) = (reopen, self.recents) {
+                recents.kept().write_reopen(&entries).unwrap();
             }
         }
         Ok(())
@@ -217,27 +214,17 @@ impl OpenFolderPort for Fake<'_> {
         self.record(Call::CloseStart);
     }
 
-    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
-        self.opened.borrow_mut().push((
-            data_source.clone(),
-            registered.to_path_buf(),
-            title.to_owned(),
-        ));
+    fn opened(&self, data_source: &DataSource) {
+        self.opened.borrow_mut().push(data_source.clone());
         if let Some(recents) = self.recents {
-            recents.opened(data_source.clone(), registered.to_path_buf(), title);
+            recents.opened(data_source);
         }
     }
 
-    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
+    fn asked_for(&self, data_source: &DataSource, title: Option<&str>) {
         self.asked_for.borrow_mut().push(data_source.clone());
         if let Some(recents) = self.recents {
-            recents.asked_for(data_source, registered, title);
-        }
-    }
-
-    fn window_not_opened(&self, registered: &Path) {
-        if let Some(recents) = self.recents {
-            recents.closing(registered);
+            recents.asked_for(data_source, title);
         }
     }
 
@@ -454,10 +441,10 @@ mod given_a_folder_whose_last_write_is_still_running {
         let registry: Mutex<Registry<Server>> = Mutex::default();
         let label = reserved_elsewhere(&registry, &rust);
         lock(&registry)
-            .opened(&label, Server(rust.clone()))
+            .opened(&label, Server(rust.clone()), "Space")
             .unwrap();
         // Closed without saving: its window is gone while its write runs on.
-        let close = lock(&registry).begin_close(&label);
+        let close = lock(&registry).begin_close(&label, false);
         assert!(matches!(close, Close::Stop { .. }));
         let shell = Fake::new(&registry);
 
@@ -947,14 +934,7 @@ mod given_a_space_that_opens_recent_records_it {
 
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
 
-        assert_eq!(
-            shell.opened(),
-            [(
-                DataSource::Folder(rust.clone()),
-                rust.clone(),
-                "Rust Notes".to_owned()
-            )]
-        );
+        assert_eq!(shell.opened(), [DataSource::Folder(rust.clone())]);
         assert_eq!(shell.asked_for(), [DataSource::Folder(rust)]);
     }
 
@@ -968,11 +948,7 @@ mod given_a_space_that_opens_recent_records_it {
 
         assert_eq!(
             shell.opened(),
-            [(
-                DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
-                cube.spelling(),
-                "cube.db".to_owned()
-            )]
+            [DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"))]
         );
         assert_eq!(
             shell.asked_for(),
@@ -1028,7 +1004,8 @@ mod given_a_space_that_opens_recent_records_it {
 
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
         assert_eq!(kept.read_recent()[0].title, "Rust Notes");
-        recents.quit_began();
+        let entries = lock(&registry).begin_quit(false).unwrap();
+        kept.write_reopen(&entries).unwrap();
 
         assert!(
             kept.read_reopen().is_empty(),
@@ -1044,14 +1021,20 @@ mod given_a_space_that_opens_recent_records_it {
         let kept = Kept::new(data.path().to_path_buf());
         let (recents, _) = RecentSpaces::load(kept.clone());
         let registry = Mutex::default();
-        let _reserved = reserved_elsewhere(&registry, Path::new("/still-starting"));
+        let reserved = reserved_elsewhere(&registry, Path::new("/still-starting"));
         let mut shell = Fake::new(&registry);
         shell.recents = Some(&recents);
         shell.closed_as_it_shows = Some(crate::menu::Platform::Other);
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-        let starting = DataSource::folder(Path::new("/still-starting"));
-        recents.opened(starting.clone(), starting.spelling(), "Not visible yet");
-        recents.last_window_quit();
+        lock(&registry)
+            .opened(
+                &reserved,
+                Server(PathBuf::from("/still-starting")),
+                "Not visible yet",
+            )
+            .unwrap();
+        let entries = lock(&registry).begin_quit(true).unwrap();
+        kept.write_reopen(&entries).unwrap();
         let restored = kept.read_reopen();
         assert_eq!(restored.len(), 1);
         assert_eq!(restored[0].data_source, DataSource::Folder(rust));
@@ -1069,7 +1052,8 @@ mod given_a_space_that_opens_recent_records_it {
         shell.window_fails = true;
 
         open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-        recents.quit_began();
+        let entries = lock(&registry).begin_quit(false).unwrap();
+        kept.write_reopen(&entries).unwrap();
 
         assert!(
             kept.read_reopen().is_empty(),

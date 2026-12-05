@@ -113,17 +113,14 @@ pub trait OpenFolderPort {
 
     /// Close the Start window.
     fn close_start(&self);
-    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str);
 
-    /// The person explicitly asked for `data_source`, which the [`Registry`] holds
-    /// as `registered`, and its window shows, new or focused: Recent records
+    /// `data_source` opened in a window: a problem a launch reported for it
+    /// is cleared ([`crate::recent::RecentSpaces::opened`]).
+    fn opened(&self, data_source: &DataSource);
+
+    /// The person explicitly asked for `data_source`, and its window shows, new or focused: Recent records
     /// it first ([`crate::recent::RecentSpaces::asked_for`]).
-    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>);
-
-    /// The window of the Space told as opening, which the [`Registry`]
-    /// holds as `registered`, did not open: a quit no longer records it
-    /// ([`crate::recent::RecentSpaces::closing`]).
-    fn window_not_opened(&self, registered: &Path);
+    fn asked_for(&self, data_source: &DataSource, title: Option<&str>);
 
     /// Each of `skipped` was skipped at launch, for the Start window to say
     /// why ([`crate::recent::RecentSpaces::skipped`]). Told before the Start
@@ -332,7 +329,7 @@ fn open_data_source<S: OpenFolderPort>(
     source: &DataSource,
 ) -> Result<Opened, Box<NotOpened>> {
     open_source_window(shell, registry, source, |title| {
-        shell.asked_for(&source.for_registry(), &source.spelling(), title);
+        shell.asked_for(&source.for_registry(), title);
     })
 }
 
@@ -359,7 +356,10 @@ fn open_source_window<S: OpenFolderPort>(
             // opens. Closing without saving, its window is gone while its
             // last write runs on.
             if shell.focus(&label) {
-                shown(None);
+                let title = lock(registry)
+                    .open_space(&label)
+                    .map(|(_, title)| title.to_owned());
+                shown(title.as_deref());
                 return Ok(Opened::Shown);
             }
             if lock(registry).is_closing(&label) {
@@ -403,17 +403,15 @@ fn show<S: OpenFolderPort>(
     let title = shell
         .meta_space_title(&server)
         .unwrap_or_else(|| source.untitled());
-    let opened = lock(registry).opened(label, server);
+    let opened = lock(registry).opened(label, server, &title);
     if let Err(server) = opened {
         shell.stop(server, source);
         return Err(Why::Abandoned);
     }
-    let registered = source.spelling();
-    shell.opened(&source.for_registry(), &registered, &title);
-    shell.open_window(label, window, &title).map_err(|error| {
-        shell.window_not_opened(&registered);
-        Why::Failed(error)
-    })?;
+    shell.opened(&source.for_registry());
+    shell
+        .open_window(label, window, &title)
+        .map_err(Why::Failed)?;
     Ok(title)
 }
 
