@@ -7,7 +7,7 @@ import {
   type SourceDrawnProps,
   type SourceScheme,
 } from '@project/resource-api/view';
-import { renderPlugin } from '@project/resource-api/view/testing';
+import { renderPlugin, type RenderPluginOptions } from '@project/resource-api/view/testing';
 
 const TEXT_REF: AssetRef = '/assets/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const SAVED_REF: AssetRef = '/assets/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA';
@@ -851,6 +851,85 @@ describe('editing a Closed source-edited view', () => {
     expect(rendered.commits.map).toEqual([open]);
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
     expect(await screen.findByTestId('drawn')).toHaveTextContent('New');
+  });
+
+  describe('where the plugin opens on Save (ADR 0191)', () => {
+    const opening = defineSourceEditedView(notePlugin, {
+      mediaType: 'text/x-note',
+      names: NAMES,
+      Glyph: NoteGlyph,
+      Drawn: DrawnText,
+      opensOnSave: true,
+    });
+    const renderOpening = (
+      options: Partial<RenderPluginOptions<NoteContent, NoteMapContent>> = {},
+    ) =>
+      renderPlugin(opening.View, {
+        editSize: STORED_EDIT_SIZE,
+        content,
+        map: closed,
+        title: 'Notes',
+        grants: editable,
+        assets: {
+          ...reading({ [TEXT_REF]: 'Old', [SAVED_REF]: 'New' }),
+          store: () => Promise.resolve(SAVED_REF),
+        },
+        ...options,
+      });
+    const saveNew = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'New' } });
+      // The Save's commits land as it settles, so it settles inside `act`.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+        await Promise.resolve();
+      });
+    };
+
+    it('saves the text, ends the edit and says why where Open is refused', async () => {
+      const rendered = renderOpening({
+        mapCommitting: () => Promise.resolve({ refused: 'Not Open here.' }),
+      });
+      await saveNew();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not Open here.');
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
+      expect(rendered.commits.map).toEqual([open]);
+    });
+
+    it('saves the text and ends the edit, saying nothing, where committing Open fails outright', async () => {
+      const rendered = renderOpening({
+        mapCommitting: () => Promise.reject(new Error('The host could not be reached.')),
+      });
+      await saveNew();
+      await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
+      expect(rendered.commits.map).toEqual([open]);
+    });
+
+    it('commits no Open where the author types while the Save runs, so Cancel leaves it Closed', async () => {
+      const stored = Promise.withResolvers<AssetRef>();
+      const rendered = renderOpening({
+        assets: {
+          ...reading({ [TEXT_REF]: 'Old', [SAVED_REF]: 'New' }),
+          store: () => stored.promise,
+        },
+      });
+      await saveNew();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Newer' } });
+      await act(async () => {
+        stored.resolve(SAVED_REF);
+        await stored.promise;
+      });
+      await waitFor(() => expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]));
+      expect(screen.getByRole('textbox')).toHaveValue('Newer');
+      expect(rendered.commits.map).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(rendered.commits.map).toEqual([]);
+      expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
+    });
   });
 
   it('begins no edit from Closed, and commits nothing, when its text cannot be read', async () => {

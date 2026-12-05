@@ -1,5 +1,6 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { floorSuggestedEditSize } from './source-editor-size';
+import { openWhere, opensAfterSave, settledEdit } from './source-save';
 import {
   READING,
   sourceTextShouldRead,
@@ -472,9 +473,11 @@ function sourceEditedView<
     // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
     const latestContent = useRef(currentContent);
     const latestMap = useRef(mapValue);
+    const latestDraft = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
       latestContent.current = currentContent;
       latestMap.current = mapValue;
+      latestDraft.current = editing?.draft;
     });
     const titleRow = useRef<HTMLDivElement>(null);
     const root = useRef<HTMLDivElement | null>(null);
@@ -549,10 +552,9 @@ function sourceEditedView<
     // Commit Open after a Save, answering its refusal, or none. A commit that
     // fails outright leaves the Resource as it was, as Open from the rail does.
     const commitSavedOpen = useCallback(
-      async (): Promise<string | null> =>
-        mapCommit === undefined
-          ? null
-          : mapCommit({ ...latestMap.current, open: true }).then(refusalOf, () => null),
+      (): Promise<string | null> =>
+        mapCommit?.({ ...latestMap.current, open: true }).then(refusalOf, () => null) ??
+        Promise.resolve(null),
       [mapCommit],
     );
 
@@ -563,30 +565,28 @@ function sourceEditedView<
       // A Save also commits Open where the plugin asks for it and the
       // Resource is Closed on a surface that offers the commit (ADR 0191).
       const opens = opensOnSave && mapCommit !== undefined && !latestMap.current.open;
+      const saved = editing.draft;
+      // The editor stays live while a Save runs: text typed meanwhile is a new
+      // draft, which a Save that lands leaves up rather than discarding.
+      const settle = (refused: string | null): void => {
+        setRefusal(refused);
+        setEditing((now) => settledEdit(now, refused, saved, next));
+      };
       if (next === editing.base) {
         if (!opens) {
           end();
           return;
         }
         setEditing({ ...editing, saving: true });
-        void commitSavedOpen().then((refused) => {
-          setRefusal(refused);
-          end();
+        // Nothing to store, so the edit ends once Open is answered, and a
+        // refused Open is said as a refusal from the rail would be.
+        void commitSavedOpen().then((openRefused) => {
+          settle(null);
+          setRefusal(openRefused);
         });
         return;
       }
-      const saved = editing.draft;
       setEditing({ ...editing, saving: true });
-      // The editor stays live while a Save runs: text typed meanwhile is a new
-      // draft, which a Save that lands leaves up rather than discarding.
-      const settle = (refused: string | null): void => {
-        setRefusal(refused);
-        setEditing((now) =>
-          now === null || (refused === null && now.draft === saved)
-            ? null
-            : { ...now, base: refused === null ? next : now.base, saving: false },
-        );
-      };
       void store(new Blob([next], { type: mediaType }))
         .then((answer) => {
           if (!isStoredAsset(answer)) return answer;
@@ -596,15 +596,14 @@ function sourceEditedView<
         .then(
           async (answer) => {
             const refused = refusalOf(answer);
-            if (refused !== null || !opens) {
-              settle(refused);
-              return;
-            }
             // The text is saved whatever the Open answers, so the edit ends,
             // and a refused Open is said as a refusal from the rail would be.
-            const openRefused = await commitSavedOpen();
-            settle(null);
-            setRefusal(openRefused);
+            const openRefused = await openWhere(
+              opensAfterSave(opens, refused, latestDraft.current, saved),
+              commitSavedOpen,
+            );
+            settle(refused);
+            setRefusal(refused ?? openRefused);
           },
           // A store or commit that fails outright, as a network failure, a
           // server error or a timeout does, keeps the draft and Save, to retry.

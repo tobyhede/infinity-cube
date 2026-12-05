@@ -96,6 +96,11 @@ export interface RenderPluginOptions<C, M> {
    * host cannot be reached rejects.
    */
   readonly storing?: (bytes: Blob) => Promise<AssetRef | { readonly refused: string }>;
+  /**
+   * What a granted Map commit answers in place of `answer`, applying nothing:
+   * a commit whose host cannot be reached rejects.
+   */
+  readonly mapCommitting?: (next: M) => Promise<Answer>;
 }
 
 export type RenderedPlugin<C, M> = RenderResult & {
@@ -443,7 +448,14 @@ export function renderPlugin<C, M>(
         };
       const titleCommit = settle(commits.title, setTitle);
       const contentCommit = settle(commits.content, setContent);
-      const mapCommit = settle(commits.map, setMapValue);
+      const mapCommitting = options.mapCommitting;
+      const mapCommit =
+        mapCommitting === undefined
+          ? settle(commits.map, setMapValue)
+          : (next: M) => {
+              commits.map.push(next);
+              return mapCommitting(next);
+            };
       const granted = {
         title: grants.title === true ? titleCommit : undefined,
         content: grants.content === true ? contentCommit : undefined,
