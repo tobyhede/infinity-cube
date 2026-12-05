@@ -216,7 +216,7 @@ pub async fn import_into<R: SpaceRepository, F: Filesystem, I: IdSource>(
                 // Nothing to replace, so the initializing door; a store
                 // initialized in between lost the race rather than refused
                 // an overwrite the operator already authorized.
-                _ => match initialize(repository, input).await? {
+                ReplaceResult::Uninitialized => match initialize(repository, input).await? {
                     ImportOutcome::AlreadyInitialized {
                         current_meta_space_id,
                     } => Ok(ImportOutcome::Conflict {
