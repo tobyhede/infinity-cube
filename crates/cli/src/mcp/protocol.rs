@@ -379,3 +379,64 @@ impl Server {
         tool_result(answer.unwrap_or_else(ToolAnswer::refused))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    mod given_input_its_schema_refuses {
+        use super::*;
+
+        fn refusal(name: &str, arguments: &Value) -> String {
+            let arguments = arguments.as_object().cloned().unwrap_or_default();
+            match parse_call(name, &arguments) {
+                Ok(_) => String::from("accepted"),
+                Err(error) => error["content"][0]["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
+        }
+
+        #[test]
+        fn names_the_type_it_received_as_the_sdk_does() {
+            for (value, received) in [
+                (json!(null), "null"),
+                (json!(true), "boolean"),
+                (json!(1), "number"),
+                (json!([]), "array"),
+                (json!({}), "object"),
+            ] {
+                assert_eq!(
+                    refusal("delete_file", &json!({ "path": value })),
+                    format!(
+                        "MCP error -32602: Input validation error: Invalid arguments for tool delete_file: Expected string, received {received} at path"
+                    ),
+                    "a {received} path"
+                );
+            }
+        }
+
+        #[test]
+        fn names_a_string_it_received_for_an_enum_by_its_text() {
+            assert_eq!(
+                refusal(
+                    "read_file",
+                    &json!({ "path": "notes.md", "encoding": "latin1" })
+                ),
+                "MCP error -32602: Input validation error: Invalid arguments for tool read_file: Invalid enum value. Expected 'utf8' | 'base64', received 'latin1' at encoding",
+                "a string encoding"
+            );
+            assert_eq!(
+                refusal("read_file", &json!({ "path": "notes.md", "encoding": 7 })),
+                "MCP error -32602: Input validation error: Invalid arguments for tool read_file: Invalid enum value. Expected 'utf8' | 'base64', received number at encoding",
+                "a number encoding"
+            );
+        }
+    }
+
+    #[test]
+    fn names_a_string_as_a_string() {
+        assert_eq!(type_name(&json!("text")), "string", "a string");
+    }
+}
