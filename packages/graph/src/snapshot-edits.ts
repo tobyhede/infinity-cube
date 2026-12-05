@@ -147,8 +147,9 @@ function createInMap(
   if (problem !== undefined) return refused(problem);
   const placement = Placement.fromMap(target);
   const at = mode === 'avoidingOverlap' ? freeAnchor(placement, position) : position;
-  // The Map content its plugin says a new Resource stores, as a new Mermaid
-  // Resource is Open (ADR 0191); most store none.
+  // The Map content its plugin says a new Resource stores, or none (ADR 0191):
+  // core/test/plugin-kind.test.ts › "stores the Map content a plugin declares
+  // for a new Resource, and none where it declares none (ADR 0191)".
   const content = createdMapContent(document.kind);
   return withPlacement(
     { ...snapshot, resources: [...snapshot.resources, { id: resourceId, document }] },

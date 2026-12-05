@@ -7,7 +7,7 @@ import {
   type SourceDrawnProps,
 } from '@project/resource-api/view';
 import { MERMAID_MEDIA_TYPE, mermaidPlugin } from './domain';
-import { diagramBoxStyle, drawnBoxStyle, fitDiagramIn, watchRoom } from './fit';
+import { diagramFit, drawnBoxStyle, fitDiagramIn, watchRoom } from './fit';
 import { renderWithMermaid, type RenderDiagram } from './mermaid';
 
 /**
@@ -89,7 +89,8 @@ function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean, bound
 /** The SVG Mermaid drew, scaled to fit the box it is drawn in (ADR 0191). */
 function FittedDiagram({ svg, bounded }: { readonly svg: string; readonly bounded: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => fitDiagramIn(box.current, bounded), [svg, bounded]);
+  const fit = diagramFit(bounded);
+  useLayoutEffect(() => fitDiagramIn(box.current, diagramFit(bounded)), [svg, bounded]);
   return (
     <div
       ref={box}
@@ -98,7 +99,7 @@ function FittedDiagram({ svg, bounded }: { readonly svg: string; readonly bounde
       // and at `strict` encodes a source's HTML tags and turns off its
       // clicks (ADR 0158). The diagram is drawn straight onto the rect.
       // Mermaid's HTML labels keep the line height they were measured at.
-      style={diagramBoxStyle(bounded)}
+      style={fit.box}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

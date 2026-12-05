@@ -19,9 +19,21 @@ export const drawnBoxStyle = (fills: boolean): CSSProperties =>
     ? { position: 'absolute', inset: 0, padding: INSET, boxSizing: 'border-box' }
     : { position: 'relative', padding: INSET };
 
-/** The box the SVG is inserted into: the whole room where it is `bounded`, its width otherwise. */
-export const diagramBoxStyle = (bounded: boolean): CSSProperties =>
-  bounded ? { width: '100%', height: '100%' } : { width: '100%' };
+/** How a diagram is drawn: the box its SVG is inserted into, and the SVG's height in that box. */
+export interface DiagramFit {
+  readonly box: CSSProperties;
+  readonly svgHeight: '100%' | 'auto';
+}
+
+/**
+ * The one place `bounded` decides how a diagram is drawn: in a bounded room,
+ * the box is the whole room and the SVG fills it on both axes; otherwise the
+ * box is the room's width and the SVG is as tall as that width makes it.
+ */
+export const diagramFit = (bounded: boolean): DiagramFit =>
+  bounded
+    ? { box: { width: '100%', height: '100%' }, svgHeight: '100%' }
+    : { box: { width: '100%' }, svgHeight: 'auto' };
 
 /**
  * The view box of an SVG Mermaid drew: its own, or for one that declares its
@@ -48,13 +60,13 @@ const userUnits = (length: string | null): number => {
 };
 
 /**
- * Make the SVG drawn inside `box` scale to it, keeping its proportions: in a
- * `bounded` box on both axes, so it meets the box on its limiting axis, and
- * otherwise to the box's width, at the height that width gives it. Mermaid
+ * Make the SVG drawn inside `box` scale to it, keeping its proportions, as
+ * `fit` says: in a bounded box on both axes, so it meets the box on its
+ * limiting axis, and otherwise to the box's width. Mermaid
  * caps a diagram at the width it was laid out at, which is lifted. Mermaid's
  * other styling of the SVG is kept.
  */
-export const fitDiagramIn = (box: Element | null, bounded: boolean): void => {
+export const fitDiagramIn = (box: Element | null, fit: DiagramFit): void => {
   const svg = box?.querySelector('svg');
   if (!(svg instanceof SVGSVGElement)) return;
   const viewBox = viewBoxOf(
@@ -66,14 +78,13 @@ export const fitDiagramIn = (box: Element | null, bounded: boolean): void => {
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   svg.style.display = 'block';
   svg.style.width = '100%';
-  svg.style.height = bounded ? '100%' : 'auto';
+  svg.style.height = fit.svgHeight;
   svg.style.maxWidth = 'none';
 };
 
 /**
- * Whether `room` has a height of its own for a diagram to fill, as a
- * Resource's rect gives it, rather than one its content gives it, as a list
- * of presented notes does. A drawing in flow grows the room to its own
+ * Whether `room` has a height of its own for a diagram to fill, rather than
+ * one its content gives it. A drawing in flow grows the room to its own
  * height, so the room is measured with `drawnIn` positioned over it for the
  * moment of the reading, adding no height, whichever way it is drawn: a room
  * of no height is then one its content sizes. `drawnIn`'s own position is

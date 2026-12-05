@@ -79,8 +79,8 @@ export type SourceDrawing<D> =
 /**
  * What a plugin draws its Open content with. It is drawn in a positioned box
  * filling the rect below the Title, which a drawing may fill, as a Mermaid
- * diagram does (ADR 0191); on a surface with no height of its own, as a list
- * of presented notes, that box is as tall as its content.
+ * diagram does (ADR 0191); on a surface with no height of its own, that box is
+ * as tall as its content.
  */
 export interface SourceDrawnProps<D> {
   readonly drawing: SourceDrawing<D>;
