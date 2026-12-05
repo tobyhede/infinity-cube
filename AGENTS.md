@@ -71,7 +71,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Task | Read |
 | --- | --- |
 | Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
-| Migrate a PostgreSQL database or SQLite file | `mise run migrate <postgres\|sqlite>`, which runs `infinity-cube migrate --store` through cargo, [migrations-sql](migrations-sql/README.md), [Storage and hosts](docs/requirements/storage.md#operations-index) |
+| Migrate, Import or Export a PostgreSQL/SQLite database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `pnpm cube`/`infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or serve an Aggregate over MCP | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |
@@ -89,7 +89,7 @@ export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
 - **Non-interactive bash** — Add the line to a file such as `~/.bash_env` and export its absolute path as `BASH_ENV`, for example `export BASH_ENV="$HOME/.bash_env"`. Bash reads the file only if `BASH_ENV` is set in its environment. Export it from the login file your shell actually reads, following the order above for Bash. If a launcher starts Bash without a login shell, as a GUI app might, set it in the launcher. Do not rely on `~/.bashrc` for `bash -lc`: an interactive-only guard can skip the shims line. Bash in POSIX mode and non-interactive `sh` ignore `BASH_ENV`. For those shells, put the shims first on `PATH` in the environment they inherit.
 - **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file. Interactive zsh reads `~/.zshrc` after `~/.zshenv` and any `~/.zprofile`. If you run `nvm use` later, or a directory-change hook runs it, run the shims line again to put mise back first.
 
-Open a new shell with that setup. At the root of the InfinityCube clone, run `mise install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`.
+Open a new shell with that setup. At the clone root, run `mise install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`.
 
 From the environment that starts your scripts or agent, check the non-interactive shell too. Run `zsh -c 'command -v node; command -v pnpm'` for zsh or `bash -c 'command -v node; command -v pnpm'` for Bash. Both paths should be under `mise/shims`. At the clone root, check the pins with `node --version` and `pnpm --version`, then run `pnpm install`.
 
