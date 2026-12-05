@@ -151,3 +151,29 @@ describe('a plugin’s outline that fails', () => {
     expect(() => declaredOutline(unknown, null)).toThrow(/"hexagon", which is not one of/u);
   });
 });
+
+describe('a plugin’s declared created Map content (ADR 0191)', () => {
+  const creating = (created: unknown) =>
+    definePlugin({
+      apiVersion: 1,
+      kind: 'creating',
+      name: 'Creating',
+      listName: 'Creatings',
+      referenceName: null,
+      content: z.object({}).strict(),
+      newContent: {},
+      // A plugin outside this repository's type checker can declare any value.
+      mapContent: {
+        schema: z.object({ open: z.boolean() }).strict(),
+        default: { open: false },
+        created: z.custom<{ open: boolean }>(() => true).parse(created),
+      },
+    });
+
+  it('is refused when the module is built if its own schema refuses it, so a new Resource never stores Map content intake refuses', () => {
+    expect(() => moduleOf(creating({ open: 'yes' }))).toThrow(
+      'The "creating" plugin\'s created Map content is refused by its own schema',
+    );
+    expect(moduleOf(creating({ open: true })).mapContent.created).toEqual({ open: true });
+  });
+});

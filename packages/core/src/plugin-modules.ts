@@ -102,6 +102,16 @@ function mapContentOf<M>(
       throw new Error(`The "${kind}" plugin's ${which} Map content is not JSON.`);
     return parsed.data;
   };
+  // A new Resource stores this on its Map with no other check, so a value the
+  // plugin's own schema refuses would be Map content intake refuses.
+  const createdOf = (value: M): JsonValue => {
+    const parsed = declaration.schema.safeParse(value);
+    if (!parsed.success)
+      throw new Error(
+        `The "${kind}" plugin's created Map content is refused by its own schema: ${describeIssues(parsed.error.issues)}`,
+      );
+    return asJson(value, 'created');
+  };
   const defaultValue = asJson(declaration.default, 'default');
   return {
     default: defaultValue,
@@ -109,7 +119,7 @@ function mapContentOf<M>(
       declaration.withoutMap === undefined
         ? defaultValue
         : asJson(declaration.withoutMap, 'without-Map'),
-    created: declaration.created === undefined ? undefined : asJson(declaration.created, 'created'),
+    created: declaration.created === undefined ? undefined : createdOf(declaration.created),
     problem: (value) => {
       const parsed = declaration.schema.safeParse(value);
       return parsed.success ? undefined : describeIssues(parsed.error.issues);
