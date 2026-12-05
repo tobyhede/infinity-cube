@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { assetRefSchema, definePlugin, type AssetRef } from '@project/resource-api/domain';
+import {
+  assetRefSchema,
+  definePlugin,
+  type Answer,
+  type AssetRef,
+} from '@project/resource-api/domain';
 import {
   defineSourceEditedView,
   type SourceDrawAt,
@@ -929,6 +934,36 @@ describe('editing a Closed source-edited view', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
       expect(rendered.commits.map).toEqual([]);
       expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
+    });
+
+    it('ends the edit before committing Open, so nothing can be typed while Open is answered', async () => {
+      const opened = Promise.withResolvers<Answer>();
+      const rendered = renderOpening({ mapCommitting: () => opened.promise });
+      await saveNew();
+      await waitFor(() => expect(rendered.commits.map).toEqual([open]));
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await act(async () => {
+        opened.resolve('completed');
+        await opened.promise;
+      });
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('ends an unchanged edit before committing Open', async () => {
+      const opened = Promise.withResolvers<Answer>();
+      const rendered = renderOpening({ mapCommitting: () => opened.promise });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+      await screen.findByRole('textbox');
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(rendered.commits.map).toEqual([open]));
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await act(async () => {
+        opened.resolve('completed');
+        await opened.promise;
+      });
     });
   });
 

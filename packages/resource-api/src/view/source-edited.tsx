@@ -577,13 +577,11 @@ function sourceEditedView<
           end();
           return;
         }
-        setEditing({ ...editing, saving: true });
-        // Nothing to store, so the edit ends once Open is answered, and a
-        // refused Open is said as a refusal from the rail would be.
-        void commitSavedOpen().then((openRefused) => {
-          settle(null);
-          setRefusal(openRefused);
-        });
+        // Nothing to store, so the edit ends before Open is committed, leaving
+        // nothing to type into while it is answered; a refused Open is said as
+        // a refusal from the rail would be.
+        end();
+        void commitSavedOpen().then(setRefusal);
         return;
       }
       setEditing({ ...editing, saving: true });
@@ -596,13 +594,12 @@ function sourceEditedView<
         .then(
           async (answer) => {
             const refused = refusalOf(answer);
-            // The text is saved whatever the Open answers, so the edit ends,
-            // and a refused Open is said as a refusal from the rail would be.
-            const openRefused = await openWhere(
-              opensAfterSave(opens, refused, latestDraft.current, saved),
-              commitSavedOpen,
-            );
+            const opensNow = opensAfterSave(opens, refused, latestDraft.current, saved);
+            // The text is saved whatever the Open answers, so the edit settles
+            // first, leaving nothing to type into while Open is answered, and a
+            // refused Open is said as a refusal from the rail would be.
             settle(refused);
+            const openRefused = await openWhere(opensNow, commitSavedOpen);
             setRefusal(refused ?? openRefused);
           },
           // A store or commit that fails outright, as a network failure, a
