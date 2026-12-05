@@ -34,6 +34,7 @@ The maintainer decided that a Mermaid diagram should fill its Resource, and that
 - **Where the edit began Closed, Save commits the source and then commits Open**, so the author sees the diagram they saved. This is two Edits: the source, then Open, so one Undo after a Save Closes the Resource and a second restores the earlier source. Save commits Open even when the source is unchanged.
 - **Where the edit began Open, Save commits no Open.**
 - **If the Open is refused**, the source stays saved, the edit ends, and the refusal is said as a refused Open from the rail would be.
+- **Where the surface offers no Map commit**, it offers no Open on the rail either, so Save commits no Open and leaves the Resource as that surface draws it. Nothing is refused, so nothing is said.
 - **Cancel and `Escape` still leave the Resource Open or Closed** as it was before the edit, and Edit still begins from Closed without committing Open (ADR 0178).
 - **Markdown keeps ADR 0178.** A Markdown Resource is created Closed and is drawn Closed again after Save if it was Closed when Edit began. A source-edited plugin opts in to Save leaving it Open; only Mermaid does.
 
@@ -46,11 +47,13 @@ The maintainer decided that a Mermaid diagram should fill its Resource, and that
 - **Committing Open when Edit begins, as ADR 0064 did.** Rejected. Cancel and `Escape` would then leave the Resource Open, changing the Map for an edit the author abandoned, which ADR 0178 exists to stop.
 - **Opening a new Mermaid Resource without storing it, by making Mermaid Open where a Map stores nothing.** Rejected. Every existing Map stores nothing for its Closed Mermaid Resources, so they would all Open on load.
 - **Saving the source and Open as one Edit.** Rejected. The Resource API gives a plugin one commit for its content and another for its Map content, and adding a combined commit for one plugin would grow the API every plugin is built against.
+- **Keeping the change inside the Mermaid plugin, as issues #680 and #685 expected.** Rejected. The host, not a plugin, writes a new Resource's Map entry and decides what a Save commits, so neither rule can be kept in the plugin alone. The decision grows the plugin API by two optional fields instead: `created` on a Map content declaration and `opensOnSave` on a source-edited view. Both are values a plugin declares, which the host already reads beside `default` and `withoutMap`; neither is a new commit or a new way to change a Map. A plugin that names neither behaves as before. A combined Save-and-Open commit, by contrast, would be a new commit every host must carry out.
 
 ## Cost accepted
 
 - A scaled diagram's text changes size with the rect, so a small rect can make a large diagram's labels hard to read. The author makes the Resource larger to read it, as they do now to see more of a clipped one. Text in a diagram and text in a Markdown Resource beside it are drawn at different scales.
 - A Save from Closed is two Edits and two Undo steps.
+- The plugin API every plugin is built against gains two optional fields, `created` and `opensOnSave`, for a rule only Mermaid uses.
 - Mermaid and Markdown, which ADR 0158 describes as the same in every way but what they draw, now differ in how Open content that does not fit is drawn, in where a new one is Open, and in what Save leaves.
 
 ## Negative

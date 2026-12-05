@@ -133,7 +133,7 @@ describe('the Mermaid plugin’s view', () => {
     }
   });
 
-  it('edits from Closed, Saves, and is left Open drawing the saved diagram (ADR 0191)', async () => {
+  it('edits from Closed, Saves, and is left Open drawing the saved diagram', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {
       editSize: STORED_EDIT_SIZE,
