@@ -1,5 +1,7 @@
 //! Tests of Recent and the set to reopen: their rules, the files they are
 //! kept in, and what the Start window's page is handed (Storage ST-131).
+//! They include how a Space window's close ([`crate::launch::record_close`]
+//! with the Aggregate registry) and a quit change the set to reopen.
 
 #![allow(
     clippy::unwrap_used,
@@ -275,6 +277,175 @@ mod given_a_postgresql_database {
         for secret in secrets() {
             assert!(!read[0].data_source.location().contains(secret));
         }
+    }
+}
+
+/// A Space window's close goes through [`crate::launch::record_close`] and
+/// the Aggregate registry, as `main.rs` drives them, and the set to reopen
+/// is read back after each close and quit.
+mod given_a_desktop_quit {
+    use super::*;
+    use crate::aggregates::{Close, Registry, Reserved};
+    use crate::launch::record_close;
+    use crate::menu::Platform;
+
+    struct Windows {
+        registry: Registry<()>,
+        recent: RecentSpaces,
+        kept: Kept,
+        _directory: tempfile::TempDir,
+    }
+
+    impl Windows {
+        fn new() -> Self {
+            let directory = tempfile::tempdir().unwrap();
+            let kept = Kept::new(directory.path().to_owned());
+            kept.write_reopen(&[entry("/previous")]).unwrap();
+            let (recent, _) = RecentSpaces::load(kept.clone());
+            Self {
+                registry: Registry::default(),
+                recent,
+                kept,
+                _directory: directory,
+            }
+        }
+
+        fn reserve(&mut self, path: &str) -> String {
+            let Reserved::New(label) = self.registry.reserve(&folder(path)) else {
+                panic!("expected a new window for {path}");
+            };
+            label
+        }
+
+        fn open(&mut self, path: &str) -> String {
+            let label = self.reserve(path);
+            self.finish_start(&label, path);
+            label
+        }
+
+        /// The start reserved as `label` for `path` finishes: its server is
+        /// registered, before its window shows.
+        fn finish_start(&mut self, label: &str, path: &str) {
+            self.registry.opened(label, ()).unwrap();
+            let entry = entry(path);
+            self.recent
+                .opened(entry.data_source, path.into(), &entry.title);
+        }
+
+        /// The start reserved as `label` fails: its window never opens.
+        fn abandon_start(&mut self, label: &str) {
+            assert!(
+                self.registry.abandon(label).is_none(),
+                "{label} was still starting, so it had no server"
+            );
+            assert!(!self.registry.any_starting(), "nothing is left starting");
+        }
+
+        fn close(&mut self, platform: Platform, label: &str, path: &str, visible: &[&str]) {
+            assert!(
+                matches!(self.registry.begin_close(label), Close::Stop { .. }),
+                "{label} is an open Space window, so its close stops its server"
+            );
+            record_close(
+                platform,
+                visible.iter().copied(),
+                &mut self.registry,
+                &self.recent,
+                &folder(path),
+            );
+            self.registry.closed(label);
+        }
+
+        /// Close `/closed`, the last visible window, while `/starting` is
+        /// still starting; returns the label reserved for `/starting`.
+        fn close_while_another_starts(&mut self) -> String {
+            let closing = self.open("/closed");
+            let starting = self.reserve("/starting");
+            self.close(Platform::Other, &closing, "/closed", &[&closing]);
+            assert_eq!(
+                self.kept.read_reopen(),
+                [entry("/previous")],
+                "the pending start postpones quit"
+            );
+            starting
+        }
+    }
+
+    #[test]
+    fn the_last_visible_close_on_linux_and_windows_keeps_the_closing_space() {
+        let mut windows = Windows::new();
+        let z = windows.open("/z");
+        let middle = windows.open("/middle");
+        let a = windows.open("/a");
+        windows.close(Platform::Other, &z, "/z", &[&z, &middle, &a]);
+        windows.close(Platform::Other, &a, "/a", &[&middle, &a]);
+        assert_eq!(
+            windows.kept.read_reopen(),
+            [entry("/previous")],
+            "a close with another window visible begins no quit"
+        );
+        windows.close(Platform::Other, &middle, "/middle", &[&middle]);
+        assert_eq!(windows.kept.read_reopen(), [entry("/middle")]);
+    }
+
+    /// `open_folder`'s tests cover the same last close through `open`; this
+    /// one drives `record_close` and also shows that the later exit leaves
+    /// the set to reopen as the first quit recorded it.
+    #[test]
+    fn the_last_window_quit_keeps_only_the_remembered_window() {
+        let mut windows = Windows::new();
+        let starting = windows.close_while_another_starts();
+        windows.finish_start(&starting, "/starting");
+        windows.recent.last_window_quit();
+        assert_eq!(windows.kept.read_reopen(), [entry("/closed")]);
+        windows.recent.quit_began();
+        assert_eq!(
+            windows.kept.read_reopen(),
+            [entry("/closed")],
+            "the later exit preserves the first quit"
+        );
+    }
+
+    #[test]
+    fn closing_start_forgets_the_last_visible_space() {
+        let mut windows = Windows::new();
+        let starting = windows.close_while_another_starts();
+        windows.abandon_start(&starting);
+        windows.recent.start_window_closed();
+        windows.recent.last_window_quit();
+        assert!(windows.kept.read_reopen().is_empty());
+    }
+
+    #[test]
+    fn closing_with_another_window_visible_forgets_the_last_visible_space() {
+        let mut windows = Windows::new();
+        let starting = windows.close_while_another_starts();
+        windows.abandon_start(&starting);
+        let remaining = windows.open("/remaining");
+        let closing = windows.open("/next");
+        windows.close(Platform::Other, &closing, "/next", &[&remaining, &closing]);
+        windows.recent.last_window_quit();
+        assert_eq!(windows.kept.read_reopen(), [entry("/remaining")]);
+    }
+
+    #[test]
+    fn an_exit_requested_with_a_code_or_an_unasked_exit_records_only_open_windows() {
+        let mut windows = Windows::new();
+        let starting = windows.close_while_another_starts();
+        windows.abandon_start(&starting);
+        windows.open("/open");
+        windows.recent.quit_began();
+        assert_eq!(windows.kept.read_reopen(), [entry("/open")]);
+    }
+
+    #[test]
+    fn the_last_close_on_macos_leaves_the_previous_set_until_quit() {
+        let mut windows = Windows::new();
+        let closing = windows.open("/closed");
+        windows.close(Platform::MacOs, &closing, "/closed", &[&closing]);
+        assert_eq!(windows.kept.read_reopen(), [entry("/previous")]);
+        windows.recent.quit_began();
+        assert!(windows.kept.read_reopen().is_empty());
     }
 }
 
