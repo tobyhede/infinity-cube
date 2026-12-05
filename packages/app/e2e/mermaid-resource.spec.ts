@@ -303,7 +303,7 @@ test('an Open Mermaid diagram is scaled to fit its rect, keeping its proportions
   await expect(source).toBeFocused();
   // Taller than the Closed Size at Mermaid's own size.
   await source.fill('flowchart TD\n  Alpha --> Bravo --> Charlie');
-  await saveThenOpen(tall, 'Tall');
+  await save(tall, 'Tall');
   await expect(tall.locator('svg[aria-roledescription] .node')).toHaveCount(3, {
     timeout: 20_000,
   });
