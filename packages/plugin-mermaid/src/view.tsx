@@ -149,6 +149,7 @@ export const mermaidPluginViewWith = (render: RenderDiagram) =>
       unsaved: 'The source could not be saved.',
     },
     Glyph: MermaidGlyph,
+    opensOnSave: true,
     drawAtOnce: blankDiagram,
     draw: drawWith(render),
     Drawn: DrawnDiagram,

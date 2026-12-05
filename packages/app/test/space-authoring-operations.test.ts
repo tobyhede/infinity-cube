@@ -261,6 +261,34 @@ describe('Add Resource', () => {
   });
 });
 
+describe('Create Mermaid Resource', () => {
+  it('places a new Mermaid Resource Open, storing `{ open: true }` (ADR 0191)', () => {
+    const { authoring, session } = openPositioned();
+
+    expect(authoring.complete(CANVAS, createdEmpty('mermaid', CENTRE))).toEqual({
+      kind: 'completed',
+      createdResourceId: MINTED,
+    });
+
+    expect(session.getState().working.resources[2]).toEqual({
+      id: MINTED,
+      document: { title: 'Resource 1', kind: 'mermaid', content: { url: EMPTY_ASSET_REF } },
+    });
+    expect(mapOf(session.getState().working, MAP_ID)?.positions[MINTED]).toEqual({
+      ...CENTRE,
+      content: { open: true },
+    });
+  });
+
+  it('leaves a Markdown Resource Closed where it is created, storing no Map content (ADR 0178)', () => {
+    const { authoring, session } = openPositioned();
+
+    authoring.complete(CANVAS, createdEmpty('markdown', CENTRE));
+
+    expect(mapOf(session.getState().working, MAP_ID)?.positions[MINTED]).toEqual(CENTRE);
+  });
+});
+
 describe('Create Ur Resource', () => {
   it('creates one neutrally titled Ur Resource at the anchor, in one Edit', () => {
     const { authoring, session } = openPositioned();

@@ -25,6 +25,8 @@ export interface KindMapContent {
   readonly default: JsonValue;
   /** The value on a surface with no Map. */
   readonly withoutMap: JsonValue;
+  /** The value a new Resource stores on the Map it is created on, or `undefined` to store none (ADR 0191). */
+  readonly created: JsonValue | undefined;
   /** Why the plugin's schema refuses this value, or `undefined` when it accepts it. */
   readonly problem: (value: JsonValue) => string | undefined;
   /** The outline the canvas strokes for this value (ADR 0135, ADR 0139). */

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { definePlugin, type Outline } from '@project/resource-api/domain';
 import { declaredOutline, moduleOf } from '../src/plugin-modules';
 import {
+  createdMapContent,
   isPluginKind,
   jsonValueSchema,
   mapContentProblem,
@@ -48,6 +49,12 @@ describe('a Resource plugin read as a kind (ADR 0142)', () => {
     expect(resolvedMapContent('space', undefined)).toEqual({ open: false });
     expect(mapContentWithoutMap('space')).toEqual({ open: true });
     expect(mapContentWithoutMap('ur')).toEqual({ shape: 'rectangle' });
+  });
+
+  it('stores the Map content a plugin declares for a new Resource, and none where it declares none (ADR 0191)', () => {
+    expect(createdMapContent('mermaid')).toEqual({ open: true });
+    expect(createdMapContent('markdown')).toBeUndefined();
+    expect(createdMapContent('ur')).toBeUndefined();
   });
 
   it('strokes the outline the plugin declares, and a rectangle for any other kind', () => {

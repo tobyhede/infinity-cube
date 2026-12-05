@@ -11,19 +11,19 @@ import {
 } from './graph';
 
 /**
- * Save the source being edited in `resource` on Mod-Enter, then Open it to
- * draw it: an edit begun from Closed leaves it Closed (ADR 0178).
+ * Save the source being edited in `resource` on Mod-Enter, which leaves it
+ * Open to draw it, as a new one already is (ADR 0191).
  */
-async function saveThenOpen(resource: Locator, title: string): Promise<void> {
+async function save(resource: Locator, title: string): Promise<void> {
   const page = resource.page();
   const source = page.getByRole('textbox', { name: `Mermaid source of ${title}` });
   await source.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(source).toHaveCount(0);
-  await (
-    await resourceControls(page, resource)
-  )
-    .getByRole('button', { name: `Open Resource ${title}` })
-    .click();
+  await expect(
+    (await resourceControls(page, resource)).getByRole('button', {
+      name: `Close Resource ${title}`,
+    }),
+  ).toBeVisible();
 }
 
 /**
@@ -43,8 +43,11 @@ test('a Mermaid Resource draws its saved source with Mermaid, in the canvas’s 
   await title.press('Enter');
 
   const flow = nodeByTitle(page, 'Flow').first();
-  // Edit from Closed begins editing without Opening it (ADR 0178), so the
-  // diagram is drawn once the saved Resource is Opened.
+  // A new one is Open, and its empty source is drawn as a note offering Edit
+  // (ADR 0191).
+  await expect(flow.getByRole('note')).toHaveText(
+    'This diagram is empty. Edit it to write its Mermaid source.',
+  );
   await (
     await resourceControls(page, flow)
   )
@@ -53,7 +56,7 @@ test('a Mermaid Resource draws its saved source with Mermaid, in the canvas’s 
   const source = page.getByRole('textbox', { name: 'Mermaid source of Flow' });
   await expect(source).toBeFocused();
   await source.fill('flowchart LR\n  Edit --> Save');
-  await saveThenOpen(flow, 'Flow');
+  await save(flow, 'Flow');
 
   const nodes = flow.locator('svg[aria-roledescription] .node');
   await expect(nodes).toHaveCount(2, { timeout: 20_000 });
@@ -97,7 +100,7 @@ test('a Mermaid source that chooses its own theme keeps it in either colour sche
   const source = page.getByRole('textbox', { name: 'Mermaid source of Themed' });
   await expect(source).toBeFocused();
   await source.fill('---\nconfig:\n  theme: forest\n---\nflowchart LR\n  A --> B');
-  await saveThenOpen(themed, 'Themed');
+  await save(themed, 'Themed');
 
   const nodes = themed.locator('svg[aria-roledescription] .node');
   await expect(nodes).toHaveCount(2, { timeout: 20_000 });
@@ -135,7 +138,7 @@ test('a Mermaid source that cannot be drawn is refused in Mermaid’s words, nam
   await expect(source).toBeFocused();
   // Three lines, the third of them the one Mermaid cannot read.
   await source.fill('flowchart LR\n  A --> B\n  B --> --> C');
-  await saveThenOpen(broken, 'Broken');
+  await save(broken, 'Broken');
 
   // The source is drawn as written, so the line Mermaid names is the author's.
   await expect(broken.getByRole('note')).toContainText('Parse error on line 3', {
