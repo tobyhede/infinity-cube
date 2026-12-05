@@ -560,44 +560,16 @@ mod given_an_export {
         assert_eq!(holding(&second.stored()), fresh(OTHER_META, &OTHER_SPACES));
     }
 
-    // The tracked fixture is not byte-canonical: its `space.json` files name
-    // `defaultMap` before `maps`, where Export, the TypeScript one too, writes
-    // it after. So the round trip is held to what Import reads: the exported
-    // directory Imports as the very aggregate the fixture did, and Exports
-    // again byte for byte.
     #[test]
     fn round_trips_the_fixture_unchanged() {
-        let snapshots = |load: AggregateLoad| {
-            let AggregateLoad::Loaded(aggregate) = load else {
-                panic!("an aggregate is stored: {load:?}")
-            };
-            (
-                aggregate.meta_space_id,
-                aggregate
-                    .spaces
-                    .into_iter()
-                    .map(|space| space.snapshot)
-                    .collect::<Vec<_>>(),
-            )
-        };
         let first = Migrated::new();
         assert_eq!(first.cube(&import(&fixture())).status.code(), Some(0));
         let exported = first.directory.path().join("exported");
         assert_eq!(first.cube(&export(&exported)).status.code(), Some(0));
-
-        let second = Migrated::new();
-        assert_eq!(second.cube(&import(&exported)).status.code(), Some(0));
         assert_eq!(
-            snapshots(second.stored()),
-            snapshots(first.stored()),
-            "the exported fixture Imports as the fixture did"
-        );
-        let again = second.directory.path().join("exported");
-        assert_eq!(second.cube(&export(&again)).status.code(), Some(0));
-        assert_eq!(
-            read_tree(&again),
             read_tree(&exported),
-            "and Exports again byte for byte"
+            read_tree(&fixture()),
+            "the fixture Exports as the very files it was Imported from"
         );
 
         let before = std::fs::metadata(exported.join("aggregate.json"))
