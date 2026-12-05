@@ -74,8 +74,8 @@ export const roomHasHeight = (was: boolean, roomHeight: number, drawingHeight: n
 
 /**
  * Watch the room `drawnIn` is drawn in, telling `tell` how to answer whether
- * it has a height of its own each time it is resized, and once at once.
- * Answers how to stop watching. Where the page cannot observe a size, it
+ * it has a height of its own each time it is resized, and once at once,
+ * except while the room is not laid out. Answers how to stop watching. Where the page cannot observe a size, it
  * watches nothing, and the room is taken to have one.
  */
 export const watchRoom = (
@@ -86,6 +86,9 @@ export const watchRoom = (
   if (drawnIn === null || room === null || room === undefined) return undefined;
   if (!('ResizeObserver' in window)) return undefined;
   const read = (): void => {
+    // A room laid out not at all, as under `display: none` in an inactive
+    // Open Space, has no height to report; its answer stands until shown.
+    if (room.getClientRects().length === 0) return;
     tell((was) => roomHasHeight(was, room.clientHeight, drawnIn.offsetHeight));
   };
   read();

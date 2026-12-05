@@ -429,10 +429,17 @@ describe('a drawn Mermaid diagram', () => {
       }
     }
 
-    /** Draw a diagram in a room whose height, as laid out, is `height()`. */
-    const drawIn = (height: () => number) => {
+    /**
+     * Draw a diagram in a room whose height, as laid out, is `height()`, and
+     * which is laid out at all while `shown()`, as one under `display: none`
+     * is not. jsdom lays nothing out, so it answers no boxes for any element.
+     */
+    const drawIn = (height: () => number, shown: () => boolean = () => true) => {
       const room = document.createElement('div');
       Object.defineProperty(room, 'clientHeight', { get: height });
+      Object.defineProperty(room, 'getClientRects', {
+        value: () => ({ length: shown() ? 1 : 0 }),
+      });
       document.body.append(room);
       render(
         <DrawnDiagram
@@ -478,6 +485,30 @@ describe('a drawn Mermaid diagram', () => {
       expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
       // A room taller than the drawing has a height of its own, which it fills.
       height = 400;
+      act(() => watched.forEach(({ told }) => told()));
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+    });
+
+    it('fills its room again once shown after being hidden, as an inactive Open Space is', () => {
+      let height = 300;
+      let shown = true;
+      drawIn(
+        () => height,
+        () => shown,
+      );
+      const diagram = screen.getByTestId('mermaid-diagram');
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+      // Hidden, the room and its drawing are laid out at no height ...
+      Object.defineProperty(diagram.parentElement, 'offsetHeight', {
+        get: () => (shown ? 600 : 0),
+      });
+      shown = false;
+      height = 0;
+      act(() => watched.forEach(({ told }) => told()));
+      // ... and shown again, the room has its height back, which a tall
+      // diagram drawn in flow would overflow.
+      shown = true;
+      height = 300;
       act(() => watched.forEach(({ told }) => told()));
       expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
     });
