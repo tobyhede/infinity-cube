@@ -459,14 +459,25 @@ describe('a drawn Mermaid diagram', () => {
       }
     }
 
+    /** How tall the diagram is drawn in flow, as wide as its room. */
+    const IN_FLOW = 300;
+
     /**
-     * Draw a diagram in a room whose height, as laid out, is `height()`, and
-     * which is laid out at all while `shown()`, as one under `display: none`
-     * is not. jsdom lays nothing out, so it answers no boxes for any element.
+     * Draw a diagram in a room whose container gives it the height `own()`,
+     * and which is laid out at all while `shown()`, as one under
+     * `display: none` is not. jsdom lays nothing out, so this lays the room
+     * out as a browser does: a drawing in flow is `IN_FLOW` tall and grows the
+     * room to at least that, and one positioned over the room adds nothing.
      */
-    const drawIn = (height: () => number, shown: () => boolean = () => true) => {
+    const drawIn = (own: () => number, shown: () => boolean = () => true) => {
       const room = document.createElement('div');
-      Object.defineProperty(room, 'clientHeight', { get: height });
+      const inFlow = (): boolean => {
+        const drawn = room.firstElementChild;
+        return drawn instanceof HTMLElement && drawn.style.position !== 'absolute';
+      };
+      Object.defineProperty(room, 'clientHeight', {
+        get: () => (shown() ? (inFlow() ? Math.max(own(), IN_FLOW) : own()) : 0),
+      });
       Object.defineProperty(room, 'getClientRects', {
         value: () => ({ length: shown() ? 1 : 0 }),
       });
@@ -479,7 +490,15 @@ describe('a drawn Mermaid diagram', () => {
         />,
         { container: room },
       );
+      Object.defineProperty(screen.getByTestId('mermaid-diagram').parentElement, 'offsetHeight', {
+        get: () => (!shown() ? 0 : inFlow() ? IN_FLOW : own()),
+      });
       return room;
+    };
+
+    /** Tell every watched room it was resized. */
+    const resized = (): void => {
+      act(() => watched.forEach(({ told }) => told()));
     };
 
     beforeEach(() => {
@@ -499,47 +518,59 @@ describe('a drawn Mermaid diagram', () => {
     });
 
     it('fills a room that has a height, and stays drawn in flow in one only its drawing sizes', () => {
-      let height = 300;
-      drawIn(() => height);
+      let own = 300;
+      drawIn(() => own);
       const diagram = screen.getByTestId('mermaid-diagram');
       expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
       expect(diagram.querySelector('svg')).toHaveStyle({ height: '100%' });
       // A room that loses its height draws the diagram in flow ...
-      height = 0;
-      act(() => watched.forEach(({ told }) => told()));
+      own = 0;
+      resized();
       expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
       // ... and a room as tall as that drawing is its drawing's, so it stays.
-      Object.defineProperty(diagram.parentElement, 'offsetHeight', { value: 120 });
-      height = 120;
-      act(() => watched.forEach(({ told }) => told()));
+      resized();
       expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
       // A room taller than the drawing has a height of its own, which it fills.
-      height = 400;
-      act(() => watched.forEach(({ told }) => told()));
+      own = 400;
+      resized();
       expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
     });
 
+    it('fills its room again once given a height shorter than the drawing in flow (ADR 0191)', () => {
+      // A wide, short rect, Resized to the Closed Size floor and back.
+      let own = 100;
+      drawIn(() => own);
+      const diagram = screen.getByTestId('mermaid-diagram');
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+      own = 0;
+      resized();
+      expect(diagram.parentElement).toHaveStyle({ position: 'relative' });
+      // Drawn in flow, the room grows to the drawing, yet its own height is
+      // shorter than that: the diagram is scaled down to fit it, drawn whole.
+      own = 100;
+      resized();
+      expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
+      expect(diagram.querySelector('svg')).toHaveStyle({ height: '100%' });
+    });
+
     it('fills its room again once shown after being hidden, as an inactive Open Space is', () => {
-      let height = 300;
+      let own = 300;
       let shown = true;
       drawIn(
-        () => height,
+        () => own,
         () => shown,
       );
       const diagram = screen.getByTestId('mermaid-diagram');
       expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
       // Hidden, the room and its drawing are laid out at no height ...
-      Object.defineProperty(diagram.parentElement, 'offsetHeight', {
-        get: () => (shown ? 600 : 0),
-      });
       shown = false;
-      height = 0;
-      act(() => watched.forEach(({ told }) => told()));
+      own = 0;
+      resized();
       // ... and shown again, the room has its height back, which a tall
       // diagram drawn in flow would overflow.
       shown = true;
-      height = 300;
-      act(() => watched.forEach(({ told }) => told()));
+      own = 300;
+      resized();
       expect(diagram.parentElement).toHaveStyle({ position: 'absolute' });
     });
   });

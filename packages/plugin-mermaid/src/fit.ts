@@ -71,25 +71,33 @@ export const fitDiagramIn = (box: Element | null, bounded: boolean): void => {
 };
 
 /**
- * Whether the room has a height of its own for a diagram to fill, as a
+ * Whether `room` has a height of its own for a diagram to fill, as a
  * Resource's rect gives it, rather than one its content gives it, as a list
- * of presented notes does. A diagram filling its room adds no height to it,
- * so a room of no height is one its content sizes: the diagram is then drawn
- * in flow, and fills the room again only once the room is taller than that
- * drawing, `drawingHeight`.
+ * of presented notes does. A drawing in flow grows the room to its own
+ * height, so the room is measured with `drawnIn` positioned over it for the
+ * moment of the reading, adding no height, whichever way it is drawn: a room
+ * of no height is then one its content sizes. `drawnIn`'s own position is
+ * put back before the page is drawn.
  */
-export const roomHasHeight = (was: boolean, roomHeight: number, drawingHeight: number): boolean =>
-  was ? roomHeight > 0 : roomHeight > drawingHeight + 1;
+export const roomHasHeight = (room: HTMLElement, drawnIn: HTMLElement): boolean => {
+  const { position, inset } = drawnIn.style;
+  drawnIn.style.position = 'absolute';
+  drawnIn.style.inset = '0';
+  const height = room.clientHeight;
+  drawnIn.style.position = position;
+  drawnIn.style.inset = inset;
+  return height > 0;
+};
 
 /**
- * Watch the room `drawnIn` is drawn in, telling `tell` how to answer whether
- * it has a height of its own each time it is resized, and once at once,
- * except while the room is not laid out. Answers how to stop watching. Where the page cannot observe a size, it
- * watches nothing, and the room is taken to have one.
+ * Watch the room `drawnIn` is drawn in, telling `tell` whether it has a
+ * height of its own each time it is resized, and once at once, except while
+ * the room is not laid out. Answers how to stop watching. Where the page
+ * cannot observe a size, it watches nothing, and the room is taken to have one.
  */
 export const watchRoom = (
   drawnIn: HTMLElement | null,
-  tell: (next: (was: boolean) => boolean) => void,
+  tell: (bounded: boolean) => void,
 ): (() => void) | undefined => {
   const room = drawnIn?.parentElement;
   if (drawnIn === null || room === null || room === undefined) return undefined;
@@ -98,7 +106,7 @@ export const watchRoom = (
     // A room laid out not at all, as under `display: none` in an inactive
     // Open Space, has no height to report; its answer stands until shown.
     if (room.getClientRects().length === 0) return;
-    tell((was) => roomHasHeight(was, room.clientHeight, drawnIn.offsetHeight));
+    tell(roomHasHeight(room, drawnIn));
   };
   read();
   const observer = new ResizeObserver(read);
