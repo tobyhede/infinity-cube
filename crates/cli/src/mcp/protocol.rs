@@ -1,0 +1,381 @@
+//! The protocol: JSON-RPC 2.0 messages, the MCP methods the TypeScript
+//! server answers (`initialize`, `ping`, `tools/list` and `tools/call`), and
+//! each tool's input checked against the schema it lists before it runs.
+
+use std::path::PathBuf;
+
+use anyhow::Context as _;
+use serde_json::{Map, Value, json};
+
+use super::files::{self, Encoding, ToolAnswer};
+use crate::output::say;
+
+/// The protocol versions the TypeScript SDK speaks, newest first. A client
+/// asking for another is answered with the newest.
+const PROTOCOL_VERSIONS: &[&str] = &[
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+    "2024-10-07",
+];
+
+const INSTRUCTIONS: &str = "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused.";
+
+const PATH_DESCRIPTION: &str = "A file path relative to the Aggregate directory";
+const ENCODING_DESCRIPTION: &str = "How the file's bytes are carried as text: utf8, the default, or base64 for a binary file such as an image";
+
+/// The tools, as `tools/list` lists them: the JSON Schema the TypeScript SDK
+/// writes for each tool's input, word for word.
+fn tools() -> Value {
+    let path = json!({ "type": "string", "description": PATH_DESCRIPTION });
+    let encoding = json!({ "type": "string", "enum": ["utf8", "base64"], "description": ENCODING_DESCRIPTION });
+    let no_input = json!({ "type": "object", "properties": {} });
+    let schema = |properties: Value, required: &[&str]| {
+        json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#",
+        })
+    };
+    let tool = |name: &str, description: &str, input: Value, annotations: Value| {
+        json!({
+            "name": name,
+            "description": description,
+            "inputSchema": input,
+            "annotations": annotations,
+            "execution": { "taskSupport": "forbidden" },
+        })
+    };
+    json!([
+        tool(
+            "list_files",
+            "List every file in the Aggregate directory, by path relative to it",
+            no_input.clone(),
+            json!({ "readOnlyHint": true }),
+        ),
+        tool(
+            "read_file",
+            "Read a file's text, or its bytes as base64",
+            schema(json!({ "path": path, "encoding": encoding }), &["path"]),
+            json!({ "readOnlyHint": true }),
+        ),
+        tool(
+            "write_file",
+            "Create or replace a file, creating its parent directories",
+            schema(
+                json!({
+                    "path": path,
+                    "content": { "type": "string", "description": "The file's complete new text, or its bytes as base64" },
+                    "encoding": encoding,
+                }),
+                &["path", "content"],
+            ),
+            json!({ "destructiveHint": true, "idempotentHint": true }),
+        ),
+        tool(
+            "write_asset",
+            "Write bytes as an asset, assets/<hash>.<extension>, named by their SHA-256, answering the URL a Resource's content names it by, such as a Markdown Resource's { \"url\": \"/assets/<hash>\" }",
+            schema(
+                json!({
+                    "content": { "type": "string", "description": "The asset's text, or its bytes as base64" },
+                    "encoding": encoding,
+                    "extension": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9]+$",
+                        "description": "The file extension, which names its media type: md, the default for text, for Markdown, and mmd for Mermaid source. Bytes carried as base64 name theirs.",
+                    },
+                }),
+                &["content"],
+            ),
+            json!({ "destructiveHint": false, "idempotentHint": true }),
+        ),
+        tool(
+            "delete_file",
+            "Delete one file",
+            schema(json!({ "path": path }), &["path"]),
+            json!({ "destructiveHint": true }),
+        ),
+        tool(
+            "check",
+            "Import the Aggregate directory as a run does, answering whether it is accepted and, if not, why",
+            no_input,
+            json!({ "readOnlyHint": true }),
+        ),
+    ])
+}
+
+/// What a JSON value is, as a schema check names it.
+fn type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// A tool's input, checked: each problem is collected, as the TypeScript
+/// SDK collects them, and none runs the tool.
+struct Input<'a> {
+    arguments: &'a Map<String, Value>,
+    problems: Vec<String>,
+}
+
+impl<'a> Input<'a> {
+    fn string(&mut self, key: &str) -> Option<&'a str> {
+        match self.arguments.get(key) {
+            None => {
+                self.problems.push(format!("Required at {key}"));
+                None
+            }
+            Some(value) => self.optional_string(key, Some(value)),
+        }
+    }
+
+    fn optional_string(&mut self, key: &str, value: Option<&'a Value>) -> Option<&'a str> {
+        match value? {
+            Value::String(text) => Some(text),
+            other => {
+                self.problems.push(format!(
+                    "Expected string, received {} at {key}",
+                    type_name(other)
+                ));
+                None
+            }
+        }
+    }
+
+    fn encoding(&mut self) -> Encoding {
+        match self.arguments.get("encoding") {
+            None => Encoding::Utf8,
+            Some(Value::String(text)) if text == "utf8" => Encoding::Utf8,
+            Some(Value::String(text)) if text == "base64" => Encoding::Base64,
+            Some(other) => {
+                let received = match other {
+                    Value::String(text) => format!("'{text}'"),
+                    other => type_name(other).to_owned(),
+                };
+                self.problems.push(format!(
+                    "Invalid enum value. Expected 'utf8' | 'base64', received {received} at encoding"
+                ));
+                Encoding::Utf8
+            }
+        }
+    }
+
+    fn extension(&mut self) -> Option<&'a str> {
+        let extension = self.optional_string("extension", self.arguments.get("extension"))?;
+        if !extension.is_empty() && extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+            Some(extension)
+        } else {
+            self.problems.push("Invalid at extension".to_owned());
+            None
+        }
+    }
+}
+
+/// A tool's answer: its text, whether it is an error, and what it carries as
+/// structured content.
+fn tool_result(answer: ToolAnswer) -> Value {
+    let mut result = json!({
+        "content": [{ "type": "text", "text": answer.text }],
+        "isError": answer.is_error,
+    });
+    if let (Some(structured), Some(object)) = (answer.structured, result.as_object_mut()) {
+        let _structured = object.insert("structuredContent".to_owned(), structured);
+    }
+    result
+}
+
+/// A protocol error answered as a tool error, as the TypeScript SDK answers
+/// an unknown tool or input its schema refuses.
+fn protocol_error(message: &str) -> Value {
+    tool_result(ToolAnswer {
+        text: format!("MCP error -32602: {message}"),
+        is_error: true,
+        structured: None,
+    })
+}
+
+/// A tool call whose input its schema accepts.
+enum Call<'a> {
+    ListFiles,
+    ReadFile {
+        path: &'a str,
+        encoding: Encoding,
+    },
+    WriteFile {
+        path: &'a str,
+        content: &'a str,
+        encoding: Encoding,
+    },
+    WriteAsset {
+        content: &'a str,
+        encoding: Encoding,
+        extension: Option<&'a str>,
+    },
+    DeleteFile {
+        path: &'a str,
+    },
+    Check,
+}
+
+/// The call `name` and `arguments` make, or the protocol error answering an
+/// unknown tool or input its schema refuses. Keys a schema does not name are
+/// ignored, as the SDK's schemas strip them.
+fn parse_call<'a>(name: &str, arguments: &'a Map<String, Value>) -> Result<Call<'a>, Value> {
+    let mut input = Input {
+        arguments,
+        problems: Vec::new(),
+    };
+    let call = match name {
+        "list_files" => Some(Call::ListFiles),
+        "check" => Some(Call::Check),
+        "read_file" => {
+            let path = input.string("path");
+            let encoding = input.encoding();
+            path.map(|path| Call::ReadFile { path, encoding })
+        }
+        "write_file" => {
+            let path = input.string("path");
+            let content = input.string("content");
+            let encoding = input.encoding();
+            path.zip(content).map(|(path, content)| Call::WriteFile {
+                path,
+                content,
+                encoding,
+            })
+        }
+        "write_asset" => {
+            let content = input.string("content");
+            let encoding = input.encoding();
+            let extension = input.extension();
+            content.map(|content| Call::WriteAsset {
+                content,
+                encoding,
+                extension,
+            })
+        }
+        "delete_file" => input.string("path").map(|path| Call::DeleteFile { path }),
+        _ => return Err(protocol_error(&format!("Tool {name} not found"))),
+    };
+    match call {
+        Some(call) if input.problems.is_empty() => Ok(call),
+        _ => Err(protocol_error(&format!(
+            "Input validation error: Invalid arguments for tool {name}: {}",
+            input.problems.join(", ")
+        ))),
+    }
+}
+
+/// The server for one directory.
+pub(crate) struct Server {
+    directory: PathBuf,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Server {
+    /// The server for the absolute path `directory`.
+    pub(crate) fn new(directory: PathBuf) -> anyhow::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("could not start the async runtime")?;
+        Ok(Self { directory, runtime })
+    }
+
+    /// The line answering one line of input, or `None` for a notification,
+    /// a response, or a line that is not a JSON-RPC message.
+    pub(crate) fn answer(&self, line: &str) -> Option<String> {
+        let message: Value = match serde_json::from_str(line) {
+            Ok(message) => message,
+            Err(error) => {
+                say(&format!("Not a JSON-RPC message, so not answered: {error}"));
+                return None;
+            }
+        };
+        if message.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+            say("Not a JSON-RPC 2.0 message, so not answered.");
+            return None;
+        }
+        let id = message.get("id")?.clone();
+        let method = message.get("method")?.as_str()?;
+        let params = message.get("params").unwrap_or(&Value::Null);
+        let response = match self.method(method, params) {
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Err((code, text)) => {
+                json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } })
+            }
+        };
+        Some(response.to_string())
+    }
+
+    fn method(&self, method: &str, params: &Value) -> Result<Value, (i64, &'static str)> {
+        match method {
+            "initialize" => {
+                let asked = params
+                    .get("protocolVersion")
+                    .and_then(Value::as_str)
+                    .ok_or((-32602, "Invalid params"))?;
+                let version = PROTOCOL_VERSIONS
+                    .iter()
+                    .find(|version| **version == asked)
+                    .or(PROTOCOL_VERSIONS.first())
+                    .copied()
+                    .unwrap_or(asked);
+                Ok(json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": true } },
+                    "serverInfo": { "name": "infinity-cube", "version": "0.0.0" },
+                    "instructions": INSTRUCTIONS,
+                }))
+            }
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(json!({ "tools": tools() })),
+            "tools/call" => {
+                let name = params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or((-32602, "Invalid params"))?;
+                let empty = Map::new();
+                let arguments = match params.get("arguments") {
+                    None | Some(Value::Null) => &empty,
+                    Some(Value::Object(arguments)) => arguments,
+                    Some(_) => return Err((-32602, "Invalid params")),
+                };
+                Ok(self.call(name, arguments))
+            }
+            _ => Err((-32601, "Method not found")),
+        }
+    }
+
+    fn call(&self, name: &str, arguments: &Map<String, Value>) -> Value {
+        let call = match parse_call(name, arguments) {
+            Ok(call) => call,
+            Err(error) => return error,
+        };
+        let directory = &self.directory;
+        let answer = match call {
+            Call::ListFiles => files::list_files(directory),
+            Call::ReadFile { path, encoding } => files::read_file(directory, path, encoding),
+            Call::WriteFile {
+                path,
+                content,
+                encoding,
+            } => files::write_file(directory, path, content, encoding),
+            Call::WriteAsset {
+                content,
+                encoding,
+                extension,
+            } => files::write_asset(directory, content, encoding, extension),
+            Call::DeleteFile { path } => files::delete_file(directory, path),
+            Call::Check => Ok(self.runtime.block_on(files::check(directory))),
+        };
+        tool_result(answer.unwrap_or_else(ToolAnswer::refused))
+    }
+}

@@ -1,6 +1,6 @@
 ---
 name: infinity-cube-authoring
-description: Write or change an InfinityCube Aggregate directory's files — a Space's `aggregate.json`, `space.json` Maps, Graphs and Edges, Resource files and their Markdown, `assets/` — on disk or through a `pnpm cube mcp` server's tools. Use to add, change, connect or remove Resources, Maps, Graphs or Edges by hand, or to fix what `pnpm cube check` or a refused `pnpm cube run` reports. Setting InfinityCube up or starting a run is `infinity-cube-getting-started`.
+description: Write or change an InfinityCube Aggregate directory's files — a Space's `aggregate.json`, `space.json` Maps, Graphs and Edges, Resource files and their Markdown, `assets/` — on disk or through the tools of a `pnpm cube mcp` or `infinity-cube mcp` server. Use to add, change, connect or remove Resources, Maps, Graphs or Edges by hand, or to fix what `pnpm cube check` or a refused `pnpm cube run` reports. Setting InfinityCube up or starting a run is `infinity-cube-getting-started`.
 ---
 
 # Authoring an Aggregate directory
@@ -10,7 +10,7 @@ An **Aggregate directory** is InfinityCube's on-disk form: `aggregate.json` nami
 You reach the directory one of three ways, and each step says what differs:
 
 - **Shell:** run commands from the root of an InfinityCube clone with `<dir>` absolute. If you need a clone or its tools, consult [Getting started with InfinityCube](https://github.com/tobyhede/infinity-cube/blob/main/plugins/infinity-cube/skills/infinity-cube-getting-started/SKILL.md). Use only the clone instructions and the **Tools** and **Install** steps. mise installs the pinned Node and pnpm. Once the tools and dependencies are ready, continue here.
-- **MCP:** you have only the tools of a `pnpm cube mcp` server (`list_files`, `read_file`, `write_file`, `write_asset`, `delete_file`, `check`), scoped to the directory, with paths relative to it. `read_file` and `write_file` take `encoding: "base64"` for a binary file; `write_asset` writes an asset under its hash and answers its URL.
+- **MCP:** you have only the tools of a `pnpm cube mcp` server, or the Rust CLI's `infinity-cube mcp`, which has the same tools and answers (`list_files`, `read_file`, `write_file`, `write_asset`, `delete_file`, `check`), scoped to the directory, with paths relative to it. `read_file` and `write_file` take `encoding: "base64"` for a binary file; `write_asset` writes an asset under its hash and answers its URL.
 - **Neither:** you can write files but run nothing. Work as for MCP, and the directory ends unchecked.
 
 ## Steps
@@ -40,7 +40,7 @@ You reach the directory one of three ways, and each step says what differs:
    Done when every file you meant to add or change is written.
 
 4. **Check it.** Shell: `pnpm cube check "<dir>"` from the clone. MCP: call `check`. Both Import the directory as a run does and write nothing. Accepted answers `<dir> is a valid aggregate.`; refused lists each problem by file path or by Space and Ids. Fix and check again until it is accepted, since fixing one round can reveal the next.
-   Neither: ask the person to set up a clone and run the check, or to start a `cube mcp` server as [Editing over MCP](https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md#editing-over-mcp) shows; failing both, tell the person the directory is unchecked and ask them to run `pnpm cube check` before they commit it.
+   Neither: ask the person to set up a clone and run the check, or to start a `pnpm --silent cube mcp` or `infinity-cube mcp` server as [Editing over MCP](https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md#editing-over-mcp) shows; failing both, tell the person the directory is unchecked and ask them to run `pnpm cube check` before they commit it.
    Done when the check answers that the directory is valid, or you have told the person it is unchecked.
 
 5. **Hand over.** Tell the person:

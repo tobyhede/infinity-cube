@@ -10,6 +10,9 @@
 //! - `check <dir> [--json]` Imports the directory into a store that is then
 //!   discarded and exits zero for an accepted one; `--json` writes the answer
 //!   as one object shaped as the intake corpus's `expect`.
+//! - `mcp <dir>` serves a local MCP server over standard input and output
+//!   whose tools edit and check the directory's files, as `pnpm cube mcp`
+//!   does; standard output carries only the protocol.
 //! - `serve --store sqlite [--port <port>] [--built <dir>]` serves the
 //!   migrated SQLite file `SQLITE_PATH` names on `127.0.0.1`, announcing
 //!   itself as `run` does; it Imports, Exports and migrates nothing.
@@ -30,6 +33,7 @@ mod check;
 mod describe;
 mod init;
 mod listener;
+mod mcp;
 mod migrate;
 mod output;
 mod run;
@@ -68,6 +72,7 @@ fn main() -> anyhow::Result<ExitCode> {
             .build()
             .context("could not start the async runtime")?
             .block_on(check::check(&command)),
+        Command::Mcp(directory) => mcp::mcp(&directory)?,
         Command::Run(command) => tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()

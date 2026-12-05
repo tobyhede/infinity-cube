@@ -17,3 +17,15 @@ export const callTool = async (
   const text = result.content.map((item) => (item.type === 'text' ? item.text : '')).join('');
   return { text, isError: result.isError === true };
 };
+
+/**
+ * Call one tool and answer the structured content it carried beside its text:
+ * a refusal's kind and the path it was about, or a check's outcome and
+ * refusals, which the MCP conformance session compares across runtimes.
+ */
+export const callToolStructured = async (
+  client: Client,
+  name: string,
+  args: Readonly<Record<string, string>> = {},
+): Promise<unknown> =>
+  CallToolResultSchema.parse(await client.callTool({ name, arguments: args })).structuredContent;
