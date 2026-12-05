@@ -7,8 +7,8 @@ The CLI includes an MCP server that lets AI assistants search, browse, view, and
 ## Setup
 
 ```bash
-pnpm dlx shadcn@4.18.0 mcp        # start the MCP server (stdio)
-pnpm dlx shadcn@4.18.0 mcp init   # write config for your editor
+pnpm dlx shadcn@4.24.1 mcp        # start the MCP server (stdio)
+pnpm dlx shadcn@4.24.1 mcp init   # write config for your editor
 ```
 
 Editor config files:
@@ -25,7 +25,7 @@ Editor config files:
 
 ## Tools
 
-> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration (aliases, framework, Tailwind version), use `npx shadcn@4.18.0 info` — there is no MCP equivalent.
+> **Tip:** MCP tools handle registry operations (search, view, install). For project configuration (aliases, framework, Tailwind version), use `npx shadcn@4.24.1 info` — there is no MCP equivalent.
 
 ### `shadcn:get_project_registries`
 
