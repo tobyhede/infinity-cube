@@ -9,6 +9,12 @@ Production UI in InfinityCube is design-system-first. The design-system workspac
 
 This skill, AGENTS.md and `docs/requirements/ui.md` override the vendored `shadcn` skill wherever they disagree. Use the `shadcn` skill for CLI mechanics and component rules. Its generic recommendations name components InfinityCube deleted on purpose: `Sidebar`, `Sheet`, `Drawer` and `Tabs`. The Command Dock and the Resources list (`ResourcesPopover`) replaced them. `docs/requirements/ui.md` says why, and what to use instead.
 
+The vendored skill's design-system workflow (`design-system.md`, `design-system-page.md` and their `assets/` and `scripts/`) is upstream text this repository does not patch. Where it touches InfinityCube, these replace it:
+
+- **Verify without a dev server.** Step 7 of `design-system.md` starts the dev server, which AGENTS.md forbids. Verify through stable Ladle stories and their tagged tests, as step 6 below describes, and through CI.
+- **Check coverage with `pnpm ui:catalog:check`, not `scripts/showcase-coverage.mjs`.** The script counts a component only when an import path contains `/ui/<name>`, so it misses imports from `@project/ui`. `pnpm ui:catalog:check` fails for a production component that no stable story renders.
+- **Type `assets/showcase/color-pair.tsx` before copying it.** Under `noUncheckedIndexedAccess`, the channels it destructures from `getImageData(…).data` are `number | undefined`, so a copy fails `pnpm typecheck`. Carry a `[number, number, number]` tuple through `toRgb`, `toHex`, `luminance` and `contrast`, and take the contrast bounds with `Math.max` and `Math.min` rather than destructuring a sorted array.
+
 A throwaway prototype answers a visual or product question and is outside this skill. Once a design is chosen, build it again through these steps.
 
 ## Steps
