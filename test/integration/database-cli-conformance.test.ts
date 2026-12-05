@@ -28,6 +28,8 @@ import { migrateSqliteFile } from '../support/sqlite-harness';
  * location (ADR 0156, ST-117): the Rust binary names each, and the corpus
  * case the directory comes from records what both intakes answer, which
  * `test/unit/intake-conformance.test.ts` holds the TypeScript intake to.
+ * `pnpm cube import` words the same refusal its own way, so each such case
+ * pins those words, which name what the refusal is about and where.
  *
  * One arm per database target, as `database-cli-targets.test.ts` declares
  * them: `vitest.integration.config.ts` runs the PostgreSQL arm against the
@@ -182,6 +184,11 @@ interface Case {
   readonly sameWords: boolean;
   /** For an intake refusal: the corpus case whose `expect` the Rust binary's refusals must match. */
   readonly corpus?: string;
+  /**
+   * For an intake refusal: what `pnpm cube import` says instead, naming the
+   * same refusal in its own words, by what it is about and where.
+   */
+  readonly typescriptStderr?: string;
 }
 
 const DIRECTORY = '{root}/directory';
@@ -226,6 +233,9 @@ const CASES: readonly Case[] = [
     status: 1,
     sameWords: false,
     corpus: REFUSED,
+    typescriptStderr:
+      'Aggregate validation failed:\n' +
+      'Space 30000000-0000-4000-8000-000000000003 is not the Meta Space and no Space Resource points at it\n',
   },
   {
     name: 'refuses a directory holding no aggregate file, writing nothing',
@@ -234,6 +244,9 @@ const CASES: readonly Case[] = [
     status: 1,
     sameWords: false,
     corpus: 'aggregate-file-missing',
+    typescriptStderr:
+      'File discovery failed:\n' +
+      '{root}/directory/aggregate.json: a canonical aggregate directory must contain aggregate.json\n',
   },
   {
     name: 'refuses to export an uninitialized store, writing nothing',
@@ -345,6 +358,7 @@ describe(`infinity-cube import and export against pnpm cube (${target})`, () => 
     } else {
       expect(rust.stdout).toBe('');
       expect(typescript.stdout).toBe('');
+      expect(typescript.stderr).toBe(testCase.typescriptStderr);
     }
     if (testCase.corpus !== undefined) {
       expect(locatedRefusals(rust.stderr)).toEqual(await expectedRefusals(testCase.corpus));
