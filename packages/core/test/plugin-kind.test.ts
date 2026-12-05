@@ -153,7 +153,7 @@ describe('a plugin’s outline that fails', () => {
 });
 
 describe('a plugin’s declared created Map content (ADR 0191)', () => {
-  const creating = (created: unknown) =>
+  const creating = (open: boolean | 'yes') =>
     definePlugin({
       apiVersion: 1,
       kind: 'creating',
@@ -166,14 +166,14 @@ describe('a plugin’s declared created Map content (ADR 0191)', () => {
       mapContent: {
         schema: z.object({ open: z.boolean() }).strict(),
         default: { open: false },
-        created: z.custom<{ open: boolean }>(() => true).parse(created),
+        created: z.custom<{ open: boolean }>(() => true).parse({ open }),
       },
     });
 
   it('is refused when the module is built if its own schema refuses it, so a new Resource never stores Map content intake refuses', () => {
-    expect(() => moduleOf(creating({ open: 'yes' }))).toThrow(
+    expect(() => moduleOf(creating('yes'))).toThrow(
       'The "creating" plugin\'s created Map content is refused by its own schema',
     );
-    expect(moduleOf(creating({ open: true })).mapContent.created).toEqual({ open: true });
+    expect(moduleOf(creating(true)).mapContent.created).toEqual({ open: true });
   });
 });
