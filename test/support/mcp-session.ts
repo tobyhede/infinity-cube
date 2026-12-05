@@ -10,6 +10,7 @@ import { cp, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { jsonValueSchema, parseJsonText, type JsonObject, type JsonValue } from '@project/core';
 import { z } from 'zod';
 
 /** One message the session sends; a notification has no answer. */
@@ -18,8 +19,8 @@ const stepSchema = z
     note: z.string(),
     notification: z.boolean().optional(),
     method: z.string(),
-    params: z.record(z.string(), z.unknown()).optional(),
-    expect: z.unknown().optional(),
+    params: z.record(z.string(), jsonValueSchema).optional(),
+    expect: jsonValueSchema.optional(),
   })
   .strict();
 
@@ -30,7 +31,7 @@ export type Session = z.infer<typeof sessionSchema>;
 /** What the server said, besides each step's reduced answer. */
 export interface SessionRun {
   /** Each step's reduced answer, `undefined` for a notification. */
-  readonly answers: readonly unknown[];
+  readonly answers: readonly (JsonValue | undefined)[];
   /** Standard output lines that answered no request. */
   readonly stray: readonly string[];
   readonly exitCode: number | null;
@@ -50,34 +51,40 @@ export const sessionDirectory = async (repositoryRoot: string): Promise<string> 
 };
 
 /** `value` with every occurrence of `directory` in a string written `{directory}`. */
-const placed = (value: unknown, directory: string): unknown => {
-  if (typeof value === 'string') return value.split(directory).join('{directory}');
+const placed = (value: JsonValue, directory: string): JsonValue => {
   if (Array.isArray(value)) return value.map((item) => placed(item, directory));
   if (value instanceof Object) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [key, placed(item, directory)]),
     );
   }
-  return value;
+  const text = z.string().safeParse(value);
+  return text.success ? text.data.split(directory).join('{directory}') : value;
 };
 
 const toolResultSchema = z.object({
   content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
   isError: z.boolean().optional(),
-  structuredContent: z.record(z.string(), z.unknown()).optional(),
+  structuredContent: z.record(z.string(), jsonValueSchema).optional(),
 });
 
+type ToolResult = z.infer<typeof toolResultSchema>;
+
+/** Two JSON texts in UTF-16 code unit order, as `Array.prototype.sort` orders strings. */
+const byText = (left: string, right: string): number => {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+};
+
 /** A check's refusals in one order, so two answers compare as multisets. */
-const sortedRefusals = (structured: Record<string, unknown>): Record<string, unknown> => {
+const sortedRefusals = (structured: JsonObject): JsonObject => {
   const { refusals } = structured;
   if (!Array.isArray(refusals)) return structured;
-  return {
-    ...structured,
-    refusals: refusals
-      .map((refusal) => JSON.stringify(refusal))
-      .sort()
-      .map((refusal) => JSON.parse(refusal) as unknown),
-  };
+  const ordered = refusals
+    .map((refusal) => ({ refusal, text: JSON.stringify(refusal) }))
+    .sort((left, right) => byText(left.text, right.text))
+    .map(({ refusal }) => refusal);
+  return { ...structured, refusals: ordered };
 };
 
 /**
@@ -85,13 +92,12 @@ const sortedRefusals = (structured: Record<string, unknown>): Record<string, unk
  * carries one (a refusal's kind and path, a check's outcome), its text when it
  * succeeded, and otherwise the protocol error code its text begins with.
  */
-const reducedToolResult = (result: unknown): unknown => {
-  const parsed = toolResultSchema.parse(result);
-  const isError = parsed.isError === true;
-  if (parsed.structuredContent !== undefined) {
-    return { isError, structured: sortedRefusals(parsed.structuredContent) };
+const reducedToolResult = (result: ToolResult): JsonObject => {
+  const isError = result.isError === true;
+  if (result.structuredContent !== undefined) {
+    return { isError, structured: sortedRefusals(result.structuredContent) };
   }
-  const text = parsed.content.map((item) => item.text ?? '').join('');
+  const text = result.content.map((item) => item.text ?? '').join('');
   if (!isError) return { isError, text };
   const code = /^MCP error (-?\d+):/u.exec(text)?.[1];
   return code === undefined ? { isError, text } : { isError, code: Number(code) };
@@ -99,15 +105,34 @@ const reducedToolResult = (result: unknown): unknown => {
 
 const responseSchema = z.object({
   id: z.number(),
-  result: z.unknown().optional(),
+  result: jsonValueSchema.optional(),
   error: z.object({ code: z.number() }).optional(),
 });
 
 /** A response reduced: an error to its code alone, a tool's result as above, any other result whole. */
-const reduced = (method: string, line: string): unknown => {
-  const response = responseSchema.parse(JSON.parse(line));
+const reduced = (method: string, line: string): JsonValue | undefined => {
+  const response = responseSchema.parse(parseJsonText(line));
   if (response.error !== undefined) return { error: { code: response.error.code } };
-  return method === 'tools/call' ? reducedToolResult(response.result) : response.result;
+  if (method !== 'tools/call') return response.result;
+  return reducedToolResult(toolResultSchema.parse(response.result));
+};
+
+/** `line` parsed as JSON, or `undefined` when it is not JSON. */
+const jsonOrNothing = (line: string): JsonValue | undefined => {
+  try {
+    return parseJsonText(line);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The JSON-RPC message `step` sends as request `id`, which has no id when it is a notification. */
+const messageOf = (step: Session['steps'][number], id: number): JsonObject => {
+  const message: JsonObject = { jsonrpc: '2.0' };
+  if (step.notification !== true) message['id'] = id;
+  message['method'] = step.method;
+  if (step.params !== undefined) message['params'] = step.params;
+  return message;
 };
 
 /**
@@ -126,20 +151,14 @@ export const runSession = async (
   const waiting = new Map<number, (line: string) => void>();
   const stray: string[] = [];
   lines.on('line', (line) => {
-    const id = z.object({ id: z.number() }).safeParse(safeJson(line));
+    const id = z.object({ id: z.number() }).safeParse(jsonOrNothing(line));
     const answer = id.success ? waiting.get(id.data.id) : undefined;
     if (answer === undefined) stray.push(line);
     else answer(line);
   });
-  const answers: unknown[] = [];
+  const answers: (JsonValue | undefined)[] = [];
   for (const [index, step] of session.steps.entries()) {
     const id = index + 1;
-    const message = {
-      jsonrpc: '2.0',
-      ...(step.notification === true ? {} : { id }),
-      method: step.method,
-      ...(step.params === undefined ? {} : { params: step.params }),
-    };
     const answered =
       step.notification === true
         ? undefined
@@ -150,19 +169,14 @@ export const runSession = async (
               resolve(line);
             });
           });
-    child.stdin.write(`${JSON.stringify(message)}\n`);
-    answers.push(
-      answered === undefined ? undefined : placed(reduced(step.method, await answered), directory),
-    );
+    child.stdin.write(`${JSON.stringify(messageOf(step, id))}\n`);
+    if (answered === undefined) {
+      answers.push(undefined);
+    } else {
+      const answer = reduced(step.method, await answered);
+      answers.push(answer === undefined ? undefined : placed(answer, directory));
+    }
   }
   child.stdin.end();
   return { answers, stray, exitCode: await exited };
-};
-
-const safeJson = (line: string): unknown => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
-  }
 };

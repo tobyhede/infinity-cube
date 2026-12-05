@@ -1,5 +1,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { jsonValueSchema, type JsonObject } from '@project/core';
+import { z } from 'zod';
 
 /** What a tool call answered: its text content, joined, and whether it reported an error. */
 export interface ToolAnswer {
@@ -18,6 +20,11 @@ export const callTool = async (
   return { text, isError: result.isError === true };
 };
 
+/** A tool result's structured content, parsed as JSON. */
+const structuredSchema = z.object({
+  structuredContent: z.record(z.string(), jsonValueSchema).optional(),
+});
+
 /**
  * Call one tool and answer the structured content it carried beside its text:
  * a refusal's kind and the path it was about, or a check's outcome and
@@ -27,5 +34,5 @@ export const callToolStructured = async (
   client: Client,
   name: string,
   args: Readonly<Record<string, string>> = {},
-): Promise<unknown> =>
-  CallToolResultSchema.parse(await client.callTool({ name, arguments: args })).structuredContent;
+): Promise<JsonObject | undefined> =>
+  structuredSchema.parse(await client.callTool({ name, arguments: args })).structuredContent;
