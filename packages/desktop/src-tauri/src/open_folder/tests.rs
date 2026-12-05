@@ -61,7 +61,7 @@ struct Fake<'r> {
     /// The Meta Space Title every server answers; `None` as when it cannot
     /// be read.
     meta_space_title: Option<String>,
-    /// Each Space recorded as opened, with its window's title, in order.
+    /// Each Space recorded as opened, in order.
     opened: RefCell<Vec<DataSource>>,
     /// Each Space an explicit request opened or focused, in order.
     asked_for: RefCell<Vec<DataSource>>,

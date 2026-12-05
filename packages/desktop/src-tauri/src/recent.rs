@@ -455,6 +455,8 @@ impl RecentSpaces {
         )
     }
 
+    /// Where Recent and the set to reopen are kept.
+    #[must_use]
     pub fn kept(&self) -> &Kept {
         &self.kept
     }

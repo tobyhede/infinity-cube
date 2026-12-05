@@ -298,12 +298,19 @@ impl<S> Registry<S> {
             .map(|(label, aggregate)| (label.as_str(), &aggregate.source))
     }
 
-    /// Whether any Aggregate is starting: reserved, its window not yet open.
+    /// Whether any Aggregate's window is still to show, given `windows`, the
+    /// labels of the windows open: one starting, or one open whose window is
+    /// not among them yet, as [`crate::open_folder`] marks a Space open just
+    /// before it creates the window.
     #[must_use]
-    pub fn any_starting(&self) -> bool {
+    pub fn any_window_to_show(&self, windows: &[&str]) -> bool {
         self.aggregates
-            .values()
-            .any(|aggregate| matches!(aggregate.state, State::Starting))
+            .iter()
+            .any(|(label, aggregate)| match aggregate.state {
+                State::Starting => true,
+                State::Open { .. } => !windows.contains(&label.as_str()),
+                State::Closing(_) => false,
+            })
     }
 
     /// Stop accepting opens and return the set to reopen once, in opening order.
@@ -336,15 +343,34 @@ impl<S> Registry<S> {
         Some(open.into_iter().map(|(_, entry)| entry).collect())
     }
 
+    /// The Start window closed: a quit the window count begins from now on
+    /// records the Spaces open, not the last Space window that closed.
     pub fn start_window_closed(&mut self) {
         self.last_closed = None;
     }
 
-    pub fn open_window(&self, label: &str) -> Option<(&DataSource, &str)> {
+    /// The data source and Title of window `label`'s Aggregate, if it is
+    /// open: served, neither starting nor closing.
+    #[must_use]
+    pub fn open_space(&self, label: &str) -> Option<(&DataSource, &str)> {
         let aggregate = self.aggregates.get(label)?;
         match &aggregate.state {
             State::Open { title, .. } => Some((&aggregate.source, title)),
             State::Starting | State::Closing(_) => None,
+        }
+    }
+
+    /// A change renamed the Meta Space open in window `label`, which is now
+    /// titled `title`: a quit's set to reopen records that Title, as does
+    /// Recent when the window is focused again. A window not open keeps what
+    /// it has.
+    pub fn retitled(&mut self, label: &str, title: &str) {
+        if let Some(Aggregate {
+            state: State::Open { title: held, .. },
+            ..
+        }) = self.aggregates.get_mut(label)
+        {
+            title.clone_into(held);
         }
     }
 
@@ -507,13 +533,31 @@ mod tests {
         }
 
         #[test]
-        fn one_is_starting_until_it_opens() {
+        fn its_window_is_to_show_until_it_is_among_those_open() {
             let mut registry: Registry<&str> = Registry::default();
-            assert!(!registry.any_starting(), "nothing has been asked for");
+            assert!(
+                !registry.any_window_to_show(&[]),
+                "nothing has been asked for"
+            );
             let label = label_of(registry.reserve(&DataSource::folder(Path::new("/spaces/rust"))));
-            assert!(registry.any_starting(), "reserved and not yet open");
+            assert!(
+                registry.any_window_to_show(&[]),
+                "reserved and not yet open"
+            );
             assert_eq!(registry.opened(&label, "server", "Space"), Ok(()));
-            assert!(!registry.any_starting(), "open is not starting");
+            assert!(
+                registry.any_window_to_show(&[]),
+                "open, its window not yet created"
+            );
+            assert!(
+                !registry.any_window_to_show(&[label.as_str()]),
+                "open in its window"
+            );
+            let _close = registry.begin_close(&label, false);
+            assert!(
+                !registry.any_window_to_show(&[]),
+                "closing has no window to show"
+            );
         }
 
         #[test]
@@ -816,6 +860,29 @@ mod tests {
                 taken,
                 vec!["first", "second"],
                 "quitting should stop every open Aggregate"
+            );
+        }
+    }
+
+    mod given_a_space_renamed_after_it_opened {
+        use super::*;
+
+        #[test]
+        fn the_set_to_reopen_carries_its_new_title() {
+            let (mut registry, label) = open("/spaces/rust", "first");
+            registry.retitled(&label, "Renamed");
+            assert_eq!(
+                registry.open_space(&label).map(|(_, title)| title),
+                Some("Renamed"),
+                "focusing the window again should record the Title it shows now"
+            );
+            assert_eq!(
+                registry.begin_quit(false),
+                Some(vec![Entry {
+                    data_source: folder("/spaces/rust"),
+                    title: "Renamed".to_owned(),
+                }]),
+                "a quit should record the Title the window shows, not the one it opened with"
             );
         }
     }

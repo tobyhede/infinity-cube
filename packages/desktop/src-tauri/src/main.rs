@@ -426,11 +426,15 @@ pub(crate) fn respond(
     tauri::async_runtime::spawn(async move {
         let (response, titled) = open_aggregates.answer_titled(&window, request).await;
         responder.respond(response);
-        // A change that renamed the Meta Space retitles its Space window.
-        if let Some(titled) = titled
-            && let Some(space_window) = app.get_webview_window(&titled.window)
-        {
-            let _ = space_window.set_title(&titled.title);
+        // A change that renamed the Meta Space retitles its Space window,
+        // and the Title the set to reopen and Recent record for it.
+        if let Some(titled) = titled {
+            app.state::<Aggregates>()
+                .registry()
+                .retitled(&titled.window, &titled.title);
+            if let Some(space_window) = app.get_webview_window(&titled.window) {
+                let _ = space_window.set_title(&titled.title);
+            }
         }
     });
 }

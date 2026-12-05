@@ -113,6 +113,9 @@ pub trait OpenFolderPort {
 
     /// Close the Start window.
     fn close_start(&self);
+
+    /// `data_source` opened in a window: a problem a launch reported for it
+    /// is cleared ([`crate::recent::RecentSpaces::opened`]).
     fn opened(&self, data_source: &DataSource);
 
     /// The person explicitly asked for `data_source`, and its window shows, new or focused: Recent records
@@ -354,7 +357,7 @@ fn open_source_window<S: OpenFolderPort>(
             // last write runs on.
             if shell.focus(&label) {
                 let title = lock(registry)
-                    .open_window(&label)
+                    .open_space(&label)
                     .map(|(_, title)| title.to_owned());
                 shown(title.as_deref());
                 return Ok(Opened::Shown);
