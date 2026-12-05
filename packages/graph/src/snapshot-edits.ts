@@ -1,6 +1,7 @@
 import {
   COLLAPSED_RESOURCE_SIZE,
   titleName,
+  createdMapContent,
   mapContentProblem,
   resolvedMapContent,
   resourceSize,
@@ -101,7 +102,8 @@ const freeAnchor = (placement: Placement, anchor: MapPosition): MapPosition => {
 };
 
 /**
- * Add a new Resource to a Space, positioned closed in one named Map.
+ * Add a new Resource to a Space, positioned in one named Map with the Map
+ * content its plugin declares a new Resource stores, or none.
  *
  * The caller mints the Resource's id and document — this only places it. Refuses
  * `map-not-found` for a Map this snapshot does not name, changing
@@ -145,10 +147,18 @@ function createInMap(
   if (problem !== undefined) return refused(problem);
   const placement = Placement.fromMap(target);
   const at = mode === 'avoidingOverlap' ? freeAnchor(placement, position) : position;
+  // The Map content its plugin says a new Resource stores, or none (ADR 0191):
+  // core/test/plugin-kind.test.ts › "stores the Map content a plugin declares
+  // for a new Resource, and none where it declares none (ADR 0191)".
+  const content = createdMapContent(document.kind);
   return withPlacement(
     { ...snapshot, resources: [...snapshot.resources, { id: resourceId, document }] },
     mapId,
-    Placement.place(placement, resourceId, { x: at.x, y: at.y }),
+    Placement.place(
+      placement,
+      resourceId,
+      content === undefined ? { x: at.x, y: at.y } : { x: at.x, y: at.y, content },
+    ),
   );
 }
 

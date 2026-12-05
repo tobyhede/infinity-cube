@@ -1,5 +1,6 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { floorSuggestedEditSize } from './source-editor-size';
+import { openWhere, opensAfterSave, settledEdit } from './source-save';
 import {
   READING,
   sourceTextShouldRead,
@@ -75,7 +76,12 @@ export type SourceDrawing<D> =
   | { readonly state: 'drawn'; readonly drawn: D }
   | { readonly state: 'failed'; readonly error: unknown };
 
-/** What a plugin draws its Open content with. */
+/**
+ * What a plugin draws its Open content with. It is drawn in a positioned box
+ * filling the rect below the Title, which a drawing may fill, as a Mermaid
+ * diagram does (ADR 0191); on a surface with no height of its own, that box is
+ * as tall as its content.
+ */
 export interface SourceDrawnProps<D> {
   readonly drawing: SourceDrawing<D>;
   /** The Resource's Title as a name, already drawn above the content. */
@@ -103,6 +109,12 @@ interface SourceEditedWords {
   readonly minimumSuggestedEditSize?: Size;
   /** The media type a Save stores the draft as. */
   readonly mediaType: string;
+  /**
+   * Whether a Save leaves the Resource Open, committing Open after the text is
+   * committed where it was Closed (ADR 0191). Absent, a Save leaves it as it
+   * was before the edit, as Cancel and `Escape` do (ADR 0178).
+   */
+  readonly opensOnSave?: boolean | undefined;
   readonly names: {
     /** What the text is called, as `Markdown source`: the editor is `<source> of <Title>`. */
     readonly source: string;
@@ -437,7 +449,7 @@ function sourceEditedView<
   M extends { readonly open: boolean },
   D,
 >({ kindName, words, drawer, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
-  const { mediaType, names, Glyph, minimumSuggestedEditSize } = words;
+  const { mediaType, names, Glyph, minimumSuggestedEditSize, opensOnSave = false } = words;
   const unsaved = `${names.unsaved} ${DRAFT_KEPT}`;
 
   function SourceEditedView({ surface }: PluginViewProps<C, M>) {
@@ -461,9 +473,11 @@ function sourceEditedView<
     // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
     const latestContent = useRef(currentContent);
     const latestMap = useRef(mapValue);
+    const latestDraft = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
       latestContent.current = currentContent;
       latestMap.current = mapValue;
+      latestDraft.current = editing?.draft;
     });
     const titleRow = useRef<HTMLDivElement>(null);
     const root = useRef<HTMLDivElement | null>(null);
@@ -535,26 +549,42 @@ function sourceEditedView<
 
     const end = useCallback(() => setEditing(null), []);
 
+    // Commit Open after a Save, answering its refusal, or none. A commit that
+    // fails outright leaves the Resource as it was, as Open from the rail does.
+    const commitSavedOpen = useCallback(
+      (): Promise<string | null> =>
+        mapCommit?.({ ...latestMap.current, open: true }).then(refusalOf, () => null) ??
+        Promise.resolve(null),
+      [mapCommit],
+    );
+
     const save = useCallback(() => {
       if (editing?.claim === undefined || editing.saving) return;
       if (contentCommit === undefined || store === undefined) return;
       const next = lineFeedText(editing.draft);
-      if (next === editing.base) {
-        end();
-        return;
-      }
+      // A Save also commits Open where the plugin asks for it and the
+      // Resource is Closed on a surface that offers the commit (ADR 0191).
+      const opens = opensOnSave && mapCommit !== undefined && !latestMap.current.open;
       const saved = editing.draft;
-      setEditing({ ...editing, saving: true });
       // The editor stays live while a Save runs: text typed meanwhile is a new
       // draft, which a Save that lands leaves up rather than discarding.
       const settle = (refused: string | null): void => {
         setRefusal(refused);
-        setEditing((now) =>
-          now === null || (refused === null && now.draft === saved)
-            ? null
-            : { ...now, base: refused === null ? next : now.base, saving: false },
-        );
+        setEditing((now) => settledEdit(now, refused, saved, next));
       };
+      if (next === editing.base) {
+        if (!opens) {
+          end();
+          return;
+        }
+        // Nothing to store, so the edit ends before Open is committed, leaving
+        // nothing to type into while it is answered; a refused Open is said as
+        // a refusal from the rail would be.
+        end();
+        void commitSavedOpen().then(setRefusal);
+        return;
+      }
+      setEditing({ ...editing, saving: true });
       void store(new Blob([next], { type: mediaType }))
         .then((answer) => {
           if (!isStoredAsset(answer)) return answer;
@@ -562,12 +592,21 @@ function sourceEditedView<
           return contentCommit({ ...latestContent.current, url: answer });
         })
         .then(
-          (answer) => settle(refusalOf(answer)),
+          async (answer) => {
+            const refused = refusalOf(answer);
+            const opensNow = opensAfterSave(opens, refused, latestDraft.current, saved);
+            // The text is saved whatever the Open answers, so the edit settles
+            // first, leaving nothing to type into while Open is answered, and a
+            // refused Open is said as a refusal from the rail would be.
+            settle(refused);
+            const openRefused = await openWhere(opensNow, commitSavedOpen);
+            setRefusal(refused ?? openRefused);
+          },
           // A store or commit that fails outright, as a network failure, a
           // server error or a timeout does, keeps the draft and Save, to retry.
           () => settle(unsaved),
         );
-    }, [editing, contentCommit, store, known, end]);
+    }, [editing, contentCommit, store, known, end, mapCommit, commitSavedOpen]);
 
     const cancel = useCallback(() => {
       setRefusal(null);

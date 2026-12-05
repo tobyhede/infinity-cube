@@ -22,6 +22,7 @@ export {
   isPluginKind,
   kindFlags,
   mapContentProblem,
+  createdMapContent,
   mapContentWithoutMap,
   resolvedMapContent,
   resourceOutline,

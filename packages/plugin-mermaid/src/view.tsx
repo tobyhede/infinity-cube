@@ -1,4 +1,5 @@
 import { Workflow } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
   defineSourceEditedView,
   type SourceDrawAt,
@@ -6,6 +7,7 @@ import {
   type SourceDrawnProps,
 } from '@project/resource-api/view';
 import { MERMAID_MEDIA_TYPE, mermaidPlugin } from './domain';
+import { diagramFit, drawnBoxStyle, fitDiagramIn, watchRoom } from './fit';
 import { renderWithMermaid, type RenderDiagram } from './mermaid';
 
 /**
@@ -15,11 +17,8 @@ import { renderWithMermaid, type RenderDiagram } from './mermaid';
  * a drawn diagram across an edit are `defineSourceEditedView`'s.
  */
 
-/** The width Mermaid lays a diagram out at, unseen; the drawn diagram is scaled to the rect's width. */
+/** The width Mermaid lays a diagram out at, unseen; the drawn diagram is scaled to fit the rect. */
 const DIAGRAM_WIDTH = 640;
-
-/** The inset the diagram and its notes are drawn at inside the rect. */
-const INSET = 12;
 
 /** What is drawn in place of the diagram where its source is empty. */
 const EMPTY_DIAGRAM = 'This diagram is empty.';
@@ -58,7 +57,7 @@ export const drawWith =
     }
   };
 
-function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean) {
+function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean, bounded: boolean) {
   switch (drawing.state) {
     case 'drawing':
       return <div role="status" aria-label="Drawing diagram" style={{ minHeight: 24 }} />;
@@ -83,19 +82,41 @@ function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean) {
           </p>
         );
       }
-      return (
-        <div
-          data-testid="mermaid-diagram"
-          // Mermaid passes the SVG it answers through its DOMPurify sanitiser,
-          // and at `strict` encodes a source's HTML tags and turns off its
-          // clicks (ADR 0158). The diagram is drawn straight onto the rect. As a
-          // flex item the SVG sits on no text baseline, and Mermaid's HTML
-          // labels keep the line height they were measured at.
-          style={{ display: 'flex' }}
-          dangerouslySetInnerHTML={{ __html: drawing.drawn.svg }}
-        />
-      );
+      return <FittedDiagram svg={drawing.drawn.svg} bounded={bounded} />;
   }
+}
+
+/** The SVG Mermaid drew, scaled to fit the box it is drawn in (ADR 0191). */
+function FittedDiagram({ svg, bounded }: { readonly svg: string; readonly bounded: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const fit = diagramFit(bounded);
+  useLayoutEffect(() => fitDiagramIn(box.current, diagramFit(bounded)), [svg, bounded]);
+  return (
+    <div
+      ref={box}
+      data-testid="mermaid-diagram"
+      // Mermaid passes the SVG it answers through its DOMPurify sanitiser,
+      // and at `strict` encodes a source's HTML tags and turns off its
+      // clicks (ADR 0158). The diagram is drawn straight onto the rect.
+      // Mermaid's HTML labels keep the line height they were measured at.
+      style={fit.box}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}
+
+/** Whether the diagram itself is drawn, rather than a note in its place. */
+const isDiagram = (drawing: SourceDrawing<Diagram>): boolean =>
+  drawing.state === 'drawn' && drawing.drawn !== 'empty';
+
+/**
+ * Whether the room the element `own` holds is drawn in has a height of its
+ * own for a diagram to fill (`roomHasHeight`), watched as it is resized.
+ */
+function useBoundedRoom(own: RefObject<HTMLElement | null>): boolean {
+  const [bounded, setBounded] = useState(true);
+  useLayoutEffect(() => watchRoom(own.current, setBounded), [own]);
+  return bounded;
 }
 
 /**
@@ -103,9 +124,17 @@ function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean) {
  * out of the tab order because the rail already offers the keyboard command.
  */
 export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagram>) {
+  const own = useRef<HTMLDivElement>(null);
+  const bounded = useBoundedRoom(own);
   return (
-    <div style={{ position: 'relative', padding: INSET }}>
-      {diagramContent(drawing, mayEdit)}
+    <div
+      ref={own}
+      // A drawn diagram fills the positioned room below the Title, whatever
+      // its own size (ADR 0191); a note, or a diagram in a room with no height
+      // of its own, sits in flow at the top of it.
+      style={drawnBoxStyle(isDiagram(drawing) && bounded)}
+    >
+      {diagramContent(drawing, mayEdit, bounded)}
       {edit !== undefined && (
         <button
           type="button"
@@ -149,6 +178,7 @@ export const mermaidPluginViewWith = (render: RenderDiagram) =>
       unsaved: 'The source could not be saved.',
     },
     Glyph: MermaidGlyph,
+    opensOnSave: true,
     drawAtOnce: blankDiagram,
     draw: drawWith(render),
     Drawn: DrawnDiagram,
