@@ -109,6 +109,7 @@ function mapContentOf<M>(
       declaration.withoutMap === undefined
         ? defaultValue
         : asJson(declaration.withoutMap, 'without-Map'),
+    created: declaration.created === undefined ? undefined : asJson(declaration.created, 'created'),
     problem: (value) => {
       const parsed = declaration.schema.safeParse(value);
       return parsed.success ? undefined : describeIssues(parsed.error.issues);
@@ -323,6 +324,13 @@ export const mapContentProblem = (kind: string, value: JsonValue): string | unde
 /** The Map content a plugin is given for its Resource on a Map: what the entry stores, else the plugin's default. */
 export const resolvedMapContent = (kind: string, stored: JsonValue | undefined): JsonValue =>
   stored ?? moduleFor(kind).mapContent.default;
+
+/**
+ * The Map content a new Resource of this kind stores on the Map it is created
+ * on, or `undefined` where its plugin declares none (ADR 0191).
+ */
+export const createdMapContent = (kind: string): JsonValue | undefined =>
+  moduleFor(kind).mapContent.created;
 
 /** The Map content a plugin is given on a surface with no Map: its `withoutMap`, else its default. */
 export const mapContentWithoutMap = (kind: string): JsonValue =>

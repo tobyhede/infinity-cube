@@ -78,9 +78,10 @@ describe('the Mermaid plugin’s domain half', () => {
     expect(builtView.creates?.map(({ from }) => from)).toEqual(['dock']);
   });
 
-  it('is Closed where a Map stores nothing, Open where there is no Map, and starts as the empty asset', () => {
+  it('is Closed where a Map stores nothing, Open where there is no Map, Open where it is created, and starts as the empty asset', () => {
     expect(mermaidPlugin.mapContent.default).toEqual(closed);
     expect(mermaidPlugin.mapContent.withoutMap).toEqual(open);
+    expect(mermaidPlugin.mapContent.created).toEqual(open);
     expect(mermaidPlugin.newContent).toEqual({ url: EMPTY_ASSET });
     expect(mermaidPlugin.mayBeTarget).toBe(true);
   });
@@ -132,7 +133,7 @@ describe('the Mermaid plugin’s view', () => {
     }
   });
 
-  it('edits from Closed, Saves, and is drawn Closed again with the new source’s URL committed', async () => {
+  it('edits from Closed, Saves, and is left Open drawing the saved diagram (ADR 0191)', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {
       editSize: STORED_EDIT_SIZE,
@@ -157,10 +158,75 @@ describe('the Mermaid plugin’s view', () => {
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     expect(stored).toEqual(['graph LR']);
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
+    expect(rendered.commits.map).toEqual([open]);
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
+    expect(await screen.findByTestId('mermaid-diagram')).toHaveTextContent('graph LR');
+    expect(screen.queryByRole('img', { name: 'Mermaid Resource' })).toBeNull();
+    expect(rendered.commits.claims.released).toBe(1);
+  });
+
+  it('is left Open by a Save that changed nothing, begun from Closed (ADR 0191)', async () => {
+    const rendered = renderPlugin(mermaidPluginView.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: { ...reading({ [TEXT_REF]: 'graph TD' }), store: () => Promise.resolve(SAVED_REF) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await screen.findByRole('textbox', { name: 'Mermaid source of Notes' });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(rendered.commits.content).toEqual([]);
+    expect(rendered.commits.map).toEqual([open]);
+    expect(await screen.findByTestId('mermaid-diagram')).toHaveTextContent('graph TD');
+  });
+
+  it('commits no Open when Saved while already Open', async () => {
+    const rendered = renderPlugin(mermaidPluginView.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: { ...reading({ [TEXT_REF]: 'graph TD' }), store: () => Promise.resolve(SAVED_REF) },
+    });
+    await screen.findByTestId('mermaid-diagram');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'graph LR' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
     expect(rendered.commits.map).toEqual([]);
+  });
+
+  it('is left Closed by Cancel and by Escape, begun from Closed (ADR 0178)', async () => {
+    const rendered = renderPlugin(mermaidPluginView.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: { ...reading({ [TEXT_REF]: 'graph TD' }), store: () => Promise.resolve(SAVED_REF) },
+    });
+    const edit = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Mermaid source of Notes' }), {
+        target: { value: 'graph LR' },
+      });
+    };
+    await edit();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
+    await edit();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
     expect(screen.getByRole('img', { name: 'Mermaid Resource' })).toBeInTheDocument();
-    expect(screen.queryByTestId('mermaid-diagram')).toBeNull();
+    expect(rendered.commits.content).toEqual([]);
+    expect(rendered.commits.map).toEqual([]);
     expect(drawn).toEqual([]);
   });
 

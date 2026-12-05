@@ -821,6 +821,38 @@ describe('editing a Closed source-edited view', () => {
     },
   );
 
+  it('leaves it Open after a Save where the plugin opens on Save, keeping the rest of the Map content (ADR 0191)', async () => {
+    const opening = defineSourceEditedView(notePlugin, {
+      mediaType: 'text/x-note',
+      names: NAMES,
+      Glyph: NoteGlyph,
+      Drawn: DrawnText,
+      opensOnSave: true,
+    });
+    const rendered = renderPlugin(opening.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: {
+        ...reading({ [TEXT_REF]: 'Old', [SAVED_REF]: 'New' }),
+        store: () => Promise.resolve(SAVED_REF),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    fireEvent.keyDown(await screen.findByRole('textbox'), { key: 'Escape' });
+    expect(rendered.commits.map).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'New' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
+    expect(rendered.commits.map).toEqual([open]);
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
+    expect(await screen.findByTestId('drawn')).toHaveTextContent('New');
+  });
+
   it('begins no edit from Closed, and commits nothing, when its text cannot be read', async () => {
     const rendered = renderPlugin(plainView.View, {
       editSize: STORED_EDIT_SIZE,
