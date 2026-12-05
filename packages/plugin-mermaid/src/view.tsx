@@ -7,6 +7,7 @@ import {
   type SourceDrawnProps,
 } from '@project/resource-api/view';
 import { MERMAID_MEDIA_TYPE, mermaidPlugin } from './domain';
+import { diagramBoxStyle, drawnBoxStyle, fitDiagramIn, watchRoom } from './fit';
 import { renderWithMermaid, type RenderDiagram } from './mermaid';
 
 /**
@@ -18,9 +19,6 @@ import { renderWithMermaid, type RenderDiagram } from './mermaid';
 
 /** The width Mermaid lays a diagram out at, unseen; the drawn diagram is scaled to fit the rect. */
 const DIAGRAM_WIDTH = 640;
-
-/** The inset the diagram and its notes are drawn at inside the rect. */
-const INSET = 12;
 
 /** What is drawn in place of the diagram where its source is empty. */
 const EMPTY_DIAGRAM = 'This diagram is empty.';
@@ -88,34 +86,10 @@ function diagramContent(drawing: SourceDrawing<Diagram>, mayEdit: boolean, bound
   }
 }
 
-/**
- * Make the SVG Mermaid drew scale to the box it is in, keeping its
- * proportions (ADR 0191): in a `bounded` box, on both axes, so it meets the
- * box on its limiting axis; otherwise to the box's width, at the height that
- * width gives it. Mermaid caps a diagram at the width it was laid out at,
- * which is lifted; a diagram that declares its size but no view box is given
- * one of that size. Mermaid's other styling of the SVG is kept.
- */
-function fitSvg(svg: SVGSVGElement, bounded: boolean): void {
-  if (!svg.hasAttribute('viewBox')) {
-    const width = Number.parseFloat(svg.getAttribute('width') ?? '');
-    const height = Number.parseFloat(svg.getAttribute('height') ?? '');
-    if (width > 0 && height > 0) svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  }
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  svg.style.display = 'block';
-  svg.style.width = '100%';
-  svg.style.height = bounded ? '100%' : 'auto';
-  svg.style.maxWidth = 'none';
-}
-
-/** The SVG Mermaid drew, scaled to fit the box it is drawn in. */
+/** The SVG Mermaid drew, scaled to fit the box it is drawn in (ADR 0191). */
 function FittedDiagram({ svg, bounded }: { readonly svg: string; readonly bounded: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const drawn = box.current?.querySelector('svg');
-    if (drawn instanceof SVGSVGElement) fitSvg(drawn, bounded);
-  }, [svg, bounded]);
+  useLayoutEffect(() => fitDiagramIn(box.current, bounded), [svg, bounded]);
   return (
     <div
       ref={box}
@@ -124,7 +98,7 @@ function FittedDiagram({ svg, bounded }: { readonly svg: string; readonly bounde
       // and at `strict` encodes a source's HTML tags and turns off its
       // clicks (ADR 0158). The diagram is drawn straight onto the rect.
       // Mermaid's HTML labels keep the line height they were measured at.
-      style={bounded ? { width: '100%', height: '100%' } : { width: '100%' }}
+      style={diagramBoxStyle(bounded)}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
@@ -136,30 +110,11 @@ const isDiagram = (drawing: SourceDrawing<Diagram>): boolean =>
 
 /**
  * Whether the room the element `own` holds is drawn in has a height of its
- * own for a diagram to fill, as a Resource's rect gives it, rather than one
- * its content gives it, as a list of presented notes does. A diagram filling
- * its room adds no height to it, so a room of no height is one whose content
- * sizes it: the diagram is then drawn in flow, and fills the room again only
- * once the room is taller than that drawing. Where the page cannot observe a
- * size, the room is taken to have one.
+ * own for a diagram to fill (`roomHasHeight`), watched as it is resized.
  */
 function useBoundedRoom(own: RefObject<HTMLElement | null>): boolean {
   const [bounded, setBounded] = useState(true);
-  useLayoutEffect(() => {
-    const drawnIn = own.current;
-    const room = drawnIn?.parentElement;
-    if (drawnIn === null || room === null || room === undefined) return undefined;
-    if (!('ResizeObserver' in window)) return undefined;
-    const read = (): void => {
-      setBounded((was) =>
-        was ? room.clientHeight > 0 : room.clientHeight > drawnIn.offsetHeight + 1,
-      );
-    };
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(room);
-    return () => observer.disconnect();
-  }, [own]);
+  useLayoutEffect(() => watchRoom(own.current, setBounded), [own]);
   return bounded;
 }
 
@@ -176,11 +131,7 @@ export function DrawnDiagram({ drawing, mayEdit, edit }: SourceDrawnProps<Diagra
       // A drawn diagram fills the positioned room below the Title, whatever
       // its own size (ADR 0191); a note, or a diagram in a room with no height
       // of its own, sits in flow at the top of it.
-      style={
-        isDiagram(drawing) && bounded
-          ? { position: 'absolute', inset: 0, padding: INSET, boxSizing: 'border-box' }
-          : { position: 'relative', padding: INSET }
-      }
+      style={drawnBoxStyle(isDiagram(drawing) && bounded)}
     >
       {diagramContent(drawing, mayEdit, bounded)}
       {edit !== undefined && (

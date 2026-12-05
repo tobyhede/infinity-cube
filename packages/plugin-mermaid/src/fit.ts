@@ -1,0 +1,95 @@
+import type { CSSProperties } from 'react';
+
+/**
+ * How a drawn Mermaid diagram fits the room below the Resource's Title (ADR
+ * 0191), decided outside React (ADR 0184): scaled to the room on both axes,
+ * keeping its proportions, where the room has a height of its own, and to its
+ * width otherwise.
+ */
+
+/** The inset the diagram and its notes are drawn at inside the rect. */
+export const INSET = 12;
+
+/**
+ * The box around the diagram or a note: filling the positioned room where a
+ * diagram fills it, and otherwise in flow at the top of it.
+ */
+export const drawnBoxStyle = (fills: boolean): CSSProperties =>
+  fills
+    ? { position: 'absolute', inset: 0, padding: INSET, boxSizing: 'border-box' }
+    : { position: 'relative', padding: INSET };
+
+/** The box the SVG is inserted into: the whole room where it is `bounded`, its width otherwise. */
+export const diagramBoxStyle = (bounded: boolean): CSSProperties =>
+  bounded ? { width: '100%', height: '100%' } : { width: '100%' };
+
+/**
+ * The view box of an SVG Mermaid drew: its own, or for one that declares its
+ * size but no view box, one of that size, so it can be scaled; otherwise none.
+ */
+export const viewBoxOf = (
+  viewBox: string | null,
+  width: string | null,
+  height: string | null,
+): string | null => {
+  if (viewBox !== null) return viewBox;
+  const across = Number.parseFloat(width ?? '');
+  const down = Number.parseFloat(height ?? '');
+  return across > 0 && down > 0 ? `0 0 ${String(across)} ${String(down)}` : null;
+};
+
+/**
+ * Make the SVG drawn inside `box` scale to it, keeping its proportions: in a
+ * `bounded` box on both axes, so it meets the box on its limiting axis, and
+ * otherwise to the box's width, at the height that width gives it. Mermaid
+ * caps a diagram at the width it was laid out at, which is lifted. Mermaid's
+ * other styling of the SVG is kept.
+ */
+export const fitDiagramIn = (box: Element | null, bounded: boolean): void => {
+  const svg = box?.querySelector('svg');
+  if (!(svg instanceof SVGSVGElement)) return;
+  const viewBox = viewBoxOf(
+    svg.getAttribute('viewBox'),
+    svg.getAttribute('width'),
+    svg.getAttribute('height'),
+  );
+  if (viewBox !== null) svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  svg.style.display = 'block';
+  svg.style.width = '100%';
+  svg.style.height = bounded ? '100%' : 'auto';
+  svg.style.maxWidth = 'none';
+};
+
+/**
+ * Whether the room has a height of its own for a diagram to fill, as a
+ * Resource's rect gives it, rather than one its content gives it, as a list
+ * of presented notes does. A diagram filling its room adds no height to it,
+ * so a room of no height is one its content sizes: the diagram is then drawn
+ * in flow, and fills the room again only once the room is taller than that
+ * drawing, `drawingHeight`.
+ */
+export const roomHasHeight = (was: boolean, roomHeight: number, drawingHeight: number): boolean =>
+  was ? roomHeight > 0 : roomHeight > drawingHeight + 1;
+
+/**
+ * Watch the room `drawnIn` is drawn in, telling `tell` how to answer whether
+ * it has a height of its own each time it is resized, and once at once.
+ * Answers how to stop watching. Where the page cannot observe a size, it
+ * watches nothing, and the room is taken to have one.
+ */
+export const watchRoom = (
+  drawnIn: HTMLElement | null,
+  tell: (next: (was: boolean) => boolean) => void,
+): (() => void) | undefined => {
+  const room = drawnIn?.parentElement;
+  if (drawnIn === null || room === null || room === undefined) return undefined;
+  if (!('ResizeObserver' in window)) return undefined;
+  const read = (): void => {
+    tell((was) => roomHasHeight(was, room.clientHeight, drawnIn.offsetHeight));
+  };
+  read();
+  const observer = new ResizeObserver(read);
+  observer.observe(room);
+  return () => observer.disconnect();
+};
