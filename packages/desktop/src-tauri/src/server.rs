@@ -413,7 +413,7 @@ pub struct AggregateServer {
     held: Held,
     /// Set once the Aggregate begins closing, which silences its save notices.
     closing: Arc<AtomicBool>,
-    windows: Arc<SpaceWindows>,
+    window_policy: Arc<WindowPolicy>,
     /// Its Meta Space's Title when it started, which titles its window.
     meta_space_title: Option<String>,
 }
@@ -460,13 +460,13 @@ pub enum Navigation {
 
 /// What every window of one Aggregate is held to.
 #[derive(Debug)]
-pub struct SpaceWindows {
+pub struct WindowPolicy {
     address: AggregateAddress,
     first: Url,
     open_aggregates: SharedAggregates,
 }
 
-impl SpaceWindows {
+impl WindowPolicy {
     /// The windows of the Aggregate at `address`, whose window opens at `first`.
     #[must_use]
     pub fn new(address: AggregateAddress, first: Url, open_aggregates: SharedAggregates) -> Self {
@@ -626,7 +626,7 @@ impl AggregateServer {
             app: app.clone(),
             held,
             closing,
-            windows: Arc::new(SpaceWindows::new(address, url, open_aggregates)),
+            window_policy: Arc::new(WindowPolicy::new(address, url, open_aggregates)),
             meta_space_title,
         }))
     }
@@ -641,13 +641,13 @@ impl AggregateServer {
     /// The address the Aggregate's window opens at.
     #[must_use]
     pub fn window_url(&self) -> WebviewUrl {
-        WebviewUrl::CustomProtocol(self.windows.first().clone())
+        WebviewUrl::CustomProtocol(self.window_policy.first().clone())
     }
 
     /// What every window of the Aggregate is held to.
     #[must_use]
-    pub fn windows(&self) -> Arc<SpaceWindows> {
-        Arc::clone(&self.windows)
+    pub fn window_policy(&self) -> Arc<WindowPolicy> {
+        Arc::clone(&self.window_policy)
     }
 
     /// Stop serving, writing any edit not yet on disk first, and destroy
@@ -657,8 +657,8 @@ impl AggregateServer {
         // How the last write ends is reported by the caller, not as news.
         self.closing.store(true, Ordering::SeqCst);
         let (opened, unwritten) = tauri::async_runtime::block_on(close(
-            &self.windows.open_aggregates,
-            self.windows.address.key(),
+            &self.window_policy.open_aggregates,
+            self.window_policy.address.key(),
             self.held,
         ));
         for label in opened

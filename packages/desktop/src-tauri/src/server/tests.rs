@@ -192,7 +192,7 @@ mod given_a_space_window {
         let (_windows, _unwritten) = close(&open_aggregates, &key, Held::Run(run)).await;
     }
 
-    fn windows() -> (SpaceWindows, Url) {
+    fn policy() -> (WindowPolicy, Url) {
         let address = AggregateAddress::new(
             AggregateKey::of(Path::new("/spaces/rust")),
             SchemeStyle::HostPerAggregate,
@@ -200,16 +200,16 @@ mod given_a_space_window {
         let root = address.window_url().unwrap();
         let first = root.join(crate::test_support::META_ADDRESS).unwrap();
         let open_aggregates = Arc::new(OpenAggregates::new(SchemeStyle::HostPerAggregate));
-        (SpaceWindows::new(address, first, open_aggregates), root)
+        (WindowPolicy::new(address, first, open_aggregates), root)
     }
 
     #[test]
     fn asked_for_the_aggregates_root_loads_the_address_it_redirects_to() {
-        let (windows, root) = windows();
+        let (policy, root) = policy();
         for asked in ["/", "/?reload=1", "/#top"] {
             assert_eq!(
-                windows.navigation(&root.join(asked).unwrap()),
-                Navigation::Redirect(windows.first().clone()),
+                policy.navigation(&root.join(asked).unwrap()),
+                Navigation::Redirect(policy.first().clone()),
                 "{asked}: WebKitGTK would stay on the redirect's empty body"
             );
         }
@@ -217,7 +217,7 @@ mod given_a_space_window {
 
     #[test]
     fn asked_for_its_origin_with_no_path_loads_the_address_the_root_redirects_to() {
-        let (windows, root) = windows();
+        let (policy, root) = policy();
         let origin = Url::parse(root.as_str().trim_end_matches('/')).unwrap();
         assert_eq!(
             origin.path(),
@@ -225,27 +225,27 @@ mod given_a_space_window {
             "a non-special scheme's origin has no path"
         );
         assert_eq!(
-            windows.navigation(&origin),
-            Navigation::Redirect(windows.first().clone()),
+            policy.navigation(&origin),
+            Navigation::Redirect(policy.first().clone()),
             "`location.origin` is the root too"
         );
     }
 
     #[test]
     fn loads_any_other_address_of_its_aggregate_and_none_elsewhere() {
-        let (windows, root) = windows();
+        let (policy, root) = policy();
         assert_eq!(
-            windows.navigation(windows.first()),
+            policy.navigation(policy.first()),
             Navigation::Load,
             "its first address"
         );
         assert_eq!(
-            windows.navigation(&root.join("/spaces/AAAAAAAAQACAAAAAAAAAQA/notes").unwrap()),
+            policy.navigation(&root.join("/spaces/AAAAAAAAQACAAAAAAAAAQA/notes").unwrap()),
             Navigation::Load,
             "another page of the Aggregate"
         );
         assert_eq!(
-            windows.navigation(&Url::parse("https://example.com/").unwrap()),
+            policy.navigation(&Url::parse("https://example.com/").unwrap()),
             Navigation::Refuse,
             "a remote origin"
         );
@@ -253,7 +253,7 @@ mod given_a_space_window {
 
     #[tokio::test]
     async fn a_page_opening_the_aggregates_root_opens_its_first_address() {
-        let (windows, root) = windows();
+        let (policy, root) = policy();
         let (temporary, directory) = fixture_copy();
         let run = open_run(
             &directory,
@@ -262,14 +262,14 @@ mod given_a_space_window {
         )
         .await
         .unwrap();
-        windows.open_aggregates.open(
-            windows.address.clone(),
+        policy.open_aggregates.open(
+            policy.address.clone(),
             Arc::clone(run.application()),
             "space-0",
         );
-        let opened = windows.open_from_page(&root);
+        let opened = policy.open_from_page(&root);
         assert!(
-            matches!(&opened, Some((_label, url)) if url == windows.first()),
+            matches!(&opened, Some((_label, url)) if url == policy.first()),
             "{opened:?}"
         );
         let _stopped = run.stop().await;

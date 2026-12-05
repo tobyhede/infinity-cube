@@ -13,7 +13,7 @@ use super::{OpenFolderPort, Origin};
 use crate::data_source::DataSource;
 use crate::database::{DatabaseNotOpened, PostgresDatabase};
 use crate::recent::{Entry, Problem, RecentSpaces};
-use crate::server::{AggregateServer, OpenError, SpaceWindows, Started};
+use crate::server::{AggregateServer, OpenError, Started, WindowPolicy};
 use crate::start::{self, NotCreated};
 use crate::{Aggregates, open_window, show_error_and_wait, stop_server};
 
@@ -22,14 +22,14 @@ pub struct TauriShell<'a>(pub &'a AppHandle);
 
 impl OpenFolderPort for TauriShell<'_> {
     type Server = AggregateServer;
-    type Window = (WebviewUrl, Arc<SpaceWindows>);
+    type Window = (WebviewUrl, Arc<WindowPolicy>);
 
     fn start(&self, source: &DataSource, label: &str) -> Result<Started, OpenError> {
         AggregateServer::start(self.0, source, label)
     }
 
     fn window_of(server: &AggregateServer) -> Self::Window {
-        (server.window_url(), server.windows())
+        (server.window_url(), server.window_policy())
     }
 
     fn meta_space_title(&self, server: &AggregateServer) -> Option<String> {
@@ -39,10 +39,10 @@ impl OpenFolderPort for TauriShell<'_> {
     fn open_window(
         &self,
         label: &str,
-        (url, windows): Self::Window,
+        (url, policy): Self::Window,
         title: &str,
     ) -> Result<(), OpenError> {
-        open_window(self.0, label, url, title, windows).map_err(OpenError::from)
+        open_window(self.0, label, url, title, policy).map_err(OpenError::from)
     }
 
     fn stop(&self, server: AggregateServer, source: &DataSource) {

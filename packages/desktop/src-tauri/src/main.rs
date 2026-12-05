@@ -64,7 +64,9 @@ use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
 use crate::recent::{Kept, RecentSpaces};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
-use crate::server::{AggregateServer, Navigation, RegisteredSchemes, SharedAggregates};
+use crate::server::{
+    AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, WindowPolicy,
+};
 use crate::waiting::{Choice, Effect, Event};
 
 /// Every Aggregate, from starting until its close has ended.
@@ -336,15 +338,15 @@ fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         .find(|window| window.is_focused().unwrap_or(false))
 }
 
-/// Open a window of an Aggregate, held to what `windows` admits.
+/// Open a window of an Aggregate, held to what `policy` admits.
 fn open_window(
     app: &AppHandle,
     label: &str,
     url: WebviewUrl,
     title: &str,
-    windows: Arc<server::SpaceWindows>,
+    policy: Arc<WindowPolicy>,
 ) -> Result<(), tauri::Error> {
-    let guard = Arc::clone(&windows);
+    let guard = Arc::clone(&policy);
     let navigating = app.clone();
     let own_label = label.to_owned();
     let handle = app.clone();
@@ -374,11 +376,11 @@ fn open_window(
         // A window the page opens (`noopener`, so it needs no opener) is a
         // window of the same Aggregate at the same origin, or none at all.
         .on_new_window(move |to, _features| {
-            if let Some((label, url)) = windows.open_from_page(&to) {
+            if let Some((label, url)) = policy.open_from_page(&to) {
                 let handle = handle.clone();
-                let windows = Arc::clone(&windows);
+                let policy = Arc::clone(&policy);
                 let title = title_of_new.clone();
-                thread::spawn(move || open_view(&handle, &label, url, &title, &windows));
+                thread::spawn(move || open_view(&handle, &label, url, &title, &policy));
             }
             NewWindowResponse::Deny
         })
@@ -389,14 +391,8 @@ fn open_window(
 /// Open a window the Aggregate's page asked for. The Aggregate may begin closing
 /// while it is built, after its close has destroyed the windows it knew
 /// of, so a window built for an Aggregate that no longer holds it is destroyed.
-fn open_view(
-    app: &AppHandle,
-    label: &str,
-    url: Url,
-    title: &str,
-    windows: &Arc<server::SpaceWindows>,
-) {
-    if !windows.holds(label) {
+fn open_view(app: &AppHandle, label: &str, url: Url, title: &str, policy: &Arc<WindowPolicy>) {
+    if !policy.holds(label) {
         return;
     }
     let opened = open_window(
@@ -404,14 +400,14 @@ fn open_view(
         label,
         WebviewUrl::CustomProtocol(url),
         title,
-        Arc::clone(windows),
+        Arc::clone(policy),
     );
     if let Err(error) = opened {
         app.state::<SharedAggregates>().forget_view(label);
         show_error(app, &format!("Could not open a window: {error}"));
         return;
     }
-    if !windows.holds(label)
+    if !policy.holds(label)
         && let Some(window) = app.get_webview_window(label)
     {
         let _ = window.destroy();
