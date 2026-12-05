@@ -133,6 +133,16 @@ fn segments(path: &str) -> impl Iterator<Item = &str> {
     path.split(move |c| c == '/' || (cfg!(windows) && c == '\\'))
 }
 
+/// Whether `segment` is one plain name. On Windows a segment such as `C:foo`
+/// carries a drive prefix, and joining it to `root` would replace `root`.
+fn is_one_name(segment: &str) -> bool {
+    let mut components = Path::new(segment).components();
+    matches!(
+        (components.next(), components.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    )
+}
+
 /// The file `path` names inside `root`, and its `/`-separated path relative
 /// to `root`, refusing an absolute path, one that leaves `root`, one naming a
 /// dot-entry, which Import does not read, and the directory itself. `..` is
@@ -160,7 +170,14 @@ fn lexically_inside(root: &Path, path: &str) -> Result<(PathBuf, String), Refusa
             ".." => {
                 let _parent = resolved.pop();
             }
-            name => resolved.push(name.to_owned()),
+            name if is_one_name(name) => resolved.push(name.to_owned()),
+            _ => {
+                return Err(Refusal::about(
+                    RefusalKind::Outside,
+                    path,
+                    format!("{path} is not a file inside the directory."),
+                ));
+            }
         }
     }
     let inside = resolved
@@ -561,6 +578,50 @@ mod tests {
                 Some(RefusalKind::Outside),
                 "above it"
             );
+        }
+
+        #[cfg(windows)]
+        #[test]
+        fn refuses_a_drive_relative_segment_touching_nothing() {
+            let root = tempfile::tempdir().unwrap();
+            let space = root.path().join("space");
+            std::fs::create_dir(&space).unwrap();
+            let drive = root
+                .path()
+                .to_string_lossy()
+                .chars()
+                .take(2)
+                .collect::<String>();
+
+            for path in [
+                format!("{drive}foo"),
+                format!("{drive}x\\y"),
+                "C:foo".to_owned(),
+                "C:x\\y".to_owned(),
+            ] {
+                assert_eq!(
+                    lexically_inside(&space, &path)
+                        .err()
+                        .map(|refusal| refusal.kind),
+                    Some(RefusalKind::Outside),
+                    "{path}"
+                );
+                assert_eq!(
+                    kind_of(write_file(&space, &path, "x", Encoding::Utf8)),
+                    Some(RefusalKind::Outside),
+                    "write {path}"
+                );
+                assert_eq!(
+                    kind_of(read_file(&space, &path, Encoding::Utf8)),
+                    Some(RefusalKind::Outside),
+                    "read {path}"
+                );
+                assert_eq!(
+                    kind_of(delete_file(&space, &path)),
+                    Some(RefusalKind::Outside),
+                    "delete {path}"
+                );
+            }
         }
 
         #[cfg(unix)]
