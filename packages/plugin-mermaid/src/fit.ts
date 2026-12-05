@@ -33,9 +33,18 @@ export const viewBoxOf = (
   height: string | null,
 ): string | null => {
   if (viewBox !== null) return viewBox;
-  const across = Number.parseFloat(width ?? '');
-  const down = Number.parseFloat(height ?? '');
+  const across = userUnits(width);
+  const down = userUnits(height);
   return across > 0 && down > 0 ? `0 0 ${String(across)} ${String(down)}` : null;
+};
+
+/**
+ * A declared SVG length in user units: a number alone or in px. Any other unit,
+ * such as `%` or `em`, gives no size to make a view box from, so it answers 0.
+ */
+const userUnits = (length: string | null): number => {
+  const match = /^\s*(\d+(?:\.\d+)?|\.\d+)(?:px)?\s*$/.exec(length ?? '');
+  return match === null ? 0 : Number(match[1]);
 };
 
 /**

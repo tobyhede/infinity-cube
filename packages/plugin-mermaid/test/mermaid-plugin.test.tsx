@@ -388,6 +388,36 @@ describe('a drawn Mermaid diagram', () => {
     expect(svg).toHaveStyle({ width: '100%', height: '100%' });
   });
 
+  it('reads a declared size given in px as that many user units', () => {
+    show({
+      drawing: {
+        state: 'drawn',
+        drawn: { svg: '<svg width="300px" height="120px"><text>A</text></svg>' },
+      },
+    });
+    const svg = screen.getByTestId('mermaid-diagram').querySelector('svg');
+    expect(svg).toHaveAttribute('viewBox', '0 0 300 120');
+  });
+
+  it.each([
+    ['100%', '120'],
+    ['300', '50%'],
+    ['20em', '120'],
+    ['300', '3cm'],
+  ])(
+    'makes no view box from a declared size of %j by %j, which is not in user units',
+    (width, height) => {
+      show({
+        drawing: {
+          state: 'drawn',
+          drawn: { svg: `<svg width="${width}" height="${height}"><text>A</text></svg>` },
+        },
+      });
+      const svg = screen.getByTestId('mermaid-diagram').querySelector('svg');
+      expect(svg).not.toHaveAttribute('viewBox');
+    },
+  );
+
   it('fits a diagram drawn again in place of another', () => {
     const { rerender } = show({
       drawing: { state: 'drawn', drawn: { svg: '<svg viewBox="0 0 10 10"><text>A</text></svg>' } },
