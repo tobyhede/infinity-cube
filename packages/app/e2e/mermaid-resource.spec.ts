@@ -1,4 +1,6 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { encodeCompactUuid, uuidSchema } from '@project/core';
+import { decodeLoadedSpace } from '@project/persistence';
 import { expect, test } from './fixtures';
 import { PRIMARY_MODIFIER } from './markdown-source';
 import {
@@ -11,8 +13,10 @@ import {
   resourceControls,
   resourceToolbar,
   selectResource,
+  selectedCanvas,
   settled,
 } from './graph';
+import { SEEDED_MAP_ID, seedPositionedMap } from './seed';
 
 /**
  * Save the source being edited in `resource` on Mod-Enter, which leaves it
@@ -28,6 +32,29 @@ async function save(resource: Locator, title: string): Promise<void> {
       name: `Close Resource ${title}`,
     }),
   ).toBeVisible();
+}
+
+/**
+ * Create a Mermaid Resource from the Command Dock, titled `title`, and Save
+ * `text` as its source, answering the Resource.
+ */
+async function createSaved(page: Page, title: string, text: string): Promise<Locator> {
+  await createResource(page, 'Mermaid Resource');
+  const rename = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(rename).toBeFocused();
+  await rename.fill(title);
+  await rename.press('Enter');
+  const resource = nodeByTitle(page, title).first();
+  await (
+    await resourceControls(page, resource)
+  )
+    .getByRole('button', { name: `Edit Resource ${title}` })
+    .click();
+  const source = page.getByRole('textbox', { name: `Mermaid source of ${title}` });
+  await expect(source).toBeFocused();
+  await source.fill(text);
+  await save(resource, title);
+  return resource;
 }
 
 /**
@@ -287,23 +314,8 @@ test('an Open Mermaid diagram is scaled to fit its rect, keeping its proportions
 }) => {
   await page.goto('/');
   await settled(page);
-  await createResource(page, 'Mermaid Resource');
-  const title = page.getByRole('textbox', { name: 'Resource title' });
-  await expect(title).toBeFocused();
-  await title.fill('Tall');
-  await title.press('Enter');
-
-  const tall = nodeByTitle(page, 'Tall').first();
-  await (
-    await resourceControls(page, tall)
-  )
-    .getByRole('button', { name: 'Edit Resource Tall' })
-    .click();
-  const source = page.getByRole('textbox', { name: 'Mermaid source of Tall' });
-  await expect(source).toBeFocused();
   // Taller than the Closed Size at Mermaid's own size.
-  await source.fill('flowchart TD\n  Alpha --> Bravo --> Charlie');
-  await save(tall, 'Tall');
+  const tall = await createSaved(page, 'Tall', 'flowchart TD\n  Alpha --> Bravo --> Charlie');
   await expect(tall.locator('svg[aria-roledescription] .node')).toHaveCount(3, {
     timeout: 20_000,
   });
@@ -351,22 +363,7 @@ test('a Reference Resource draws its Mermaid Target’s diagram whole, scaled to
 }) => {
   await page.goto('/');
   await settled(page);
-  await createResource(page, 'Mermaid Resource');
-  const title = page.getByRole('textbox', { name: 'Resource title' });
-  await expect(title).toBeFocused();
-  await title.fill('Tall');
-  await title.press('Enter');
-  const tall = nodeByTitle(page, 'Tall').first();
-  await (
-    await resourceControls(page, tall)
-  )
-    .getByRole('button', { name: 'Edit Resource Tall' })
-    .click();
-  const source = page.getByRole('textbox', { name: 'Mermaid source of Tall' });
-  await expect(source).toBeFocused();
-  await source.fill('flowchart TD\n  Alpha --> Bravo --> Charlie');
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
-  await expect(source).toHaveCount(0);
+  const tall = await createSaved(page, 'Tall', 'flowchart TD\n  Alpha --> Bravo --> Charlie');
 
   await selectResource(tall);
   await (
@@ -396,6 +393,32 @@ test('a Reference Resource draws its Mermaid Target’s diagram whole, scaled to
   expect(embedded.natural.height).toBeGreaterThan(embedded.room.height);
   expect(embedded.inside).toBe(true);
   expect(embedded.drawn.height).toBeLessThan(embedded.natural.height);
+});
+
+test('a Mermaid Resource created from the Command Dock stores Open on the Map it is created on', async ({
+  page,
+}) => {
+  const seeded = await seedPositionedMap(page, 'Diagrams', () => ({}));
+  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+  await expect(selectedCanvas(page)).toContainText('Diagrams');
+  await settled(page);
+  await createResource(page, 'Mermaid Resource');
+  const rename = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(rename).toBeFocused();
+  await rename.fill('Fresh');
+  await rename.press('Enter');
+  await expect(rename).toHaveCount(0);
+
+  const id = uuidSchema.parse(await nodeByTitle(page, 'Fresh').first().getAttribute('data-id'));
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`/api/spaces/${seeded.snapshot.id}`);
+      expect(response.ok()).toBe(true);
+      const { snapshot } = decodeLoadedSpace(await response.json());
+      return snapshot.document.maps?.find(({ id: mapId }) => mapId === SEEDED_MAP_ID)?.positions[id]
+        ?.content;
+    })
+    .toEqual({ open: true });
 });
 
 /** Only a Mermaid diagram is scaled to fit (ADR 0191): Open Markdown longer than its rect is clipped there (RD-5). */
