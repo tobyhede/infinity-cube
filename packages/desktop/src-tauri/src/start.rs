@@ -352,7 +352,7 @@ fn location_here(app: &AppHandle) -> PathBuf {
 pub fn start_window_view(app: AppHandle) -> Value {
     let recents = app
         .state::<RecentSpaces>()
-        .page(|source| lock(&app.state::<Aggregates>().registry).is_open(source));
+        .page(|source| lock(&app.state::<Aggregates>().space_windows).is_open(source));
     json!({
         "recents": recents,
         "newSpace": defaults(&FolderListing, &location_here(&app)).to_page(),

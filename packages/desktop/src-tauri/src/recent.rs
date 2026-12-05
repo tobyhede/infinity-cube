@@ -56,7 +56,7 @@ impl DataSource {
     pub fn postgres(url: &str) -> Option<Self> {
         PostgresDatabase::from_form(url, "")
             .ok()
-            .map(|database| Self::Postgres(database.for_registry()))
+            .map(|database| Self::Postgres(database.for_space_windows()))
     }
 
     /// The term naming its sort, as the page and the files spell it.
@@ -533,7 +533,7 @@ impl RecentSpaces {
     }
 
     /// Recent as the page reads it ([`recents_page`]), `open` answering for
-    /// what the registry holds. Read from a copy, so neither `open` nor a
+    /// what the window state holds. Read from a copy, so neither `open` nor a
     /// look on disk holds up a window's close behind this lock.
     pub fn page(&self, open: impl Fn(&DataSource) -> bool) -> Value {
         let (recent, skipped) = {

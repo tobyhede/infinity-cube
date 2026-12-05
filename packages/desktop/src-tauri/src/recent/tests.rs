@@ -578,7 +578,7 @@ mod given_a_path_that_is_not_utf_8 {
         );
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
         recents.asked_for(&data_source, Some("Cafe"));
-        let mut windows = crate::aggregates::Registry::default();
+        let mut windows = crate::aggregates::SpaceWindows::default();
         let crate::aggregates::Reserved::New(label) = windows.reserve(&data_source) else {
             panic!("expected a new window");
         };
