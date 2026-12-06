@@ -261,11 +261,11 @@ describe('commands in the mandatory shadcn-first UI workflow', () => {
         .filter((file) => file !== '' && !SKILL_IMAGE_FILE.test(file))
         .map((file) => new URL(file, directory).pathname);
       expect(tracked).not.toEqual([]);
-      expect(
-        shadcnCliFiles(directory)
-          .map((file) => file.pathname)
-          .toSorted(),
-      ).toEqual(tracked.toSorted());
+      // An ignored file the working tree holds, such as a `.DS_Store`, is
+      // read too; only a tracked file left unread is a gap.
+      expect(shadcnCliFiles(directory).map((file) => file.pathname)).toEqual(
+        expect.arrayContaining(tracked),
+      );
     }
   });
 });
