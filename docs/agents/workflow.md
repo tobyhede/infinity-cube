@@ -192,7 +192,7 @@ The repository owns its contributor and authoring skills, with one vendored exce
 
 ### The `shadcn` patch
 
-The vendored files differ from upstream in three ways:
+The vendored files are `skills/shadcn/` from shadcn-ui/ui at commit `28ec0d7ad085fac9a03605318684cc8faa29917b`, which `skills-lock.json` does not record. A refresh updates this commit. The files differ from upstream in three ways:
 
 - Every `shadcn@` invocation, in every `.md` and `.yml` file of the skill, names the version in `SKILL.md`'s own `allowed-tools` frontmatter rather than `@latest`. `test/unit/agent-skill-commands.test.ts` holds this.
 - `SKILL.md`'s opening note tells the agent to run the CLI through the project's package runner at that version, and `mcp.md`'s setup runs `pnpm dlx shadcn@<version>` rather than a bare `shadcn`. No test holds these.
