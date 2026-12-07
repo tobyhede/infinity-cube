@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-11-26
 Refines: 0064, 0084, 0122, 0142, 0158
-Refined by: 0191
+Refined by: 0191, 0192
 
 Today an author uses one control to show a Resource's content and another to edit it, and both can change the Map. On an entry that stores no size, Opening a Markdown or Mermaid Resource sends a size hint, which grows the Resource and displaces its neighbours (ADR 0142, ADR 0158). Edit on a Closed Markdown or Mermaid Resource commits Open first and leaves the Resource Open after the edit (ADR 0064). Neither gives the author room to write without changing what the Map shows. The interaction below was chosen in a Ladle prototype and settled in `.scratch/plugin-open-and-edit/spec.md`.
 
