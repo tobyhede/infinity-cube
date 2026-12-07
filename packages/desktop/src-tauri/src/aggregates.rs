@@ -8,10 +8,11 @@
 //! `SpaceWindows` is generic over what serves an Aggregate, so its transitions are
 //! tested without starting a process.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::address::AggregateKey;
 use crate::data_source::DataSource;
 use crate::recent::Entry;
 
@@ -381,13 +382,16 @@ impl<S> SpaceWindows<S> {
         self.quitting
     }
 
-    /// Whether `source` is open in a window: served, neither starting nor
-    /// closing.
+    /// The keys of the Data sources open in a window: served, neither
+    /// starting nor closing. One snapshot, so a caller asking about many
+    /// sources reads one state of the windows and hashes each source once.
     #[must_use]
-    pub fn is_open(&self, source: &DataSource) -> bool {
-        self.aggregates.values().any(|aggregate| {
-            &aggregate.source == source && matches!(aggregate.state, State::Open { .. })
-        })
+    pub fn open_keys(&self) -> HashSet<AggregateKey> {
+        self.aggregates
+            .values()
+            .filter(|aggregate| matches!(aggregate.state, State::Open { .. }))
+            .map(|aggregate| aggregate.source.key())
+            .collect()
     }
 
     /// Whether no Aggregate is starting, open or closing.
@@ -459,6 +463,11 @@ mod tests {
         }
     }
 
+    /// Whether `source` is open in one of `space_windows`.
+    fn is_open(space_windows: &SpaceWindows<&'static str>, source: &DataSource) -> bool {
+        space_windows.open_keys().contains(&source.key())
+    }
+
     /// Window state with `directory` open in a window, served by `server`.
     fn open(directory: &str, server: &'static str) -> (SpaceWindows<&'static str>, String) {
         let mut space_windows = SpaceWindows::default();
@@ -524,15 +533,27 @@ mod tests {
         #[test]
         fn it_is_open_and_one_starting_closing_or_never_asked_for_is_not() {
             let (mut space_windows, label) = open("/spaces/rust", "first");
-            assert!(space_windows.is_open(&folder("/spaces/rust")));
-            assert!(!space_windows.is_open(&folder("/spaces/go")));
-            let _starting = space_windows.reserve(&DataSource::folder(Path::new("/spaces/go")));
+            assert!(is_open(&space_windows, &folder("/spaces/rust")));
+            assert!(!is_open(&space_windows, &folder("/spaces/go")));
+            let _starting = space_windows.reserve(&folder("/spaces/go"));
             assert!(
-                !space_windows.is_open(&folder("/spaces/go")),
+                !is_open(&space_windows, &folder("/spaces/go")),
                 "still starting"
             );
             let _close = space_windows.begin_close(&label, false);
-            assert!(!space_windows.is_open(&folder("/spaces/rust")), "closing");
+            assert!(!is_open(&space_windows, &folder("/spaces/rust")), "closing");
+        }
+
+        #[test]
+        fn a_sqlite_file_at_an_open_folder_s_path_is_not_open() {
+            let (space_windows, _label) = open("/spaces/rust", "first");
+            assert!(
+                !is_open(
+                    &space_windows,
+                    &DataSource::SqliteFile(PathBuf::from("/spaces/rust"))
+                ),
+                "a SQLite file is a different Data source from the folder at its path"
+            );
         }
 
         #[test]
