@@ -350,9 +350,10 @@ fn location_here(app: &AppHandle) -> PathBuf {
 /// listing Documents runs off the main thread.
 #[tauri::command(async)]
 pub fn start_window_view(app: AppHandle) -> Value {
+    let open = lock(&app.state::<Aggregates>().space_windows).open_keys();
     let recents = app
         .state::<RecentSpaces>()
-        .page(|source| lock(&app.state::<Aggregates>().space_windows).is_open(source));
+        .page(|source| open.contains(&source.key()));
     json!({
         "recents": recents,
         "newSpace": defaults(&FolderListing, &location_here(&app)).to_page(),
