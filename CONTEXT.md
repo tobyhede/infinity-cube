@@ -233,18 +233,18 @@ A Resource’s drawn position and size on a Map.
 The default Display size of a Resource on a Map and the minimum for either size stored on a Map entry.
 
 **Display size**:
-The size at which a Map draws a Resource outside its editor.
+The size at which a Map draws a Resource.
 
 **Edit size**:
-The size an author chooses for a Resource’s editor on a particular Map.
+Retired by ADR 0192. The size an author chose for a Resource’s editor on a particular Map, stored as `editSize`. Nothing draws or writes it; intake still accepts it.
 _Avoid_: edit mode.
 
 **Visible canvas**:
-The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas. An editor is drawn no larger than the visible canvas, and its Edit size is unchanged.
-_Avoid_: cap or editor cap as its name; "capped at the visible canvas" describes an editor drawn to fit it.
+The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas.
+_Avoid_: cap or editor cap as its name.
 
 **Size hint**:
-The size a plugin suggests for its editor when the Map entry has no Edit size.
+Retired by ADR 0192. The size a plugin suggested for its editor when the Map entry had no Edit size. No plugin suggests one.
 
 **Shape**:
 An Ur Resource's outline in a Map, kept as its Map content: rectangle, pill, ellipse or diamond.
@@ -353,7 +353,13 @@ _Avoid_: edit mode.
 
 **Editor Drawer**:
 The surface over the canvas where one Resource's Editing is drawn. It holds no commands of its own and lasts exactly as long as that Editing.
-_Avoid_: panel, sidebar, sheet, pane, Open, tab.
+_Avoid_: panel, sidebar, sheet, pane, Open, tab, drawer alone.
+
+**Source edit**:
+Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
+
+**Editor outlet**:
+Where a host lets a source-edited view draw its source editor. The application's outlet is the Editor Drawer.
 
 **Continue at**:
 Where the caret and selection land after an Edit completes.

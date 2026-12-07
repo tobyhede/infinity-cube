@@ -5,7 +5,7 @@ Superseded by: 0192
 Date: 2026-11-28
 Related: 0173, 0178
 
-[ADR 0178](0178-opening-keeps-a-resources-size-and-an-in-place-editor-draws-at-an-edit-size-the-map-stores.md) uses the size of rendered content to make room for editing. A Mermaid diagram and its source can have very different dimensions. This decision replaces the rule for choosing the default and clarifies how the canvas draws and resizes an editor.
+[ADR 0178](../0178-opening-keeps-a-resources-size-and-an-in-place-editor-draws-at-an-edit-size-the-map-stores.md) uses the size of rendered content to make room for editing. A Mermaid diagram and its source can have very different dimensions. This decision replaces the rule for choosing the default and clarifies how the canvas draws and resizes an editor.
 
 **The plugin owns its suggestion.** A plugin can tell the canvas that it is showing an editor and supply a width and height for it. The plugin chooses how to obtain them. Holding a Claim alone has no effect on the Resource’s rect. A Space Resource can therefore use its Claim to author a Map and an Image Resource can use its Claim for Replace at their usual sizes.
 
