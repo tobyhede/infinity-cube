@@ -1,6 +1,7 @@
 # A plugin chooses the size it suggests for its editor
 
-Status: accepted
+Status: superseded
+Superseded by: 0192
 Date: 2026-11-28
 Related: 0173, 0178
 

@@ -351,6 +351,10 @@ _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 An authoring interaction in progress: a Title being written, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
+**Editor Drawer**:
+The surface over the canvas where one Resource's Editing is drawn. It holds no commands of its own and lasts exactly as long as that Editing.
+_Avoid_: panel, sidebar, sheet, pane, Open, tab.
+
 **Continue at**:
 Where the caret and selection land after an Edit completes.
 
