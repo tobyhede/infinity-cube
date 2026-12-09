@@ -49,15 +49,15 @@ describe('the MCP conformance session against pnpm cube mcp', () => {
       const run = await serve(session.steps, directory);
       const empty = await serve(session.emptyDirectorySteps, join(dirname(directory), 'empty'));
 
-      if (WRITE_SESSION) {
-        const written = {
-          steps: rewritten(session.steps, run),
-          emptyDirectorySteps: rewritten(session.emptyDirectorySteps, empty),
-        };
-        writeFileSync(SESSION, `${JSON.stringify(written, null, 2)}\n`);
-      }
-      expectRun(run, session.steps);
-      expectRun(empty, session.emptyDirectorySteps);
+      const expected = WRITE_SESSION
+        ? {
+            steps: rewritten(session.steps, run),
+            emptyDirectorySteps: rewritten(session.emptyDirectorySteps, empty),
+          }
+        : session;
+      if (WRITE_SESSION) writeFileSync(SESSION, `${JSON.stringify(expected, null, 2)}\n`);
+      expectRun(run, expected.steps);
+      expectRun(empty, expected.emptyDirectorySteps);
       expect(
         readFileSync(join(dirname(directory), 'outside.txt'), 'utf8'),
         'the file outside the directory',

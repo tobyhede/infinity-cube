@@ -163,7 +163,8 @@ const messageOf = (step: Steps[number], id: number): JsonObject => {
 /**
  * Run `steps` against the server `argv` starts on `directory`, one message
  * at a time, then close its standard input and wait for it to exit and its
- * standard output to end.
+ * standard output to end. A run that fails kills the server and waits for it
+ * to exit before it rejects.
  */
 export const runSession = async (
   argv: readonly [string, ...string[]],
@@ -181,34 +182,47 @@ export const runSession = async (
   lines.on('line', (line) => {
     const id = z.object({ id: z.number() }).safeParse(jsonOrNothing(line));
     const answer = id.success ? waiting.get(id.data.id) : undefined;
-    if (answer === undefined) stray.push(line);
-    else answer(line);
+    if (!id.success || answer === undefined) {
+      stray.push(line);
+      return;
+    }
+    waiting.delete(id.data.id);
+    answer(line);
   });
   const answers: (JsonValue | undefined)[] = [];
-  for (const [index, step] of steps.entries()) {
-    const id = index + 1;
-    const answered =
-      step.notification === true
-        ? undefined
-        : new Promise<string>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error(`No answer to ${step.note}`)), 20_000);
-            waiting.set(id, (line) => {
-              clearTimeout(timer);
-              resolve(line);
+  try {
+    for (const [index, step] of steps.entries()) {
+      const id = index + 1;
+      const answered =
+        step.notification === true
+          ? undefined
+          : new Promise<string>((resolve, reject) => {
+              const timer = setTimeout(
+                () => reject(new Error(`No answer to ${step.note}`)),
+                20_000,
+              );
+              waiting.set(id, (line) => {
+                clearTimeout(timer);
+                resolve(line);
+              });
             });
-          });
-    child.stdin.write(
-      step.line === undefined
-        ? `${JSON.stringify(messageOf(step, id))}\n`
-        : Buffer.from(`${step.line}\n`, 'latin1'),
-    );
-    if (answered === undefined) {
-      answers.push(undefined);
-    } else {
-      const answer = reduced(step.method, await answered);
-      answers.push(answer === undefined ? undefined : placed(answer, directory));
+      child.stdin.write(
+        step.line === undefined
+          ? `${JSON.stringify(messageOf(step, id))}\n`
+          : Buffer.from(`${step.line}\n`, 'latin1'),
+      );
+      if (answered === undefined) {
+        answers.push(undefined);
+      } else {
+        const answer = reduced(step.method, await answered);
+        answers.push(answer === undefined ? undefined : placed(answer, directory));
+      }
     }
+    child.stdin.end();
+    return { answers, stray, exitCode: await closed };
+  } finally {
+    // Nothing is left to kill once a run has ended: `closed` has settled.
+    child.kill('SIGKILL');
+    await closed;
   }
-  child.stdin.end();
-  return { answers, stray, exitCode: await closed };
 };
