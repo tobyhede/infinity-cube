@@ -133,32 +133,32 @@ impl Verb for Importing {
 }
 
 struct Exporting {
+    /// The directory as the operator typed it, which is what the verb names.
+    typed: PathBuf,
+    /// The same directory made absolute, which is where the files go.
     directory: PathBuf,
 }
 
 impl Verb for Exporting {
     async fn run<R: SpaceRepository>(self, repository: &R) -> Said {
         let exported = export_aggregate(repository, &TokioFilesystem, &self.directory).await;
-        export_said(&self.directory, exported)
+        export_said(&self.typed, exported)
     }
 }
 
 /// `import`: zero once the store holds the directory's aggregate, as it did
 /// already or now; one otherwise.
 pub(crate) async fn import(command: &ImportCommand) -> ExitCode {
-    let mode = if command.replace {
-        ImportMode::Replace
-    } else {
-        ImportMode::Initialize
-    };
     let directory = absolute(&command.directory);
+    let mode = command.mode;
     over(command.store, Importing { directory, mode }).await
 }
 
 /// `export`: zero once every file is written, one otherwise.
 pub(crate) async fn export(command: &ExportCommand) -> ExitCode {
-    let directory = absolute(&command.directory);
-    over(command.store, Exporting { directory }).await
+    let typed = command.directory.clone();
+    let directory = absolute(&typed);
+    over(command.store, Exporting { typed, directory }).await
 }
 
 /// Each Space of `aggregate` and its revision, after `verb`.
@@ -184,7 +184,7 @@ fn import_said(directory: &Path, outcome: Result<ImportOutcome, ImportError>) ->
             err: Vec::new(),
             succeeded: true,
         },
-        // Nothing was written, so no line says otherwise: each names what
+        // No aggregate was written, so no line says otherwise: each names what
         // the store holds.
         Ok(ImportOutcome::Unchanged(aggregate)) => Said {
             out: std::iter::once("The repository already holds this aggregate".to_owned())
@@ -207,7 +207,6 @@ fn import_said(directory: &Path, outcome: Result<ImportOutcome, ImportError>) ->
             "The repository changed during replacement, and no Meta Space is stored now. Nothing was written; run the command again."
                 .to_owned(),
         ),
-        Ok(other) => Said::failed(format!("Database import failed: {other:?}")),
         Err(ImportError::Refused(refusals)) => Said::failed(refused(directory, &refusals)),
         Err(error) => Said::failed(format!("Database import failed: {error}")),
     }

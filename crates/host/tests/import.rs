@@ -155,7 +155,6 @@ fn answered(outcome: &ImportOutcome) -> (&'static str, Option<SpaceId>) {
         ImportOutcome::Conflict {
             current_meta_space_id,
         } => ("conflict", *current_meta_space_id),
-        _ => ("unknown", None),
     }
 }
 
@@ -326,14 +325,14 @@ impl SpaceRepository for Racing {
     }
 }
 
-/// The aggregate the other directory holds, as a lifecycle door takes it.
-async fn other_input() -> AggregateInput {
+/// The aggregate `directory` holds, as a lifecycle door takes it.
+async fn input(directory: &Path) -> AggregateInput {
     let store = MemorySpaceRepository::new();
-    import_directory(&store, &TokioFilesystem, other(), &NoIds)
+    import_directory(&store, &TokioFilesystem, directory, &NoIds)
         .await
         .unwrap();
     let AggregateLoad::Loaded(aggregate) = store.load_aggregate().await.unwrap() else {
-        panic!("the other directory is stored")
+        panic!("{} is stored", directory.display())
     };
     AggregateInput {
         meta_space_id: aggregate.meta_space_id,
@@ -355,7 +354,7 @@ mod given_another_writer_during_a_replacing_import {
             .await
             .unwrap();
         let store = Racing {
-            replace_after_read: Some(other_input().await),
+            replace_after_read: Some(input(other()).await),
             ..store
         };
         let raced = import(&store, fixture(), ImportMode::Replace)
@@ -376,7 +375,7 @@ mod given_another_writer_during_a_replacing_import {
     #[tokio::test]
     async fn answers_a_store_initialized_after_replacement_found_it_empty_as_a_conflict() {
         let store = Racing {
-            initialize_during_replace: Some(other_input().await),
+            initialize_during_replace: Some(input(other()).await),
             ..Racing::default()
         };
         let raced = import(&store, fixture(), ImportMode::Replace)
@@ -386,6 +385,27 @@ mod given_another_writer_during_a_replacing_import {
             answered(&raced),
             ("conflict", Some(id(OTHER_META))),
             "not already-initialized, which would ask for the flag just passed"
+        );
+    }
+
+    #[tokio::test]
+    async fn answers_a_store_initialized_with_the_same_aggregate_in_between_as_unchanged() {
+        let store = Racing {
+            initialize_during_replace: Some(input(fixture()).await),
+            ..Racing::default()
+        };
+        let raced = import(&store, fixture(), ImportMode::Replace)
+            .await
+            .unwrap();
+        assert_eq!(
+            answered(&raced),
+            ("unchanged", Some(id(FIXTURE_META))),
+            "the other writer stored what this Import would have"
+        );
+        assert_eq!(
+            stored_meta(&store.inner).await,
+            Some(id(FIXTURE_META)),
+            "the aggregate both writers hold is stored"
         );
     }
 }

@@ -7,6 +7,8 @@
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
+use host::ImportMode;
+
 /// What a command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -69,8 +71,9 @@ pub(crate) struct CheckCommand {
 pub(crate) struct ImportCommand {
     pub(crate) directory: PathBuf,
     pub(crate) store: Store,
-    /// `--dangerous-replace`: replace whatever the store holds (ADR 0094).
-    pub(crate) replace: bool,
+    /// The door the Import takes: `--dangerous-replace` replaces whatever
+    /// the store holds (ADR 0094).
+    pub(crate) mode: ImportMode,
 }
 
 /// `export <dir> --store <sqlite|postgres>`.
@@ -210,12 +213,14 @@ fn migrate(args: &[OsString]) -> Option<Store> {
     }
 }
 
-/// One directory, exactly one `--store <store>`, and, when `replace` is
-/// allowed, at most one `--dangerous-replace`.
-fn database(args: &[OsString], allow_replace: bool) -> Option<(PathBuf, Store, bool)> {
+/// One directory, exactly one `--store <store>`, and each
+/// `--dangerous-replace` that `replace` accepts.
+fn database(
+    args: &[OsString],
+    mut replace: impl FnMut() -> Option<()>,
+) -> Option<(PathBuf, Store)> {
     let mut found: Option<PathBuf> = None;
     let mut store = None;
-    let mut replace = false;
     let mut rest = args.iter();
     while let Some(argument) = rest.next() {
         match argument.to_str() {
@@ -225,12 +230,7 @@ fn database(args: &[OsString], allow_replace: bool) -> Option<(PathBuf, Store, b
                 }
                 store = Some(store_named(rest.next()?)?);
             }
-            Some("--dangerous-replace") => {
-                if !allow_replace || replace {
-                    return None;
-                }
-                replace = true;
-            }
+            Some("--dangerous-replace") => replace()?,
             _ => {
                 if found.is_some() {
                     return None;
@@ -239,20 +239,24 @@ fn database(args: &[OsString], allow_replace: bool) -> Option<(PathBuf, Store, b
             }
         }
     }
-    Some((found?, store?, replace))
+    Some((found?, store?))
 }
 
+/// At most one `--dangerous-replace` beside the directory and the store.
 fn import(args: &[OsString]) -> Option<ImportCommand> {
-    let (directory, store, replace) = database(args, true)?;
+    let mut mode = ImportMode::Initialize;
+    let (directory, store) = database(args, || {
+        (mode == ImportMode::Initialize).then(|| mode = ImportMode::Replace)
+    })?;
     Some(ImportCommand {
         directory,
         store,
-        replace,
+        mode,
     })
 }
 
 fn export(args: &[OsString]) -> Option<ExportCommand> {
-    let (directory, store, _) = database(args, false)?;
+    let (directory, store) = database(args, || None)?;
     Some(ExportCommand { directory, store })
 }
 
@@ -567,7 +571,7 @@ mod tests {
                 Some(Command::Import(ImportCommand {
                     directory: PathBuf::from("space"),
                     store: Store::Sqlite,
-                    replace: false,
+                    mode: ImportMode::Initialize,
                 })),
                 "sqlite"
             );
@@ -582,7 +586,7 @@ mod tests {
                 Some(Command::Import(ImportCommand {
                     directory: PathBuf::from("space"),
                     store: Store::Postgres,
-                    replace: true,
+                    mode: ImportMode::Replace,
                 })),
                 "every option in any order"
             );

@@ -95,12 +95,10 @@ pub(crate) async fn import_files<R: SpaceRepository, I: IdSource>(
     ids: &I,
 ) -> Result<(), ImportError> {
     let input = admitted(repository, files, ids).await?;
-    match repository.initialize_aggregate(input).await? {
-        InitializeResult::Initialized(_) => {}
-        InitializeResult::AggregateRefused(refusals) => return Err(ImportError::Refused(refusals)),
-        _ => return Err(ImportError::NotFresh),
+    match initialize(repository, input).await? {
+        ImportOutcome::Imported(_) => Ok(()),
+        _ => Err(ImportError::NotFresh),
     }
-    Ok(())
 }
 
 /// Read `files` through intake and store each asset they carry, answering
@@ -152,12 +150,15 @@ pub enum ImportMode {
 
 /// What a database Import answered, each outcome one the operator acts on
 /// differently (`AggregateImportResult` in `src/import/import-aggregate.ts`).
+///
+/// The directory's assets are stored before either door runs (ST-49), so an
+/// outcome that writes no aggregate leaves them stored, unreferenced unless
+/// the aggregate the store holds refers to them (ADR 0106).
 #[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
 pub enum ImportOutcome {
     /// The store now holds the directory's aggregate.
     Imported(LoadedAggregate),
-    /// The store already held exactly this aggregate; nothing was written.
+    /// The store already held exactly this aggregate; no aggregate was written.
     Unchanged(LoadedAggregate),
     /// The store holds another aggregate, which is kept: replacing it takes
     /// [`ImportMode::Replace`].
@@ -166,7 +167,7 @@ pub enum ImportOutcome {
         current_meta_space_id: SpaceId,
     },
     /// Another writer changed the store between the Meta identity's read and
-    /// the replacement; nothing was written.
+    /// the replacement; no aggregate was written.
     Conflict {
         /// The Meta Space stored now, `None` for none.
         current_meta_space_id: Option<SpaceId>,
@@ -182,9 +183,12 @@ pub enum ImportOutcome {
 /// its `aggregate.json`. The assets are stored first. To replace, the Meta
 /// identity just read is what authorizes the replacement: an identity that
 /// moved in between is a conflict, and so is a store that was empty when the
-/// replacement found it and was initialized before this could. There is no
-/// merge: the directory becomes the whole of what is stored, or nothing is
-/// written.
+/// replacement found it and was initialized with another aggregate before
+/// this could; one initialized with this same aggregate in between is
+/// unchanged. There is no merge: the directory becomes the whole aggregate
+/// stored, or no aggregate is written, and the assets it carried stay stored
+/// either way, unreferenced unless the aggregate the store holds refers to
+/// them (ADR 0106).
 ///
 /// # Errors
 ///
