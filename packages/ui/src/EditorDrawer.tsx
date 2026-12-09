@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Layout, LayoutChangedMeta, PanelImperativeHandle } from 'react-resizable-panels';
 import { Button } from './Button';
 import {
   Drawer,
@@ -8,7 +7,12 @@ import {
   DrawerHeader,
   DrawerViewport,
 } from './components/drawer';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from './components/resizable';
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  type PanelImperativeHandle,
+} from './components/resizable';
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
   inOrder,
@@ -110,8 +114,8 @@ export function EditorDrawer({
 
   const move = () => setSide(movedFrom(store, side));
 
-  const remember = (_: Layout, { isUserInteraction }: LayoutChangedMeta): void =>
-    rememberWidth(store, isUserInteraction, panel.current?.getSize().inPixels);
+  const remember = (byPerson: boolean): void =>
+    rememberWidth(store, byPerson, panel.current?.getSize().inPixels);
 
   const clear = (
     <ResizablePanel key="clear" id="clear" minSize={sizes.clearMin} maxSize={sizes.clearMax} />
@@ -163,7 +167,7 @@ export function EditorDrawer({
   return (
     <Drawer open={open} modal={false} disablePointerDismissal swipeDirection={side}>
       <DrawerViewport container={container} style={{ top, right, bottom, left }}>
-        <ResizablePanelGroup orientation="horizontal" onLayoutChanged={remember}>
+        <ResizablePanelGroup orientation="horizontal" onResized={remember}>
           {inOrder(side, clear, handle, editor)}
         </ResizablePanelGroup>
       </DrawerViewport>

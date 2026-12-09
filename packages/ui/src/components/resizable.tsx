@@ -8,18 +8,29 @@ import { cn } from '#lib/utils';
  * the registry item's install step asks for a package named `cn` (issue #714).
  * Only `EditorDrawer` composes it, so `@project/ui` exports none of it.
  *
- * It differs from that source in one way: the handle's grip is a child the
+ * It differs from that source in two ways. The group reports a finished
+ * resize as `onResized`, saying whether the person made it, so the library's
+ * name for that event stays in this module, the only one that imports the
+ * library. And the handle's grip is a child the
  * caller styles, drawn when `withHandle` is set, with the chrome's border
  * colour until the handle is hovered, focused or dragged. Hover is read from
  * the library's `data-separator` state, since its hit area is wider than the
  * handle's own pixel.
  */
 
-function ResizablePanelGroup({ className, ...props }: ResizablePrimitive.GroupProps) {
+function ResizablePanelGroup({
+  className,
+  onResized,
+  ...props
+}: Omit<ResizablePrimitive.GroupProps, 'onLayoutChanged'> & {
+  /** After a resize settles; `byPerson` is false for one the group made itself. */
+  readonly onResized?: (byPerson: boolean) => void;
+}) {
   return (
     <ResizablePrimitive.Group
       data-slot="resizable-panel-group"
       className={cn('flex h-full w-full aria-[orientation=vertical]:flex-col', className)}
+      onLayoutChanged={(_, { isUserInteraction }) => onResized?.(isUserInteraction)}
       {...props}
     />
   );
@@ -53,4 +64,5 @@ function ResizableHandle({
   );
 }
 
+export type { PanelImperativeHandle } from 'react-resizable-panels';
 export { ResizableHandle, ResizablePanel, ResizablePanelGroup };

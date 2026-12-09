@@ -52,7 +52,7 @@ const memory = (
 function Over({
   storage = null,
   open = true,
-  inset,
+  inset = {},
   children = <textarea aria-label="Source" />,
 }: {
   readonly storage?: EditorDrawerProps['storage'];
@@ -78,7 +78,7 @@ function Over({
         commands={<button type="button">Save</button>}
         container={container}
         storage={storage}
-        {...(inset === undefined ? {} : { inset })}
+        inset={inset}
       >
         {children}
       </EditorDrawer>

@@ -84,6 +84,15 @@ const BLUE = '#1f77b4';
 const GREEN = '#2ca02c';
 const PURPLE = '#9467bd';
 
+type FrameStyle = CSSProperties & { readonly '--markdown-source-focus-outline': string };
+/** A tab's border colour, read by its classes as `--tab-mark`. */
+type TabStyle = CSSProperties & { readonly '--tab-mark': string };
+/** A Graph's colour, read by the canvas's classes as `--graph`. */
+type GraphStyle = CSSProperties & { readonly '--graph': string };
+
+const tabMarkIn = (color: string): TabStyle => ({ '--tab-mark': graphPaint(color) });
+const graphIn = (color: string): GraphStyle => ({ '--graph': graphPaint(color) });
+
 /**
  * The editor's frame in the colour of the edited Resource's Graph, in place of
  * the focus ring's own: the frame then says which Resource the caret is in.
@@ -91,8 +100,8 @@ const PURPLE = '#9467bd';
  * Resource is on it, or else the first Graph of the Map that it is on, and the
  * focus ring's own colour where it is on none.
  */
-const frameIn = (color: string): CSSProperties => ({
-  ['--markdown-source-focus-outline' as string]: `2px solid ${graphPaint(color)}`,
+const frameIn = (color: string): FrameStyle => ({
+  '--markdown-source-focus-outline': `2px solid ${graphPaint(color)}`,
 });
 
 /** The canvas left showing between the Command Dock and the drawer. */
@@ -203,7 +212,7 @@ const SEVERAL_EDITS: readonly SceneEdit[] = [
 ];
 
 /** A draft of the Reading list that differs from what is stored, to show a changed tab. */
-const CHANGED: Readonly<Record<string, string>> = {
+const CHANGED = {
   'Reading list':
     '# Reading list\n\n- A Pattern Language\n- The Design of Everyday Things\n- How Buildings Learn\n',
 };
@@ -292,7 +301,10 @@ function EditsDrawer({
       render={({ children }) => <>{children}</>}
       value={edits.selected}
       onValueChange={(value) => {
-        if (typeof value === 'string') edits.select(value);
+        // Parsed against the open edits rather than trusted: each tab's value
+        // is the name of the edit it draws.
+        const edit = edits.open.find((each) => each.name === value);
+        if (edit !== undefined) edits.select(edit.name);
       }}
     >
       <EditorDrawer
@@ -311,7 +323,7 @@ function EditsDrawer({
               <div
                 key={edit.name}
                 className="relative flex min-w-0 items-center border-2 border-b-0 border-border bg-muted/60 after:absolute after:inset-x-0 after:-bottom-0.5 after:z-10 after:hidden after:h-0.5 after:bg-card has-[[data-active]]:border-(--tab-mark) has-[[data-active]]:bg-card has-[[data-active]]:after:block"
-                style={{ ['--tab-mark' as string]: graphPaint(edit.color) }}
+                style={tabMarkIn(edit.color)}
               >
                 <TabsTrigger
                   value={edit.name}
@@ -644,7 +656,7 @@ export const CameraClearance: Story = () => (
         <Specimen name="Reading list" className="top-52 left-24" onPress={onPress} />
         <div
           className="absolute top-40 right-[calc(min(520px,100%-64px)+24px)] flex flex-col items-end gap-1"
-          style={{ ['--graph' as string]: graphPaint(BLUE) }}
+          style={graphIn(BLUE)}
         >
           <Toolbar
             aria-label="Field notes commands"

@@ -1193,8 +1193,11 @@ const RETIRED_MAP_NAME = new RegExp(
  */
 const RETIRED_MAP_BARE = new RegExp(`\\b${RETIRED_MAP}\\b`);
 
-/** The one foreign spelling the exemption below forgives: Lucide's grid glyph. */
-const FOREIGN_MAP_SPELLINGS = new RegExp(`${RETIRED_MAP}Grid`);
+/**
+ * The foreign spellings the exemption below forgives: Lucide's grid glyph, and
+ * the event `react-resizable-panels` raises when a resize settles.
+ */
+const FOREIGN_MAP_SPELLINGS = new RegExp(`${RETIRED_MAP}Grid|on${RETIRED_MAP}Changed`);
 
 /**
  * An exempted file read with that spelling masked out. Masking rather
@@ -1274,16 +1277,20 @@ const withoutQualifiedSpellings = (source: string): string =>
   );
 
 /**
- * The file where the retired spelling is a **foreign** identifier rather than a
- * domain one — Lucide's glyph. A file exemption rather than a shape one
- * precisely because there is no shape to read: it is spelled exactly as the
- * entity was.
+ * The files where the retired spelling is a **foreign** identifier rather than
+ * a domain one — Lucide's glyph, and the resize event of the panels library. A
+ * file exemption rather than a shape one precisely because there is no shape to
+ * read: each is spelled exactly as the entity was.
  *
- * It is scoped to the module that owns the dependency — `icons.tsx` is the only
- * module allowed to import Lucide at all — so a foreign name cannot spread
+ * Each is scoped to the module that owns its dependency — `icons.tsx` is the
+ * only module allowed to import Lucide, and `components/resizable.tsx` the only
+ * one that imports the panels library — so a foreign name cannot spread
  * behind it.
  */
-const FOREIGN_MAP_FILES: readonly string[] = ['packages/ui/src/icons.tsx'];
+const FOREIGN_MAP_FILES: readonly string[] = [
+  'packages/ui/src/icons.tsx',
+  'packages/ui/src/components/resizable.tsx',
+];
 
 describe('a Map is named once (ADR 0085, ADR 0101)', () => {
   const scanned = scannableFiles();

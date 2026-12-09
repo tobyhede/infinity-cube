@@ -116,7 +116,7 @@ export const watchNarrow = (
   { left = 0, right = 0 }: EditorDrawerInset,
   onChange: (narrow: boolean) => void,
 ): (() => void) | undefined => {
-  if (!open || container === null || typeof ResizeObserver === 'undefined') return undefined;
+  if (!open || container === null || !('ResizeObserver' in globalThis)) return undefined;
   const measure = (): void => onChange(container.clientWidth - left - right < NARROW);
   measure();
   const observer = new ResizeObserver(measure);
