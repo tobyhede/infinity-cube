@@ -4,6 +4,7 @@ Status: accepted
 Date: 2026-12-07
 Supersedes: 0182
 Refines: 0064, 0142, 0178
+Refined by: 0193
 Related: 0028, 0042, 0048, 0063, 0082, 0112, 0126, 0191
 
 ADR 0178 made room to edit Markdown and Mermaid source in place: while the edit's Claim is held, the canvas draws the Resource at an Edit size the Map stores, displaces its neighbours, caps the editor at the visible canvas and pans to keep it in view. ADR 0182 had each plugin measure its hidden editor to suggest the first Edit size. The result still asks an author to write a document inside its Resource, and every edit rearranges the Map around it. Choosing another Map during an edit also unmounts the Resource's drawing, which releases its Claim and silently drops the draft.
