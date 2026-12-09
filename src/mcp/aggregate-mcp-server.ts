@@ -42,7 +42,8 @@ type RefusalKind =
   | 'asset-held'
   | 'failed';
 
-class PathRefusal extends Error {
+/** A tool's refusal: its kind, its sentence, and the path it is about when there is one. */
+class ToolRefusal extends Error {
   readonly kind: RefusalKind;
   /** The path the refusal is about, when it is about one. */
   readonly path: string | undefined;
@@ -55,7 +56,7 @@ class PathRefusal extends Error {
 }
 
 /** A refusal's answer: its text, and its kind and path as structured content. */
-const refused = (refusal: PathRefusal): CallToolResult => ({
+const refused = (refusal: ToolRefusal): CallToolResult => ({
   ...answer(refusal.message, true),
   structuredContent: {
     refusal:
@@ -84,7 +85,7 @@ const lineFeedTextBytes = (given: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuff
   try {
     text = STRICT_UTF8.decode(given);
   } catch {
-    throw new PathRefusal(
+    throw new ToolRefusal(
       'not-utf8',
       'Markdown and Mermaid source are UTF-8 text, and these bytes are not.',
     );
@@ -99,7 +100,7 @@ const lineFeedTextBytes = (given: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuff
  */
 const lexicallyInside = (root: string, path: string): string => {
   if (isAbsolute(path)) {
-    throw new PathRefusal(
+    throw new ToolRefusal(
       'absolute',
       `${path} is absolute; name a path inside the directory.`,
       path,
@@ -108,10 +109,10 @@ const lexicallyInside = (root: string, path: string): string => {
   const target = resolve(root, path);
   const inside = relative(root, target);
   if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`)) {
-    throw new PathRefusal('outside', `${path} is not a file inside the directory.`, path);
+    throw new ToolRefusal('outside', `${path} is not a file inside the directory.`, path);
   }
   if (inside.split(sep).some((segment) => segment.startsWith('.'))) {
-    throw new PathRefusal(
+    throw new ToolRefusal(
       'dot-entry',
       `${path} names a dot-entry, which this server does not touch.`,
       path,
@@ -127,7 +128,7 @@ const fileInside = async (root: string, path: string): Promise<string> => {
     root,
     [relative(root, target)],
     () =>
-      new PathRefusal(
+      new ToolRefusal(
         'symbolic-link',
         `${path} passes through a symbolic link, which this server does not follow.`,
         path,
@@ -161,7 +162,7 @@ const attempt = async (
     return await work();
   } catch (error) {
     return refused(
-      error instanceof PathRefusal ? error : new PathRefusal('failed', describeError(error), path),
+      error instanceof ToolRefusal ? error : new ToolRefusal('failed', describeError(error), path),
     );
   }
 };
@@ -207,7 +208,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
         try {
           return answer(STRICT_UTF8.decode(bytes));
         } catch {
-          throw new PathRefusal(
+          throw new ToolRefusal(
             'not-utf8',
             `${file} is not UTF-8 text; read it with encoding base64.`,
             file,
@@ -262,7 +263,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
         // Bytes carry no media type of their own, so they name the extension
         // that gives them one rather than being taken for Markdown.
         if (carried === 'base64' && named === undefined) {
-          throw new PathRefusal(
+          throw new ToolRefusal(
             'extension-missing',
             'Name the extension of bytes carried as base64, such as png for a PNG image.',
           );
@@ -278,7 +279,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
           mediaTypeForExtension(extension),
         );
         if (admission.kind === 'refused') {
-          throw new PathRefusal(
+          throw new ToolRefusal(
             'too-large',
             `An asset is at most ${MAX_ASSET_BYTES / (1024 * 1024)} MiB, and these bytes are more.`,
           );
@@ -300,7 +301,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
             (other) => other !== name && assetFileHash(other) === hash,
           );
           if (held !== undefined) {
-            throw new PathRefusal(
+            throw new ToolRefusal(
               'asset-held',
               `${ASSETS_DIRECTORY_NAME}/${held} already holds these bytes; name them as /assets/${hash}, or delete ${ASSETS_DIRECTORY_NAME}/${held} first.`,
               `${ASSETS_DIRECTORY_NAME}/${held}`,
@@ -323,7 +324,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       attempt(file, async () => {
         const target = await fileInside(directory, file);
         if (!(await lstat(target)).isFile()) {
-          throw new PathRefusal('not-a-file', `${file} is not a file.`, file);
+          throw new ToolRefusal('not-a-file', `${file} is not a file.`, file);
         }
         await rm(target);
         return answer(`Deleted ${file}.`);
