@@ -111,7 +111,11 @@ function useDockInset(container: HTMLElement | null, selector: string): EditorDr
     if (container === null) return;
     const measure = () => {
       const dock = container.querySelector<HTMLElement>(selector);
-      if (dock === null) return;
+      // No Dock, no band: the drawer is not kept clear of one that has gone.
+      if (dock === null) {
+        setInset((previous) => (Object.keys(previous).length === 0 ? previous : {}));
+        return;
+      }
       const [over, drawn] = [container.getBoundingClientRect(), dock.getBoundingClientRect()];
       const band = (size: number) => Math.max(0, Math.round(size) + DOCK_GAP);
       const next: EditorDrawerInset = (() => {
@@ -287,6 +291,10 @@ function EditsDrawer({
   /** Whether the selected edit's last Save was refused, which the drawer shows above Save. */
   readonly refused?: boolean;
 }) {
+  // The region keeps the last selected edit's name while it slides out, rather
+  // than being named after no edit once the last one ends.
+  const [named, setNamed] = useState(edits.selected);
+  if (edits.selected !== '' && edits.selected !== named) setNamed(edits.selected);
   return (
     <Tabs
       // No element of its own: the drawer's portal keeps its place in the canvas's tab order.
@@ -303,7 +311,7 @@ function EditsDrawer({
         open={edits.open.length > 0}
         container={container}
         inset={inset}
-        label={`Editing ${edits.selected}`}
+        label={`Editing ${named}`}
         className="z-18"
         heading={
           <TabsList
@@ -375,7 +383,7 @@ function EditsDrawer({
               onValueChange={(value) => edits.write(edit.name, value)}
               onSave={edits.save}
             />
-            {refused && <SaveRefused />}
+            {refused && edit.name === edits.selected && <SaveRefused name={edit.name} />}
           </TabsContent>
         ))}
       </EditorDrawer>
@@ -490,13 +498,13 @@ function Scene({
  * A refused Save, shown in the drawer beside the command it answers, with the
  * draft and caret kept (ADR 0192). Proposed for #717.
  */
-const SaveRefused = () => (
+const SaveRefused = ({ name }: { readonly name: string }) => (
   <Alert variant="destructive" className="mx-3 mb-3 w-auto shrink-0">
     <AlertIcon />
     <AlertTitle>Save refused</AlertTitle>
     <AlertDescription>
-      Field notes changed elsewhere while you edited. Your draft is kept: copy what you need, then
-      close this edit and edit again.
+      {name} changed elsewhere while you edited. Your draft is kept: copy what you need, then close
+      this edit and edit again.
     </AlertDescription>
   </Alert>
 );
