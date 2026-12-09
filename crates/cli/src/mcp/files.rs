@@ -158,6 +158,16 @@ fn is_one_name(segment: &str) -> bool {
     )
 }
 
+/// Whether two segments name the same entry of a directory above `root`. On
+/// Windows Node's `path.relative` compares them without regard to case.
+fn same_name(one: &str, other: &str) -> bool {
+    if cfg!(windows) {
+        one.to_lowercase() == other.to_lowercase()
+    } else {
+        one == other
+    }
+}
+
 /// The file `path` names inside `root`, and its `/`-separated path relative
 /// to `root`, refusing an absolute path, one that leaves `root`, one naming a
 /// dot-entry, which Import does not read, and the directory itself. `..` is
@@ -197,9 +207,13 @@ fn lexically_inside(root: &Path, path: &str) -> Result<(PathBuf, String), Refusa
             }
         }
     }
-    let inside = resolved
-        .strip_prefix(base.as_slice())
-        .filter(|inside| !inside.is_empty());
+    let inside = resolved.get(base.len()..).filter(|inside| {
+        !inside.is_empty()
+            && resolved
+                .iter()
+                .zip(&base)
+                .all(|(one, other)| same_name(one, other))
+    });
     let Some(inside) = inside else {
         return Err(Refusal::about(
             RefusalKind::Outside,
@@ -226,28 +240,27 @@ fn lexically_inside(root: &Path, path: &str) -> Result<(PathBuf, String), Refusa
 /// A link another process swaps in after this check is out of scope (ST-57).
 fn file_inside(root: &Path, path: &str) -> Result<PathBuf, Refusal> {
     let (target, relative) = lexically_inside(root, path)?;
-    let mut reached = vec![root.to_path_buf()];
+    let mut reached = root.to_path_buf();
+    not_a_link(path, &reached)?;
     for segment in relative.split('/') {
-        let next = reached.last().unwrap_or(&target).join(segment);
-        reached.push(next);
-    }
-    for each in &reached {
-        match std::fs::symlink_metadata(each) {
-            Ok(metadata) if metadata.file_type().is_symlink() => {
-                return Err(Refusal::about(
-                    RefusalKind::SymbolicLink,
-                    path,
-                    format!(
-                        "{path} passes through a symbolic link, which this server does not follow."
-                    ),
-                ));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(Refusal::failed(path, each, &error)),
-        }
+        reached.push(segment);
+        not_a_link(path, &reached)?;
     }
     Ok(target)
+}
+
+/// Refuse `path` when `reached`, on the way to it, is a symbolic link.
+fn not_a_link(path: &str, reached: &Path) -> Result<(), Refusal> {
+    match std::fs::symlink_metadata(reached) {
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(Refusal::about(
+            RefusalKind::SymbolicLink,
+            path,
+            format!("{path} passes through a symbolic link, which this server does not follow."),
+        )),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Refusal::failed(path, reached, &error)),
+    }
 }
 
 /// Every file under `directory` by `/`-separated path relative to `root`,
@@ -333,13 +346,14 @@ fn base64_digit(byte: u8) -> Option<u8> {
 }
 
 /// Text carried as base64, decoded as Node's `Buffer.from(text, 'base64')`
-/// decodes it: either alphabet, any other character skipped, the first `=`
-/// ending it, and a last lone digit dropped.
+/// decodes it: each UTF-16 code unit read by its low byte, either alphabet,
+/// any other byte skipped, the first `=` ending it, and a last lone digit
+/// dropped.
 fn decode_base64(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let mut bits: u32 = 0;
     let mut count = 0u8;
-    for byte in text.bytes() {
+    for byte in text.encode_utf16().map(|unit| unit.to_le_bytes()[0]) {
         if byte == b'=' {
             break;
         }
@@ -450,24 +464,34 @@ pub(super) async fn write_asset(
     std::fs::create_dir_all(assets).map_err(|error| Refusal::failed(&file, assets, &error))?;
     // One hash names one file: a file of another extension, or of none,
     // holding these bytes is the asset already, and Import refuses a second.
+    // A directory of such a name is none, as Import reads none there. Of
+    // several, the first in the order `list_files` sorts by is named.
     let entries =
         std::fs::read_dir(assets).map_err(|error| Refusal::failed(&file, assets, &error))?;
+    let mut holders = Vec::new();
     for entry in entries {
-        let other = entry
-            .map_err(|error| Refusal::failed(&file, assets, &error))?
-            .file_name()
-            .to_string_lossy()
-            .into_owned();
-        if other != name && asset_file_hash(&other) == Some(hash.as_str()) {
-            let held = format!("{ASSETS_DIRECTORY_NAME}/{other}");
-            return Err(Refusal::about(
-                RefusalKind::AssetHeld,
-                &held,
-                format!(
-                    "{held} already holds these bytes; name them as /assets/{hash}, or delete {held} first."
-                ),
-            ));
+        let entry = entry.map_err(|error| Refusal::failed(&file, assets, &error))?;
+        let other = entry.file_name().to_string_lossy().into_owned();
+        if other == name || asset_file_hash(&other) != Some(hash.as_str()) {
+            continue;
         }
+        let file_type = entry
+            .file_type()
+            .map_err(|error| Refusal::failed(&file, &entry.path(), &error))?;
+        if file_type.is_file() || file_type.is_symlink() {
+            holders.push(other);
+        }
+    }
+    holders.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    if let Some(other) = holders.first() {
+        let held = format!("{ASSETS_DIRECTORY_NAME}/{other}");
+        return Err(Refusal::about(
+            RefusalKind::AssetHeld,
+            &held,
+            format!(
+                "{held} already holds these bytes; name them as /assets/{hash}, or delete {held} first."
+            ),
+        ));
     }
     replace_file(&TokioFilesystem, &target, &bytes)
         .await
@@ -640,6 +664,30 @@ mod tests {
             }
         }
 
+        #[cfg(windows)]
+        #[test]
+        fn reads_the_directory_s_own_name_in_any_case_as_node_does() {
+            let root = tempfile::tempdir().unwrap();
+            let space = root.path().join("space");
+            std::fs::create_dir(&space).unwrap();
+
+            for (path, inside) in [
+                ("../space/note.md", Some("note.md")),
+                ("../Space/note.md", Some("note.md")),
+                ("../SPACE/notes/../note.md", Some("note.md")),
+                ("../spaces/note.md", None),
+                ("../SPACE", None),
+            ] {
+                assert_eq!(
+                    lexically_inside(&space, path)
+                        .map(|(_, relative)| relative)
+                        .map_err(|refusal| refusal.kind),
+                    inside.map(str::to_owned).ok_or(RefusalKind::Outside),
+                    "{path}"
+                );
+            }
+        }
+
         #[cfg(unix)]
         #[test]
         fn refuses_one_through_a_symbolic_link_touching_nothing() {
@@ -788,6 +836,33 @@ mod tests {
         }
 
         #[test]
+        fn reads_a_character_past_latin_1_by_the_low_byte_of_each_utf_16_code_unit_as_node_does() {
+            for (text, bytes, what) in [
+                ("QU\u{E9}JD", &b"ABC"[..], "a Latin-1 character skipped"),
+                ("Y\u{151}==", b"a", "U+0151 read as Q"),
+                (
+                    "\u{151}\u{155}\u{14A}\u{144}",
+                    b"ABC",
+                    "four characters read as QUJD",
+                ),
+                ("QU\u{100}JD", b"ABC", "a low byte that is no digit skipped"),
+                ("QQ\u{13D}QUJD", b"A", "a low byte that is = ending it"),
+                (
+                    "QU\u{1F04A}D",
+                    b"ABC",
+                    "a surrogate pair read as two code units, < skipped and J kept",
+                ),
+                (
+                    "QU\u{1F600}JD",
+                    b"A",
+                    "a surrogate pair whose first low byte is = ending it",
+                ),
+            ] {
+                assert_eq!(decode_base64(text), bytes, "{what}");
+            }
+        }
+
+        #[test]
         fn refuses_an_asset_over_the_cap_writing_nothing() {
             let root = tempfile::tempdir().unwrap();
             let too_large = encode_base64(&vec![0; MAX_ASSET_BYTES + 1], Base64::Standard);
@@ -801,6 +876,81 @@ mod tests {
 
             assert_eq!(kind_of(answered), Some(RefusalKind::TooLarge));
             assert!(!root.path().join("assets").exists(), "nothing written");
+        }
+    }
+
+    mod given_an_asset_another_name_holds {
+        use super::*;
+
+        const TEXT: &str = "Plain.\n";
+
+        #[test]
+        fn writes_it_beside_a_directory_named_by_its_hash_which_holds_no_bytes() {
+            let root = tempfile::tempdir().unwrap();
+            let hash = asset_hash_of(TEXT.as_bytes());
+            let assets = root.path().join("assets");
+            std::fs::create_dir_all(assets.join(format!("{hash}.txt"))).unwrap();
+
+            let answered = finished(write_asset(root.path(), TEXT, Encoding::Utf8, None));
+
+            assert_eq!(
+                answered.map(|answer| answer.text),
+                Ok(format!(
+                    "Wrote assets/{hash}.md. Name it as /assets/{hash}."
+                )),
+                "a directory is no file holding the bytes"
+            );
+            assert_eq!(
+                std::fs::read(assets.join(format!("{hash}.md"))).unwrap(),
+                TEXT.as_bytes(),
+                "the asset's file"
+            );
+        }
+
+        #[test]
+        fn names_the_first_of_several_holders_in_sorted_order() {
+            let root = tempfile::tempdir().unwrap();
+            let hash = asset_hash_of(TEXT.as_bytes());
+            let assets = root.path().join("assets");
+            std::fs::create_dir(&assets).unwrap();
+            for extension in ["zzz", "txt", "png", "mmm", "csv", "bin", "b", "aaa"] {
+                std::fs::write(assets.join(format!("{hash}.{extension}")), TEXT).unwrap();
+            }
+
+            let refusal =
+                finished(write_asset(root.path(), TEXT, Encoding::Utf8, None)).unwrap_err();
+
+            assert_eq!(refusal.kind, RefusalKind::AssetHeld, "{}", refusal.message);
+            assert_eq!(
+                refusal.path,
+                Some(format!("assets/{hash}.aaa")),
+                "the holder a sorted listing names first"
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    mod given_a_directory_holding_only_a_name_that_is_not_utf_8 {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        use super::*;
+
+        #[test]
+        fn checks_it_as_refused_not_as_empty() {
+            let root = tempfile::tempdir().unwrap();
+            std::fs::write(root.path().join(OsStr::from_bytes(b"note-\xFF.md")), "x").unwrap();
+
+            let answer = finished(check(root.path()));
+
+            assert_eq!(
+                answer
+                    .structured
+                    .map(|structured| structured["outcome"].clone()),
+                Some(json!("refused")),
+                "an entry that is no dot-entry is content: {}",
+                answer.text
+            );
         }
     }
 }

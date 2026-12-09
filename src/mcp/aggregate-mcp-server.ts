@@ -297,9 +297,13 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
           await mkdir(dirname(target), { recursive: true });
           // One hash names one file: a file of another extension, or of none,
           // holding these bytes is the asset already, and Import refuses a second.
-          const held = (await readdir(dirname(target))).find(
-            (other) => other !== name && assetFileHash(other) === hash,
-          );
+          // A directory of such a name is none, as Import reads none there. Of
+          // several, the first in the order list_files sorts by is named.
+          const [held] = (await readdir(dirname(target), { withFileTypes: true }))
+            .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+            .map((entry) => entry.name)
+            .filter((other) => other !== name && assetFileHash(other) === hash)
+            .sort();
           if (held !== undefined) {
             throw new ToolRefusal(
               'asset-held',

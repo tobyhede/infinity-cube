@@ -395,6 +395,23 @@ describe('the Aggregate directory MCP server', () => {
     expect((await readdir(assets)).sort()).toEqual([...before, hash].sort());
   });
 
+  it('writes an asset beside a directory named by its hash, which holds no bytes', async () => {
+    const directory = await writeAggregate();
+    const client = await connect(directory);
+    const hash = textAssetRef('Plain.\n').slice('/assets/'.length);
+    await mkdir(join(directory, 'assets', `${hash}.txt`));
+
+    const written = await callTool(client, 'write_asset', { content: 'Plain.\n' });
+
+    expect(written).toEqual({
+      text: `Wrote assets/${hash}.md. Name it as /assets/${hash}.`,
+      isError: false,
+    });
+    await expect(readFile(join(directory, 'assets', `${hash}.md`), 'utf8')).resolves.toBe(
+      'Plain.\n',
+    );
+  });
+
   it('checks an empty directory by saying what to write, naming no command', async () => {
     const directory = await makeTemporaryDirectory();
     const client = await connect(directory);

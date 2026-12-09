@@ -1048,6 +1048,100 @@
         "isError": false,
         "text": "Marked.\n"
       }
+    },
+    {
+      "note": "write a file carried as base64 that holds a character past Latin-1, read by its code unit's low byte",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "low-byte.bin",
+          "content": "Yő==",
+          "encoding": "base64"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote low-byte.bin."
+      }
+    },
+    {
+      "note": "read back the byte that character and the digit before it carry",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "low-byte.bin"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a"
+      }
+    },
+    {
+      "note": "write a file named zzz by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.zzz",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.zzz."
+      }
+    },
+    {
+      "note": "write a file named bbb by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.bbb",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.bbb."
+      }
+    },
+    {
+      "note": "write a file named aaa by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa."
+      }
+    },
+    {
+      "note": "write that text as Markdown, which several files hold, naming the first in sorted order",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "asset-held",
+            "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa"
+          }
+        }
+      }
     }
   ],
   "emptyDirectorySteps": [
