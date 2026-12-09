@@ -118,11 +118,8 @@ export function EditorDrawer({
 
   const move = () => setSide(movedFrom(store, side));
 
-  const remember = (byPerson: boolean): void => {
-    const pixels = panel.current?.getSize().inPixels;
-    rememberWidth(store, byPerson, pixels);
-    if (byPerson && pixels !== undefined) setWidth(Math.round(pixels));
-  };
+  const remember = (byPerson: boolean): void =>
+    setWidth(rememberWidth(store, byPerson, panel.current?.getSize().inPixels, width));
 
   const clear = (
     <ResizablePanel key="clear" id="clear" minSize={sizes.clearMin} maxSize={sizes.clearMax} />

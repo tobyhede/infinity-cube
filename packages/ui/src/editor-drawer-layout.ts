@@ -94,15 +94,20 @@ export const moveLabel = (side: EditorDrawerSide): string =>
   side === 'right' ? 'Dock editor on the left' : 'Dock editor on the right';
 
 /**
- * Remember a width the author dragged to. A layout the panels settled on
+ * Remember a width the author dragged to, and answer the width the drawer next
+ * opens at: that one, rounded, or `current`. A layout the panels settled on
  * themselves, or one not yet measured, is not a choice and is not remembered.
  */
 export const rememberWidth = (
   storage: EditorDrawerStorage | null,
   byAuthor: boolean,
   pixels: number | undefined,
-): void => {
-  if (byAuthor && pixels !== undefined) write(storage, WIDTH_KEY, String(Math.round(pixels)));
+  current: number,
+): number => {
+  if (!byAuthor || pixels === undefined) return current;
+  const width = Math.round(pixels);
+  write(storage, WIDTH_KEY, String(width));
+  return width;
 };
 
 /**

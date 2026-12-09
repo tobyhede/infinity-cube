@@ -45,13 +45,13 @@ describe('what the Editor Drawer remembers', () => {
     expect(moveLabel('left')).toBe('Dock editor on the right');
   });
 
-  it('remembers a width the author dragged to, rounded, and no other', () => {
+  it('remembers a width the author dragged to, rounded, and no other, and opens next at it', () => {
     const storage = memory();
-    rememberWidth(storage, false, 700);
-    rememberWidth(storage, true, undefined);
+    expect(rememberWidth(storage, false, 700, 600)).toBe(600);
+    expect(rememberWidth(storage, true, undefined, 600)).toBe(600);
     expect(rememberedWidth(storage)).toBe(520);
 
-    rememberWidth(storage, true, 640.6);
+    expect(rememberWidth(storage, true, 640.6, 600)).toBe(641);
     expect(rememberedWidth(storage)).toBe(641);
   });
 
