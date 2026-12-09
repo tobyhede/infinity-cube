@@ -16,7 +16,7 @@ import { rejectSymbolicLinks, replaceFile } from '../aggregate-directory/write-i
 import { describeCheckFailure, describeError } from '../cli/describe-error';
 import { describeCheck } from '../cli/run-refusal';
 
-const INSTRUCTIONS = `This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no pnpm cube run is serving, since a run overwrites what you write. Call list_files first; read ${AGGREGATE_FILE_NAME} and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused.`;
+const INSTRUCTIONS = `This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read ${AGGREGATE_FILE_NAME} and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused.`;
 
 const EMPTY = `The directory holds no aggregate yet. Write ${AGGREGATE_FILE_NAME} and its Meta Space's directory as the format reference describes, then check again.`;
 
@@ -25,7 +25,46 @@ const answer = (text: string, isError = false): CallToolResult => ({
   isError,
 });
 
-class PathRefusal extends Error {}
+/**
+ * What a tool refused, by kind, so a client and the MCP conformance session
+ * (`conformance/mcp/README.md`) read it without reading its wording. `failed`
+ * is a read or write the filesystem refused.
+ */
+type RefusalKind =
+  | 'absolute'
+  | 'outside'
+  | 'dot-entry'
+  | 'symbolic-link'
+  | 'not-a-file'
+  | 'not-utf8'
+  | 'extension-missing'
+  | 'too-large'
+  | 'asset-held'
+  | 'failed';
+
+/** A tool's refusal: its kind, its sentence, and the path it is about when there is one. */
+class ToolRefusal extends Error {
+  readonly kind: RefusalKind;
+  /** The path the refusal is about, when it is about one. */
+  readonly path: string | undefined;
+
+  constructor(kind: RefusalKind, message: string, path?: string) {
+    super(message);
+    this.kind = kind;
+    this.path = path;
+  }
+}
+
+/** A refusal's answer: its text, and its kind and path as structured content. */
+const refused = (refusal: ToolRefusal): CallToolResult => ({
+  ...answer(refusal.message, true),
+  structuredContent: {
+    refusal:
+      refusal.path === undefined
+        ? { kind: refusal.kind }
+        : { kind: refusal.kind, path: refusal.path },
+  },
+});
 
 /** UTF-8 that refuses bytes it cannot decode rather than replacing them. */
 const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true });
@@ -46,7 +85,10 @@ const lineFeedTextBytes = (given: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuff
   try {
     text = STRICT_UTF8.decode(given);
   } catch {
-    throw new PathRefusal('Markdown and Mermaid source are UTF-8 text, and these bytes are not.');
+    throw new ToolRefusal(
+      'not-utf8',
+      'Markdown and Mermaid source are UTF-8 text, and these bytes are not.',
+    );
   }
   return new TextEncoder().encode(lineFeedText(text));
 };
@@ -58,15 +100,23 @@ const lineFeedTextBytes = (given: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuff
  */
 const lexicallyInside = (root: string, path: string): string => {
   if (isAbsolute(path)) {
-    throw new PathRefusal(`${path} is absolute; name a path inside the directory.`);
+    throw new ToolRefusal(
+      'absolute',
+      `${path} is absolute; name a path inside the directory.`,
+      path,
+    );
   }
   const target = resolve(root, path);
   const inside = relative(root, target);
   if (inside === '' || inside === '..' || inside.startsWith(`..${sep}`)) {
-    throw new PathRefusal(`${path} is not a file inside the directory.`);
+    throw new ToolRefusal('outside', `${path} is not a file inside the directory.`, path);
   }
   if (inside.split(sep).some((segment) => segment.startsWith('.'))) {
-    throw new PathRefusal(`${path} names a dot-entry, which this server does not touch.`);
+    throw new ToolRefusal(
+      'dot-entry',
+      `${path} names a dot-entry, which this server does not touch.`,
+      path,
+    );
   }
   return target;
 };
@@ -78,7 +128,11 @@ const fileInside = async (root: string, path: string): Promise<string> => {
     root,
     [relative(root, target)],
     () =>
-      new PathRefusal(`${path} passes through a symbolic link, which this server does not follow.`),
+      new ToolRefusal(
+        'symbolic-link',
+        `${path} passes through a symbolic link, which this server does not follow.`,
+        path,
+      ),
   );
   return target;
 };
@@ -96,12 +150,20 @@ const filesUnder = async (root: string, prefix = ''): Promise<string[]> => {
   return files;
 };
 
-/** Run one tool's work, answering a refused path or a failed read or write as a tool error. */
-const attempt = async (work: () => Promise<CallToolResult>): Promise<CallToolResult> => {
+/**
+ * Run one tool's work on `path`, answering a refused path or a failed read or
+ * write as a tool error.
+ */
+const attempt = async (
+  path: string | undefined,
+  work: () => Promise<CallToolResult>,
+): Promise<CallToolResult> => {
   try {
     return await work();
   } catch (error) {
-    return answer(error instanceof PathRefusal ? error.message : describeError(error), true);
+    return refused(
+      error instanceof ToolRefusal ? error : new ToolRefusal('failed', describeError(error), path),
+    );
   }
 };
 
@@ -129,7 +191,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       description: 'List every file in the Aggregate directory, by path relative to it',
       annotations: { readOnlyHint: true },
     },
-    () => attempt(async () => answer((await filesUnder(directory)).sort().join('\n'))),
+    () => attempt(undefined, async () => answer((await filesUnder(directory)).sort().join('\n'))),
   );
 
   server.registerTool(
@@ -140,13 +202,17 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       annotations: { readOnlyHint: true },
     },
     ({ path: file, encoding: carried }) =>
-      attempt(async () => {
+      attempt(file, async () => {
         const bytes = await readFile(await fileInside(directory, file));
         if (carried === 'base64') return answer(bytes.toString('base64'));
         try {
           return answer(STRICT_UTF8.decode(bytes));
         } catch {
-          throw new PathRefusal(`${file} is not UTF-8 text; read it with encoding base64.`);
+          throw new ToolRefusal(
+            'not-utf8',
+            `${file} is not UTF-8 text; read it with encoding base64.`,
+            file,
+          );
         }
       }),
   );
@@ -163,7 +229,7 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       annotations: { destructiveHint: true, idempotentHint: true },
     },
     ({ path: file, content, encoding: carried }) =>
-      attempt(async () => {
+      attempt(file, async () => {
         const target = await fileInside(directory, file);
         await mkdir(dirname(target), { recursive: true });
         await replaceFile(
@@ -193,11 +259,12 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       annotations: { destructiveHint: false, idempotentHint: true },
     },
     ({ content, encoding: carried, extension: named }) =>
-      attempt(async () => {
+      attempt(undefined, async () => {
         // Bytes carry no media type of their own, so they name the extension
         // that gives them one rather than being taken for Markdown.
         if (carried === 'base64' && named === undefined) {
-          throw new PathRefusal(
+          throw new ToolRefusal(
+            'extension-missing',
             'Name the extension of bytes carried as base64, such as png for a PNG image.',
           );
         }
@@ -212,7 +279,8 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
           mediaTypeForExtension(extension),
         );
         if (admission.kind === 'refused') {
-          throw new PathRefusal(
+          throw new ToolRefusal(
+            'too-large',
             `An asset is at most ${MAX_ASSET_BYTES / (1024 * 1024)} MiB, and these bytes are more.`,
           );
         }
@@ -223,20 +291,29 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
         }
         const name = `${hash}.${extension}`;
         const file = `${ASSETS_DIRECTORY_NAME}/${name}`;
-        const target = await fileInside(directory, file);
-        await mkdir(dirname(target), { recursive: true });
-        // One hash names one file: a file of another extension, or of none,
-        // holding these bytes is the asset already, and Import refuses a second.
-        const held = (await readdir(dirname(target))).find(
-          (other) => other !== name && assetFileHash(other) === hash,
-        );
-        if (held !== undefined) {
-          throw new PathRefusal(
-            `${ASSETS_DIRECTORY_NAME}/${held} already holds these bytes; name them as /assets/${hash}, or delete ${ASSETS_DIRECTORY_NAME}/${held} first.`,
-          );
-        }
-        await replaceFile(target, bytes);
-        return answer(`Wrote ${file}. Name it as /assets/${hash}.`);
+        // A read or write that fails from here on is about the asset's file.
+        return attempt(file, async () => {
+          const target = await fileInside(directory, file);
+          await mkdir(dirname(target), { recursive: true });
+          // One hash names one file: a file of another extension, or of none,
+          // holding these bytes is the asset already, and Import refuses a second.
+          // A directory of such a name is none, as Import reads none there. Of
+          // several, the first in the order list_files sorts by is named.
+          const [held] = (await readdir(dirname(target), { withFileTypes: true }))
+            .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+            .map((entry) => entry.name)
+            .filter((other) => other !== name && assetFileHash(other) === hash)
+            .sort();
+          if (held !== undefined) {
+            throw new ToolRefusal(
+              'asset-held',
+              `${ASSETS_DIRECTORY_NAME}/${held} already holds these bytes; name them as /assets/${hash}, or delete ${ASSETS_DIRECTORY_NAME}/${held} first.`,
+              `${ASSETS_DIRECTORY_NAME}/${held}`,
+            );
+          }
+          await replaceFile(target, bytes);
+          return answer(`Wrote ${file}. Name it as /assets/${hash}.`);
+        });
       }),
   );
 
@@ -248,9 +325,11 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
       annotations: { destructiveHint: true },
     },
     ({ path: file }) =>
-      attempt(async () => {
+      attempt(file, async () => {
         const target = await fileInside(directory, file);
-        if (!(await lstat(target)).isFile()) throw new PathRefusal(`${file} is not a file.`);
+        if (!(await lstat(target)).isFile()) {
+          throw new ToolRefusal('not-a-file', `${file} is not a file.`, file);
+        }
         await rm(target);
         return answer(`Deleted ${file}.`);
       }),
@@ -260,18 +339,31 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
     'check',
     {
       description:
-        'Import the Aggregate directory as pnpm cube run does, answering whether it is accepted and, if not, why',
+        'Import the Aggregate directory as a run does, answering whether it is accepted and, if not, why',
       annotations: { readOnlyHint: true },
     },
     async () => {
       try {
         const { checkAggregate } = await import('../run/run');
         const result = await checkAggregate(directory, newId);
-        if (result.kind === 'empty') return answer(EMPTY, true);
+        if (result.kind === 'empty') {
+          return { ...answer(EMPTY, true), structuredContent: { outcome: 'empty' } };
+        }
         const { accepted, text } = describeCheck(result, directory);
-        return answer(text, !accepted);
+        return {
+          ...answer(text, !accepted),
+          // As `infinity-cube check --json` answers, so a client reads each
+          // refusal's kind and location (ADR 0156) without its wording.
+          structuredContent:
+            result.kind === 'valid'
+              ? { outcome: 'accepted', absentAssets: [...result.absentAssets] }
+              : { outcome: 'refused', refusals: [...result.refusals] },
+        };
       } catch (error) {
-        return answer(describeCheckFailure(directory, error), true);
+        return {
+          ...answer(describeCheckFailure(directory, error), true),
+          structuredContent: { outcome: 'failed' },
+        };
       }
     },
   );

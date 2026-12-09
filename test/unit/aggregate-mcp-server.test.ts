@@ -19,7 +19,7 @@ import {
   textAssetRef,
   writeAggregateInto,
 } from '../support/aggregate-directory';
-import { callTool } from '../support/mcp-tool-answer';
+import { callTool, callToolStructured } from '../support/mcp-tool-answer';
 
 const SPACE_ID = uuidSchema.parse('11111111-1111-4111-8111-111111111111');
 const OPENING_ID = uuidSchema.parse('66666666-6666-4666-8666-666666666666');
@@ -395,6 +395,23 @@ describe('the Aggregate directory MCP server', () => {
     expect((await readdir(assets)).sort()).toEqual([...before, hash].sort());
   });
 
+  it('writes an asset beside a directory named by its hash, which holds no bytes', async () => {
+    const directory = await writeAggregate();
+    const client = await connect(directory);
+    const hash = textAssetRef('Plain.\n').slice('/assets/'.length);
+    await mkdir(join(directory, 'assets', `${hash}.txt`));
+
+    const written = await callTool(client, 'write_asset', { content: 'Plain.\n' });
+
+    expect(written).toEqual({
+      text: `Wrote assets/${hash}.md. Name it as /assets/${hash}.`,
+      isError: false,
+    });
+    await expect(readFile(join(directory, 'assets', `${hash}.md`), 'utf8')).resolves.toBe(
+      'Plain.\n',
+    );
+  });
+
   it('checks an empty directory by saying what to write, naming no command', async () => {
     const directory = await makeTemporaryDirectory();
     const client = await connect(directory);
@@ -452,6 +469,90 @@ describe('the Aggregate directory MCP server', () => {
     expect(answer.text).not.toMatch(/secret\n|outside\n|ref: refs/);
     expect(await filesUnder(parent)).toEqual(before);
     expect(await filesUnder(outside)).toEqual(outsideBefore);
+  });
+
+  it.each([
+    { tool: 'read_file', path: '/etc/passwd', kind: 'absolute' },
+    { tool: 'read_file', path: '../outside.txt', kind: 'outside' },
+    { tool: 'write_file', path: '.', kind: 'outside' },
+    { tool: 'write_file', path: '.git/config', kind: 'dot-entry' },
+    { tool: 'delete_file', path: 'linked/secret.txt', kind: 'symbolic-link' },
+    { tool: 'delete_file', path: 'assets', kind: 'not-a-file' },
+    { tool: 'read_file', path: 'missing.txt', kind: 'failed' },
+  ])(
+    'carries the kind of a refusal of $tool on $path, and the path, as structured content',
+    async ({ tool, path, kind }) => {
+      const directory = await writeAggregate();
+      await symlink(await makeTemporaryDirectory(), join(directory, 'linked'));
+      const client = await connect(directory);
+
+      const structured = await callToolStructured(client, tool, { path, content: 'x' });
+
+      expect(structured).toEqual({ refusal: { kind, path } });
+    },
+  );
+
+  it('carries the kind of a refusal of bytes, and the file already holding them, as structured content', async () => {
+    const directory = await writeAggregate();
+    const client = await connect(directory);
+    const hash = textAssetRef('Plain.\n').slice('/assets/'.length);
+    const png = Buffer.from([0x89, 0x50]).toString('base64');
+    await callTool(client, 'write_asset', { content: 'Plain.\n', extension: 'txt' });
+
+    expect(await callToolStructured(client, 'write_asset', { content: 'Plain.\n' })).toEqual({
+      refusal: { kind: 'asset-held', path: `assets/${hash}.txt` },
+    });
+    expect(
+      await callToolStructured(client, 'write_asset', { content: png, encoding: 'base64' }),
+    ).toEqual({ refusal: { kind: 'extension-missing' } });
+    expect(
+      await callToolStructured(client, 'write_asset', {
+        content: Buffer.from([0xff]).toString('base64'),
+        encoding: 'base64',
+        extension: 'md',
+      }),
+    ).toEqual({ refusal: { kind: 'not-utf8' } });
+  });
+
+  it('carries what check found as structured content: accepted with absent assets, refused with each refusal, or empty', async () => {
+    const directory = await writeAggregate();
+    const client = await connect(directory);
+    const added = uuidSchema.parse('77777777-7777-4777-8777-777777777777');
+    const resourceFile = `${SPACE_ID}/resources/${added}.json`;
+    const url = textAssetRef('# Absent\n');
+
+    await callTool(client, 'write_file', {
+      path: resourceFile,
+      content: JSON.stringify({ id: added, title: 'Added', kind: 'markdown', content: { url } }),
+    });
+    expect(await callToolStructured(client, 'check')).toEqual({
+      outcome: 'accepted',
+      absentAssets: [url.slice('/assets/'.length)],
+    });
+    await callTool(client, 'write_file', {
+      path: resourceFile,
+      content: JSON.stringify({
+        id: added,
+        title: 'Added',
+        kind: 'markdown',
+        content: { url: 'https://example.com/added.md' },
+      }),
+    });
+    const refused = await callToolStructured(client, 'check');
+    expect(refused).toMatchObject({ outcome: 'refused' });
+    expect(JSON.stringify(refused)).toContain(`resources/${added}.json`);
+    expect(
+      await callToolStructured(await connect(await makeTemporaryDirectory()), 'check'),
+    ).toEqual({ outcome: 'empty' });
+  });
+
+  it('names no command in its instructions or tool descriptions, so either runtime serves them', async () => {
+    const client = await connect(await writeAggregate());
+
+    const { tools } = await client.listTools();
+
+    expect(client.getInstructions()).not.toContain('pnpm');
+    expect(tools.map(({ description }) => description).join('\n')).not.toContain('pnpm');
   });
 
   it('serves over a pair of streams until the client ends its input', async () => {

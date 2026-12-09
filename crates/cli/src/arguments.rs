@@ -16,6 +16,8 @@ pub(crate) enum Command {
     Init(PathBuf),
     Run(RunCommand),
     Check(CheckCommand),
+    /// `mcp <dir>`: serve a stdio MCP server that edits the directory's files.
+    Mcp(PathBuf),
     Serve(ServeCommand),
     /// `migrate --store <sqlite|postgres>`: apply the plain-SQL migrations.
     Migrate(Store),
@@ -60,7 +62,7 @@ pub(crate) struct CheckCommand {
 }
 
 pub(crate) const USAGE: &str =
-    "Usage: infinity-cube <init|run|check|serve|migrate|version|help> [arguments]\n";
+    "Usage: infinity-cube <init|run|check|mcp|serve|migrate|version|help> [arguments]\n";
 
 pub(crate) const HELP: &str = "\
 Usage: infinity-cube <verb> [arguments]
@@ -71,6 +73,8 @@ Usage: infinity-cube <verb> [arguments]
       Serve an Aggregate directory, writing edits back to it
   check <dir> [--json]
       Import an Aggregate directory as run does, serving and writing nothing
+  mcp <dir>
+      Serve an MCP server on standard input and output that edits a directory's files
   serve --store sqlite [--port <port>] [--built <dir>]
       Serve the migrated SQLite file SQLITE_PATH names
   serve --store postgres [--port <port>] [--built <dir>]
@@ -232,6 +236,10 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Command> {
         },
         "run" => run(rest).map(Command::Run),
         "check" => check(rest).map(Command::Check),
+        "mcp" => match rest {
+            [only] => directory(only).map(Command::Mcp),
+            _ => None,
+        },
         "serve" => serve(rest).map(Command::Serve),
         "migrate" => migrate(rest).map(Command::Migrate),
         _ => None,
@@ -348,6 +356,28 @@ mod tests {
                 &["init", ""],
                 &["init", "a", "b"],
                 &["init", "--no-open"],
+            ] {
+                assert_eq!(parsed(args), None, "{args:?}");
+            }
+        }
+    }
+
+    mod given_mcp {
+        use super::*;
+
+        #[test]
+        fn reads_one_directory_and_nothing_else() {
+            assert_eq!(
+                parsed(&["mcp", "space"]),
+                Some(Command::Mcp(PathBuf::from("space"))),
+                "a directory"
+            );
+            for args in [
+                &["mcp"][..],
+                &["mcp", ""],
+                &["mcp", "a", "b"],
+                &["mcp", "space", "--no-open"],
+                &["mcp", "space", "--store", "sqlite"],
             ] {
                 assert_eq!(parsed(args), None, "{args:?}");
             }

@@ -1,0 +1,1203 @@
+{
+  "steps": [
+    {
+      "note": "initialize at a protocol version both runtimes speak",
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "mcp-conformance",
+          "version": "0.0.0"
+        }
+      },
+      "expect": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "infinity-cube",
+          "version": "0.0.0"
+        },
+        "instructions": "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused."
+      }
+    },
+    {
+      "note": "the client says it is initialized",
+      "notification": true,
+      "method": "notifications/initialized"
+    },
+    {
+      "note": "list the tools",
+      "method": "tools/list",
+      "expect": {
+        "tools": [
+          {
+            "name": "list_files",
+            "description": "List every file in the Aggregate directory, by path relative to it",
+            "inputSchema": {
+              "type": "object",
+              "properties": {}
+            },
+            "annotations": {
+              "readOnlyHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "read_file",
+            "description": "Read a file's text, or its bytes as base64",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A file path relative to the Aggregate directory"
+                },
+                "encoding": {
+                  "type": "string",
+                  "enum": [
+                    "utf8",
+                    "base64"
+                  ],
+                  "description": "How the file's bytes are carried as text: utf8, the default, or base64 for a binary file such as an image"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "annotations": {
+              "readOnlyHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "write_file",
+            "description": "Create or replace a file, creating its parent directories",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A file path relative to the Aggregate directory"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The file's complete new text, or its bytes as base64"
+                },
+                "encoding": {
+                  "type": "string",
+                  "enum": [
+                    "utf8",
+                    "base64"
+                  ],
+                  "description": "How the file's bytes are carried as text: utf8, the default, or base64 for a binary file such as an image"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "annotations": {
+              "destructiveHint": true,
+              "idempotentHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "write_asset",
+            "description": "Write bytes as an asset, assets/<hash>.<extension>, named by their SHA-256, answering the URL a Resource's content names it by, such as a Markdown Resource's { \"url\": \"/assets/<hash>\" }",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string",
+                  "description": "The asset's text, or its bytes as base64"
+                },
+                "encoding": {
+                  "type": "string",
+                  "enum": [
+                    "utf8",
+                    "base64"
+                  ],
+                  "description": "How the file's bytes are carried as text: utf8, the default, or base64 for a binary file such as an image"
+                },
+                "extension": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9]+$",
+                  "description": "The file extension, which names its media type: md, the default for text, for Markdown, and mmd for Mermaid source. Bytes carried as base64 name theirs."
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "annotations": {
+              "destructiveHint": false,
+              "idempotentHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "delete_file",
+            "description": "Delete one file",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "A file path relative to the Aggregate directory"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "annotations": {
+              "destructiveHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "check",
+            "description": "Import the Aggregate directory as a run does, answering whether it is accepted and, if not, why",
+            "inputSchema": {
+              "type": "object",
+              "properties": {}
+            },
+            "annotations": {
+              "readOnlyHint": true
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "note": "list the directory's files",
+      "method": "tools/call",
+      "params": {
+        "name": "list_files"
+      },
+      "expect": {
+        "isError": false,
+        "text": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000002.json\n00000000-0000-4000-8000-000000000001/space.json\naggregate.json"
+      }
+    },
+    {
+      "note": "read the aggregate file",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "aggregate.json"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "{\n  \"version\": 1,\n  \"metaSpaceId\": \"00000000-0000-4000-8000-000000000001\"\n}\n"
+      }
+    },
+    {
+      "note": "check the directory init wrote",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
+        "structured": {
+          "outcome": "accepted",
+          "absentAssets": []
+        }
+      }
+    },
+    {
+      "note": "write a file named assets, where write_asset makes its directory",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets",
+          "content": "in the way\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets."
+      }
+    },
+    {
+      "note": "write an asset that the file named assets keeps from being written",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Blocked.\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "failed",
+            "path": "assets/Hq25K5AtuGV6UyI3L88McUe3rgI4YGWkE0kFCd56bnI.md"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete the file named assets",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "assets"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Deleted assets."
+      }
+    },
+    {
+      "note": "write Markdown text as an asset, with CRLF line endings",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "# Added\r\n\r\nBy tools.\r\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/w2OwG7heTTwWSb7_btN3Q2HkEARaf7K39LazQL4A6wE.md. Name it as /assets/w2OwG7heTTwWSb7_btN3Q2HkEARaf7K39LazQL4A6wE."
+      }
+    },
+    {
+      "note": "write a Resource naming that asset",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json",
+          "content": "{\"id\": \"00000000-0000-4000-8000-000000000005\", \"title\": \"Added\", \"kind\": \"markdown\", \"content\": {\"url\": \"/assets/w2OwG7heTTwWSb7_btN3Q2HkEARaf7K39LazQL4A6wE\"}}"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote 00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json."
+      }
+    },
+    {
+      "note": "check the directory with the Resource added",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
+        "structured": {
+          "outcome": "accepted",
+          "absentAssets": []
+        }
+      }
+    },
+    {
+      "note": "write a Resource naming text not yet written",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json",
+          "content": "{\"id\": \"00000000-0000-4000-8000-000000000005\", \"title\": \"Added\", \"kind\": \"markdown\", \"content\": {\"url\": \"/assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM\"}}"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote 00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json."
+      }
+    },
+    {
+      "note": "check names the absent asset",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": false,
+        "text": "{directory} is a valid aggregate.\n/assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM has no file: write its bytes to assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM.<extension>, such as assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM.md for Markdown text.\n",
+        "structured": {
+          "outcome": "accepted",
+          "absentAssets": [
+            "cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM"
+          ]
+        }
+      }
+    },
+    {
+      "note": "write a Resource whose content check refuses",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json",
+          "content": "{\"id\": \"00000000-0000-4000-8000-000000000005\", \"title\": \"Added\", \"kind\": \"markdown\", \"content\": {\"url\": \"https://example.com/added.md\"}}"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote 00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json."
+      }
+    },
+    {
+      "note": "check refuses the Resource",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "outcome": "refused",
+          "refusals": [
+            {
+              "kind": "invalid-resource-file",
+              "file": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json",
+              "field": "content.url"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "note": "delete the refused Resource",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Deleted 00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000005.json."
+      }
+    },
+    {
+      "note": "check accepts the directory again",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
+        "structured": {
+          "outcome": "accepted",
+          "absentAssets": []
+        }
+      }
+    },
+    {
+      "note": "read a path that leaves the directory",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "../outside.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "outside",
+            "path": "../outside.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write a path that leaves the directory through a Space",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "00000000-0000-4000-8000-000000000001/../../outside.txt",
+          "content": "overwritten\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "outside",
+            "path": "00000000-0000-4000-8000-000000000001/../../outside.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "read an absolute path",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "/etc/passwd"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "absolute",
+            "path": "/etc/passwd"
+          }
+        }
+      }
+    },
+    {
+      "note": "write a dot-entry",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": ".git/config",
+          "content": "x\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "dot-entry",
+            "path": ".git/config"
+          }
+        }
+      }
+    },
+    {
+      "note": "write the directory itself",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": ".",
+          "content": "x\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "outside",
+            "path": "."
+          }
+        }
+      }
+    },
+    {
+      "note": "delete a path that leaves the directory",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "../outside.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "outside",
+            "path": "../outside.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write a binary file carried as base64",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/picture.png",
+          "content": "iVBORw0KGgo=",
+          "encoding": "base64"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/picture.png."
+      }
+    },
+    {
+      "note": "read it back as base64",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "assets/picture.png",
+          "encoding": "base64"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "iVBORw0KGgo="
+      }
+    },
+    {
+      "note": "read it as text, which it is not",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "assets/picture.png"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "not-utf8",
+            "path": "assets/picture.png"
+          }
+        }
+      }
+    },
+    {
+      "note": "write base64 bytes as an asset naming no extension",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "iVBORw0KGgo=",
+          "encoding": "base64"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "extension-missing"
+          }
+        }
+      }
+    },
+    {
+      "note": "write base64 bytes as an asset named png",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "iVBORw0KGgo=",
+          "encoding": "base64",
+          "extension": "png"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/TEtqO-ExSrhhOL70MU3eAi5gCWDYaJosj4YxgC0g2rY.png. Name it as /assets/TEtqO-ExSrhhOL70MU3eAi5gCWDYaJosj4YxgC0g2rY."
+      }
+    },
+    {
+      "note": "write Markdown whose bytes are not UTF-8",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "IyD//go=",
+          "encoding": "base64",
+          "extension": "md"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "not-utf8"
+          }
+        }
+      }
+    },
+    {
+      "note": "write text as an asset named txt",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Plain.\n",
+          "extension": "txt"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.txt. Name it as /assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0."
+      }
+    },
+    {
+      "note": "write the same text as Markdown, which a txt file already holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "asset-held",
+            "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write the asset of zero bytes",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": ""
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Name it as /assets/47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU; it needs no file."
+      }
+    },
+    {
+      "note": "write Mermaid source with CR line endings",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "flowchart LR\r  A --> B\r",
+          "extension": "mmd"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/TvnIFo0Wt0krJJujQ6_51OhdkZJKYeUF0GPaKZK9xmA.mmd. Name it as /assets/TvnIFo0Wt0krJJujQ6_51OhdkZJKYeUF0GPaKZK9xmA."
+      }
+    },
+    {
+      "note": "delete a directory",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "assets"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "not-a-file",
+            "path": "assets"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete the binary file",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "assets/picture.png"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Deleted assets/picture.png."
+      }
+    },
+    {
+      "note": "read a file that does not exist",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "missing.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "failed",
+            "path": "missing.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete a file that does not exist",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "missing.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "failed",
+            "path": "missing.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "read with no path",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {}
+      },
+      "expect": {
+        "isError": true,
+        "code": -32602
+      }
+    },
+    {
+      "note": "read with an encoding neither runtime carries",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "aggregate.json",
+          "encoding": "hex"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "code": -32602
+      }
+    },
+    {
+      "note": "write an asset whose extension is not letters and digits",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "x",
+          "extension": "a.b"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "code": -32602
+      }
+    },
+    {
+      "note": "call a tool neither runtime offers",
+      "method": "tools/call",
+      "params": {
+        "name": "publish",
+        "arguments": {}
+      },
+      "expect": {
+        "isError": true,
+        "code": -32602
+      }
+    },
+    {
+      "note": "list the files the session leaves",
+      "method": "tools/call",
+      "params": {
+        "name": "list_files"
+      },
+      "expect": {
+        "isError": false,
+        "text": "00000000-0000-4000-8000-000000000001/resources/00000000-0000-4000-8000-000000000002.json\n00000000-0000-4000-8000-000000000001/space.json\naggregate.json\nassets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.txt\nassets/TEtqO-ExSrhhOL70MU3eAi5gCWDYaJosj4YxgC0g2rY.png\nassets/TvnIFo0Wt0krJJujQ6_51OhdkZJKYeUF0GPaKZK9xmA.mmd\nassets/w2OwG7heTTwWSb7_btN3Q2HkEARaf7K39LazQL4A6wE.md"
+      }
+    },
+    {
+      "note": "check what the session leaves",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
+        "structured": {
+          "outcome": "accepted",
+          "absentAssets": []
+        }
+      }
+    },
+    {
+      "note": "ping",
+      "method": "ping",
+      "expect": {}
+    },
+    {
+      "note": "call a method neither runtime answers",
+      "method": "resources/list",
+      "expect": {
+        "error": {
+          "code": -32601
+        }
+      }
+    },
+    {
+      "note": "initialize at a protocol version neither runtime speaks",
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "1999-01-01",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "mcp-conformance",
+          "version": "0.0.0"
+        }
+      },
+      "expect": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "infinity-cube",
+          "version": "0.0.0"
+        },
+        "instructions": "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused."
+      }
+    },
+    {
+      "note": "write text holding the byte FF, which is not UTF-8, decoded with a replacement character",
+      "method": "tools/call",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":48,\"method\":\"tools/call\",\"params\":{\"name\":\"write_file\",\"arguments\":{\"path\":\"lossy.md\",\"content\":\"aÿb\"}}}",
+      "expect": {
+        "isError": false,
+        "text": "Wrote lossy.md."
+      }
+    },
+    {
+      "note": "write text holding a lone surrogate escape, decoded with a replacement character",
+      "method": "tools/call",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":49,\"method\":\"tools/call\",\"params\":{\"name\":\"write_file\",\"arguments\":{\"path\":\"surrogate.md\",\"content\":\"a\\ud800b\"}}}",
+      "expect": {
+        "isError": false,
+        "text": "Wrote surrogate.md."
+      }
+    },
+    {
+      "note": "read back the text that held the byte FF",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "lossy.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a�b"
+      }
+    },
+    {
+      "note": "read back the text that held a lone surrogate",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "surrogate.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a�b"
+      }
+    },
+    {
+      "note": "read a file through a symbolic link to a file outside the directory",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "outside-link.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write a file through that symbolic link",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "outside-link.txt",
+          "content": "overwritten\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete that symbolic link",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "outside-link.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write text that begins with a byte order mark",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "marked.md",
+          "content": "﻿Marked.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote marked.md."
+      }
+    },
+    {
+      "note": "read it back as text, without the mark",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "marked.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Marked.\n"
+      }
+    },
+    {
+      "note": "read with a key the tool's schema does not name",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "marked.md",
+          "offset": 3
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Marked.\n"
+      }
+    },
+    {
+      "note": "write a file carried as base64 that holds a character past Latin-1, read by its code unit's low byte",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "low-byte.bin",
+          "content": "Yő==",
+          "encoding": "base64"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote low-byte.bin."
+      }
+    },
+    {
+      "note": "read back the byte that character and the digit before it carry",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "low-byte.bin"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a"
+      }
+    },
+    {
+      "note": "write a file named zzz by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.zzz",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.zzz."
+      }
+    },
+    {
+      "note": "write a file named bbb by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.bbb",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.bbb."
+      }
+    },
+    {
+      "note": "write a file named aaa by the hash of the text a txt file holds",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa",
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa."
+      }
+    },
+    {
+      "note": "write that text as Markdown, which several files hold, naming the first in sorted order",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Plain.\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "asset-held",
+            "path": "assets/84fPimIJGKh-XtpO27YYVJMDdWJUW2wqZ2Am5qbqse0.aaa"
+          }
+        }
+      }
+    }
+  ],
+  "emptyDirectorySteps": [
+    {
+      "note": "initialize on a directory that holds nothing",
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "mcp-conformance",
+          "version": "0.0.0"
+        }
+      },
+      "expect": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "infinity-cube",
+          "version": "0.0.0"
+        },
+        "instructions": "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused."
+      }
+    },
+    {
+      "note": "the client says it is initialized",
+      "notification": true,
+      "method": "notifications/initialized"
+    },
+    {
+      "note": "list the files of a directory that holds nothing",
+      "method": "tools/call",
+      "params": {
+        "name": "list_files"
+      },
+      "expect": {
+        "isError": false,
+        "text": ""
+      }
+    },
+    {
+      "note": "check a directory that holds nothing",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "outcome": "empty"
+        }
+      }
+    }
+  ]
+}

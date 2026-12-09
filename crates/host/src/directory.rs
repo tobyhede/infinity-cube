@@ -25,7 +25,8 @@ pub enum EntryKind {
     Directory,
     /// A symbolic link, which InfinityCube neither reads nor writes through.
     SymbolicLink,
-    /// Anything else: a socket, a device, a pipe.
+    /// Anything else: a socket, a device, a pipe, or an entry whose name is
+    /// not UTF-8.
     Other,
 }
 
@@ -83,11 +84,15 @@ impl Filesystem for TokioFilesystem {
         let mut entries = tokio::fs::read_dir(directory).await?;
         let mut listed = Vec::new();
         while let Some(entry) = entries.next_entry().await? {
-            // A name that is not UTF-8 is no name Import owns.
-            let Ok(name) = entry.file_name().into_string() else {
-                continue;
-            };
-            listed.push((name, kind_of(entry.file_type().await?)));
+            // A name that is not UTF-8 is no name Import owns, yet the
+            // directory holds it: it is listed as written with replacement
+            // characters, and as nothing Import reads.
+            match entry.file_name().into_string() {
+                Ok(name) => listed.push((name, kind_of(entry.file_type().await?))),
+                Err(name) => {
+                    listed.push((name.to_string_lossy().into_owned(), EntryKind::Other));
+                }
+            }
         }
         Ok(listed)
     }
