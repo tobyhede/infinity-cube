@@ -48,9 +48,21 @@ pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
         Ok(_) => {}
     }
     let server = Server::new(directory)?;
-    for line in io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        let Some(answer) = server.answer(&line) else {
+    let mut stdin = io::stdin().lock();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        match stdin.read_until(b'\n', &mut bytes) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        // Bytes that are not UTF-8 are decoded with replacement characters,
+        // as the TypeScript transport decodes them, rather than ending the
+        // session.
+        let line = String::from_utf8_lossy(&bytes);
+        let line = line.strip_suffix('\n').unwrap_or(&line);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let Some(answer) = server.answer(line) else {
             continue;
         };
         let mut stdout = io::stdout().lock();

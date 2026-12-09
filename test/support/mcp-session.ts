@@ -20,6 +20,12 @@ const stepSchema = z
     notification: z.boolean().optional(),
     method: z.string(),
     params: z.record(z.string(), jsonValueSchema).optional(),
+    /**
+     * The line sent in place of the message `method` and `params` make, for
+     * bytes a JSON value cannot carry. Each character is one byte, as Latin-1
+     * writes it, so `\u00ff` is the byte FF.
+     */
+    line: z.string().optional(),
     expect: jsonValueSchema.optional(),
   })
   .strict();
@@ -169,7 +175,11 @@ export const runSession = async (
               resolve(line);
             });
           });
-    child.stdin.write(`${JSON.stringify(messageOf(step, id))}\n`);
+    child.stdin.write(
+      step.line === undefined
+        ? `${JSON.stringify(messageOf(step, id))}\n`
+        : Buffer.from(`${step.line}\n`, 'latin1'),
+    );
     if (answered === undefined) {
       answers.push(undefined);
     } else {

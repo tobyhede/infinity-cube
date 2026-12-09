@@ -238,6 +238,54 @@
       }
     },
     {
+      "note": "write a file named assets, where write_asset makes its directory",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "assets",
+          "content": "in the way\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote assets."
+      }
+    },
+    {
+      "note": "write an asset that the file named assets keeps from being written",
+      "method": "tools/call",
+      "params": {
+        "name": "write_asset",
+        "arguments": {
+          "content": "Blocked.\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "failed",
+            "path": "assets/Hq25K5AtuGV6UyI3L88McUe3rgI4YGWkE0kFCd56bnI.md"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete the file named assets",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "assets"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Deleted assets."
+      }
+    },
+    {
       "note": "write Markdown text as an asset, with CRLF line endings",
       "method": "tools/call",
       "params": {
@@ -846,6 +894,52 @@
           "version": "0.0.0"
         },
         "instructions": "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused."
+      }
+    },
+    {
+      "note": "write text holding the byte FF, which is not UTF-8, decoded with a replacement character",
+      "method": "tools/call",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":48,\"method\":\"tools/call\",\"params\":{\"name\":\"write_file\",\"arguments\":{\"path\":\"lossy.md\",\"content\":\"aÿb\"}}}",
+      "expect": {
+        "isError": false,
+        "text": "Wrote lossy.md."
+      }
+    },
+    {
+      "note": "write text holding a lone surrogate escape, decoded with a replacement character",
+      "method": "tools/call",
+      "line": "{\"jsonrpc\":\"2.0\",\"id\":49,\"method\":\"tools/call\",\"params\":{\"name\":\"write_file\",\"arguments\":{\"path\":\"surrogate.md\",\"content\":\"a\\ud800b\"}}}",
+      "expect": {
+        "isError": false,
+        "text": "Wrote surrogate.md."
+      }
+    },
+    {
+      "note": "read back the text that held the byte FF",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "lossy.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a�b"
+      }
+    },
+    {
+      "note": "read back the text that held a lone surrogate",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "surrogate.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "a�b"
       }
     }
   ]

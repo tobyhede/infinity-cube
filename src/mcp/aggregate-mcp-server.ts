@@ -290,22 +290,25 @@ export const createAggregateMcpServer = (given: string, newId: () => UUID): McpS
         }
         const name = `${hash}.${extension}`;
         const file = `${ASSETS_DIRECTORY_NAME}/${name}`;
-        const target = await fileInside(directory, file);
-        await mkdir(dirname(target), { recursive: true });
-        // One hash names one file: a file of another extension, or of none,
-        // holding these bytes is the asset already, and Import refuses a second.
-        const held = (await readdir(dirname(target))).find(
-          (other) => other !== name && assetFileHash(other) === hash,
-        );
-        if (held !== undefined) {
-          throw new PathRefusal(
-            'asset-held',
-            `${ASSETS_DIRECTORY_NAME}/${held} already holds these bytes; name them as /assets/${hash}, or delete ${ASSETS_DIRECTORY_NAME}/${held} first.`,
-            `${ASSETS_DIRECTORY_NAME}/${held}`,
+        // A read or write that fails from here on is about the asset's file.
+        return attempt(file, async () => {
+          const target = await fileInside(directory, file);
+          await mkdir(dirname(target), { recursive: true });
+          // One hash names one file: a file of another extension, or of none,
+          // holding these bytes is the asset already, and Import refuses a second.
+          const held = (await readdir(dirname(target))).find(
+            (other) => other !== name && assetFileHash(other) === hash,
           );
-        }
-        await replaceFile(target, bytes);
-        return answer(`Wrote ${file}. Name it as /assets/${hash}.`);
+          if (held !== undefined) {
+            throw new PathRefusal(
+              'asset-held',
+              `${ASSETS_DIRECTORY_NAME}/${held} already holds these bytes; name them as /assets/${hash}, or delete ${ASSETS_DIRECTORY_NAME}/${held} first.`,
+              `${ASSETS_DIRECTORY_NAME}/${held}`,
+            );
+          }
+          await replaceFile(target, bytes);
+          return answer(`Wrote ${file}. Name it as /assets/${hash}.`);
+        });
       }),
   );
 

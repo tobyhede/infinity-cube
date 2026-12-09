@@ -63,6 +63,14 @@ impl Server {
         stdin.flush().unwrap();
     }
 
+    /// Send `bytes`, which need not be UTF-8, as one line.
+    fn send_bytes(&mut self, bytes: &[u8]) {
+        let stdin = self.child.stdin.as_mut().unwrap();
+        stdin.write_all(bytes).unwrap();
+        stdin.write_all(b"\n").unwrap();
+        stdin.flush().unwrap();
+    }
+
     /// The next line on standard output, which must come within patience.
     fn next_line(&self, waiting_for: &str) -> String {
         self.lines
@@ -178,7 +186,16 @@ mod given_the_conformance_session {
             if let Some(params) = step.get("params") {
                 let _params = message.insert("params".to_owned(), params.clone());
             }
-            server.send(&Value::Object(message));
+            match step.get("line").and_then(Value::as_str) {
+                // Each character of a step's line is one byte, as Latin-1 writes it.
+                Some(line) => server.send_bytes(
+                    &line
+                        .chars()
+                        .map(|character| u8::try_from(u32::from(character)).unwrap())
+                        .collect::<Vec<u8>>(),
+                ),
+                None => server.send(&Value::Object(message)),
+            }
             if notification {
                 continue;
             }

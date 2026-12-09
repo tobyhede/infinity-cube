@@ -273,6 +273,54 @@ fn parse_call<'a>(name: &str, arguments: &'a Map<String, Value>) -> Result<Call<
     }
 }
 
+/// The surrogate code unit a `\uXXXX` escape at the start of `text` names,
+/// if it names one.
+fn surrogate_escape(text: &str) -> Option<u16> {
+    let digits = text.strip_prefix("\\u")?.get(..4)?;
+    let unit = u16::from_str_radix(digits, 16).ok()?;
+    (0xD800..=0xDFFF).contains(&unit).then_some(unit)
+}
+
+/// `line` with each `\uXXXX` escape of a lone surrogate written `\uFFFD`.
+/// `JSON.parse` accepts a lone surrogate and Node writes it to a file or a
+/// path as a replacement character, while serde_json refuses the message, so
+/// the TypeScript server answers a request this server would not.
+fn without_lone_surrogates(line: &str) -> std::borrow::Cow<'_, str> {
+    if !line.contains("\\u") {
+        return std::borrow::Cow::Borrowed(line);
+    }
+    let mut written = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find('\\') {
+        written.push_str(&rest[..at]);
+        rest = &rest[at..];
+        match surrogate_escape(rest) {
+            Some(0xD800..=0xDBFF)
+                if surrogate_escape(&rest[6..]).is_some_and(|low| low >= 0xDC00) =>
+            {
+                written.push_str(&rest[..12]);
+                rest = &rest[12..];
+            }
+            Some(_) => {
+                written.push_str("\\uFFFD");
+                rest = &rest[6..];
+            }
+            None => {
+                // Any other escape is two characters, so `\\u` is a
+                // backslash followed by a `u`, not an escape.
+                let end = rest[1..]
+                    .chars()
+                    .next()
+                    .map_or(1, |escaped| 1 + escaped.len_utf8());
+                written.push_str(&rest[..end]);
+                rest = &rest[end..];
+            }
+        }
+    }
+    written.push_str(rest);
+    std::borrow::Cow::Owned(written)
+}
+
 /// The server for one directory.
 pub(crate) struct Server {
     directory: PathBuf,
@@ -292,7 +340,7 @@ impl Server {
     /// The line answering one line of input, or `None` for a notification,
     /// a response, or a line that is not a JSON-RPC message.
     pub(crate) fn answer(&self, line: &str) -> Option<String> {
-        let message: Value = match serde_json::from_str(line) {
+        let message: Value = match serde_json::from_str(&without_lone_surrogates(line)) {
             Ok(message) => message,
             Err(error) => {
                 say(&format!("Not a JSON-RPC message, so not answered: {error}"));
@@ -431,6 +479,48 @@ mod tests {
                 refusal("read_file", &json!({ "path": "notes.md", "encoding": 7 })),
                 "MCP error -32602: Input validation error: Invalid arguments for tool read_file: Invalid enum value. Expected 'utf8' | 'base64', received number at encoding",
                 "a number encoding"
+            );
+        }
+    }
+
+    mod given_a_line_holding_a_surrogate_escape {
+        use super::*;
+
+        #[test]
+        fn writes_a_lone_surrogate_as_a_replacement_character() {
+            for (line, written) in [
+                (r#""a\ud800b""#, r#""a\uFFFDb""#),
+                (r#""a\uDC00b""#, r#""a\uFFFDb""#),
+                (r#""\ud800\ud800""#, r#""\uFFFD\uFFFD""#),
+                (r#""\udc00\ud800""#, r#""\uFFFD\uFFFD""#),
+                (r#""\ud800""#, r#""\uFFFD""#),
+            ] {
+                assert_eq!(without_lone_surrogates(line), written, "{line}");
+            }
+        }
+
+        #[test]
+        fn keeps_a_pair_and_every_other_escape() {
+            for line in [
+                r#""\ud83d\ude00""#,
+                r#""\\ud800""#,
+                r#""\"\n\u00e9é\\""#,
+                r#""trailing \"#,
+            ] {
+                assert_eq!(without_lone_surrogates(line), line, "{line}");
+            }
+        }
+
+        #[test]
+        fn answers_a_request_holding_one() {
+            let parent = std::env::temp_dir();
+            let server = Server::new(parent).unwrap();
+            let answer = server
+                .answer(r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"_meta":{"note":"\ud800"}}}"#)
+                .unwrap();
+            assert_eq!(
+                answer, r#"{"id":1,"jsonrpc":"2.0","result":{}}"#,
+                "the answer"
             );
         }
     }
