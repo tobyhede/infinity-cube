@@ -114,18 +114,33 @@ fn sorted_refusals(mut structured: Value) -> Value {
     structured
 }
 
+/// A reduced answer with its check's refusals in the order `sorted_refusals`
+/// gives, which is not the order the session was written in, so an expected
+/// answer and a received one compare as multisets.
+fn comparable(mut reduced: Value) -> Value {
+    if let Some(structured) = reduced.get_mut("structured") {
+        *structured = sorted_refusals(structured.take());
+    }
+    reduced
+}
+
 /// A tool's answer as the runtimes must agree on it.
 fn reduced_tool_result(result: &Value) -> Value {
     let is_error = result["isError"].as_bool() == Some(true);
-    if let Some(structured) = result.get("structuredContent") {
-        return json!({ "isError": is_error, "structured": sorted_refusals(structured.clone()) });
-    }
     let text: String = result["content"]
         .as_array()
         .unwrap()
         .iter()
         .map(|item| item["text"].as_str().unwrap_or_default())
         .collect();
+    if let Some(structured) = result.get("structuredContent") {
+        let structured = sorted_refusals(structured.clone());
+        return if is_error {
+            json!({ "isError": true, "structured": structured })
+        } else {
+            json!({ "isError": false, "text": text, "structured": structured })
+        };
+    }
     if !is_error {
         return json!({ "isError": false, "text": text });
     }
@@ -150,13 +165,103 @@ fn reduced(method: &str, response: &Value) -> Value {
     }
 }
 
-/// A fresh directory for the session, as `test/support/mcp-session.ts` makes one.
+/// A fresh directory for the session, as `test/support/mcp-session.ts` makes
+/// one: `space`, holding the link `outside-link.txt` to `outside.txt` beside
+/// it, and `empty`, which holds nothing.
 fn session_directory() -> (tempfile::TempDir, std::path::PathBuf) {
     let parent = tempfile::tempdir().unwrap();
     let directory = parent.path().join("space");
     copy_tree(&repository().join("conformance/init/expected"), &directory);
     fs::write(parent.path().join("outside.txt"), "outside\n").unwrap();
+    let link = directory.join("outside-link.txt");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(Path::new("..").join("outside.txt"), &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(Path::new("..").join("outside.txt"), &link).unwrap();
+    fs::create_dir(parent.path().join("empty")).unwrap();
     (parent, directory)
+}
+
+/// Send `steps` to a server started on `directory`, each answer held to its
+/// step's `expect`, then close its standard input: standard output must carry
+/// nothing else, and the server must exit zero.
+fn run_steps(directory: &Path, steps: &[Value]) {
+    let shown = directory.to_str().unwrap().to_owned();
+    let mut server = Server::start(directory);
+    let mut stray = Vec::new();
+    for (index, step) in steps.iter().enumerate() {
+        let note = step["note"].as_str().unwrap();
+        let method = step["method"].as_str().unwrap();
+        let notification = step["notification"].as_bool() == Some(true);
+        let id = index + 1;
+        let mut message = Map::new();
+        let _version = message.insert("jsonrpc".to_owned(), json!("2.0"));
+        if !notification {
+            let _id = message.insert("id".to_owned(), json!(id));
+        }
+        let _method = message.insert("method".to_owned(), json!(method));
+        if let Some(params) = step.get("params") {
+            let _params = message.insert("params".to_owned(), params.clone());
+        }
+        match step.get("line").and_then(Value::as_str) {
+            // Each character of a step's line is one byte, as Latin-1 writes it.
+            Some(line) => server.send_bytes(
+                &line
+                    .chars()
+                    .map(|character| u8::try_from(u32::from(character)).unwrap())
+                    .collect::<Vec<u8>>(),
+            ),
+            None => server.send(&Value::Object(message)),
+        }
+        if notification {
+            continue;
+        }
+        let response = loop {
+            let line = server.next_line(note);
+            match serde_json::from_str::<Value>(&line) {
+                Ok(response) if response["id"] == json!(id) => break response,
+                _ => stray.push(line),
+            }
+        };
+        assert_eq!(
+            placed(reduced(method, &response), &shown),
+            comparable(step["expect"].clone()),
+            "step {id}, {note}: {response}"
+        );
+    }
+    let (code, after) = server.finish();
+    stray.extend(after);
+    assert_eq!(
+        stray,
+        Vec::<String>::new(),
+        "standard output that answered nothing"
+    );
+    assert_eq!(code, Some(0), "the exit code once standard input closes");
+}
+
+mod given_a_check_with_two_refusals {
+    use super::*;
+
+    #[test]
+    fn compares_the_expected_and_received_refusals_as_multisets() {
+        // Sorted as `JSON.stringify` writes them, `kind` first, which is not
+        // the order serde_json writes their keys in.
+        let refusals = json!([
+            { "kind": "a", "id": "z" },
+            { "kind": "b", "id": "y" },
+        ]);
+        let expected = json!({
+            "isError": true,
+            "structured": { "outcome": "refused", "refusals": refusals },
+        });
+        let received = reduced_tool_result(&json!({
+            "content": [{ "type": "text", "text": "refused" }],
+            "isError": true,
+            "structuredContent": { "outcome": "refused", "refusals": refusals },
+        }));
+
+        assert_eq!(received, comparable(expected), "the same multiset");
+    }
 }
 
 mod given_the_conformance_session {
@@ -169,57 +274,11 @@ mod given_the_conformance_session {
         )
         .unwrap();
         let (parent, directory) = session_directory();
-        let shown = directory.to_str().unwrap().to_owned();
-        let mut server = Server::start(&directory);
-        let mut stray = Vec::new();
-        for (index, step) in session["steps"].as_array().unwrap().iter().enumerate() {
-            let note = step["note"].as_str().unwrap();
-            let method = step["method"].as_str().unwrap();
-            let notification = step["notification"].as_bool() == Some(true);
-            let id = index + 1;
-            let mut message = Map::new();
-            let _version = message.insert("jsonrpc".to_owned(), json!("2.0"));
-            if !notification {
-                let _id = message.insert("id".to_owned(), json!(id));
-            }
-            let _method = message.insert("method".to_owned(), json!(method));
-            if let Some(params) = step.get("params") {
-                let _params = message.insert("params".to_owned(), params.clone());
-            }
-            match step.get("line").and_then(Value::as_str) {
-                // Each character of a step's line is one byte, as Latin-1 writes it.
-                Some(line) => server.send_bytes(
-                    &line
-                        .chars()
-                        .map(|character| u8::try_from(u32::from(character)).unwrap())
-                        .collect::<Vec<u8>>(),
-                ),
-                None => server.send(&Value::Object(message)),
-            }
-            if notification {
-                continue;
-            }
-            let response = loop {
-                let line = server.next_line(note);
-                match serde_json::from_str::<Value>(&line) {
-                    Ok(response) if response["id"] == json!(id) => break response,
-                    _ => stray.push(line),
-                }
-            };
-            assert_eq!(
-                placed(reduced(method, &response), &shown),
-                step["expect"],
-                "step {id}, {note}: {response}"
-            );
-        }
-        let (code, after) = server.finish();
-        stray.extend(after);
-        assert_eq!(
-            stray,
-            Vec::<String>::new(),
-            "standard output that answered nothing"
+        run_steps(&directory, session["steps"].as_array().unwrap());
+        run_steps(
+            &parent.path().join("empty"),
+            session["emptyDirectorySteps"].as_array().unwrap(),
         );
-        assert_eq!(code, Some(0), "the exit code once standard input closes");
         assert_eq!(
             fs::read_to_string(parent.path().join("outside.txt")).unwrap(),
             "outside\n",

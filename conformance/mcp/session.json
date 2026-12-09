@@ -231,6 +231,7 @@
       },
       "expect": {
         "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
         "structured": {
           "outcome": "accepted",
           "absentAssets": []
@@ -322,6 +323,7 @@
       },
       "expect": {
         "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
         "structured": {
           "outcome": "accepted",
           "absentAssets": []
@@ -351,6 +353,7 @@
       },
       "expect": {
         "isError": false,
+        "text": "{directory} is a valid aggregate.\n/assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM has no file: write its bytes to assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM.<extension>, such as assets/cXfRAixhKej2x6i9TDflDZTqdP-yjdGhHfHdKz32oXM.md for Markdown text.\n",
         "structured": {
           "outcome": "accepted",
           "absentAssets": [
@@ -416,6 +419,7 @@
       },
       "expect": {
         "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
         "structured": {
           "outcome": "accepted",
           "absentAssets": []
@@ -851,6 +855,7 @@
       },
       "expect": {
         "isError": false,
+        "text": "{directory} is a valid aggregate.\n",
         "structured": {
           "outcome": "accepted",
           "absentAssets": []
@@ -940,6 +945,164 @@
       "expect": {
         "isError": false,
         "text": "a�b"
+      }
+    },
+    {
+      "note": "read a file through a symbolic link to a file outside the directory",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "outside-link.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write a file through that symbolic link",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "outside-link.txt",
+          "content": "overwritten\n"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "delete that symbolic link",
+      "method": "tools/call",
+      "params": {
+        "name": "delete_file",
+        "arguments": {
+          "path": "outside-link.txt"
+        }
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "refusal": {
+            "kind": "symbolic-link",
+            "path": "outside-link.txt"
+          }
+        }
+      }
+    },
+    {
+      "note": "write text that begins with a byte order mark",
+      "method": "tools/call",
+      "params": {
+        "name": "write_file",
+        "arguments": {
+          "path": "marked.md",
+          "content": "﻿Marked.\n"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Wrote marked.md."
+      }
+    },
+    {
+      "note": "read it back as text, without the mark",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "marked.md"
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Marked.\n"
+      }
+    },
+    {
+      "note": "read with a key the tool's schema does not name",
+      "method": "tools/call",
+      "params": {
+        "name": "read_file",
+        "arguments": {
+          "path": "marked.md",
+          "offset": 3
+        }
+      },
+      "expect": {
+        "isError": false,
+        "text": "Marked.\n"
+      }
+    }
+  ],
+  "emptyDirectorySteps": [
+    {
+      "note": "initialize on a directory that holds nothing",
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "mcp-conformance",
+          "version": "0.0.0"
+        }
+      },
+      "expect": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {
+          "tools": {
+            "listChanged": true
+          }
+        },
+        "serverInfo": {
+          "name": "infinity-cube",
+          "version": "0.0.0"
+        },
+        "instructions": "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused."
+      }
+    },
+    {
+      "note": "the client says it is initialized",
+      "notification": true,
+      "method": "notifications/initialized"
+    },
+    {
+      "note": "list the files of a directory that holds nothing",
+      "method": "tools/call",
+      "params": {
+        "name": "list_files"
+      },
+      "expect": {
+        "isError": false,
+        "text": ""
+      }
+    },
+    {
+      "note": "check a directory that holds nothing",
+      "method": "tools/call",
+      "params": {
+        "name": "check"
+      },
+      "expect": {
+        "isError": true,
+        "structured": {
+          "outcome": "empty"
+        }
       }
     }
   ]

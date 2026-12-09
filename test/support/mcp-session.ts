@@ -6,7 +6,7 @@
  * Rust binary's answers the same way.
  */
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -30,9 +30,20 @@ const stepSchema = z
   })
   .strict();
 
-export const sessionSchema = z.object({ steps: z.array(stepSchema).min(1) }).strict();
+const stepsSchema = z.array(stepSchema).min(1);
+
+/**
+ * `steps` run on the session directory, and `emptyDirectorySteps` on a
+ * directory that holds nothing, each against a server of its own.
+ */
+export const sessionSchema = z
+  .object({ steps: stepsSchema, emptyDirectorySteps: stepsSchema })
+  .strict();
 
 export type Session = z.infer<typeof sessionSchema>;
+
+/** The steps one server is sent. */
+export type Steps = Session['steps'];
 
 /** What the server said, besides each step's reduced answer. */
 export interface SessionRun {
@@ -45,14 +56,19 @@ export interface SessionRun {
 
 /**
  * A fresh directory for the session: `conformance/init/expected` copied to
- * `<parent>/space`, and `<parent>/outside.txt` beside it for a path that
- * leaves the directory. Answers the directory the server is started on.
+ * `<parent>/space`, `<parent>/outside.txt` beside it for a path that leaves the
+ * directory, `<parent>/space/outside-link.txt` a symbolic link to that file,
+ * and `<parent>/empty`, which holds nothing. Answers the directory the
+ * `steps` are run on; the `emptyDirectorySteps` are run on its sibling
+ * `empty`.
  */
 export const sessionDirectory = async (repositoryRoot: string): Promise<string> => {
   const parent = await mkdtemp(join(tmpdir(), 'infinity-cube-mcp-conformance-'));
   const directory = join(parent, 'space');
   await cp(join(repositoryRoot, 'conformance/init/expected'), directory, { recursive: true });
   await writeFile(join(parent, 'outside.txt'), 'outside\n');
+  await symlink(join('..', 'outside.txt'), join(directory, 'outside-link.txt'));
+  await mkdir(join(parent, 'empty'));
   return directory;
 };
 
@@ -94,16 +110,19 @@ const sortedRefusals = (structured: JsonObject): JsonObject => {
 };
 
 /**
- * A tool's answer as the runtimes must agree on it: structured content when it
- * carries one (a refusal's kind and path, a check's outcome), its text when it
- * succeeded, and otherwise the protocol error code its text begins with.
+ * A tool's answer as the runtimes must agree on it: its text when it
+ * succeeded, with structured content beside it when it carries one (a check's
+ * outcome); a refusal's structured content alone (its kind and path, or a
+ * check's outcome); and otherwise the protocol error code its text begins
+ * with.
  */
 const reducedToolResult = (result: ToolResult): JsonObject => {
   const isError = result.isError === true;
-  if (result.structuredContent !== undefined) {
-    return { isError, structured: sortedRefusals(result.structuredContent) };
-  }
   const text = result.content.map((item) => item.text ?? '').join('');
+  if (result.structuredContent !== undefined) {
+    const structured = sortedRefusals(result.structuredContent);
+    return isError ? { isError, structured } : { isError, text, structured };
+  }
   if (!isError) return { isError, text };
   const code = /^MCP error (-?\d+):/u.exec(text)?.[1];
   return code === undefined ? { isError, text } : { isError, code: Number(code) };
@@ -133,7 +152,7 @@ const jsonOrNothing = (line: string): JsonValue | undefined => {
 };
 
 /** The JSON-RPC message `step` sends as request `id`, which has no id when it is a notification. */
-const messageOf = (step: Session['steps'][number], id: number): JsonObject => {
+const messageOf = (step: Steps[number], id: number): JsonObject => {
   const message: JsonObject = { jsonrpc: '2.0' };
   if (step.notification !== true) message['id'] = id;
   message['method'] = step.method;
@@ -142,17 +161,20 @@ const messageOf = (step: Session['steps'][number], id: number): JsonObject => {
 };
 
 /**
- * Run `session` against the server `argv` starts on `directory`, one message
- * at a time, then close its standard input and wait for it to exit.
+ * Run `steps` against the server `argv` starts on `directory`, one message
+ * at a time, then close its standard input and wait for it to exit and its
+ * standard output to end.
  */
 export const runSession = async (
   argv: readonly [string, ...string[]],
-  session: Session,
+  steps: Steps,
   directory: string,
 ): Promise<SessionRun> => {
   const [program, ...args] = argv;
   const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'inherit'] });
-  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  // `close` waits for standard output to end as well, so a line written as the
+  // server shuts down is read before the run answers.
+  const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
   const lines = createInterface({ input: child.stdout });
   const waiting = new Map<number, (line: string) => void>();
   const stray: string[] = [];
@@ -163,7 +185,7 @@ export const runSession = async (
     else answer(line);
   });
   const answers: (JsonValue | undefined)[] = [];
-  for (const [index, step] of session.steps.entries()) {
+  for (const [index, step] of steps.entries()) {
     const id = index + 1;
     const answered =
       step.notification === true
@@ -188,5 +210,5 @@ export const runSession = async (
     }
   }
   child.stdin.end();
-  return { answers, stray, exitCode: await exited };
+  return { answers, stray, exitCode: await closed };
 };
