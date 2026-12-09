@@ -2,7 +2,8 @@
 
 Status: accepted
 Date: 2026-12-09
-Related: 0134, 0155, 0156, 0160, 0162
+Refines: 0160
+Related: 0134, 0155, 0156, 0162
 
 `pnpm cube mcp <dir>` serves an Aggregate directory's files to an MCP client over standard input and output (Storage ST-111, ST-112). ADR 0155 moves the server side to Rust, so the Rust CLI gains `infinity-cube mcp <dir>`, and for a time both runtimes serve the same directory to the same clients. No ADR said what the two owe each other, what a client may depend on in an answer, or what either does with a `<dir>` that is a symbolic link. ADR 0141 describes a different MCP server, one inside a run, and is proposed.
 
@@ -22,7 +23,7 @@ Related: 0134, 0155, 0156, 0160, 0162
 - **A command in the instructions is wrong in one runtime.** The instructions reach the client's model, which repeats them to the author. "Run `pnpm cube run`" is false for a client of the Rust CLI, and the reverse is false for the other. A client of this server may also have no shell at all (ST-111).
 - **A server that starts must be able to work.** With a linked `<dir>`, both runtimes used to start, list every file, and then refuse every read, write and delete as `symbolic-link`, naming the file and not the link. Refusing at startup says what is wrong once, where the author who typed the path sees it. Export already refuses to write into a linked directory (`rejectSymbolicLinks` checks the directory itself), so `mcp` now agrees with it.
 - **Ancestors are not checked because the tools never checked them.** On macOS `/tmp` and `/var` are links, so checking ancestors would refuse most temporary directories.
-- **The MCP line is not one of ADR 0160's two doors.** ADR 0160 refuses a lone surrogate at Import and in a commit body, because those texts are stored and must read back as written. Here the TypeScript server's transport is the MCP SDK's, which reads each line with `JSON.parse` before any InfinityCube code runs, and Node then writes the lone surrogate as U+FFFD. The Rust server rewrites the escape to `�` before `serde_json` reads the line (`without_lone_surrogates` in `crates/cli/src/mcp/protocol.rs`), so the bytes on disk are the same. `check` and Import still refuse a file that itself escapes a lone surrogate, as ADR 0160 says.
+- **The MCP line is not one of ADR 0160's two doors, and this ADR says so where ADR 0160 did not.** ADR 0160's rule reads as covering all JSON text in either runtime; this ADR narrows it to the texts InfinityCube stores, and for a request line it keeps the U+FFFD replacement ADR 0160 rejected for those. ADR 0160 refuses a lone surrogate at Import and in a commit body, because those texts are stored and must read back as written. Here the TypeScript server's transport is the MCP SDK's, which reads each line with `JSON.parse` before any InfinityCube code runs, and Node then writes the lone surrogate as U+FFFD. The Rust server rewrites the escape to `�` before `serde_json` reads the line (`without_lone_surrogates` in `crates/cli/src/mcp/protocol.rs`), so the bytes on disk are the same. `check` and Import still refuse a file that itself escapes a lone surrogate, as ADR 0160 says.
 
 ## Rejected
 
