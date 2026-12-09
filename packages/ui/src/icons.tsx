@@ -22,6 +22,8 @@ import {
   Minus,
   Monitor,
   Moon,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Play,
   Plus,
@@ -155,6 +157,12 @@ export const SystemThemeIcon = () => <Monitor size={16} />;
 
 /** Search within the collection named by the surrounding input. */
 export const SearchIcon = () => <Search size={16} />;
+
+/** Dock a surface on the left edge of what it floats over. */
+export const DockLeftIcon = () => <PanelLeft size={14} />;
+
+/** Dock a surface on the right edge of what it floats over. */
+export const DockRightIcon = () => <PanelRight size={14} />;
 
 /** Create a Markdown Resource. */
 export const PlusIcon = () => <Plus size={14} />;

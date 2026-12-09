@@ -149,6 +149,13 @@ export type { ImageDisplay } from './image-display';
 export { PaletteColorPicker } from './PaletteColorPicker';
 export type { PaletteColorEntry, PaletteColorPickerProps } from './PaletteColorPicker';
 export { Popover, PopoverContent, PopoverTrigger } from './Popover';
+export { EditorDrawer } from './EditorDrawer';
+export type {
+  EditorDrawerInset,
+  EditorDrawerProps,
+  EditorDrawerSide,
+  EditorDrawerStorage,
+} from './EditorDrawer';
 export {
   AbandonEditIcon,
   AlertIcon,
@@ -176,6 +183,8 @@ export {
   ParentIcon,
   SpaceIcon,
   SearchIcon,
+  DockLeftIcon,
+  DockRightIcon,
   UrIcon,
   PlusIcon,
   RemoveFromMapIcon,
@@ -314,6 +323,7 @@ export { Collapsible, CollapsibleContent, CollapsibleTrigger } from './component
 export { Slider } from './components/slider';
 export { Spinner } from './components/spinner';
 export { Textarea } from './components/textarea';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/tabs';
 export { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
 export { Toolbar, ToolbarButton, ToolbarGroup } from './components/toolbar';
 export type { ToolbarButtonProps } from './components/toolbar';
