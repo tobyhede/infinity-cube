@@ -53,7 +53,7 @@ export const uncataloguedComponents = [
   {
     module: 'packages/ui/src/components/tabs.tsx',
     reason:
-      "The shadcn Tabs, here for the Editor Drawer's multi-tab design scene in `stories/review/editor-drawer.stories.tsx`. No production surface draws it: ADR 0192 gives the Editor Drawer one edit and no tabs, and ADR 0193, which would admit them, is proposed. It stays uncatalogued until ADR 0193 is accepted and built, or the scene and this component are removed.",
+      "The shadcn Tabs, here for the Editor Drawer's tabs in its review scenes in `stories/review/editor-drawer.stories.tsx`. No production surface draws it yet: ADR 0193 gives the Editor Drawer a tab for each edit, and the application does not mount the drawer until that is built. It stays uncatalogued until the Editor Drawer is promoted to the catalogue.",
   },
   {
     module: 'packages/app/src/SpaceApp.tsx',
