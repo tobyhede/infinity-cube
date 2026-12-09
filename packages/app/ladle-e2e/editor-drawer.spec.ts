@@ -97,6 +97,26 @@ test('resizes by its edge, and opens at that width after a reload', async ({ pag
   expect(Math.round((await settled(page)).width)).toBe(Math.round(after.width));
 });
 
+test('opens at the width it was resized to after its last edit closes and another starts', async ({
+  page,
+}) => {
+  await page.goto(story('desktop'));
+  await settled(page);
+
+  const grip = await box(edge(page));
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 140, grip.y + grip.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const resized = await settled(page);
+
+  await page.getByRole('button', { name: 'Close Field notes' }).click();
+  await expect(drawer(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit Resource Field notes' }).click();
+
+  expect(Math.round((await settled(page)).width)).toBe(Math.round(resized.width));
+});
+
 test('keeps its width between a floor and a strip of canvas it always leaves', async ({ page }) => {
   await page.goto(story('desktop'));
   await settled(page);

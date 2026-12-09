@@ -108,7 +108,8 @@ export const rememberWidth = (
 /**
  * Tell `onChange` whether the room `container` leaves between the insets is
  * too narrow to share, now and whenever it is resized, while the drawer is
- * open. Answers how to stop, or nothing where there is nothing to watch.
+ * open. Answers how to stop, or nothing where there is nothing to watch. It
+ * needs `ResizeObserver`, as the panels the drawer is built on already do.
  */
 export const watchNarrow = (
   open: boolean,
@@ -116,7 +117,7 @@ export const watchNarrow = (
   { left = 0, right = 0 }: EditorDrawerInset,
   onChange: (narrow: boolean) => void,
 ): (() => void) | undefined => {
-  if (!open || container === null || !('ResizeObserver' in globalThis)) return undefined;
+  if (!open || container === null) return undefined;
   const measure = (): void => onChange(container.clientWidth - left - right < NARROW);
   measure();
   const observer = new ResizeObserver(measure);

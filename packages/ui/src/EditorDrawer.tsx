@@ -39,13 +39,13 @@ export type {
 export interface EditorDrawerProps {
   /** Whether an edit is drawn. Only the owner opens and closes the drawer. */
   readonly open: boolean;
-  /** The region's name, as `Editing ‹Resource name›`. */
+  /** The region's name, as `Editing ‹Resource name›` for the selected edit. */
   readonly label: string;
-  /** What heads the drawer: a tab for each edit it holds, naming its Resource. */
+  /** What heads the drawer: a tab for each open edit, naming its Resource. */
   readonly heading: ReactNode;
-  /** The edit's own commands, drawn at the foot. The drawer adds none. */
+  /** The selected edit's commands, drawn at the foot. The drawer adds none. */
   readonly commands?: ReactNode;
-  /** The editor. */
+  /** The editors of the open edits, of which the selected one is shown. */
   readonly children?: ReactNode;
   /**
    * The element the drawer floats over; it must be positioned. Render the
@@ -59,27 +59,30 @@ export interface EditorDrawerProps {
   readonly inset?: EditorDrawerInset;
   /**
    * Where side and width are remembered. Absent, the browser's `localStorage`
-   * where the page can reach it; `null` remembers nothing.
+   * where the page can reach it; `null` remembers nothing. It is read when the
+   * drawer mounts: a different store given later is not used.
    */
   readonly storage?: EditorDrawerStorage | null;
   readonly className?: string;
 }
 
 /**
- * The surface over the canvas where one Resource's Editing is drawn (ADR
- * 0192), built on the shadcn Drawer over Base UI.
+ * The surface over the canvas where the open source edits are drawn, one
+ * behind each tab, with the selected one shown (ADR 0192, ADR 0193). Built on
+ * the shadcn Drawer over Base UI.
  *
  * It floats over `container` and takes no layout space. It is non-modal:
  * nothing behind it is inert and focus is not trapped. Its own dismissals are
  * off, so `Escape`, a press outside it, a focus that leaves and a swipe all
  * leave it standing; it is drawn exactly as long as `open` says. It moves no
  * focus itself: the editor inside takes the caret, and the owner returns focus
- * when the edit ends.
+ * when the last edit ends.
  *
  * It docks to the right edge until moved to the left, and is resized by its
  * inner edge, by pointer or by the arrow keys: the edge is a shadcn Resizable
  * handle between the drawer's panel and an empty one that lets presses through
- * to the container. Both are remembered in `storage`. Where the container is
+ * to the container. Both are remembered in `storage`, and the width is kept
+ * for the next time it opens while it stays mounted. Where the container is
  * narrower than `36rem` it takes the whole width, with no edge to resize and
  * no side to choose.
  *
@@ -101,7 +104,8 @@ export function EditorDrawer({
   const { top = 0, right = 0, bottom = 0, left = 0 } = inset ?? {};
   const [store] = useState(() => storeFor(storage));
   const [side, setSide] = useState(() => rememberedSide(store));
-  const [width] = useState(() => rememberedWidth(store));
+  /** The width the next opening starts at: the last one dragged to, else the remembered one. */
+  const [width, setWidth] = useState(() => rememberedWidth(store));
   /** Whether the container is too narrow to share: the drawer then takes all of it. */
   const [narrow, setNarrow] = useState(false);
   const panel = useRef<PanelImperativeHandle | null>(null);
@@ -114,8 +118,11 @@ export function EditorDrawer({
 
   const move = () => setSide(movedFrom(store, side));
 
-  const remember = (byPerson: boolean): void =>
-    rememberWidth(store, byPerson, panel.current?.getSize().inPixels);
+  const remember = (byPerson: boolean): void => {
+    const pixels = panel.current?.getSize().inPixels;
+    rememberWidth(store, byPerson, pixels);
+    if (byPerson && pixels !== undefined) setWidth(Math.round(pixels));
+  };
 
   const clear = (
     <ResizablePanel key="clear" id="clear" minSize={sizes.clearMin} maxSize={sizes.clearMax} />
