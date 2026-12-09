@@ -23,7 +23,7 @@ This ADR refines ADR 0192, which says the Editor Drawer holds one edit and no ta
 
 **Escape discards nothing in the Editor Drawer.** ADR 0192 kept Escape as the edit's Cancel. With several drafts open, a stray Escape would discard one and select the next, and a second would discard that one too. Escape in the source editor now does nothing. The surface decides this, as ADR 0048 has it. Tab still moves focus out of the source editor (ADR 0063), so a keyboard author keeps a way out, and the drawer still traps no focus.
 
-**Ending an edit closes its tab.** The tab beside it is selected and takes the Claim. Ending the last edit closes the drawer and returns focus to that Resource. A refused Save is shown in the drawer for the selected edit and keeps its draft and its tab.
+**Ending an edit closes its tab.** When the selected edit ends, the tab beside it is selected and takes the Claim. Closing a parked edit leaves the selection and the Claim where they are. Ending the last edit closes the drawer and returns focus to that Resource. A refused Save is shown in the drawer for the selected edit and keeps its draft and its tab.
 
 **A draft stays with its drawing.** The draft is still local to the edit (ADR 0042) and lives with the drawing that began it. It is never stored in the Space or the browser, so a reload loses every draft, and a replacement of the Space discards every draft and ends every edit. Which edits are open is not remembered.
 
