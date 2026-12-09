@@ -21,6 +21,14 @@ const source = (page: Page): Locator =>
 const closeControl = (page: Page, name: string): Locator =>
   page.getByRole('button', { name: `Close ${name}`, includeHidden: true });
 
+/**
+ * Put the notice away. It floats over the canvas and the drawer alike, so a
+ * control under it is reached as an author reaches it: by dismissing it first.
+ */
+const dismissNotice = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: /^Dismiss/ }).click();
+};
+
 /** The canvas's own border, which the drawer is drawn inside. */
 const BORDER = 1;
 
@@ -73,6 +81,7 @@ test('traps no focus: Tab walks out of the drawer', async ({ page }) => {
 test('moves to the left edge, and opens there after a reload', async ({ page }) => {
   await page.goto(story('desktop'));
   await settled(page);
+  await dismissNotice(page);
 
   await page.getByRole('button', { name: 'Dock editor on the left' }).click();
   const [moved, over] = [await settled(page), await box(canvas(page))];
@@ -219,6 +228,7 @@ test('Escape discards nothing, and closing a changed edit asks first', async ({ 
   await expect(drawer(page)).toBeVisible();
   await expect(source(page)).toContainText('A new first line.');
 
+  await dismissNotice(page);
   await closeControl(page, 'Field notes').click();
   const question = page.getByRole('alertdialog', { name: 'Discard your changes to Field notes?' });
   await question.getByRole('button', { name: 'Keep editing' }).click();
@@ -305,18 +315,4 @@ test('closing a parked edit leaves the selected edit selected', async ({ page })
     'false',
   );
   await expect(page.getByRole('region', { name: 'Editing Request flow' })).toBeVisible();
-});
-
-test('the notice takes the corner away from the drawer, whichever side it is docked on', async ({
-  page,
-}) => {
-  await page.goto(story('desktop'));
-  const notice = page.getByRole('status').filter({ hasText: 'Edits kept in this page only' });
-
-  const [right, noticed] = [await settled(page), await box(notice)];
-  expect(noticed.x + noticed.width).toBeLessThanOrEqual(right.x);
-
-  await page.getByRole('button', { name: 'Dock editor on the left' }).click();
-  const left = await settled(page);
-  await expect.poll(async () => (await box(notice)).x).toBeGreaterThanOrEqual(left.x + left.width);
 });

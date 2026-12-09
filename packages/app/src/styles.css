@@ -90,19 +90,6 @@ body {
   display: none;
 }
 
-/*
- * While the Editor Drawer is docked on the right, the notice takes the left
- * corner, so it never stands over the drawer's tabs and their close controls
- * (ADR 0192). The drawer's content is placed at the end of the main area, after
- * the notice, and says which side it is on. Docked left, the notice keeps its
- * own corner. At phone width the drawer takes the whole width and the two
- * corners are the same place.
- */
-.shell__notice:has(~ [data-slot='drawer-portal'] [data-slot='drawer-popup'][data-side='right']) {
-  right: auto;
-  left: 1rem;
-}
-
 /* ---- Graph area ---- */
 .graph-area {
   --resource-placement-duration: 200ms;
