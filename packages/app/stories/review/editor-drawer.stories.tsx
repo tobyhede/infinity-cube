@@ -277,7 +277,10 @@ function useEdits(initial: readonly SceneEdit[], changed: Readonly<Record<string
  * The drawer is drawn through a portal, outside the `Tabs` element, so the
  * list and its tabs carry the horizontal layout themselves in place of the
  * group styles. A tab and its close control are two buttons side by side in
- * one box, since a button cannot hold another.
+ * one box, since a button cannot hold another. A tab list may hold only tabs,
+ * so the box is presentational and the close control is a pointer target
+ * alone: it is hidden from assistive technology and out of the Tab order, and
+ * Delete on a focused tab closes its edit in its place.
  */
 function EditsDrawer({
   edits,
@@ -322,11 +325,16 @@ function EditsDrawer({
             {edits.open.map((edit) => (
               <div
                 key={edit.name}
+                role="presentation"
                 className="relative flex min-w-0 items-center border-2 border-b-0 border-border bg-muted/60 after:absolute after:inset-x-0 after:-bottom-0.5 after:z-10 after:hidden after:h-0.5 after:bg-card has-[[data-active]]:border-(--tab-mark) has-[[data-active]]:bg-card has-[[data-active]]:after:block"
                 style={tabMarkIn(edit.color)}
               >
                 <TabsTrigger
                   value={edit.name}
+                  aria-keyshortcuts="Delete"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Delete') edits.close(edit);
+                  }}
                   className="h-full min-w-0 flex-none border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
                 >
                   {edit.within !== undefined && (
@@ -354,7 +362,9 @@ function EditsDrawer({
                   variant="ghost"
                   size="icon"
                   aria-label={`Close ${edit.name}`}
-                  className="mr-1 size-5 text-muted-foreground"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="mr-0.5"
                   onClick={() => edits.close(edit)}
                 >
                   <CloseIcon />
