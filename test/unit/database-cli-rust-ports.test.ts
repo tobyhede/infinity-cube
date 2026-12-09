@@ -4,9 +4,9 @@ import { casesOf, markedIn } from '../support/case-names';
 
 /*
  * `infinity-cube import` and `infinity-cube export` answer as `pnpm cube
- * import` and `pnpm cube export` do (issue #617). Each case of the
- * TypeScript SQLite CLI file is ported by a Rust process test carrying the
- * line `// Case: <name>` above it in the Rust CLI's import and export tests.
+ * import` and `pnpm cube export` do. Each case of the TypeScript SQLite CLI
+ * file is ported by a Rust process test carrying the line `// Case: <name>`
+ * above it in the Rust CLI's import and export tests.
  * TypeScript is the reference; nothing here changes it.
  */
 

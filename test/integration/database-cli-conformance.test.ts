@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,15 +21,18 @@ import { migrateSqliteFile } from '../support/sqlite-harness';
 
 /*
  * `infinity-cube import` and `infinity-cube export` held to `pnpm cube import`
- * and `pnpm cube export` (issue #617): each case runs against both, each on
- * a fresh store of the database this job owns, with the same arguments, and
- * compares the exit status, what each says it did, the store's contents and
- * the directory afterwards. A refusal intake gives is compared by kind and
- * location (ADR 0156, ST-117): the Rust binary names each, and the corpus
- * case the directory comes from records what both intakes answer, which
- * `test/unit/intake-conformance.test.ts` holds the TypeScript intake to.
- * `pnpm cube import` words the same refusal its own way, so each such case
- * pins those words, which name what the refusal is about and where.
+ * and `pnpm cube export`: each case runs against both, each on a fresh store
+ * of the database this job owns, with the same arguments, and compares the
+ * exit status, what each says it did, the store's contents, the files
+ * afterwards and which of them the line wrote. A refusal intake gives is
+ * compared by kind and location (ADR 0156, ST-117): the Rust binary names
+ * each, and the corpus case the directory comes from records what both
+ * intakes answer, which `test/unit/intake-conformance.test.ts` holds the
+ * TypeScript intake to. `pnpm cube import` words the same refusal its own
+ * way, so each such case pins those words, which name what the refusal is
+ * about and where. A `SQLITE_PATH` that names no migrated file is refused
+ * before any store opens, so such a case runs on the SQLite arm alone, with
+ * no store to read.
  *
  * One arm per database target, as `database-cli-targets.test.ts` declares
  * them: `vitest.integration.config.ts` runs the PostgreSQL arm against the
@@ -118,31 +121,33 @@ const run = (
       });
 };
 
-/** Every file under `directory` by its path relative to it, with its bytes, or `undefined` when it is missing. */
-const treeOf = async (directory: string): Promise<Readonly<Record<string, string>> | undefined> => {
-  let entries;
-  try {
-    entries = await readdir(directory, { recursive: true, withFileTypes: true });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
-    throw error;
-  }
-  const files = entries
+/** Every file under `directory`, by its path relative to it. */
+const filesOf = async (directory: string): Promise<readonly string[]> =>
+  (await readdir(directory, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
+    .map((entry) => relative(directory, join(entry.parentPath, entry.name)).split(sep).join('/'))
     .sort();
-  return Object.fromEntries(
+
+/** Every file under `directory` by its path relative to it, with its bytes. */
+const treeOf = async (directory: string): Promise<Readonly<Record<string, string>>> =>
+  Object.fromEntries(
     await Promise.all(
-      files.map(
-        async (path) =>
-          [
-            relative(directory, path).split(sep).join('/'),
-            (await readFile(path)).toString('base64'),
-          ] as const,
+      (await filesOf(directory)).map(
+        async (file) => [file, (await readFile(join(directory, file))).toString('base64')] as const,
       ),
     ),
   );
-};
+
+/** Every file under `directory` by its path relative to it, with when it was last written. */
+const writeTimesOf = async (directory: string): Promise<Readonly<Record<string, bigint>>> =>
+  Object.fromEntries(
+    await Promise.all(
+      (await filesOf(directory)).map(
+        async (file) =>
+          [file, (await stat(join(directory, file), { bigint: true })).mtimeNs] as const,
+      ),
+    ),
+  );
 
 /** The asset hashes the fixture carries, which a store may hold after a case. */
 const fixtureAssets: readonly AssetHash[] = (await readdir(join(FIXTURE, 'assets')))
@@ -168,8 +173,12 @@ interface Answered {
   readonly status: number | null;
   readonly stdout: string;
   readonly stderr: string;
-  readonly contents: Awaited<ReturnType<typeof contentsOf>>;
-  readonly tree: Readonly<Record<string, string>> | undefined;
+  /** What the store holds, or `undefined` for a case that has none. */
+  readonly contents: Awaited<ReturnType<typeof contentsOf>> | undefined;
+  /** Every file under the case's root afterwards, with its bytes. */
+  readonly tree: Readonly<Record<string, string>>;
+  /** The files under the case's root the line created or wrote again. */
+  readonly written: readonly string[];
 }
 
 interface Case {
@@ -179,19 +188,31 @@ interface Case {
   /** The directory a case starts with at `{root}/directory`, copied from here, if any. */
   readonly start?: string;
   readonly args: readonly string[];
+  /**
+   * `SQLITE_PATH` for every line, in place of a fresh migrated file's, with
+   * `{root}` as in `args`. Such a case has no store, and runs on the SQLite
+   * arm alone.
+   */
+  readonly sqlitePath?: string;
   readonly status: 0 | 1;
   /** Whether the two runtimes say the same, word for word. */
   readonly sameWords: boolean;
   /** For an intake refusal: the corpus case whose `expect` the Rust binary's refusals must match. */
   readonly corpus?: string;
   /**
-   * For an intake refusal: what `pnpm cube import` says instead, naming the
-   * same refusal in its own words, by what it is about and where.
+   * Where the two word a refusal differently: what `pnpm cube` says, naming
+   * the same refusal in its own words, by what it is about and where.
    */
   readonly typescriptStderr?: string;
+  /** Where the two word a refusal differently and no corpus case names it: what the Rust binary says. */
+  readonly rustStderr?: string;
+  /** The files the line must create or write again, where a case pins them. */
+  readonly written?: readonly string[];
 }
 
 const DIRECTORY = '{root}/directory';
+const NO_FILE = '{root}/infinity-cube.db';
+const NO_FILE_REFUSAL = `SQLite database file does not exist: ${NO_FILE}. Run infinity-cube migrate --store sqlite first.\n`;
 
 const CASES: readonly Case[] = [
   {
@@ -276,12 +297,59 @@ const CASES: readonly Case[] = [
     status: 0,
     sameWords: true,
   },
+  {
+    name: 'exports again over an unchanged directory, writing no file',
+    arrange: [
+      ['import', FIXTURE],
+      ['export', DIRECTORY],
+    ],
+    args: ['export', DIRECTORY],
+    status: 0,
+    sameWords: true,
+    written: [],
+  },
+  {
+    name: 'refuses to import with an empty SQLITE_PATH',
+    args: ['import', FIXTURE],
+    sqlitePath: '',
+    status: 1,
+    sameWords: true,
+  },
+  {
+    name: 'refuses to export with a blank SQLITE_PATH, writing nothing',
+    args: ['export', DIRECTORY],
+    sqlitePath: '   ',
+    status: 1,
+    sameWords: true,
+  },
+  {
+    name: 'refuses to import into a SQLITE_PATH naming no file, creating nothing there',
+    args: ['import', FIXTURE],
+    sqlitePath: NO_FILE,
+    status: 1,
+    sameWords: false,
+    typescriptStderr: `Database open failed: ${NO_FILE_REFUSAL}`,
+    rustStderr: NO_FILE_REFUSAL,
+  },
+  {
+    name: 'refuses to export from a SQLITE_PATH naming no file, creating nothing there',
+    args: ['export', DIRECTORY],
+    sqlitePath: NO_FILE,
+    status: 1,
+    sameWords: false,
+    typescriptStderr: `Database open failed: ${NO_FILE_REFUSAL}`,
+    rustStderr: NO_FILE_REFUSAL,
+  },
 ];
 
-/** Run `testCase` with `runtime` on a fresh store, from a fresh root. */
+/** The cases this arm can stage. */
+const STAGED = CASES.filter((testCase) => testCase.sqlitePath === undefined || target === 'sqlite');
+
+/** Run `testCase` with `runtime` on a fresh store, or on the `SQLITE_PATH` it names, from a fresh root. */
 const answer = async (runtime: Runtime, testCase: Case): Promise<Answered> => {
-  const store = await freshStore();
   const root = await temporaryRoot();
+  const store = testCase.sqlitePath === undefined ? await freshStore() : undefined;
+  const env = store?.env ?? { SQLITE_PATH: (testCase.sqlitePath ?? '').replace('{root}', root) };
   const directory = join(root, 'directory');
   if (testCase.start !== undefined) {
     await cp(testCase.start, directory, { recursive: true });
@@ -291,17 +359,20 @@ const answer = async (runtime: Runtime, testCase: Case): Promise<Answered> => {
   const substituted = (args: readonly string[]) =>
     args.map((argument) => argument.replace('{root}', root));
   for (const args of testCase.arrange ?? []) {
-    const arranged = await run(runtime, substituted(args), store.env);
+    const arranged = await run(runtime, substituted(args), env);
     expect(arranged.status, `${runtime} arranges ${args.join(' ')}: ${arranged.stderr}`).toBe(0);
   }
-  const result = await run(runtime, substituted(testCase.args), store.env);
+  const before = await writeTimesOf(root);
+  const result = await run(runtime, substituted(testCase.args), env);
+  const after = await writeTimesOf(root);
   return {
     status: result.status,
     // Both name the case's own directory, which differs between the runs.
     stdout: result.stdout.replaceAll(root, '{root}'),
     stderr: result.stderr.replaceAll(root, '{root}'),
-    contents: await contentsOf(store),
-    tree: await treeOf(directory),
+    contents: store === undefined ? undefined : await contentsOf(store),
+    tree: await treeOf(root),
+    written: Object.keys(after).filter((file) => after[file] !== before[file]),
   };
 };
 
@@ -342,7 +413,7 @@ const expectedRefusals = async (name: string): Promise<readonly string[]> => {
 };
 
 describe(`infinity-cube import and export against pnpm cube (${target})`, () => {
-  it.each(CASES)('$name', { timeout: 600_000 }, async (testCase) => {
+  it.each(STAGED)('$name', { timeout: 600_000 }, async (testCase) => {
     const typescript = await answer('TypeScript', testCase);
     const rust = await answer('Rust', testCase);
 
@@ -350,6 +421,8 @@ describe(`infinity-cube import and export against pnpm cube (${target})`, () => 
     expect(rust.status, rust.stderr).toBe(testCase.status);
     expect(rust.contents).toEqual(typescript.contents);
     expect(rust.tree).toEqual(typescript.tree);
+    expect(rust.written).toEqual(typescript.written);
+    if (testCase.written !== undefined) expect(typescript.written).toEqual(testCase.written);
     if (testCase.sameWords) {
       expect({ stdout: rust.stdout, stderr: rust.stderr }).toEqual({
         stdout: typescript.stdout,
@@ -359,6 +432,7 @@ describe(`infinity-cube import and export against pnpm cube (${target})`, () => 
       expect(rust.stdout).toBe('');
       expect(typescript.stdout).toBe('');
       expect(typescript.stderr).toBe(testCase.typescriptStderr);
+      if (testCase.rustStderr !== undefined) expect(rust.stderr).toBe(testCase.rustStderr);
     }
     if (testCase.corpus !== undefined) {
       expect(locatedRefusals(rust.stderr)).toEqual(await expectedRefusals(testCase.corpus));
