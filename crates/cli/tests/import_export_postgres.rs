@@ -23,28 +23,16 @@
 mod common;
 
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 use common::postgres::Database;
-use common::{BINARY, read_tree, runtime};
+use common::{
+    BINARY, FIXTURE_META, OTHER_META, OTHER_SPACES, export, fixture, import, imported, other,
+    read_tree, replace, runtime, said,
+};
 use host::{AggregateLoad, DatabaseUrl, PostgresSpaceRepository, Revision, SpaceRepository};
 use intake::SpaceId;
-
-fn fixture() -> PathBuf {
-    common::repository().join("packages/app/fixture")
-}
-
-fn other() -> PathBuf {
-    common::corpus().join("directory/accepted-space/aggregate")
-}
-
-const FIXTURE_META: &str = "00000000-0000-4000-8000-000000000040";
-const OTHER_META: &str = "10000000-0000-4000-8000-000000000001";
-const OTHER_SPACES: [&str; 2] = [
-    "10000000-0000-4000-8000-000000000001",
-    "20000000-0000-4000-8000-000000000002",
-];
 
 /// `infinity-cube <args> --store postgres` with `DATABASE_URL` set to `url`,
 /// or unset for `None`, run in a directory of its own holding an empty
@@ -62,22 +50,6 @@ fn cube(url: Option<&str>, args: &[&OsStr]) -> Output {
         None => command.env_remove("DATABASE_URL"),
     };
     command.output().unwrap()
-}
-
-fn said(output: &Output) -> (Option<i32>, String, String) {
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        common::stderr(output),
-    )
-}
-
-fn import(directory: &Path) -> [&OsStr; 2] {
-    [OsStr::new("import"), directory.as_os_str()]
-}
-
-fn export(directory: &Path) -> [&OsStr; 2] {
-    [OsStr::new("export"), directory.as_os_str()]
 }
 
 trait Reached {
@@ -166,19 +138,9 @@ mod given_a_migrated_database {
     fn replaces_it_only_with_dangerous_replace() {
         let database = Database::migrated();
         assert_eq!(database.cube(&import(&fixture())).status.code(), Some(0));
-        let other = other();
-        let replace = [
-            OsStr::new("import"),
-            other.as_os_str(),
-            OsStr::new("--dangerous-replace"),
-        ];
-        let (status, stdout, stderr) = said(&database.cube(&replace));
+        let (status, stdout, stderr) = said(&database.cube(&replace(&other())));
         assert_eq!(status, Some(0), "{stderr}");
-        let mut expected = "Imported the aggregate\n".to_owned();
-        for space in OTHER_SPACES {
-            expected.push_str(&format!("Imported space {space} at revision 0\n"));
-        }
-        assert_eq!(stdout, expected);
+        assert_eq!(stdout, imported(&OTHER_SPACES));
         assert_eq!(meta(&database.stored()).as_str(), OTHER_META, "replaced");
     }
 

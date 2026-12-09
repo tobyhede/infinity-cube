@@ -27,7 +27,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{BINARY, read_tree, runtime};
+use common::{
+    BINARY, FIXTURE_META, FIXTURE_SPACES, OTHER_META, OTHER_SPACES, export, fixture, import,
+    imported, other, read_tree, replace, runtime, said,
+};
 use host::{
     AggregateInput, AggregateLoad, AssetHash, AssetStored, CommitResult, ImportMode, ImportOutcome,
     InitializeResult, LoadedAggregate, LoadedSpace, MemorySpaceRepository, RandomIds,
@@ -37,29 +40,6 @@ use host::{
 };
 use intake::SpaceId;
 use sqlx::ConnectOptions as _;
-
-/// The tracked fixture: four Spaces and a Markdown asset.
-fn fixture() -> PathBuf {
-    common::repository().join("packages/app/fixture")
-}
-
-/// An aggregate other than the fixture's: a Meta Space and the Space it owns.
-fn other() -> PathBuf {
-    common::corpus().join("directory/accepted-space/aggregate")
-}
-
-const FIXTURE_META: &str = "00000000-0000-4000-8000-000000000040";
-const FIXTURE_SPACES: [&str; 4] = [
-    "00000000-0000-4000-8000-000000000040",
-    "00000000-0000-4000-8000-000000000060",
-    "00000000-0000-4000-8000-000000000070",
-    "00000000-0000-4000-8000-000000000080",
-];
-const OTHER_META: &str = "10000000-0000-4000-8000-000000000001";
-const OTHER_SPACES: [&str; 2] = [
-    "10000000-0000-4000-8000-000000000001",
-    "20000000-0000-4000-8000-000000000002",
-];
 
 fn id(text: &str) -> SpaceId {
     SpaceId::parse(text).unwrap()
@@ -131,40 +111,6 @@ fn cube(path: Option<&OsStr>, args: &[&OsStr]) -> Output {
         None => command.env_remove("SQLITE_PATH"),
     };
     command.output().unwrap()
-}
-
-fn import(directory: &Path) -> [&OsStr; 2] {
-    [OsStr::new("import"), directory.as_os_str()]
-}
-
-fn replace(directory: &Path) -> [&OsStr; 3] {
-    [
-        OsStr::new("import"),
-        directory.as_os_str(),
-        OsStr::new("--dangerous-replace"),
-    ]
-}
-
-fn export(directory: &Path) -> [&OsStr; 2] {
-    [OsStr::new("export"), directory.as_os_str()]
-}
-
-/// Exit status, standard output and standard error.
-fn said(output: &Output) -> (Option<i32>, String, String) {
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        common::stderr(output),
-    )
-}
-
-/// What a successful Import of the Spaces `ids` writes to standard output.
-fn imported(ids: &[&str]) -> String {
-    let mut text = "Imported the aggregate\n".to_owned();
-    for space in ids {
-        text.push_str(&format!("Imported space {space} at revision 0\n"));
-    }
-    text
 }
 
 /// The Meta Space and each Space's revisions the file holds.
