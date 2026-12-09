@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describeCheckFailure, describeError } from './describe-error';
 import type { UUID } from '@project/core';
@@ -76,15 +76,18 @@ const check = async (
 /**
  * Serve an existing directory, empty or not, since the client may write an
  * aggregate into it; a missing one is refused, so a mistyped path is not
- * written as a new Space (ADR 0124).
+ * written as a new Space (ADR 0124). One that is a symbolic link is refused
+ * too (ADR 0194): every file tool would refuse a path through it, so the
+ * server could only list. `directory` is resolved, so it ends in no slash and
+ * `lstat` reads the link, not what it names.
  */
 const mcp = async (
   directory: string,
   { io, serveMcp }: Pick<InfinityCubeDependencies, 'io' | 'serveMcp'>,
 ): Promise<number> => {
-  let isDirectory: boolean;
+  let entry: Awaited<ReturnType<typeof lstat>>;
   try {
-    isDirectory = (await stat(directory)).isDirectory();
+    entry = await lstat(directory);
   } catch (error) {
     const { isMissingFile } = await import('../aggregate-directory/space-directory');
     if (isMissingFile(error)) {
@@ -96,7 +99,13 @@ const mcp = async (
     }
     return 1;
   }
-  if (!isDirectory) {
+  if (entry.isSymbolicLink()) {
+    io.stderr(
+      `${directory} is a symbolic link, which the MCP server does not follow. Name the directory it links to.\n`,
+    );
+    return 1;
+  }
+  if (!entry.isDirectory()) {
     io.stderr(`${directory} is not a directory.\n`);
     return 1;
   }

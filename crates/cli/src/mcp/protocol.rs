@@ -284,7 +284,11 @@ fn surrogate_escape(text: &str) -> Option<u16> {
 /// `line` with each `\uXXXX` escape of a lone surrogate written `\uFFFD`.
 /// `JSON.parse` accepts a lone surrogate and Node writes it to a file or a
 /// path as a replacement character, while serde_json refuses the message, so
-/// the TypeScript server answers a request this server would not.
+/// the TypeScript server answers a request this server would not. The bytes
+/// written then agree; an answer that repeats the input does not, the one
+/// difference ADR 0194 keeps. `given_a_line_holding_a_surrogate_escape`
+/// holds the rewrite, and the conformance session's `surrogate.md` steps the
+/// bytes.
 fn without_lone_surrogates(line: &str) -> std::borrow::Cow<'_, str> {
     if !line.contains("\\u") {
         return std::borrow::Cow::Borrowed(line);

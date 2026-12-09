@@ -14,7 +14,7 @@ mod files;
 mod protocol;
 
 use std::io::{self, BufRead as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::describe::shell_word;
@@ -23,12 +23,17 @@ use crate::output::say;
 pub(crate) use protocol::Server;
 
 /// Serve `directory` until standard input closes or standard output fails
-/// because the client has gone. A missing directory, or a file, is refused
-/// and nothing is served; an empty one is served, since the client may write
-/// an aggregate into it.
+/// because the client has gone. A missing directory, a file, or a symbolic
+/// link (ADR 0194) is refused and nothing is served; an empty one is served,
+/// since the client may write an aggregate into it.
 pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
-    let directory = std::path::absolute(given).unwrap_or_else(|_| given.to_path_buf());
-    match std::fs::metadata(&directory) {
+    // Collecting the components drops a trailing slash, which would make
+    // `symlink_metadata` read what a link names instead of the link.
+    let directory: PathBuf = std::path::absolute(given)
+        .unwrap_or_else(|_| given.to_path_buf())
+        .components()
+        .collect();
+    match std::fs::symlink_metadata(&directory) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let shown = directory.display().to_string();
             say(&format!(
@@ -39,6 +44,13 @@ pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
         }
         Err(error) => {
             say(&format!("Could not serve {}: {error}", directory.display()));
+            return Ok(ExitCode::FAILURE);
+        }
+        Ok(metadata) if metadata.is_symlink() => {
+            say(&format!(
+                "{} is a symbolic link, which the MCP server does not follow. Name the directory it links to.",
+                directory.display()
+            ));
             return Ok(ExitCode::FAILURE);
         }
         Ok(metadata) if !metadata.is_dir() => {

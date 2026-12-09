@@ -303,4 +303,40 @@ mod given_a_directory_it_cannot_serve {
             stderr(&output)
         );
     }
+
+    /// A trailing slash makes `lstat` follow the link, so it is given both
+    /// ways.
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_linked_directory_naming_the_link_and_serves_nothing() {
+        let parent = tempfile::tempdir().unwrap();
+        let parent = parent.path().canonicalize().unwrap();
+        fs::create_dir(parent.join("served")).unwrap();
+        let link = parent.join("linked");
+        std::os::unix::fs::symlink(parent.join("served"), &link).unwrap();
+
+        for given in ["linked", "linked/"] {
+            let output = Command::new(BINARY)
+                .arg("mcp")
+                .arg(given)
+                .current_dir(&parent)
+                .stdin(Stdio::null())
+                .output()
+                .unwrap();
+
+            assert_eq!(output.status.code(), Some(1), "exit code for {given}");
+            assert!(
+                output.stdout.is_empty(),
+                "nothing on standard output for {given}"
+            );
+            assert_eq!(
+                stderr(&output),
+                format!(
+                    "{} is a symbolic link, which the MCP server does not follow. Name the directory it links to.\n",
+                    link.display()
+                ),
+                "names the link for {given}"
+            );
+        }
+    }
 }
