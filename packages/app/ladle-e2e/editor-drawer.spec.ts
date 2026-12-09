@@ -215,6 +215,22 @@ test('an unchanged edit closes at once, and the tab beside it is selected', asyn
   await expect(page.getByRole('region', { name: 'Editing Reading list' })).toBeVisible();
 });
 
+test('a parked edit keeps its caret, and selecting its tab puts the caret back there', async ({
+  page,
+}) => {
+  await page.goto(story('tabbed'));
+  await expect(source(page)).toBeFocused();
+  await page.keyboard.type('Alpha ');
+
+  await page.getByRole('tab', { name: 'Reading list' }).click();
+  await expect(page.getByRole('textbox', { name: 'Source of Reading list' })).toBeFocused();
+  await page.getByRole('tab', { name: 'Field notes' }).click();
+
+  await expect(source(page)).toBeFocused();
+  await page.keyboard.type('Beta ');
+  await expect(source(page)).toContainText('Alpha Beta # Field notes');
+});
+
 test('the notice takes the corner away from the drawer, whichever side it is docked on', async ({
   page,
 }) => {

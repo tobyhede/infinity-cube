@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Story } from '@ladle/react';
 import {
   Alert,
@@ -47,7 +39,7 @@ import { CommandDockFixture, type DockScenario } from '../support/CommandDockFix
 /**
  * The Editor Drawer (ADR 0192, issue #714) as `@project/ui` ships it, staged
  * here while its layout is settled. Every edit stands behind a tab, one edit
- * included, as the proposed ADR 0193 has it: the tab closes its edit, asking
+ * included, as ADR 0193 has it: the tab closes its edit, asking
  * first where the draft has changed, Save is the one command at the foot, and
  * Escape discards nothing. The application does not mount the drawer yet, so
  * everything around it is a stand-in: the canvas, its Resources and the
@@ -366,10 +358,19 @@ function EditsDrawer({
         commands={<EditCommands onSave={edits.save} />}
       >
         {edits.open.map((edit) => (
-          <TabsContent key={edit.name} value={edit.name} className="flex min-h-0 flex-col">
+          // Kept mounted while parked, so its editor keeps the caret, selection,
+          // scroll and undo history that ADR 0193 keeps with a parked draft;
+          // Base UI hides the panel while its tab is not selected.
+          <TabsContent
+            key={edit.name}
+            value={edit.name}
+            keepMounted
+            className="flex min-h-0 flex-col"
+          >
             <Editor
               name={edit.name}
               color={edit.color}
+              selected={edit.name === edits.selected}
               value={edits.draft(edit)}
               onValueChange={(value) => edits.write(edit.name, value)}
               onSave={edits.save}
@@ -526,6 +527,7 @@ const EditCommands = ({ onSave }: { readonly onSave: () => void }) => (
 const Editor = ({
   name,
   color,
+  selected,
   value,
   onValueChange,
   onSave,
@@ -534,12 +536,18 @@ const Editor = ({
   readonly name: string;
   /** The colour of that Resource's Graph, which the editor's frame is drawn in. */
   readonly color: string;
+  /** Whether this edit's tab is selected; a parked edit stays mounted, hidden. */
+  readonly selected: boolean;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   readonly onSave: () => void;
 }): ReactNode => {
-  // The caret goes to the editor once, when its edit is first drawn or selected.
-  const focus = useCallback((handle: { focus(): void } | null) => handle?.focus(), []);
+  // The caret goes to the editor each time its edit is selected, landing where
+  // it was left, since a parked editor stays mounted.
+  const [handle, setHandle] = useState<{ focus(): void } | null>(null);
+  useEffect(() => {
+    if (selected) handle?.focus();
+  }, [handle, selected]);
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -553,7 +561,7 @@ const Editor = ({
     >
       <Suspense fallback={null}>
         <MarkdownSourceEditor
-          ref={focus}
+          ref={setHandle}
           className="min-h-0 flex-1"
           value={value}
           ariaLabel={`Source of ${name}`}
@@ -576,7 +584,7 @@ export const Phone: Story = () => <Scene frame="h-[844px] w-[390px]" noticed={fa
 Phone.meta = { iframed: true };
 
 /**
- * Proposed in ADR 0193: several edits behind tabs, each tab and the editor's
+ * As ADR 0193 decides: several edits behind tabs, each tab and the editor's
  * frame in its Resource's Graph colour, and one draft already changed.
  */
 export const Tabbed: Story = () => (
