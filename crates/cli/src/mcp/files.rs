@@ -9,6 +9,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use host::{ExportError, TokioFilesystem, replace_file};
+use intake::ASSETS_DIRECTORY_NAME;
 use intake::assets::{Base64, MAX_ASSET_BYTES, asset_file_hash, asset_hash_of, encode_base64};
 use serde_json::{Value, json};
 
@@ -88,6 +90,17 @@ impl Refusal {
             format!("{error}: {}", target.display()),
         )
     }
+
+    /// A replacement of the file `path` names that failed.
+    fn not_replaced(path: &str, error: ExportError) -> Self {
+        match error {
+            ExportError::Io {
+                path: target,
+                source,
+            } => Self::failed(path, &target, &source),
+            other => Self::about(RefusalKind::Failed, path, other.to_string()),
+        }
+    }
 }
 
 /// A tool's answer: its text, whether it is an error, and its structured content.
@@ -122,7 +135,9 @@ impl ToolAnswer {
 
 type Answered = Result<ToolAnswer, Refusal>;
 
-/// Whether `path` is absolute, as Node's `path.isAbsolute` reads it.
+/// Whether `path` is absolute, as Node's `path.isAbsolute` reads it:
+/// `given_a_path` › `refuses_an_absolute_path_as_node_reads_one` holds the
+/// forms, and the conformance session's absolute-path step the answer.
 fn is_absolute(path: &str) -> bool {
     path.starts_with('/')
         || (cfg!(windows) && path.starts_with('\\'))
@@ -147,7 +162,9 @@ fn is_one_name(segment: &str) -> bool {
 /// to `root`, refusing an absolute path, one that leaves `root`, one naming a
 /// dot-entry, which Import does not read, and the directory itself. `..` is
 /// resolved lexically against `root`'s own segments, as Node's
-/// `path.resolve` resolves it.
+/// `path.resolve` resolves it: `given_a_path` ›
+/// `resolves_dot_dot_against_the_directory_s_own_segments_as_node_does` holds
+/// that, and the conformance session's steps through a Space the answers.
 fn lexically_inside(root: &Path, path: &str) -> Result<(PathBuf, String), Refusal> {
     if is_absolute(path) {
         return Err(Refusal::about(
@@ -277,7 +294,8 @@ pub(super) fn list_files(root: &Path) -> Answered {
 }
 
 /// Bytes as UTF-8 text, refusing bytes that are not, and leaving out a
-/// leading byte order mark, as `TextDecoder` does.
+/// leading byte order mark, as `TextDecoder` does; the conformance session's
+/// `marked.md` steps hold that.
 fn strict_utf8(bytes: Vec<u8>) -> Option<String> {
     let text = String::from_utf8(bytes).ok()?;
     Some(match text.strip_prefix('\u{FEFF}') {
@@ -351,58 +369,26 @@ fn carried(content: &str, encoding: Encoding) -> Vec<u8> {
     }
 }
 
-/// Replace one file through a temporary file beside it, created exclusively
-/// under a dot-prefixed name Import never reads, renamed over it.
-fn replace_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use std::io::Write as _;
-    let directory = path.parent().unwrap_or(path);
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut attempt = 0u32;
-    let (temporary, mut file) = loop {
-        let suffix = if attempt == 0 {
-            String::new()
-        } else {
-            format!(".{attempt}")
-        };
-        let temporary = directory.join(format!(".{name}{suffix}.export-write"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-        {
-            Ok(file) => break (temporary, file),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => attempt += 1,
-            Err(error) => return Err(error),
-        }
-    };
-    let written = file
-        .write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| {
-            drop(file);
-            std::fs::rename(&temporary, path)
-        });
-    if written.is_err() {
-        let _removed = std::fs::remove_file(&temporary);
-    }
-    written
-}
-
-/// Create `target`'s parent directories and replace it with `bytes`.
-fn write_through(path: &str, target: &Path, bytes: &[u8]) -> Result<(), Refusal> {
+/// Create `target`'s parent directories and replace it with `bytes`, through
+/// a temporary file renamed over it as Export writes a file.
+async fn write_through(path: &str, target: &Path, bytes: &[u8]) -> Result<(), Refusal> {
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent).map_err(|error| Refusal::failed(path, parent, &error))?;
     }
-    replace_file(target, bytes).map_err(|error| Refusal::failed(path, target, &error))
+    replace_file(&TokioFilesystem, target, bytes)
+        .await
+        .map_err(|error| Refusal::not_replaced(path, error))
 }
 
 /// `write_file`: create or replace a file, creating its parent directories.
-pub(super) fn write_file(root: &Path, path: &str, content: &str, encoding: Encoding) -> Answered {
+pub(super) async fn write_file(
+    root: &Path,
+    path: &str,
+    content: &str,
+    encoding: Encoding,
+) -> Answered {
     let target = file_inside(root, path)?;
-    write_through(path, &target, &carried(content, encoding))?;
+    write_through(path, &target, &carried(content, encoding)).await?;
     Ok(ToolAnswer::text(format!("Wrote {path}.")))
 }
 
@@ -420,7 +406,7 @@ fn line_feed_text(given: Vec<u8>) -> Result<Vec<u8>, Refusal> {
 
 /// `write_asset`: bytes as `assets/<hash>.<extension>`, answering the URL a
 /// Resource names them by.
-pub(super) fn write_asset(
+pub(super) async fn write_asset(
     root: &Path,
     content: &str,
     encoding: Encoding,
@@ -458,7 +444,7 @@ pub(super) fn write_asset(
         )));
     }
     let name = format!("{hash}.{extension}");
-    let file = format!("assets/{name}");
+    let file = format!("{ASSETS_DIRECTORY_NAME}/{name}");
     let target = file_inside(root, &file)?;
     let assets = target.parent().unwrap_or(root);
     std::fs::create_dir_all(assets).map_err(|error| Refusal::failed(&file, assets, &error))?;
@@ -473,7 +459,7 @@ pub(super) fn write_asset(
             .to_string_lossy()
             .into_owned();
         if other != name && asset_file_hash(&other) == Some(hash.as_str()) {
-            let held = format!("assets/{other}");
+            let held = format!("{ASSETS_DIRECTORY_NAME}/{other}");
             return Err(Refusal::about(
                 RefusalKind::AssetHeld,
                 &held,
@@ -483,7 +469,9 @@ pub(super) fn write_asset(
             ));
         }
     }
-    replace_file(&target, &bytes).map_err(|error| Refusal::failed(&file, &target, &error))?;
+    replace_file(&TokioFilesystem, &target, &bytes)
+        .await
+        .map_err(|error| Refusal::not_replaced(&file, error))?;
     Ok(ToolAnswer::text(format!(
         "Wrote {file}. Name it as /assets/{hash}."
     )))
@@ -558,6 +546,15 @@ mod tests {
         answered.err().map(|refusal| refusal.kind)
     }
 
+    /// `work` run to completion on a runtime of its own.
+    fn finished<T>(work: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(work)
+    }
+
     mod given_a_path {
         use super::*;
 
@@ -578,6 +575,25 @@ mod tests {
                 Some(RefusalKind::Outside),
                 "above it"
             );
+        }
+
+        #[test]
+        fn refuses_an_absolute_path_as_node_reads_one() {
+            let root = tempfile::tempdir().unwrap();
+            let mut absolute = vec!["/etc/passwd", "/"];
+            if cfg!(windows) {
+                absolute.extend(["\\etc\\passwd", "C:\\x", "C:/x", "\\\\server\\share\\x"]);
+            }
+
+            for path in absolute {
+                assert_eq!(
+                    lexically_inside(root.path(), path)
+                        .err()
+                        .map(|refusal| refusal.kind),
+                    Some(RefusalKind::Absolute),
+                    "{path}"
+                );
+            }
         }
 
         #[cfg(windows)]
@@ -607,7 +623,7 @@ mod tests {
                     "{path}"
                 );
                 assert_eq!(
-                    kind_of(write_file(&space, &path, "x", Encoding::Utf8)),
+                    kind_of(finished(write_file(&space, &path, "x", Encoding::Utf8))),
                     Some(RefusalKind::Outside),
                     "write {path}"
                 );
@@ -643,11 +659,21 @@ mod tests {
                     "read",
                 ),
                 (
-                    write_file(root.path(), "linked/new/file.txt", "x", Encoding::Utf8),
+                    finished(write_file(
+                        root.path(),
+                        "linked/new/file.txt",
+                        "x",
+                        Encoding::Utf8,
+                    )),
                     "write",
                 ),
                 (
-                    write_file(root.path(), "dangling/file.txt", "x", Encoding::Utf8),
+                    finished(write_file(
+                        root.path(),
+                        "dangling/file.txt",
+                        "x",
+                        Encoding::Utf8,
+                    )),
                     "write through a dangling link",
                 ),
                 (delete_file(root.path(), "linked/secret.txt"), "delete"),
@@ -721,7 +747,13 @@ mod tests {
         fn writes_markdown_without_the_mark() {
             let root = tempfile::tempdir().unwrap();
 
-            let answer = write_asset(root.path(), "\u{FEFF}# Hi\n", Encoding::Utf8, None).unwrap();
+            let answer = finished(write_asset(
+                root.path(),
+                "\u{FEFF}# Hi\n",
+                Encoding::Utf8,
+                None,
+            ))
+            .unwrap();
 
             let hash = asset_hash_of(b"# Hi\n");
             assert!(
@@ -760,7 +792,12 @@ mod tests {
             let root = tempfile::tempdir().unwrap();
             let too_large = encode_base64(&vec![0; MAX_ASSET_BYTES + 1], Base64::Standard);
 
-            let answered = write_asset(root.path(), &too_large, Encoding::Base64, Some("bin"));
+            let answered = finished(write_asset(
+                root.path(),
+                &too_large,
+                Encoding::Base64,
+                Some("bin"),
+            ));
 
             assert_eq!(kind_of(answered), Some(RefusalKind::TooLarge));
             assert!(!root.path().join("assets").exists(), "nothing written");

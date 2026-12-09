@@ -14,7 +14,7 @@ mod files;
 mod protocol;
 
 use std::io::{self, BufRead as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::describe::shell_word;
@@ -22,17 +22,39 @@ use crate::output::say;
 
 pub(crate) use protocol::Server;
 
+/// The absolute path `given` names, with each `.` and `..` resolved
+/// lexically, as Node's `path.resolve` resolves them, so the directory a
+/// refusal or `check` names, and each path resolved against it, are the ones
+/// the TypeScript server gives. Collecting the components also drops a
+/// trailing slash, which would make `symlink_metadata` read what a link names
+/// instead of the link.
+fn served_directory(given: &Path) -> io::Result<PathBuf> {
+    let mut directory = PathBuf::new();
+    for component in std::path::absolute(given)?.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                // Above the root is the root, as `path.resolve` has it.
+                let _popped = directory.pop();
+            }
+            other => directory.push(other),
+        }
+    }
+    Ok(directory)
+}
+
 /// Serve `directory` until standard input closes or standard output fails
 /// because the client has gone. A missing directory, a file, or a symbolic
 /// link (ADR 0194) is refused and nothing is served; an empty one is served,
 /// since the client may write an aggregate into it.
 pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
-    // Collecting the components drops a trailing slash, which would make
-    // `symlink_metadata` read what a link names instead of the link.
-    let directory: PathBuf = std::path::absolute(given)
-        .unwrap_or_else(|_| given.to_path_buf())
-        .components()
-        .collect();
+    let directory = match served_directory(given) {
+        Ok(directory) => directory,
+        Err(error) => {
+            say(&format!("Could not serve {}: {error}", given.display()));
+            return Ok(ExitCode::FAILURE);
+        }
+    };
     match std::fs::symlink_metadata(&directory) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let shown = directory.display().to_string();
@@ -86,4 +108,42 @@ pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test fails by panicking")]
+
+    use super::*;
+
+    mod given_a_directory_named_with_dot_segments {
+        use super::*;
+
+        #[test]
+        fn resolves_them_lexically_as_node_s_path_resolve_does() {
+            let current = std::env::current_dir().unwrap();
+
+            for (given, served) in [
+                ("a/../space", current.join("space")),
+                ("./space/.", current.join("space")),
+                ("space/", current.join("space")),
+                ("a/b/../../space", current.join("space")),
+            ] {
+                assert_eq!(
+                    served_directory(Path::new(given)).unwrap(),
+                    served,
+                    "{given}"
+                );
+            }
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn keeps_the_root_above_the_root() {
+            assert_eq!(
+                served_directory(Path::new("/../../space")).unwrap(),
+                PathBuf::from("/space")
+            );
+        }
+    }
 }

@@ -199,8 +199,18 @@ async fn holds_bytes(fs: &impl Filesystem, path: &Path, bytes: &[u8]) -> Result<
 }
 
 /// Replace one file through a temporary file beside it, created exclusively
-/// under a dot-prefixed name Import never reads.
-async fn replace_file(fs: &impl Filesystem, path: &Path, bytes: &[u8]) -> Result<(), ExportError> {
+/// under a dot-prefixed name Import never reads, as Export and the CLI's MCP
+/// server write each file.
+///
+/// # Errors
+///
+/// [`ExportError::Io`] for a write or rename that fails, and
+/// [`ExportError::Destination`] when no temporary name beside it is free.
+pub async fn replace_file(
+    fs: &impl Filesystem,
+    path: &Path,
+    bytes: &[u8],
+) -> Result<(), ExportError> {
     let directory = path.parent().unwrap_or(path);
     let name = path
         .file_name()

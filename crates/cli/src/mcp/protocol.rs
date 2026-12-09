@@ -11,7 +11,8 @@ use super::files::{self, Encoding, ToolAnswer};
 use crate::output::say;
 
 /// The protocol versions the TypeScript SDK speaks, newest first. A client
-/// asking for another is answered with the newest.
+/// asking for another is answered with the newest. The conformance session's
+/// `initialize` steps hold one version it speaks and one it does not.
 const PROTOCOL_VERSIONS: &[&str] = &[
     "2025-11-25",
     "2025-06-18",
@@ -19,6 +20,12 @@ const PROTOCOL_VERSIONS: &[&str] = &[
     "2024-11-05",
     "2024-10-07",
 ];
+
+/// The JSON-RPC 2.0 error code for parameters a method refuses.
+const INVALID_PARAMS: i64 = -32602;
+
+/// The JSON-RPC 2.0 error code for a method the server does not answer.
+const METHOD_NOT_FOUND: i64 = -32601;
 
 const INSTRUCTIONS: &str = "This server edits one InfinityCube Aggregate directory: its Spaces, Maps, Graphs and Resources as JSON files, and the assets they name, such as a Markdown Resource's text, by paths relative to the directory. Write an asset with write_asset, which names it by its SHA-256 and answers the URL a Resource's content names it by. The format is https://github.com/tobyhede/infinity-cube/blob/main/docs/aggregate-directory.md. Edit only a directory no run of InfinityCube is serving, since a run overwrites what you write. Call list_files first; read aggregate.json and each space.json it lists before writing, and if it lists none the directory is empty and check says what to write. Call check after writing: it Imports the directory as a run does and answers what it refuses. Dot-entries and symbolic links are refused.";
 
@@ -196,7 +203,7 @@ fn tool_result(answer: ToolAnswer) -> Value {
 /// an unknown tool or input its schema refuses.
 fn protocol_error(message: &str) -> Value {
     tool_result(ToolAnswer {
-        text: format!("MCP error -32602: {message}"),
+        text: format!("MCP error {INVALID_PARAMS}: {message}"),
         is_error: true,
         structured: None,
     })
@@ -227,7 +234,8 @@ enum Call<'a> {
 
 /// The call `name` and `arguments` make, or the protocol error answering an
 /// unknown tool or input its schema refuses. Keys a schema does not name are
-/// ignored, as the SDK's schemas strip them.
+/// ignored, as the SDK's schemas strip them;
+/// `given_input_its_schema_refuses` holds that.
 fn parse_call<'a>(name: &str, arguments: &'a Map<String, Value>) -> Result<Call<'a>, Value> {
     let mut input = Input {
         arguments,
@@ -373,7 +381,7 @@ impl Server {
                 let asked = params
                     .get("protocolVersion")
                     .and_then(Value::as_str)
-                    .ok_or((-32602, "Invalid params"))?;
+                    .ok_or((INVALID_PARAMS, "Invalid params"))?;
                 let version = PROTOCOL_VERSIONS
                     .iter()
                     .find(|version| **version == asked)
@@ -393,16 +401,16 @@ impl Server {
                 let name = params
                     .get("name")
                     .and_then(Value::as_str)
-                    .ok_or((-32602, "Invalid params"))?;
+                    .ok_or((INVALID_PARAMS, "Invalid params"))?;
                 let empty = Map::new();
                 let arguments = match params.get("arguments") {
                     None | Some(Value::Null) => &empty,
                     Some(Value::Object(arguments)) => arguments,
-                    Some(_) => return Err((-32602, "Invalid params")),
+                    Some(_) => return Err((INVALID_PARAMS, "Invalid params")),
                 };
                 Ok(self.call(name, arguments))
             }
-            _ => Err((-32601, "Method not found")),
+            _ => Err((METHOD_NOT_FOUND, "Method not found")),
         }
     }
 
@@ -419,12 +427,16 @@ impl Server {
                 path,
                 content,
                 encoding,
-            } => files::write_file(directory, path, content, encoding),
+            } => self
+                .runtime
+                .block_on(files::write_file(directory, path, content, encoding)),
             Call::WriteAsset {
                 content,
                 encoding,
                 extension,
-            } => files::write_asset(directory, content, encoding, extension),
+            } => self
+                .runtime
+                .block_on(files::write_asset(directory, content, encoding, extension)),
             Call::DeleteFile { path } => files::delete_file(directory, path),
             Call::Check => Ok(self.runtime.block_on(files::check(directory))),
         };
@@ -467,6 +479,18 @@ mod tests {
                     "a {received} path"
                 );
             }
+        }
+
+        #[test]
+        fn ignores_a_key_no_schema_names_as_the_sdk_strips_it() {
+            assert_eq!(
+                refusal(
+                    "delete_file",
+                    &json!({ "path": "notes.md", "recursive": true })
+                ),
+                "accepted",
+                "an unknown key"
+            );
         }
 
         #[test]
