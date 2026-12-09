@@ -351,8 +351,12 @@ export const CheckIcon = () => <Check color="var(--accent)" size={14} />;
  */
 export const AlertIcon = () => <CircleAlert />;
 
-/** Close the surface that contains the control. */
-export const CloseIcon = () => <X size={14} strokeWidth={3} />;
+/**
+ * Close the surface that contains the control. Sized by the caller's own icon
+ * rules and drawn at Lucide's own stroke, so it weighs the same as the icons
+ * beside it in a button or a menu.
+ */
+export const CloseIcon = () => <X />;
 
 /**
  * Open a folder from disk: the desktop Start window's Open Folder…, which
