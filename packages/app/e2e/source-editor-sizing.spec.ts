@@ -17,7 +17,13 @@ for (const { kind, label, text, media } of sources) {
       page,
       'Wide display',
       () => ({
-        [id]: { x: 0, y: 0, size: { width: 900, height: 240 }, content: { open: true } },
+        [id]: {
+          x: 0,
+          y: 0,
+          size: { width: 900, height: 240 },
+          editSize: { width: 400, height: 320 },
+          content: { open: true },
+        },
       }),
       [{ id, document: { title, kind, content: { url } } }],
     );
