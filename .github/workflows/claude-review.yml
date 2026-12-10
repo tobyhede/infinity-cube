@@ -59,8 +59,8 @@ jobs:
     with:
       routine-trigger-id: ${{ vars.CLAUDE_ROUTINE_TRIGGER_ID }}
       authorization: owner
-      comment-command: "> orb ponder"
-      review-agent: ""
+      comment-command: '> orb ponder'
+      review-agent: ''
       # The trigger events accepted, from `opened`, `marked-ready`,
       # `comment-command`, `requested-reviewer` and `push`. For Push reviews, add
       # `push` here and `synchronize` to `on.pull_request.types` above. A name
