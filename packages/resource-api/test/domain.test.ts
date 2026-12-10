@@ -142,7 +142,7 @@ describe('the view entry a plugin draws with', () => {
     expect(host).toEqual(
       expect.arrayContaining([
         'ResourceHostProvider',
-        'createEditorStore',
+        'createSourceEditorStore',
         'createRailStore',
         'useResourceHost',
       ]),

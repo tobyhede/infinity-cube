@@ -27,7 +27,7 @@ import {
   type RailCommand,
 } from '@project/resource-api/view';
 import {
-  createEditorStore,
+  createSourceEditorStore,
   createRailStore,
   ResourceHostProvider,
   type ResourceHost,
@@ -309,7 +309,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
   // The outlet draws a source editor in place, in the rect where the plugin's
   // view draws it.
-  const editor = useMemo(() => createEditorStore(HostSourceEditor), []);
+  const editor = useMemo(() => createSourceEditorStore(HostSourceEditor), []);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;

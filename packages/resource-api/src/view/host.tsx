@@ -33,7 +33,7 @@ export interface RunningEdit {
  * editor is drawn (ADR 0192): the view draws its source editor as `Editor`,
  * and registers its edit for as long as it runs.
  */
-export interface EditorOutlet {
+export interface SourceEditorOutlet {
   /**
    * The host's source editor, drawn where the host draws editors. `Escape`
    * and `Mod-Enter` run the view's `onCancel` and `onSave`, and go no further.
@@ -53,7 +53,7 @@ export interface ResourceHost {
    * so the same text never reads differently on the Map and on the Stage.
    */
   readonly RenderedMarkdown: ComponentType<RenderedMarkdownProps>;
-  readonly editor: EditorOutlet;
+  readonly editor: SourceEditorOutlet;
   /**
    * The band along the top of the rect the host keeps clear for its rail, in
    * pixels: {@link RAIL_BAND} where it draws a rail over the rect, 0 where it
@@ -135,13 +135,15 @@ export function createRailStore(): RailStore {
 }
 
 /** An editor outlet a host reads back: the edits that run, in the order they first registered. */
-export interface EditorStore extends EditorOutlet {
+export interface SourceEditorStore extends SourceEditorOutlet {
   readonly edits: () => readonly RunningEdit[];
   readonly subscribe: (listener: () => void) => () => void;
 }
 
 /** An editor outlet that draws `Editor` and keeps the edits registered, for a host to read. */
-export function createEditorStore(Editor: ComponentType<SourceEditorProps>): EditorStore {
+export function createSourceEditorStore(
+  Editor: ComponentType<SourceEditorProps>,
+): SourceEditorStore {
   const registered = new Map<symbol, RunningEdit>();
   const listeners = new Set<() => void>();
   let snapshot: readonly RunningEdit[] = [];

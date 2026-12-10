@@ -10,7 +10,7 @@ import {
 import { act, render, type RenderResult } from '@testing-library/react';
 import type { Answer, AssetRef, Size } from '../domain';
 import {
-  createEditorStore,
+  createSourceEditorStore,
   createRailStore,
   ResourceHostProvider,
   type ResourceHost,
@@ -417,7 +417,7 @@ export function renderPlugin<C, M>(
     railChanges += 1;
   });
   // One editor outlet for the surface's life, as a host keeps its own.
-  const editor = createEditorStore(TestOutletEditor);
+  const editor = createSourceEditorStore(TestOutletEditor);
   const contentChanges = new Set<(next: C) => void>();
   const mapChanges = new Set<(next: M) => void>();
   /** A commit answering refused when `live` says it is not, as the host's withdrawn and ended commits do. */
