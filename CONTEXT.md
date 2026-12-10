@@ -352,8 +352,12 @@ An authoring interaction in progress: a Title being written, or work a Resource 
 _Avoid_: edit mode.
 
 **Editor Drawer**:
-The surface over the canvas where one Resource's Editing is drawn. It holds no commands of its own and lasts exactly as long as that Editing.
-_Avoid_: panel, sidebar, sheet, pane, Open, tab, drawer alone.
+The surface over the canvas where the open source edits are drawn, each behind a tab that names its Resource, with one selected. It holds no commands of its own and lasts exactly as long as an edit is open.
+_Avoid_: panel, sidebar, sheet, pane, Open, drawer alone.
+
+**Parked edit**:
+An open source edit whose tab is not selected in the Editor Drawer. It keeps its draft and holds no Claim; selecting its tab gives it the Claim.
+_Avoid_: background edit, inactive edit, suspended edit.
 
 **Source edit**:
 Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
