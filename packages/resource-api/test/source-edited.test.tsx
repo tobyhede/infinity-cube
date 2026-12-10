@@ -340,6 +340,25 @@ describe('a source-edited view, Open and Closed', () => {
     rendered.changeMap({ ...open });
     expect(rendered.railChanges()).toBe(editing);
   });
+
+  it('publishes the same rail commands while the author types', async () => {
+    // The commands read whether an edit runs, holds its Claim and Saves, not its draft.
+    const rendered = renderPlugin(plainView.View, {
+      editSize: STORED_EDIT_SIZE,
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    const source = await screen.findByRole('textbox', { name: 'Note source of Notes' });
+    const editing = rendered.railChanges();
+    fireEvent.change(source, { target: { value: 'New' } });
+    fireEvent.change(source, { target: { value: 'Newer' } });
+    expect(source).toHaveValue('Newer');
+    expect(rendered.railChanges()).toBe(editing);
+  });
 });
 
 describe('editing a source-edited view', () => {

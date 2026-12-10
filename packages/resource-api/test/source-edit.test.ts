@@ -18,17 +18,6 @@ interface MapContent {
 const BUSY = 'Another change is still being made. Try again when it ends.';
 const UNSAVED = 'The note could not be saved.';
 
-/** A promise settled from outside, for a store or commit a test answers when it chooses. */
-function pending<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  let reject: (reason: Error) => void = () => undefined;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 /** Let every promise callback already queued run. */
 const settled = async (): Promise<void> => {
   for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
@@ -227,7 +216,7 @@ describe('leaving a source edit', () => {
   });
 
   it('Escapes as Cancel does, but not while a Save is under way', async () => {
-    const storing = pending<AssetRef>();
+    const storing = Promise.withResolvers<AssetRef>();
     const { edit, released } = surface({ store: () => storing.promise });
     edit.begin('Old');
     edit.type('New');
@@ -280,7 +269,7 @@ describe('saving a source edit', () => {
   });
 
   it('Saves nothing before its Claim is taken, or while a Save is under way', async () => {
-    const storing = pending<AssetRef>();
+    const storing = Promise.withResolvers<AssetRef>();
     let stores = 0;
     const { edit } = surface({
       sized: false,
@@ -355,7 +344,7 @@ describe('saving a source edit', () => {
   });
 
   it('keeps editing what was typed while a Save ran, measured against the text saved', async () => {
-    const storing = pending<AssetRef>();
+    const storing = Promise.withResolvers<AssetRef>();
     const { edit, released } = surface({ store: () => storing.promise });
     edit.begin('Old');
     edit.type('New');
@@ -435,7 +424,7 @@ describe('a Save that opens (ADR 0191)', () => {
     expect(refused.mapped).toEqual([]);
     expect(refused.said.at(-1)).toBe('Read-only.');
 
-    const storing = pending<AssetRef>();
+    const storing = Promise.withResolvers<AssetRef>();
     const typed = surface({ map: closedMap, store: () => storing.promise }, { opensOnSave: true });
     typed.edit.begin('Old');
     typed.edit.type('New');

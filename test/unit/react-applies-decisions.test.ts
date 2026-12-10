@@ -110,7 +110,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/react-flow-adapter/src/ZoomSlider.tsx': { calculation: 14, branch: 1 },
     'packages/react-flow-adapter/src/connection-target-proximity.tsx': { branch: 8 },
     'packages/resource-api/src/view/source-edited.tsx': {
-      branch: 41,
+      branch: 39,
       'render write': 1,
       calculation: 7,
     },

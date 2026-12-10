@@ -1,7 +1,7 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { floorSuggestedEditSize } from './source-editor-size';
 import { useResourceHost } from './host';
-import { createSourceEdit, type SourceEditOffer } from './source-edit';
+import { createSourceEdit, mayBegin, type SourceEditOffer } from './source-edit';
 import {
   READING,
   sourceTextShouldRead,
@@ -37,7 +37,6 @@ import {
   OpenIcon,
   Own,
   Rail,
-  refusalOf,
   Title,
   useRailBand,
   type Assets,
@@ -454,7 +453,6 @@ function sourceEditedView<
     const store = surface.assets.store;
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
-    const hasEditSize = surface.editSize !== undefined;
     const offered: SourceEditOffer<C, M> = {
       content: currentContent,
       map: mapValue,
@@ -462,7 +460,7 @@ function sourceEditedView<
       commitMap: mapCommit,
       store,
       claim: takeClaim,
-      sized: hasEditSize,
+      sized: surface.editSize !== undefined,
     };
     const [edit] = useState(() =>
       createSourceEdit<C, M>(
@@ -472,10 +470,8 @@ function sourceEditedView<
     );
     // Equal host values must not republish rail commands. See the test
     // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
-    const latestMap = useRef(mapValue);
     useLayoutEffect(() => {
       edit.offer(offered);
-      latestMap.current = mapValue;
     });
     const editing = useSyncExternalStore(edit.subscribe, edit.state, edit.state);
     useEffect(() => edit.drop, [edit]);
@@ -486,7 +482,7 @@ function sourceEditedView<
     const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
-    const mayAuthor = contentCommit !== undefined && store !== undefined && takeClaim !== undefined;
+    const mayAuthor = mayBegin(offered);
     const answerEdit = useCallback(
       (answer: TextAnswer) => {
         setEditRead(null);
@@ -523,26 +519,13 @@ function sourceEditedView<
     const [registration] = useState(() => Symbol('source edit'));
     const runs = editing !== null;
     const holdsClaim = editing?.claimed === true;
+    // The rail reads only these from the edit, so typing does not republish it.
+    const saving = editing?.saving === true;
     useLayoutEffect(() => {
       if (runs) editor.register(registration, { resource: resourceId, holdsClaim });
       else editor.withdraw(registration);
     }, [editor, registration, runs, resourceId, holdsClaim]);
     useLayoutEffect(() => () => editor.withdraw(registration), [editor, registration]);
-
-    const commitOpen = useCallback(
-      (opens: boolean) => {
-        if (mapCommit === undefined) return;
-        setRefusal(null);
-        void mapCommit({ ...latestMap.current, open: opens }).then(
-          (answer) => {
-            const refused = refusalOf(answer);
-            if (refused !== null) setRefusal(refused);
-          },
-          () => undefined,
-        );
-      },
-      [mapCommit],
-    );
 
     const commands = useMemo((): readonly RailCommand[] => {
       // Open and Close are one command whose name swaps, so a keyboard author's
@@ -554,7 +537,7 @@ function sourceEditedView<
           label: `${opens ? 'Open' : 'Close'} Resource ${name}`,
           icon: opens ? <OpenIcon /> : <CloseIcon />,
         }) as const;
-      if (editing !== null) {
+      if (runs) {
         return [
           ...(contentCommit === undefined || store === undefined
             ? []
@@ -565,7 +548,7 @@ function sourceEditedView<
                   label: `Save Resource ${name}`,
                   icon: <SaveIcon />,
                   run: edit.save,
-                  disabled: !editing.claimed || editing.saving,
+                  disabled: !holdsClaim || saving,
                   keyshortcuts: 'Meta+Enter Control+Enter',
                 },
               ]),
@@ -575,7 +558,7 @@ function sourceEditedView<
             label: `Cancel editing Resource ${name}`,
             icon: <CancelIcon />,
             run: edit.cancel,
-            disabled: editing.saving,
+            disabled: saving,
             keyshortcuts: 'Escape',
           },
           // Keep the current Open or Close control in its place while editing.
@@ -597,9 +580,11 @@ function sourceEditedView<
             ]
           : [];
       if (mapCommit === undefined) return offerEdit;
-      return [...offerEdit, { ...openClose(!open), run: () => commitOpen(!open) }];
+      return [...offerEdit, { ...openClose(!open), run: () => edit.setOpen(!open) }];
     }, [
-      editing,
+      runs,
+      holdsClaim,
+      saving,
       contentCommit,
       store,
       name,
@@ -609,7 +594,6 @@ function sourceEditedView<
       mayEditClosed,
       beginEdit,
       open,
-      commitOpen,
     ]);
 
     const drawnOpen = open || editing !== null;

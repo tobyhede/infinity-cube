@@ -4,7 +4,7 @@
  */
 
 /** The part of an edit a Save settles. */
-interface SavingEdit {
+export interface SavingEdit {
   readonly draft: string;
   readonly base: string;
   readonly saving: boolean;
