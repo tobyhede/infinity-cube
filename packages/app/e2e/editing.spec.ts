@@ -355,10 +355,22 @@ test('a source edit holds its Map, so an attempted Map change keeps the draft', 
   await expectWithheld([openSpaces, spaceButton, mapButton]);
   await expectAvailable([graphButton]);
 
-  await page.evaluate(() => {
+  // Each entry the browser arrives at, in order: Back's arrival, then the
+  // held traversal's return to the entry it left.
+  const left = await page.evaluate(() => {
+    const { dataset } = document.documentElement;
+    window.addEventListener('popstate', () => {
+      const at = String(window.navigation.currentEntry?.index);
+      dataset['arrivals'] = dataset['arrivals'] === undefined ? at : `${dataset['arrivals']} ${at}`;
+    });
+    const index = window.navigation.currentEntry?.index;
     window.history.back();
+    return index;
   });
-  await expect.poll(() => page.url()).toBe(heldUrl);
+  if (left === undefined) throw new Error('the browser reports the entry it is at');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset['arrivals']))
+    .toBe(`${left - 1} ${left}`);
   await settled(page);
   expect(page.url()).toBe(heldUrl);
   await expect(selectedCanvas(page)).toHaveText('Collection 1');
@@ -368,6 +380,7 @@ test('a source edit holds its Map, so an attempted Map change keeps the draft', 
   await expect(source).toHaveCount(0);
   await expectAvailable([openSpaces, spaceButton, mapButton]);
   await selectCanvas(page, 'Collection 2');
+  await expect(selectedCanvas(page)).toHaveText('Collection 2');
 });
 
 test(
