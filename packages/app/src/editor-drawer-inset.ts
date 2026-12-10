@@ -55,8 +55,9 @@ const measuredInset = (container: HTMLElement, dock: HTMLElement | null): Editor
 
 /**
  * Tell `onChange` the inset of the Command Dock in `container` now, and again
- * as the container resizes and once the Dock's slide to a slot ends, each time
- * it differs. Answers how to stop, or nothing where there is no container.
+ * as the container or the Dock resizes, as the Dock is drawn or goes, and once
+ * the Dock's slide to a slot ends, each time it differs. Answers how to stop,
+ * or nothing where there is no container.
  */
 export const watchDockInset = (
   container: HTMLElement | null,
@@ -72,9 +73,23 @@ export const watchDockInset = (
     last = next;
     onChange(next);
   };
-  measure();
   const resized = new ResizeObserver(measure);
   resized.observe(container);
+  // The Dock grows and shrinks with its disclosures and the presenting
+  // switch, so it is watched as well as the container, whichever Dock is drawn.
+  let watchedDock: HTMLElement | null = null;
+  const follow = (): void => {
+    const drawn = dock();
+    if (drawn !== watchedDock) {
+      if (watchedDock !== null) resized.unobserve(watchedDock);
+      if (drawn !== null) resized.observe(drawn);
+      watchedDock = drawn;
+    }
+    measure();
+  };
+  follow();
+  const mounted = new MutationObserver(follow);
+  mounted.observe(container, { childList: true });
   // The Dock slides to a new slot, so its place is read again once it stops.
   const slid = (event: TransitionEvent): void => {
     if (event.target === dock()) measure();
@@ -82,6 +97,7 @@ export const watchDockInset = (
   container.addEventListener('transitionend', slid);
   return () => {
     resized.disconnect();
+    mounted.disconnect();
     container.removeEventListener('transitionend', slid);
   };
 };
