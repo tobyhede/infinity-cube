@@ -57,6 +57,10 @@ export type PopStateAnswer = undefined | false | Promise<undefined | false>;
  */
 export type NavigationHold = 'none' | 'leaving-map' | 'all';
 
+/** Whether `hold` refuses a move, given whether the move would take the canvas off its Map. */
+export const holdsMove = (hold: NavigationHold, leavesMap: boolean): boolean =>
+  hold === 'all' || (hold === 'leaving-map' && leavesMap);
+
 /** Navigation refused because it is held: by exclusive work, or by a source edit. */
 export class NavigationUnavailableError extends Error {
   constructor(hold: Exclude<NavigationHold, 'none'> = 'all') {
@@ -311,10 +315,7 @@ export function createBrowserLocation(
   };
 
   /** Whether a move is held now, given whether it would leave the Map. */
-  const holds = (leavesMap: boolean): boolean => {
-    const hold = navigationHold();
-    return hold === 'all' || (hold === 'leaving-map' && leavesMap);
-  };
+  const holds = (leavesMap: boolean): boolean => holdsMove(navigationHold(), leavesMap);
 
   /**
    * A move the reader made: it clears the addressed Resource and answers the report.

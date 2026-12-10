@@ -14,6 +14,7 @@ import {
 } from '@project/persistence';
 import {
   createBrowserLocation,
+  holdsMove,
   NavigationUnavailableError,
   type NavigationHold,
   type BrowserLocation,
@@ -447,11 +448,16 @@ export function createOpenSpaces({
     if (observable.getState().replacingImage) return 'all';
     return pluginGate.editingSource() ? 'leaving-map' : 'none';
   };
-  // Every move the open set makes leaves the Map: it changes the Space on the
-  // canvas or closes one, so either hold refuses it.
+  /**
+   * Either hold refuses every move the open set makes: opening an address,
+   * Entering, switching and Exit (navigation.md NV-50, NV-92). Each is taken
+   * as leaving the Map, even one that would leave the canvas where it is,
+   * such as switching to the Space already on it; the browser location tells
+   * a Back that stays on the Map apart from one that leaves it.
+   */
   const assertNavigationAvailable = (): void => {
     const hold = navigationHold();
-    if (hold !== 'none') throw new NavigationUnavailableError(hold);
+    if (hold !== 'none' && holdsMove(hold, true)) throw new NavigationUnavailableError(hold);
   };
   /**
    * Entries that have been the canvas, not merely composed for an embed.

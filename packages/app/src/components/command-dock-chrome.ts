@@ -84,7 +84,8 @@ export interface DockChrome {
   /**
    * Whether the Map may be left — `AuthoringAvailability.leaveMap`, handed
    * down unchanged. A source edit withdraws it and leaves `navigate`
-   * (ADR 0192).
+   * (ADR 0192; `packages/app/test/authoring-availability.test.ts`, "withdraws
+   * what a source edit whose Claim is held takes away").
    *
    * `DockChrome`'s rather than a group's because leaving crosses the groups:
    * the Space name, Open Spaces and the opener's crumb, the Map name, and the

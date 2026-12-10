@@ -42,7 +42,7 @@ export function useMapSurface(
     activeGraphId: surface.context().graphId,
   });
   const availability = useAuthoringAvailability(
-    mapSurfaceFacts(facts, canvasRendering, ownReplacement, anyReplacement, editingSource),
+    mapSurfaceFacts(facts, canvasRendering, { ownReplacement, anyReplacement, editingSource }),
     state.replacementEpoch,
   );
   const offered = surface.availability(availability.availability);

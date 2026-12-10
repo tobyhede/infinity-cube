@@ -14,7 +14,9 @@ export function usePluginGate(): PluginGate {
 
 /**
  * Whether a source edit's Claim is held behind this gate: the hold ADR 0192
- * sets on leaving the Map and on Full View while it is.
+ * sets on leaving the Map and on Full View while it is
+ * (`packages/app/test/SpaceApp.test.tsx`, "holds leaving the Map and
+ * withdraws Full View until the edit ends, and keeps Graphs live").
  */
 export function useEditingSource(gate: PluginGate): boolean {
   return useSyncExternalStore(gate.subscribe, gate.editingSource, gate.editingSource);

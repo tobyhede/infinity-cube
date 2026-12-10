@@ -248,7 +248,13 @@ export async function openDockStory(scenario: DockScenario) {
   if (scenario === 'editing-source') {
     const edited = commandDockSnapshot.resources[0];
     if (edited === undefined) throw new Error('The Rendering Space holds a Resource to edit.');
-    spaces.pluginGate.claim([{ resource: edited.id, key: Symbol('source edit') }], () => ({}), {});
+    const held = spaces.pluginGate.claim(
+      [{ resource: edited.id, key: Symbol('source edit') }],
+      () => ({}),
+      {},
+    );
+    if (held === undefined)
+      throw new Error('The Rendering Space grants the source edit its Claim.');
   }
   if (scenario === 'save-blocked') {
     await quiesced(spaces);

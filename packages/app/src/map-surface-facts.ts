@@ -15,12 +15,20 @@ export function renderedFacts(
   };
 }
 
+/** What the application's Claim chain says of a drawing's composition, and of every one. */
+export interface GateFacts {
+  /** Exclusive work runs behind this drawing's composition's gate. */
+  readonly ownReplacement: boolean;
+  /** Some composed Space replaces an image. */
+  readonly anyReplacement: boolean;
+  /** A source edit's Claim is held behind this drawing's composition's gate. */
+  readonly editingSource: boolean;
+}
+
 export function mapSurfaceFacts(
   facts: Pick<AuthoringFacts, 'presenting' | 'spaceOnCanvas'>,
   rendering: Pick<CanvasRendering, 'hasResourcesOnCanvas' | 'editingEmbeddedMap'>,
-  ownReplacement: boolean,
-  anyReplacement: boolean,
-  editingSource: boolean,
+  { ownReplacement, anyReplacement, editingSource }: GateFacts,
 ): AuthoringFacts {
   return {
     ...facts,
