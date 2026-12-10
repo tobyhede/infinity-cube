@@ -18,6 +18,7 @@ import {
   exerciseResourceToolbarFloats,
   hostGraphEdgeCount,
 } from '../e2e/space-resource-frame';
+import { editorDrawer } from '../e2e/editor-drawer';
 import {
   exerciseSpaceResourceContextMenus,
   exerciseSpaceResourceEntityMenu,
@@ -260,12 +261,13 @@ test(
     )
       .getByRole('button', { name: 'Edit Resource Intake' })
       .click();
-    await embedded
-      .getByRole('textbox', { name: 'Markdown source of Intake' })
-      .fill('Edited in the embedded Map');
-    await embedded
-      .getByRole('textbox', { name: 'Markdown source of Intake' })
-      .press('ControlOrMeta+Enter');
+    // The source is edited in the Editor Drawer (ADR 0193).
+    const source = editorDrawer(page, 'Intake').getByRole('textbox', {
+      name: 'Markdown source of Intake',
+    });
+    await source.fill('Edited in the embedded Map');
+    await source.press('ControlOrMeta+Enter');
+    await expect(editorDrawer(page, 'Intake')).toHaveCount(0);
     await expect(embedded).toContainText('Edited in the embedded Map');
     // Crossing into the target Space to read the same edit there. A Space
     // that is only drawn is held without being listed in Open Spaces, so it is
