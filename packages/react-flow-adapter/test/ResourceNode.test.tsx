@@ -812,10 +812,13 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
     const { container, rerender } = render(inNode(editable(true)), { wrapper: WithTexts });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
 
-    // The plugin holds a Claim, so its rail stays up with the edit's ends.
+    // The plugin holds a Claim, so its rail stays up while the edit runs.
     rerender(inNode(editable(false)));
     expect(toolbar()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource A' }));
+    // With no Editor Drawer around it, the host draws the editor in place, where Escape is its Cancel.
+    fireEvent.keyDown(await screen.findByRole('textbox', { name: 'Markdown source of A' }), {
+      key: 'Escape',
+    });
 
     expect(toolbar()).toBeNull();
     expect(container.querySelector('.react-flow__node')).toHaveFocus();

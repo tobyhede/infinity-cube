@@ -41,10 +41,10 @@ import { CommandDockFixture, type DockScenario } from '../support/CommandDockFix
  * here while its layout is settled. Every edit stands behind a tab, one edit
  * included, as ADR 0193 has it: the tab closes its edit, asking
  * first where the draft has changed, Save is the one command at the foot, and
- * Escape discards nothing. The application does not mount the drawer yet, so
- * everything around it is a stand-in: the canvas, its Resources and the
- * Command Dock are drawn by this story, and the notice is the production one
- * in the shell's own slot.
+ * Escape discards nothing. The application mounts the drawer for its source
+ * edits (`components/SourceEditDrawer.tsx`); here everything around it is a
+ * stand-in: the canvas, its Resources and the Command Dock are drawn by this
+ * story, and the notice is the production one in the shell's own slot.
  */
 export default { title: 'Review/Editor Drawer' };
 

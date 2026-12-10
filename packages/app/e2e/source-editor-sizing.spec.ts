@@ -1,6 +1,7 @@
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { test, expect } from './fixtures';
 import { boxOf, nodeByTitle, resourceControls, settled } from './graph';
+import { editorDrawer } from './editor-drawer';
 import { seedPositionedMap, storeText } from './seed';
 
 const sources = [
@@ -9,7 +10,7 @@ const sources = [
 ] as const;
 
 for (const { kind, label, text, media } of sources) {
-  test(`a ${label} source editor at its stored narrow Edit size fits below its wrapped Title`, async ({
+  test(`a ${label} source is edited in the Editor Drawer, leaving its Resource's wrapped Title as drawn`, async ({
     page,
   }) => {
     const url = await storeText(page, text, media);
@@ -40,20 +41,10 @@ for (const { kind, label, text, media } of sources) {
       .getByRole('button', { name: `Edit Resource ${title}`, exact: true })
       .click();
     await expect(
-      resource.getByRole('textbox', { name: `${label} source of ${title}` }),
+      editorDrawer(page, title).getByRole('textbox', { name: `${label} source of ${title}` }),
     ).toBeFocused();
-    await expect
-      .poll(async () => (await boxOf(heading, 'Title above the source')).height)
-      .toBeGreaterThan(before.height);
-    const inside = await boxOf(
-      resource.locator('.canvas-resource__plugin'),
-      'inside the Resource frame',
-    );
-    const shortcuts = await boxOf(
-      resource.locator('.markdown-resource-body__shortcut-hint'),
-      'source editor shortcuts',
-    );
-    expect(shortcuts.x + shortcuts.width).toBeLessThanOrEqual(inside.x + inside.width + 1);
-    expect(shortcuts.y + shortcuts.height).toBeLessThanOrEqual(inside.y + inside.height + 1);
+    await expect(resource.getByRole('textbox')).toHaveCount(0);
+    const during = await boxOf(heading, 'Title while the source is edited');
+    expect(during.height).toBeCloseTo(before.height, 0);
   });
 }

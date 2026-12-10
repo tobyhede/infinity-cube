@@ -249,9 +249,27 @@ function TestRenderedMarkdown({ markdown, drawnName, className, edit }: Rendered
 
 /** The test host's editor outlet draws each editor in a region of its own, so a test sees it was drawn through the outlet. */
 function TestOutletEditor(props: SourceEditorProps) {
+  const { name = 'Resource', onSave, onCancel, saving = false, changed = false, refusal } = props;
   return (
-    <div data-testid="editor-outlet">
+    <div data-testid="editor-outlet" data-changed={changed}>
       <TestSourceEditor {...props} />
+      {refusal !== undefined && refusal !== null && <p role="alert">{refusal}</p>}
+      {onSave !== undefined && (
+        <button
+          type="button"
+          aria-label={`Save Resource ${name}`}
+          disabled={saving}
+          onClick={onSave}
+        />
+      )}
+      {onCancel !== undefined && (
+        <button
+          type="button"
+          aria-label={`Cancel editing Resource ${name}`}
+          disabled={saving}
+          onClick={onCancel}
+        />
+      )}
     </div>
   );
 }
@@ -263,7 +281,6 @@ function TestSourceEditor({
   ariaLabel,
   autoFocus,
   onSave,
-  onCancel,
 }: SourceEditorProps) {
   return (
     <textarea
@@ -274,8 +291,8 @@ function TestSourceEditor({
       }}
       onChange={(event) => onValueChange(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel?.();
-        else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSave?.();
+        // Escape discards nothing, as in the Editor Drawer (ADR 0193).
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSave?.();
       }}
     />
   );

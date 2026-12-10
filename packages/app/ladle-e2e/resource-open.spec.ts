@@ -11,6 +11,25 @@ const markdownStory = '/?story=components--resource--editing--markdown&mode=prev
  * the host is told to focus when the plugin's last Claim goes (ADR 0064, ADR 0142).
  */
 const returnedTo = (page: Page) => page.getByRole('group', { name: 'Strategies on the canvas' });
+
+/** The Editor Drawer the story's source edit is drawn in (ADR 0193). */
+const drawer = (page: Page) => page.getByRole('region', { name: 'Editing Strategies' });
+const editorSource = (page: Page) =>
+  page.getByRole('textbox', { name: 'Markdown source of Strategies' });
+
+/**
+ * End the edit from its tab by the keyboard, Delete; a changed draft asks
+ * first, and `changed` says it is expected to, so the answer is Discard.
+ */
+const closeEdit = async (page: Page, changed: boolean): Promise<void> => {
+  const tab = drawer(page).getByRole('tab').first();
+  await tab.focus();
+  await tab.press('Delete');
+  const ask = page.getByRole('alertdialog', { name: 'Discard your changes to Strategies?' });
+  if (changed) await ask.getByRole('button', { name: 'Discard' }).click();
+  else await expect(ask).toHaveCount(0);
+  await expect(editorSource(page)).toHaveCount(0);
+};
 const resizeControlStory = '/?story=components--resource--resize-control&mode=preview';
 const HARBOUR = readFileSync(
   new URL('../fixture/assets/fZoCiTSlSs9w9S87nrFeaOkPdKB4wvFrbWfaMn23ZOs.png', import.meta.url),
@@ -372,38 +391,28 @@ test('a selected Open Resource offers only Edit and Close, and its body begins t
   await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
 });
 
-test('the rail replaces its Edit action with the two ends of a running edit', async ({ page }) => {
+test('a running edit keeps only an unavailable Close on the rail, and its Save in the drawer', async ({
+  page,
+}) => {
   await open(page, markdownStory);
   const resource = page.getByRole('article', { name: 'Strategies' });
   const actions = resource.getByTestId('canvas-resource-actions');
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
+  await expect(editorSource(page)).toBeFocused();
 
+  // The edit's ends are the Editor Drawer's: Save in its footer, and its tab's
+  // close (ADR 0193). The rail keeps Close, unavailable, in its slot.
+  await expect(
+    drawer(page).getByRole('button', { name: 'Save Resource Strategies' }),
+  ).toBeVisible();
   expect(
     await actions
       .getByRole('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-  ).toEqual([
-    'Save Resource Strategies',
-    'Cancel editing Resource Strategies',
-    'Close Resource Strategies',
-  ]);
-  await expect(resource.getByRole('button', { name: 'Edit Resource Strategies' })).toHaveCount(0);
-  // Closing mid-edit would drop the Resource's box out from under a live caret, so
-  // the control keeps its slot and says it is unavailable.
+  ).toEqual(['Close Resource Strategies']);
   await expect(resource.getByRole('button', { name: 'Close Resource Strategies' })).toBeDisabled();
-  // Three controls, one treatment: a commit control with its own box or its own
-  // type would read as a different kind of control to the Close button beside it.
-  const boxes = await actions.getByRole('button').evaluateAll((buttons) =>
-    buttons.map((button) => {
-      const style = getComputedStyle(button);
-      return { width: style.width, height: style.height, border: style.borderTopWidth };
-    }),
-  );
-  expect(boxes[0]).toEqual(boxes[2]);
-  expect(boxes[1]).toEqual(boxes[2]);
   // The rail hides its actions at rest and reveals them with the Resource. A running
-  // edit is not a hover, so the way out has to be up without one.
+  // edit is not a hover, so its toolbar stays drawn without one.
   await expect(actions).toHaveCSS('opacity', '1');
 });
 
@@ -434,46 +443,39 @@ test('the rail is one toolbar: one tab stop, and its commands under the arrows',
   await expect(edit).toBeFocused();
 });
 
-test('an unavailable rail command keeps its place under the arrows', async ({ page }) => {
+test('an unavailable rail command keeps its place and says so', async ({ page }) => {
   await open(page, markdownStory);
   const resource = page.getByRole('article', { name: 'Strategies' });
-  await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
-
-  const save = resource.getByRole('button', { name: 'Save Resource Strategies' });
-  const cancel = resource.getByRole('button', { name: 'Cancel editing Resource Strategies' });
   const close = resource.getByRole('button', { name: 'Close Resource Strategies' });
+  const ink = (locator: typeof close) =>
+    locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { opacity: style.opacity, background: style.backgroundColor, cursor: style.cursor };
+    });
+  await resource.hover();
+  const available = await ink(close);
+  await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
+  await expect(editorSource(page)).toBeFocused();
 
-  // Unavailable through `aria-disabled`, so it is still there to arrow to. The
+  // Unavailable through `aria-disabled`, so it is still there to reach. The
   // native property would draw the control and take it off the keyboard, making
   // ADR 0064's "keeps its slot" a promise to the eye only.
   await expect(close).toHaveAttribute('aria-disabled', 'true');
 
   // **And it says so, which is the half an attribute assertion cannot make.**
   // `disabled:` utilities never match a toolbar item, so without its own rule an
-  // unavailable command draws at full ink and still takes the hover fill —
-  // operable to the eye and inert to the press. Both are read here: quieter than the command beside it,
-  // and unmoved by a pointer that cannot use it (`Button.tsx`).
-  const ink = (locator: typeof close) =>
-    locator.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { opacity: style.opacity, background: style.backgroundColor, cursor: style.cursor };
-    });
+  // unavailable command draws at full ink and still takes the hover fill.
   const unavailable = await ink(close);
-  expect(Number(unavailable.opacity)).toBeLessThan(Number((await ink(cancel)).opacity));
+  expect(Number(unavailable.opacity)).toBeLessThan(Number(available.opacity));
   expect(unavailable.cursor).toBe('not-allowed');
   await close.hover();
   expect((await ink(close)).background).toBe(unavailable.background);
-  await save.focus();
-  await save.press('ArrowRight');
-  await expect(cancel).toBeFocused();
-  await cancel.press('ArrowRight');
-  await expect(close).toBeFocused();
 
-  // Reachable is not runnable: the Resource must not collapse out from under the
-  // caret and the draft it is holding.
+  // Reachable is not runnable: the Resource must not collapse while the draft
+  // is held.
+  await close.focus();
   await close.press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeVisible();
+  await expect(editorSource(page)).toBeVisible();
 });
 
 /**
@@ -494,204 +496,99 @@ test('an Open Resource running an edit keeps its commands drawn, however it is l
   await expect(commands).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
-  // Nothing is hovering the Resource and the caret is in its body, so the Edit
-  // itself must keep Save, Cancel and Close visible.
+  await expect(editorSource(page)).toBeFocused();
   await page.mouse.move(0, 0);
-  for (const name of [
-    'Save Resource Strategies',
-    'Cancel editing Resource Strategies',
-    'Close Resource Strategies',
-  ]) {
-    await expect(commands.getByRole('button', { name, exact: true })).toBeVisible();
-  }
+  await expect(
+    commands.getByRole('button', { name: 'Close Resource Strategies', exact: true }),
+  ).toBeVisible();
 
-  await resource.getByRole('button', { name: 'Cancel editing Resource Strategies' }).click();
+  await closeEdit(page, false);
   await page.mouse.move(0, 0);
   await expect(returnedTo(page)).toBeFocused();
   await expect(commands).toBeVisible();
 });
 
 test(
-  'the two ends are the only way out, and a press on one keeps the caret',
+  'the drawer holds the only ways out, and a press elsewhere keeps the draft',
   {
     tag: '@parity:open-markdown-resource-owns-its-editing-lifecycle',
   },
   async ({ page }) => {
     await open(page, markdownStory);
     const resource = page.getByRole('article', { name: 'Strategies' });
-    const editor = page.getByRole('textbox', { name: 'Markdown source of Strategies' });
+    const editor = editorSource(page);
+    const save = drawer(page).getByRole('button', { name: 'Save Resource Strategies' });
 
     await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
+    await expect(drawer(page).getByRole('tab', { name: 'Strategies' })).toBeVisible();
     await editor.pressSequentially('Abandoned. ');
-    // Clicking away is not an exit: the draft is still there and the editor is
-    // still up. Four exits and no more — two keys and the two controls.
+    // Clicking away is not an exit: the draft is still there and the drawer is
+    // still up. Escape discards nothing either (ADR 0193).
     await page.getByRole('heading', { name: 'Strategies', exact: true }).click();
     await expect(editor).toHaveCount(1);
     await expect(editor).toContainText('Abandoned.');
+    await editor.press('Escape');
+    await expect(editor).toContainText('Abandoned.');
 
-    await resource.getByRole('button', { name: 'Cancel editing Resource Strategies' }).click();
+    // The tab's close asks before discarding a changed draft.
+    await closeEdit(page, true);
     await expect(editor).toHaveCount(0);
     await expect(resource).not.toContainText('Abandoned.');
     await expect(returnedTo(page)).toBeFocused();
 
     await resource.getByRole('button', { name: 'Edit Resource Strategies' }).click();
     await editor.pressSequentially('Kept. ');
-    await resource.getByRole('button', { name: 'Save Resource Strategies' }).click();
+    await save.click();
     await expect(editor).toHaveCount(0);
     await expect(resource).toContainText('Kept.');
     await expect(returnedTo(page)).toBeFocused();
 
     await resource.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-    await editor.press('Escape');
-    await expect(returnedTo(page)).toBeFocused();
-
-    await resource.getByRole('button', { name: 'Edit Resource Strategies' }).click();
     await editor.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
+    await expect(editor).toHaveCount(0);
     await expect(returnedTo(page)).toBeFocused();
   },
 );
 
-test('the body editor shows its shortcut hint only with actual focus', async ({ page }) => {
+test("the drawer's Save and tab name the keys that end the edit", async ({ page }) => {
   await open(page, markdownStory);
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown source of Strategies' });
-  // Located by its own element, not its copy: the keys are drawn by the shared
-  // `Kbd` primitive, so the hint is several nodes and the text between them is
-  // the design system's to change.
-  const hint = page.locator('.markdown-resource-body__shortcut-hint');
-  const pairs = hint.locator('.markdown-resource-body__shortcut');
-  await expect(pairs).toHaveCount(2);
-  await expect(pairs.first()).toContainText('Save');
-  await expect(pairs.last()).toContainText('Cancel');
-  await expect(editor).toBeFocused();
-  await expect(hint).toHaveCSS('opacity', '1');
-  // A row of its own under the editor, never over the author's first line.
-  const firstLine = await editor.locator('.cm-line').first().boundingBox();
-  const hintBox = await hint.boundingBox();
-  if (firstLine === null || hintBox === null) throw new Error('missing line or hint');
-  expect(hintBox.y).toBeGreaterThanOrEqual(firstLine.y + firstLine.height);
-  const caps = hint.locator('[data-slot="kbd"]');
-  await expect(caps).toHaveCount(3);
-  // A cap is an object, not set-back type: it is outlined, and outlined only —
-  // no fill on the cap and no panel behind the line, both of which read as grey
-  // boxes floated over the document rather than as keys named beside it.
-  const drawn = await hint.evaluate((element) => {
-    const cap = element.querySelector('[data-slot="kbd"]');
-    if (cap === null) throw new Error('missing key cap');
-    return {
-      capBorder: getComputedStyle(cap).borderTopWidth,
-      capFill: getComputedStyle(cap).backgroundColor,
-      panel: getComputedStyle(element).backgroundColor,
-    };
-  });
-  expect(Number.parseFloat(drawn.capBorder)).toBeGreaterThan(0);
-  expect(drawn.capFill).toBe('rgba(0, 0, 0, 0)');
-  expect(drawn.panel).toBe('rgba(0, 0, 0, 0)');
-
-  // Each key is drawn as a cap — its own bordered, filled box — rather than as
-  // glyphs set into the muted line, which is what made this legible. And the
-  // grouping is a gap rule: a cap sits close to its own word, the two pairs
-  // further apart, so the line reads as two elements rather than one run.
-  const gaps = await hint.evaluate((element) => {
-    const pair = element.querySelector('.markdown-resource-body__shortcut');
-    if (pair === null) throw new Error('missing shortcut pair');
-    return {
-      betweenPairs: getComputedStyle(element).columnGap,
-      withinPair: getComputedStyle(pair).columnGap,
-    };
-  });
-  expect(Number.parseFloat(gaps.betweenPairs)).toBeGreaterThan(Number.parseFloat(gaps.withinPair));
-
-  // The edit is still running with the caret elsewhere: the hint goes.
-  const cancel = page.getByRole('button', { name: 'Cancel editing Resource Strategies' });
-  await cancel.focus();
-  await expect(hint).toHaveCSS('opacity', '0');
-  await cancel.click();
-  await expect(page.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
+  await expect(editorSource(page)).toBeFocused();
+  const save = drawer(page).getByRole('button', { name: 'Save Resource Strategies' });
+  await expect(save).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
+  await expect(save.locator('[data-slot="kbd"]').first()).toBeVisible();
+  const tab = drawer(page).getByRole('tab', { name: 'Strategies' });
+  await expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
+  // The close control is the pointer's: the keyboard closes the tab with Delete.
+  const closeControl = drawer(page).locator('button[aria-label="Close Strategies"]');
+  await expect(closeControl).toHaveAttribute('aria-hidden', 'true');
+  await expect(closeControl).toHaveAttribute('tabindex', '-1');
 });
 
-test('the body editor fills its Resource, and the shortcut hint holds the bottom edge', async ({
+test('an edit draws the Resource at its size with its stored text, and the drawer after it', async ({
   page,
 }) => {
   await open(page, markdownStory);
   const resource = page.getByRole('article', { name: 'Strategies' });
+  const before = await resource.boundingBox();
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown source of Strategies' });
+  const editor = editorSource(page);
   await expect(editor).toBeFocused();
-  const hint = page.locator('.markdown-resource-body__shortcut-hint');
-  const gutters = resource.locator('.cm-gutters');
-  const box = async (locator: Locator) => {
-    const found = await locator.boundingBox();
-    if (found === null) throw new Error('missing box');
-    return found;
-  };
-
-  // One short line in a Resource drawn taller than it: the editor still takes
-  // the whole Resource, its gutter reaching the hint, and the hint sits on the
-  // Resource's bottom edge rather than under the last line.
-  await editor.press('ControlOrMeta+a');
-  await page.keyboard.type('a');
-  const frame = await box(resource);
-  const pinned = await box(hint);
-  const lastLine = await box(editor.locator('.cm-line').last());
-  expect(pinned.y - (lastLine.y + lastLine.height)).toBeGreaterThan(pinned.height);
-  expect(frame.y + frame.height - (pinned.y + pinned.height)).toBeGreaterThanOrEqual(0);
-  expect(frame.y + frame.height - (pinned.y + pinned.height)).toBeLessThan(24);
-  const gutter = await box(gutters);
-  expect(pinned.y - (gutter.y + gutter.height)).toBeLessThan(2);
-  // The editor fills the box under the Title, never the whole Resource: it
-  // starts below the Title rather than over it.
-  const title = await box(resource.getByRole('heading', { name: 'Strategies', exact: true }));
-  expect(gutter.y).toBeGreaterThanOrEqual(title.y + title.height);
-
-  // The editor lays out and scrolls the caret into view in its own measure
-  // cycle, after the key press, so each position below is polled.
-  const settled = (locator: Locator) =>
-    expect.poll(async () => {
-      const found = await box(locator);
-      return { x: Math.round(found.x), y: Math.round(found.y) };
-    });
-  const pinnedAt = { x: Math.round(pinned.x), y: Math.round(pinned.y) };
-
-  // More lines: the hint does not move.
-  for (let line = 0; line < 5; line += 1) await page.keyboard.press('Enter');
-  await settled(hint).toEqual(pinnedAt);
-
-  // More lines than fit: the editor scrolls inside the Resource, the hint stays
-  // put, and the caret's line stays above it.
-  for (let line = 0; line < 60; line += 1) await page.keyboard.press('Enter');
-  await page.keyboard.type('end');
-  await expect(editor.locator('.cm-line').last()).toHaveText('end');
-  await settled(hint).toEqual(pinnedAt);
-  await settled(resource).toEqual({ x: Math.round(frame.x), y: Math.round(frame.y) });
-  await expect
-    .poll(async () => {
-      const caretLine = await box(editor.locator('.cm-line').last());
-      return caretLine.y + caretLine.height;
-    })
-    .toBeLessThanOrEqual(pinned.y);
-
-  // A press in the empty space below a short draft reaches the editor.
-  await editor.press('ControlOrMeta+a');
-  await page.keyboard.type('a');
-  await page.getByRole('button', { name: 'Cancel editing Resource Strategies' }).focus();
-  await expect(editor).not.toBeFocused();
-  await page.mouse.click(gutter.x + gutter.width + 40, pinned.y - 20);
-  await expect(editor).toBeFocused();
-});
-
-test('rendered and source modes keep one content column', async ({ page }) => {
-  await open(page, markdownStory);
-  const renderedBox = await page
-    .getByRole('heading', { name: 'Placement is authored' })
-    .boundingBox();
-  await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  const firstLine = page.locator('.cm-line').first();
-  await expect(firstLine).toBeVisible();
-  const sourceBox = await firstLine.boundingBox();
-  expect(sourceBox?.x).toBeCloseTo(renderedBox?.x ?? 0, 0);
-  expect(sourceBox?.y).toBeCloseTo(renderedBox?.y ?? 0, 0);
+  await editor.pressSequentially('Draft. ');
+  // The Resource keeps drawing its stored text at its size; the draft is the
+  // drawer's alone.
+  await expect(resource.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
+  await expect(resource).not.toContainText('Draft.');
+  await expect(resource.getByRole('textbox')).toHaveCount(0);
+  expect(await resource.boundingBox()).toEqual(before);
+  // The drawer is rendered after the area it lies over, so it comes after the
+  // Resource in reading and tab order.
+  expect(
+    await returnedTo(page).evaluate((group) => {
+      const region = document.querySelector('[data-slot="drawer-popup"]');
+      return region !== null && Boolean(group.compareDocumentPosition(region) & 4);
+    }),
+  ).toBe(true);
 });
 
 test(

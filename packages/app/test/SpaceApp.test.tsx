@@ -431,6 +431,13 @@ describe('a source edit holds its Map', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
   };
+  /** Discard the changed draft from its tab's close control, answering the question it asks. */
+  const discardDraft = async (): Promise<void> => {
+    fireEvent.click(screen.getByLabelText('Close First Resource'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
+  };
   const leavingControls = (): HTMLElement[] => [
     screen.getByTestId('selected-canvas'),
     screen.getByTestId('space-title'),
@@ -462,7 +469,7 @@ describe('a source edit holds its Map', () => {
     expect(navigation.getState().activeGraphId).toBe(SECOND_GRAPH_ID);
     expect(source()).toHaveTextContent('A draft');
 
-    fireEvent.keyDown(source(), { key: 'Escape' });
+    await discardDraft();
     await waitFor(() =>
       expect(
         screen.queryByRole('textbox', { name: 'Markdown source of First Resource' }),
@@ -490,9 +497,16 @@ describe('a source edit holds its Map', () => {
   });
 
   it.each([
-    ['Save', 'Save Resource First Resource'],
-    ['Cancel', 'Cancel editing Resource First Resource'],
-  ])('lifts the hold when %s ends the edit', async (_way, control) => {
+    [
+      'Save',
+      async (): Promise<void> => {
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Save Resource First Resource' }),
+        );
+      },
+    ],
+    ['the tab’s close control', discardDraft],
+  ])('lifts the hold when %s ends the edit', async (_way, end) => {
     const { spaces, initial } = await openPresentable([], twoMaps());
     const { navigation } = initial.app;
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
@@ -503,7 +517,7 @@ describe('a source edit holds its Map', () => {
     fireEvent.paste(source(), { clipboardData: { getData: () => 'A draft' } });
     await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([true, true, true]));
 
-    fireEvent.click(await screen.findByRole('button', { name: control }));
+    await end();
     await waitFor(() =>
       expect(
         screen.queryByRole('textbox', { name: 'Markdown source of First Resource' }),

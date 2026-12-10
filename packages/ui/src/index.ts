@@ -156,6 +156,13 @@ export type {
   EditorDrawerSide,
   EditorDrawerStorage,
 } from './EditorDrawer';
+export { DrawerSourceEditor } from './ResourceTextHost';
+export {
+  createSourceEditorDrawerStore,
+  SourceEditorDrawerProvider,
+  useSourceEditorDrawer,
+} from './source-editor-drawer';
+export type { DrawnSourceEdit, SourceEditorDrawerStore } from './source-editor-drawer';
 export {
   AbandonEditIcon,
   AlertIcon,

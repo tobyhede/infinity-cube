@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   assetRefSchema,
   definePlugin,
@@ -457,34 +457,7 @@ describe('editing a source-edited view', () => {
     }
   });
 
-  it('keeps Open or Close in its place, unavailable, while editing', async () => {
-    renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
-      content,
-      map: open,
-      title: 'Notes',
-      grants: editable,
-      assets: reading({ [TEXT_REF]: 'Old' }),
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-    const rail = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
-    expect(rail).toEqual([
-      'Save Resource Notes',
-      'Cancel editing Resource Notes',
-      'Close Resource Notes',
-    ]);
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save Resource Notes' })).toHaveAttribute(
-      'aria-keyshortcuts',
-      'Meta+Enter Control+Enter',
-    );
-    expect(screen.getByRole('button', { name: 'Cancel editing Resource Notes' })).toHaveAttribute(
-      'aria-keyshortcuts',
-      'Escape',
-    );
-  });
-
-  it('draws Edit, Save and Cancel with Lucide’s Pencil, Check and X, at 14px and hidden', async () => {
+  it('draws Edit with Lucide’s Pencil, at 14px and hidden', async () => {
     renderPlugin(plainView.View, {
       editSize: STORED_EDIT_SIZE,
       content,
@@ -507,12 +480,6 @@ describe('editing a source-edited view', () => {
       'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
       'm15 5 4 4',
     ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-    expect(glyph('Save Resource Notes')).toEqual({ lines: ['M20 6 9 17l-5-5'], stroke: '2' });
-    expect(glyph('Cancel editing Resource Notes')).toEqual({
-      lines: ['M18 6 6 18', 'm6 6 12 12'],
-      stroke: '3',
-    });
   });
 
   it('begins an edit from a press on its selected content', async () => {
@@ -723,7 +690,7 @@ describe('saving a source-edited view', () => {
 });
 
 describe('leaving an edit of a source-edited view', () => {
-  it('Cancels and Escapes without committing, releasing each Claim', async () => {
+  it('Cancels without committing, releasing each Claim, and Escape discards nothing', async () => {
     const rendered = renderPlugin(plainView.View, {
       editSize: STORED_EDIT_SIZE,
       content,
@@ -735,6 +702,8 @@ describe('leaving an edit of a source-edited view', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(screen.getByRole('textbox')).toHaveValue('Draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     expect(screen.getByRole('textbox')).toHaveValue('Old');
@@ -744,7 +713,7 @@ describe('leaving an edit of a source-edited view', () => {
     expect(rendered.commits.claims).toEqual({ taken: 2, released: 2, editors: [true, true] });
   });
 
-  it('ignores Escape while a Save is under way, so a refused Save keeps its draft', async () => {
+  it('ignores Cancel while a Save is under way, so a refused Save keeps its draft', async () => {
     const storing = Promise.withResolvers<{ readonly refused: string }>();
     renderPlugin(plainView.View, {
       content,
@@ -756,7 +725,8 @@ describe('leaving an edit of a source-edited view', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Cancel editing Resource Notes' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(screen.getByRole('textbox')).toHaveValue('Draft');
     storing.resolve({ refused: 'Not stored.' });
     expect(await screen.findByRole('alert')).toHaveTextContent('Not stored.');
@@ -814,13 +784,101 @@ describe('a source-edited view and its host’s editor outlet', () => {
     expect(rendered.edits()).toEqual([]);
     fireEvent.click(edit);
     expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(rendered.edits()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
     expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
     await waitFor(() => expect(rendered.edits()).toEqual([]));
+  });
+
+  it('hands Save and Cancel to the outlet and keeps only Open or Close, unavailable, on the rail', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    const outlet = screen.getByTestId('editor-outlet');
+    const rail = screen
+      .getAllByRole('button')
+      .filter((button) => !outlet.contains(button))
+      .map((button) => button.getAttribute('aria-label'));
+    expect(rail).toEqual(['Close Resource Notes']);
+    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeDisabled();
+    expect(within(outlet).getByRole('button', { name: 'Save Resource Notes' })).toBeEnabled();
+    expect(
+      within(outlet).getByRole('button', { name: 'Cancel editing Resource Notes' }),
+    ).toBeEnabled();
+  });
+
+  it('tells the outlet whether the draft has changed from the text it began from', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old\r\nline' }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    const outlet = screen.getByTestId('editor-outlet');
+    expect(outlet).toHaveAttribute('data-changed', 'false');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+    expect(outlet).toHaveAttribute('data-changed', 'true');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Old\nline' } });
+    expect(outlet).toHaveAttribute('data-changed', 'false');
+  });
+
+  it('shows a refused Save in the outlet, keeping the draft, and a refused Claim on the Resource', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: {
+        ...reading({ [TEXT_REF]: 'Old' }),
+        store: () => Promise.resolve({ refused: 'The text could not be stored.' }),
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
+    const outlet = screen.getByTestId('editor-outlet');
+    expect(await within(outlet).findByRole('alert')).toHaveTextContent(
+      'The text could not be stored.',
+    );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('textbox')).toHaveValue('Draft');
+  });
+
+  it('draws an Open Resource’s stored text, not the draft, while it is edited', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+    expect(screen.getByTestId('drawn')).toHaveTextContent('Old');
+  });
+
+  it('draws a Closed Resource Closed, with its glyph, while it is edited', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await screen.findByRole('textbox', { name: 'Note source of Notes' });
+    expect(screen.getByRole('img', { name: 'Note Resource' })).toBeInTheDocument();
+    expect(screen.queryByTestId('drawn')).toBeNull();
   });
 
   it('registers an edit with its Claim even without a stored Edit size', async () => {
@@ -853,7 +911,7 @@ describe('a source-edited view and its host’s editor outlet', () => {
 
 describe('editing a Closed source-edited view', () => {
   it.each(['Save', 'Mod-Enter'])(
-    'begins an edit from Closed, and Cancel, Escape and %s leave it Closed (ADR 0178)',
+    'begins an edit from Closed, and Cancel and %s leave it Closed (ADR 0178)',
     async (save) => {
       const rendered = renderPlugin(plainView.View, {
         editSize: STORED_EDIT_SIZE,
@@ -880,10 +938,6 @@ describe('editing a Closed source-edited view', () => {
       expect(screen.getByRole('img', { name: 'Note Resource' })).toBeInTheDocument();
 
       await edit();
-      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
-      expect(source()).toBeNull();
-
-      await edit();
       fireEvent.change(screen.getByRole('textbox'), { target: { value: 'New' } });
       if (save === 'Save')
         fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
@@ -892,8 +946,8 @@ describe('editing a Closed source-edited view', () => {
       expect(view()).toHaveAttribute('data-open', 'false');
       expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
       expect(rendered.commits.map).toEqual([]);
-      expect(rendered.commits.claims.taken).toBe(3);
-      expect(rendered.commits.claims.released).toBe(3);
+      expect(rendered.commits.claims.taken).toBe(2);
+      expect(rendered.commits.claims.released).toBe(2);
     },
   );
 
@@ -917,7 +971,8 @@ describe('editing a Closed source-edited view', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-    fireEvent.keyDown(await screen.findByRole('textbox'), { key: 'Escape' });
+    await screen.findByRole('textbox');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(rendered.commits.map).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'New' } });
@@ -1210,7 +1265,7 @@ describe('editing a Closed source-edited view', () => {
 });
 
 describe('drawing a source-edited view’s Open content', () => {
-  it('draws only while Open and not editing, with the text read, after its scratch is mounted', async () => {
+  it('draws only while Open, an edit or none, with the text read, after its scratch is mounted', async () => {
     const { view, calls } = drawnView();
     const rendered = renderPlugin(view.View, {
       content,
@@ -1290,7 +1345,7 @@ describe('drawing a source-edited view’s Open content', () => {
     expect(calls).toBe(2);
   });
 
-  it('draws again after an edit that leaves a failed draw', async () => {
+  it('keeps a failed draw through an edit, drawing nothing again for it', async () => {
     let calls = 0;
     const { view } = drawnView((text) => {
       calls += 1;
@@ -1307,9 +1362,11 @@ describe('drawing a source-edited view’s Open content', () => {
       expect(screen.getByTestId('drawn')).toHaveAttribute('data-state', 'failed'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    expect(screen.getByTestId('drawn')).toHaveAttribute('data-state', 'failed');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
-    expect(await screen.findByText('drawn: Old')).toBeInTheDocument();
-    expect(calls).toBe(2);
+    await settle();
+    expect(screen.getByTestId('drawn')).toHaveAttribute('data-state', 'failed');
+    expect(calls).toBe(1);
   });
 
   it('shows what it kept for a text it returns to after a later draw failed', async () => {

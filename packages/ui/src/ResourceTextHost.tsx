@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, type KeyboardEvent } from 'react';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import type { RenderedMarkdownProps, SourceEditorProps } from '@project/resource-api/view';
 import { Button } from './Button';
 import { Kbd, KbdGroup } from './components/kbd';
@@ -6,6 +6,7 @@ import { RenderedMarkdown } from './RenderedMarkdown';
 import { MarkdownSourceEditor } from './markdown-source-editor-lazy';
 import type { MarkdownSourceEditorHandle } from './MarkdownSourceEditor';
 import { cn } from './lib/utils';
+import { answerSourceEditorKey } from './source-editor-keys';
 import './markdown-resource-body.css';
 
 /**
@@ -54,8 +55,8 @@ export function HostRenderedMarkdown({
 }
 
 /**
- * The source editor as a Resource surface draws it, handing the two keys it
- * withholds from CodeMirror to the edit that draws it.
+ * The source editor as a Resource surface draws it in place, handing the two
+ * keys it withholds from CodeMirror to the edit that draws it.
  *
  * **The keys are the two the editor withholds from CodeMirror** (ADR 0063,
  * `PANE_OWNED_KEYS`): `Escape` runs `onCancel` and `Mod-Enter` runs `onSave`,
@@ -64,7 +65,21 @@ export function HostRenderedMarkdown({
  * (ADR 0064). `nodrag` stops a text selection dragging the Resource and `nopan`
  * stops a click-drag panning the canvas; the wheel stays the canvas's.
  */
-export function HostSourceEditor({
+export function HostSourceEditor(props: SourceEditorProps) {
+  return <SourceEditorFrame {...props} escapeCancels hint />;
+}
+
+/**
+ * The source editor as the Editor Drawer draws it: `Mod-Enter` runs `onSave`,
+ * and `Escape` discards nothing (ADR 0193), going no further so nothing around
+ * it acts on it either. The drawer draws Save and the edit's Cancel itself, so
+ * there is no hint line.
+ */
+export function DrawerSourceEditor(props: SourceEditorProps) {
+  return <SourceEditorFrame {...props} escapeCancels={false} hint={false} />;
+}
+
+function SourceEditorFrame({
   value,
   onValueChange,
   ariaLabel,
@@ -72,7 +87,9 @@ export function HostSourceEditor({
   onSave,
   onCancel,
   className,
-}: SourceEditorProps) {
+  escapeCancels,
+  hint,
+}: SourceEditorProps & { readonly escapeCancels: boolean; readonly hint: boolean }) {
   const handle = useRef<MarkdownSourceEditorHandle | null>(null);
   /**
    * Whether the caret is still to be placed. The editor may arrive behind
@@ -92,25 +109,13 @@ export function HostSourceEditor({
     if (handle.current === null) wantsCaret.current = true;
     else handle.current.focus();
   }, [autoFocus]);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const exit =
-      event.key === 'Escape'
-        ? onCancel
-        : event.key === 'Enter' && (event.metaKey || event.ctrlKey)
-          ? onSave
-          : undefined;
-    if (exit === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    exit();
-  };
   return (
     <div
       className={cn(
         'markdown-resource-body markdown-resource-body--editing nodrag nopan',
         className,
       )}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => answerSourceEditorKey(event, { escapeCancels, onSave, onCancel })}
     >
       <Suspense fallback={<div className="markdown-resource-body__pending" aria-hidden="true" />}>
         <MarkdownSourceEditor
@@ -121,20 +126,22 @@ export function HostSourceEditor({
           onValueChange={onValueChange}
         />
       </Suspense>
-      <div className="markdown-resource-body__shortcut-hint" aria-hidden="true">
-        <span className="markdown-resource-body__shortcut">
-          <KbdGroup className="markdown-resource-body__shortcut-keys">
-            <Kbd keyName="modifier" />+<Kbd>&#8629;</Kbd>
-          </KbdGroup>
-          Save
-        </span>
-        <span className="markdown-resource-body__shortcut">
-          <KbdGroup className="markdown-resource-body__shortcut-keys">
-            <Kbd>Esc</Kbd>
-          </KbdGroup>
-          Cancel
-        </span>
-      </div>
+      {hint && (
+        <div className="markdown-resource-body__shortcut-hint" aria-hidden="true">
+          <span className="markdown-resource-body__shortcut">
+            <KbdGroup className="markdown-resource-body__shortcut-keys">
+              <Kbd keyName="modifier" />+<Kbd>&#8629;</Kbd>
+            </KbdGroup>
+            Save
+          </span>
+          <span className="markdown-resource-body__shortcut">
+            <KbdGroup className="markdown-resource-body__shortcut-keys">
+              <Kbd>Esc</Kbd>
+            </KbdGroup>
+            Cancel
+          </span>
+        </div>
+      )}
     </div>
   );
 }

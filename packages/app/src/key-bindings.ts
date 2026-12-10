@@ -6,9 +6,10 @@
  * these entries and the controls that perform a command announce its entry, so a
  * key cannot be answered under one name and advertised under another.
  *
- * The Open Markdown Resource's Save and Cancel stay with its plugin's view
- * (`@project/plugin-markdown`, ADR 0142), which this package's bindings cannot
- * reach into.
+ * A source edit's Save stays with the source editor the host gives a plugin
+ * (ADR 0142), which this package's bindings cannot reach into; its Cancel is
+ * the close control on its tab in the Editor Drawer, with Delete on the
+ * focused tab (`EDITOR_DRAWER_KEYS`).
  */
 
 /**
@@ -133,6 +134,21 @@ export const FULL_VIEW_KEYS = {
   },
 } as const satisfies Record<string, KeyBinding>;
 
+/**
+ * The Editor Drawer's own keys, answered on a focused edit's tab (ADR 0193).
+ * `Mod-Enter`, the selected edit's Save, stays with the source editor the host
+ * gives a plugin (`@project/ui`'s `ResourceTextHost`), and Escape discards
+ * nothing there.
+ */
+export const EDITOR_DRAWER_KEYS = {
+  closeEdit: {
+    keys: ['Delete'],
+    press: 'plain',
+    ariaKeyShortcuts: 'Delete',
+    description: 'Close the edit on the focused tab, asking first where its draft has changed',
+  },
+} as const satisfies Record<string, KeyBinding>;
+
 /** The Traversal keys, answered while presenting. */
 export const PRESENTING_KEYS = {
   // A presentation clicker sends Page Down and Page Up, so they move through
@@ -227,6 +243,7 @@ const DEFAULT_KEYMAP = {
   'presenting.openNotes': PRESENTING_KEYS.openNotes,
   'presenting.toggleNotes': PRESENTING_KEYS.toggleNotes,
   'help.showShortcuts': HELP_KEYS.showShortcuts,
+  'editorDrawer.closeEdit': EDITOR_DRAWER_KEYS.closeEdit,
 } satisfies Readonly<Record<string, KeyBinding>>;
 
 /** The stable name of a command a key performs (ADR 0138). */

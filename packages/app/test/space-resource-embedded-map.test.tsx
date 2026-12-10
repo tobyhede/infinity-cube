@@ -257,12 +257,9 @@ const beginEmbeddedEdit = async (): Promise<void> => {
   fireEvent.click(
     await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', { name: /Edit Resource/ }),
   );
-  // Save becomes available once the mounted source editor has taken its Claim.
-  await waitFor(() =>
-    expect(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Save/ }),
-    ).toHaveAttribute('aria-disabled', 'false'),
-  );
+  // The edit is drawn in the Editor Drawer, whose Save is available once the
+  // edit holds its Claim (ADR 0192).
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Save Resource/ })).toBeEnabled());
 };
 
 const queryEmbeddedNode = (resourceId: ResourceId): HTMLElement | null => {
@@ -1184,8 +1181,9 @@ describe('the Map an Open Space Resource draws', () => {
     expect(queryCommand(sibling, /Edit Resource/)).toBeNull();
     expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
     expect(unavailable(anyPresentControl())).toBe(true);
+    // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Cancel/ }),
+      within(screen.getByRole('region', { name: /^Editing / })).getByLabelText(/^Close /),
     );
     await waitFor(() =>
       expect(
@@ -1239,8 +1237,9 @@ describe('the Map an Open Space Resource draws', () => {
     expect(queryCommand(duplicate, /Save/)).toBeNull();
     expect(queryCommand(duplicate, /Edit Resource/)).toBeNull();
     expect(await screen.findAllByRole('textbox', { name: /Markdown source/ })).toHaveLength(1);
+    // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Cancel/ }),
+      within(screen.getByRole('region', { name: /^Editing / })).getByLabelText(/^Close /),
     );
     await waitFor(() =>
       expect(screen.queryAllByRole('textbox', { name: /Markdown source/ })).toHaveLength(0),

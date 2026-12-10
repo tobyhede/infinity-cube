@@ -23,12 +23,17 @@ import {
   type RefObject,
 } from 'react';
 import { z } from 'zod';
-import { titleName, type AssetRef, type ResourceId, type ResourcePlugin } from '../domain';
+import {
+  lineFeedText,
+  titleName,
+  type AssetRef,
+  type ResourceId,
+  type ResourcePlugin,
+} from '../domain';
 import {
   CloseIcon,
   definePluginView,
   OpenIcon,
-  Own,
   Rail,
   Title,
   useRailBand,
@@ -51,9 +56,10 @@ import {
  * Title, and the drawn text where the Map content says it is Open. Open and
  * Close are its rail commands, each one Map content commit that keeps the
  * rest of the Map content and changes no size (ADR 0178). Editing is its own
- * mode: a Claim, the source editor, a draft, and four ways out (Save,
- * `Mod-Enter`, Cancel, `Escape`), Save storing the text and committing its
- * URL. A click elsewhere leaves the draft up.
+ * mode: a Claim, a draft, and the source editor drawn through the host's
+ * editor outlet with the edit's Save and Cancel, Save storing the text and
+ * committing its URL. The Resource stays drawn as the Map stores it while it
+ * is edited (ADR 0192). A click elsewhere leaves the draft up.
  */
 
 /** The colour scheme a Resource's rect is drawn in. */
@@ -380,21 +386,6 @@ const EditIcon = () => (
   </RailGlyph>
 );
 
-/** Lucide's `Check`. */
-const SaveIcon = () => (
-  <RailGlyph>
-    <path d="M20 6 9 17l-5-5" />
-  </RailGlyph>
-);
-
-/** Lucide's `X` at stroke width 3. */
-const CancelIcon = () => (
-  <RailGlyph strokeWidth={3}>
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </RailGlyph>
-);
-
 interface ViewParts<D> {
   readonly kindName: string;
   readonly words: SourceEditedWords;
@@ -468,8 +459,9 @@ function sourceEditedView<
     if (editRead !== null && !readingForEdit) setEditRead(null);
     const text = useText(url, surface.assets, known, open, readingForEdit ? answerEdit : undefined);
     const readable = text.state === 'read' ? text.text : null;
-    // Open content is drawn while it is Open, and not while the draft replaces it.
-    const drawing = useDrawing(editing === null && open ? readable : null, scheme, drawer, scratch);
+    // Open content is drawn while it is Open, an edit or none: the editor is
+    // the host's to draw, so the Resource stays as the Map stores it (ADR 0192).
+    const drawing = useDrawing(open ? readable : null, scheme, drawer, scratch);
     const mayEdit = readable !== null && mayAuthor;
     const mayEditClosed = !open && mayAuthor;
     const beginEdit = useCallback(() => {
@@ -505,34 +497,12 @@ function sourceEditedView<
           icon: opens ? <OpenIcon /> : <CloseIcon />,
         }) as const;
       if (runs) {
-        return [
-          ...(contentCommit === undefined || store === undefined
-            ? []
-            : [
-                {
-                  kind: 'action' as const,
-                  id: 'save',
-                  label: `Save Resource ${name}`,
-                  icon: <SaveIcon />,
-                  run: edit.save,
-                  disabled: !holdsClaim || saving,
-                  keyshortcuts: 'Meta+Enter Control+Enter',
-                },
-              ]),
-          {
-            kind: 'action',
-            id: 'cancel',
-            label: `Cancel editing Resource ${name}`,
-            icon: <CancelIcon />,
-            run: edit.cancel,
-            disabled: saving,
-            keyshortcuts: 'Escape',
-          },
-          // Keep the current Open or Close control in its place while editing.
-          ...(mapCommit === undefined
-            ? []
-            : [{ ...openClose(!open), run: () => undefined, disabled: true }]),
-        ];
+        // Save and Cancel go to the host's editor outlet, which draws them
+        // with the editor (ADR 0193); the current Open or Close control keeps
+        // its place, unavailable.
+        return mapCommit === undefined
+          ? []
+          : [{ ...openClose(!open), run: () => undefined, disabled: true }];
       }
       const offerEdit: RailCommand[] =
         mayEdit || mayEditClosed
@@ -548,34 +518,16 @@ function sourceEditedView<
           : [];
       if (mapCommit === undefined) return offerEdit;
       return [...offerEdit, { ...openClose(!open), run: () => edit.setOpen(!open) }];
-    }, [
-      runs,
-      holdsClaim,
-      saving,
-      contentCommit,
-      store,
-      name,
-      edit,
-      mapCommit,
-      mayEdit,
-      mayEditClosed,
-      beginEdit,
-      open,
-    ]);
+    }, [runs, name, edit, mapCommit, mayEdit, mayEditClosed, beginEdit, open]);
 
-    const drawnOpen = open || editing !== null;
+    const drawnOpen = open;
+    const maySave = contentCommit !== undefined && store !== undefined && holdsClaim;
 
     return (
       <div
         // Closed, the Title sits at the foot of the rect, as every Closed
         // Resource's does.
-        style={
-          !drawnOpen
-            ? { ...fill, height: '100%', justifyContent: 'flex-end' }
-            : editing !== null
-              ? { ...fill, height: '100%' }
-              : fill
-        }
+        style={!drawnOpen ? { ...fill, height: '100%', justifyContent: 'flex-end' } : fill}
         ref={root}
         data-open={open}
         data-editing={editing !== null}
@@ -618,30 +570,9 @@ function sourceEditedView<
           </span>
         )}
         {drawnOpen && (
-          // Positioned, and filling the Resource below the Title: a source
-          // editor the host's outlet draws here fills its nearest positioned
-          // ancestor (`SourceEditorProps`), so this box is the area it edits in.
-          <div
-            style={{
-              position: 'relative',
-              flex: 1,
-              minHeight: editing === null ? undefined : 0,
-              overflow: editing === null ? undefined : 'hidden',
-            }}
-          >
-            {editing !== null ? (
-              <Own>
-                <editor.Editor
-                  value={editing.draft}
-                  onValueChange={edit.type}
-                  ariaLabel={`${names.source} of ${name}`}
-                  autoFocus={editing.claimed}
-                  onSave={edit.save}
-                  // Like the disabled Cancel, Escape waits for a Save under way.
-                  onCancel={edit.escape}
-                />
-              </Own>
-            ) : text.state === 'refused' ? (
+          // Positioned, and filling the Resource below the Title.
+          <div style={{ position: 'relative', flex: 1 }}>
+            {text.state === 'refused' ? (
               <p role="note" style={{ margin: 0, padding: INSET, fontSize: 12 }}>
                 {`${names.content} ${text.refused}`}
               </p>
@@ -659,7 +590,24 @@ function sourceEditedView<
             ) : null}
           </div>
         )}
-        {refusal !== null && (
+        {editing !== null && (
+          // Drawn where the host draws editors (ADR 0192): the Editor Drawer
+          // in the application, so nothing of it lands in the rect there.
+          <editor.Editor
+            value={editing.draft}
+            onValueChange={edit.type}
+            ariaLabel={`${names.source} of ${name}`}
+            autoFocus={editing.claimed}
+            onSave={maySave ? edit.save : undefined}
+            // Cancel waits for a Save under way, so a refused Save keeps its draft.
+            onCancel={edit.escape}
+            name={name}
+            changed={lineFeedText(editing.draft) !== editing.base}
+            saving={saving}
+            refusal={refusal}
+          />
+        )}
+        {editing === null && refusal !== null && (
           <p role="alert" style={{ margin: 0, padding: `0 ${INSET}px`, fontSize: 12 }}>
             {refusal}
           </p>

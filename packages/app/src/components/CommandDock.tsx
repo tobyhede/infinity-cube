@@ -43,6 +43,7 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -637,13 +638,19 @@ export function CommandDock({
   chrome,
   container,
   initialEdge,
+  onDocked,
 }: {
   readonly chrome: DockChrome;
   /** The box the Dock docks to, stated by whoever mounts it. */
   readonly container: RefObject<HTMLElement | null>;
   readonly initialEdge: DockEdge;
+  /** Told the slot the Dock is docked to, each time it is docked to another. */
+  readonly onDocked?: (dock: DockPosition) => void;
 }) {
   const [dock, setDock] = useState<DockPosition>({ edge: initialEdge, along: 'center' });
+  useLayoutEffect(() => {
+    onDocked?.(dock);
+  }, [dock, onDocked]);
   const [openId, setOpenId] = useState<string | null>(
     // The one disclosure the Dock opens for the application rather than for the
     // reader: Add Map makes an empty Map, and the Resources are what fills it.

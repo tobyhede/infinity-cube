@@ -36,26 +36,6 @@
  */
 export const uncataloguedComponents = [
   {
-    module: 'packages/ui/src/EditorDrawer.tsx',
-    reason:
-      'The Editor Drawer (ADR 0192) before the application mounts it: issue #714 builds it and settles its layout in `stories/review/editor-drawer.stories.tsx`, and no production surface draws it until the source edit moves into it. Its stable story and parity claims arrive with its promotion to the catalogue.',
-  },
-  {
-    module: 'packages/ui/src/components/drawer.tsx',
-    reason:
-      'The shadcn Drawer that only `EditorDrawer` composes, so it is rendered wherever the Editor Drawer is: in the review story until the Editor Drawer is promoted to the catalogue.',
-  },
-  {
-    module: 'packages/ui/src/components/resizable.tsx',
-    reason:
-      "The shadcn Resizable that only `EditorDrawer` composes, for the drawer's resize edge, so it is rendered wherever the Editor Drawer is: in the review story until the Editor Drawer is promoted to the catalogue.",
-  },
-  {
-    module: 'packages/ui/src/components/tabs.tsx',
-    reason:
-      "The shadcn Tabs, here for the Editor Drawer's tabs in its review scenes in `stories/review/editor-drawer.stories.tsx`. No production surface draws it yet: ADR 0193 gives the Editor Drawer a tab for each edit, and the application does not mount the drawer until that is built. It stays uncatalogued until the Editor Drawer is promoted to the catalogue.",
-  },
-  {
     module: 'packages/app/src/SpaceApp.tsx',
     reason:
       'Isolated single-Space mounting adapter, reached only by `packages/app/test/space-mounting.ts`. Startup mounts `OpenSpacesApplication` for every host, so no story renders this and an import edge would be the only evidence catalogue coverage could rest on.',

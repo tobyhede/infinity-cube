@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CANVAS_KEYS,
+  EDITOR_DRAWER_KEYS,
   FULL_VIEW_KEYS,
   HELP_KEYS,
   keyBelongsElsewhere,
@@ -13,6 +14,7 @@ const ALL_BINDINGS: readonly (readonly [string, KeyBinding])[] = [
   ...Object.entries(CANVAS_KEYS),
   ...Object.entries(FULL_VIEW_KEYS),
   ...Object.entries(PRESENTING_KEYS),
+  ...Object.entries(EDITOR_DRAWER_KEYS),
 ];
 
 const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) => {

@@ -10,7 +10,15 @@ import {
 } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { ResourceId } from '@project/core';
-import { Alert, AlertDescription, AlertIcon, AlertTitle, AppShell } from '@project/ui';
+import {
+  Alert,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  AppShell,
+  createSourceEditorDrawerStore,
+  SourceEditorDrawerProvider,
+} from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
 import type { BrowserLocation } from './browser-location';
 import type { OpenSpace } from './open-spaces';
@@ -35,9 +43,12 @@ import { CanvasContinuation } from './components/CanvasContinuation';
 import { ChromeContinuation } from './components/ChromeContinuation';
 import { ArmedDeleteConfirmation } from './components/DeleteConfirmation';
 import { CommandDock } from './components/CommandDock';
+import type { DockPosition } from './dock-placement';
 import { PlacementFailure } from './components/PlacementFailure';
 import { PlacementPending } from './components/PlacementPending';
 import { PresentingStage } from './components/PresentingStage';
+import { SourceEditDrawer } from './components/SourceEditDrawer';
+import { useCommandDockInset } from './use-command-dock-inset';
 import { ShortcutSheet } from './components/ShortcutSheet';
 import { createKeyDispatcher, KeyDispatcherContext, useKeyCover } from './key-dispatcher';
 import { useExclusiveRunning } from './plugin-host/plugin-gate-context';
@@ -260,6 +271,17 @@ export const createApp = (
      * window.
      */
     const graphArea = useRef<HTMLDivElement | null>(null);
+    // The same element, for the Editor Drawer, which floats over it and keeps
+    // out of the Command Dock's band in it.
+    const [graphAreaElement, setGraphAreaElement] = useState<HTMLDivElement | null>(null);
+    const holdGraphArea = useCallback((element: HTMLDivElement | null) => {
+      graphArea.current = element;
+      setGraphAreaElement(element);
+    }, []);
+    const [docked, setDocked] = useState<DockPosition | null>(null);
+    const dockInset = useCommandDockInset(graphAreaElement, docked);
+    // Where this Space's surfaces draw their source editors (ADR 0192).
+    const [sourceEdits] = useState(createSourceEditorDrawerStore);
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application
     // runs on does not know `inert`.
@@ -354,8 +376,13 @@ export const createApp = (
         {/* One child, not a row: the Resources list portals over this rather than
             sitting beside it, so a toggle that says nothing about the Map no
             longer re-flows the canvas and re-measures every Resource on it. */}
-        <div ref={graphArea} className="graph-area size-full min-w-0" style={resourceSizeVars}>
-          {/* **The Space's one command surface, over the canvas rather than
+        <SourceEditorDrawerProvider store={sourceEdits}>
+          <div
+            ref={holdGraphArea}
+            className="graph-area size-full min-w-0"
+            style={resourceSizeVars}
+          >
+            {/* **The Space's one command surface, over the canvas rather than
               beside it** (ADR 0082). It docks to this element: the twelve slots
               are its edges and stops, and every measurement the drag makes is
               relative to it — which is why the frame is a prop rather than
@@ -365,95 +392,105 @@ export const createApp = (
               moves it around is the paper they are working on. It takes no
               layout space from that paper: it is absolutely positioned, and
               `.graph-area` is already the positioned box it resolves against. */}
-          {dockChrome === null ? null : (
-            <CommandDock chrome={dockChrome} container={graphArea} initialEdge="top" />
-          )}
-          {/* The canvas layer. Inert while presenting, so nothing on it is
+            {dockChrome === null ? null : (
+              <CommandDock
+                chrome={dockChrome}
+                container={graphArea}
+                initialEdge="top"
+                onDocked={setDocked}
+              />
+            )}
+            {/* The canvas layer. Inert while presenting, so nothing on it is
               reachable, focusable or announced behind the Stage (ADR 0123);
               it stays mounted, so leaving presenting finds it as it was. */}
-          <div ref={canvasLayer} className="size-full">
-            {canvas.kind === 'failure' ? (
-              <PlacementFailure error={canvas.error} />
-            ) : (
-              // Keyed on the replacement epoch: React Flow's store holds a drag in
-              // flight, and the canvas stays mounted while placement is pending,
-              // so only a new store ends a drag begun in the replaced Space.
-              <ReactFlowProvider key={replacementEpoch}>
-                {canvas.kind === 'placeholder' ? <PlacementPending /> : null}
-                {/* Inside the provider and outside the canvas: it reads React
+            <div ref={canvasLayer} className="size-full">
+              {canvas.kind === 'failure' ? (
+                <PlacementFailure error={canvas.error} />
+              ) : (
+                // Keyed on the replacement epoch: React Flow's store holds a drag in
+                // flight, and the canvas stays mounted while placement is pending,
+                // so only a new store ends a drag begun in the replaced Space.
+                <ReactFlowProvider key={replacementEpoch}>
+                  {canvas.kind === 'placeholder' ? <PlacementPending /> : null}
+                  {/* Inside the provider and outside the canvas: it reads React
                     Flow's viewport for controls that live in the toolbar and in
                     the panes over the graph. */}
-                <CanvasCentre report={placement.reportVisibleCentre} />
-                {/* The canvas half of where an Edit continues. Inside the
+                  <CanvasCentre report={placement.reportVisibleCentre} />
+                  {/* The canvas half of where an Edit continues. Inside the
                     provider because `reveal` moves the camera and because an Edge
                     subject becomes an element only through the projection React
                     Flow is drawing. Its chrome half is mounted at the root, since
                     this subtree is conditional on there being Resources at all. */}
-                <CanvasContinuation
-                  continuation={continuation}
-                  onSelectResource={canvasRendering.selectResource}
-                  onSelectEdge={canvasRendering.selectEdge}
-                />
-                <SpaceCanvas
-                  // Keyed on the replacement epoch, so accepting the stored Space
-                  // takes the canvas's local editing state with it. The render
-                  // adapter already drops the projection and drag bookkeeping, but
-                  // an open title editor is the graph's own: it names a Resource from
-                  // a Space that is gone, and its raised invalid guard would go on
-                  // swallowing clicks in the one that replaced it.
-                  key={replacementEpoch}
-                  surface={composition.surface}
-                  reading={reading}
-                  placement={placement}
-                  onDrawnClipboardFailuresChange={reportDrawnClipboardFailures}
-                  onDrawnSpacesChange={reportDrawnSpaces}
-                  commandOutcomes={commandOutcomes}
-                  deleteConfirmation={deleteConfirmation}
-                  plugins={plugins}
-                  nameOnCreation={nameOnCreation}
-                  spaceSession={spaceSession}
-                  spaceResourceTargets={spaceResourceTargets.targets}
-                  resourceEntityActions={resourceRailActions}
-                  presentFrom={presentFromCanvas}
-                  fullView={fullView}
-                />
-              </ReactFlowProvider>
-            )}
-          </div>
+                  <CanvasContinuation
+                    continuation={continuation}
+                    onSelectResource={canvasRendering.selectResource}
+                    onSelectEdge={canvasRendering.selectEdge}
+                  />
+                  <SpaceCanvas
+                    // Keyed on the replacement epoch, so accepting the stored Space
+                    // takes the canvas's local editing state with it. The render
+                    // adapter already drops the projection and drag bookkeeping, but
+                    // an open title editor is the graph's own: it names a Resource from
+                    // a Space that is gone, and its raised invalid guard would go on
+                    // swallowing clicks in the one that replaced it.
+                    key={replacementEpoch}
+                    surface={composition.surface}
+                    reading={reading}
+                    placement={placement}
+                    onDrawnClipboardFailuresChange={reportDrawnClipboardFailures}
+                    onDrawnSpacesChange={reportDrawnSpaces}
+                    commandOutcomes={commandOutcomes}
+                    deleteConfirmation={deleteConfirmation}
+                    plugins={plugins}
+                    nameOnCreation={nameOnCreation}
+                    spaceSession={spaceSession}
+                    spaceResourceTargets={spaceResourceTargets.targets}
+                    resourceEntityActions={resourceRailActions}
+                    presentFrom={presentFromCanvas}
+                    fullView={fullView}
+                  />
+                </ReactFlowProvider>
+              )}
+            </div>
 
-          {presentedGraphId !== null && activeResourceId !== null && (
-            <PresentingStage
-              space={space}
-              mapId={selectedMapId}
-              graphId={presentedGraphId}
-              resourceId={activeResourceId}
-              onPluginFailure={plugins.report}
-              replacementEpoch={replacementEpoch}
-              moves={moves}
-              canRetreat={canRetreat(navigationState)}
-              onSelectBranch={presentingWindow.commands.selectBranch}
-              onAdvance={presentingWindow.commands.advance}
-              onRetreat={presentingWindow.commands.retreat}
-              onExit={presentingWindow.commands.exitPresenting}
-              onOpenNotes={presentingWindow.commands.openNotes}
-              notesShown={rehearsalNotesShown}
-              onToggleNotes={presentingWindow.commands.toggleNotes}
-              onCopyLink={() => {
-                // `void`: presenting chrome's Copy link is a plain button with
-                // no label to swap, so it has nothing to do with the outcome
-                // beyond the alert `copyProductDestination` already renders.
-                void copyProductDestination({
-                  kind: 'presentation',
-                  spaceId: space.id,
-                  mapId: selectedMapId,
-                  graphId: presentedGraphId,
-                  resourceId: activeResourceId,
-                });
-              }}
-            />
-          )}
-          <ShortcutSheet presenting={presenting} />
-        </div>
+            {presentedGraphId !== null && activeResourceId !== null && (
+              <PresentingStage
+                space={space}
+                mapId={selectedMapId}
+                graphId={presentedGraphId}
+                resourceId={activeResourceId}
+                onPluginFailure={plugins.report}
+                replacementEpoch={replacementEpoch}
+                moves={moves}
+                canRetreat={canRetreat(navigationState)}
+                onSelectBranch={presentingWindow.commands.selectBranch}
+                onAdvance={presentingWindow.commands.advance}
+                onRetreat={presentingWindow.commands.retreat}
+                onExit={presentingWindow.commands.exitPresenting}
+                onOpenNotes={presentingWindow.commands.openNotes}
+                notesShown={rehearsalNotesShown}
+                onToggleNotes={presentingWindow.commands.toggleNotes}
+                onCopyLink={() => {
+                  // `void`: presenting chrome's Copy link is a plain button with
+                  // no label to swap, so it has nothing to do with the outcome
+                  // beyond the alert `copyProductDestination` already renders.
+                  void copyProductDestination({
+                    kind: 'presentation',
+                    spaceId: space.id,
+                    mapId: selectedMapId,
+                    graphId: presentedGraphId,
+                    resourceId: activeResourceId,
+                  });
+                }}
+              />
+            )}
+            <ShortcutSheet presenting={presenting} />
+          </div>
+          {/* After the canvas in the document, not inside it, so Tab from the
+            drawer's last control goes forwards rather than back into its
+            editor (`EditorDrawer`'s `container`). */}
+          <SourceEditDrawer store={sourceEdits} container={graphAreaElement} inset={dockInset} />
+        </SourceEditorDrawerProvider>
       </AppShell>
     );
   }

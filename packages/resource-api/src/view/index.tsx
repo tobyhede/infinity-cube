@@ -359,10 +359,26 @@ export interface SourceEditorProps {
   readonly ariaLabel: string;
   /** Whether the caret is put in it when it is drawn. */
   readonly autoFocus?: boolean;
-  /** What `Mod-Enter` in the editor does: the edit's Save. */
-  readonly onSave?: () => void;
-  /** What `Escape` in the editor does: the edit's Cancel. */
+  /**
+   * The edit's Save, where the surface offers it: what `Mod-Enter` in the
+   * editor does, and what a host draws as the edit's Save command.
+   */
+  readonly onSave?: (() => void) | undefined;
+  /**
+   * The edit's Cancel: it ends the edit, committing nothing, except while a
+   * Save is under way. A host draws it where it ends the edit; the Editor
+   * Drawer draws it as the close control on the edit's tab, and binds no key
+   * to it (ADR 0193).
+   */
   readonly onCancel?: () => void;
+  /** The edited Resource's name, for the host to name the edit by. */
+  readonly name?: string;
+  /** Whether the draft differs from the text the edit began from or last Saved. */
+  readonly changed?: boolean;
+  /** Whether a Save is under way, so the host draws Save and Cancel unavailable. */
+  readonly saving?: boolean;
+  /** Why the edit's last Save was refused, or failed, shown with the editor; `null` where none was. */
+  readonly refusal?: string | null;
   readonly className?: string;
 }
 

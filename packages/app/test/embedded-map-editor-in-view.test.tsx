@@ -50,9 +50,6 @@ const DRAWN_B = uuidSchema.parse('00000000-0000-4000-8000-000000000026');
 /** The mark `EmbeddedMapAuthoring` leaves each time it publishes, in the benchmark build. */
 const PUBLICATION = 'infinity-cube:embedded-map-publication';
 
-/** The screen pixels a shown editor is kept clear of its visible canvas's edge (`editor-in-view.ts`). */
-const VIEW_MARGIN = 48;
-
 const target: SpaceSnapshot = spaceSnapshotSchema.parse({
   id: TARGET_ID,
   document: {
@@ -241,12 +238,9 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
     expect(publications()).toBe(0);
   });
 
-  it('pans to show an editor reaching past its window, and returns when the edit ends', async () => {
+  it('keeps its authored framing while an edit inside it is drawn in the Editor Drawer', async () => {
     await mount();
-    // The authored framing draws Intake at the window's top-left edge, inside the
-    // margin a shown editor keeps clear (ADR 0178).
     const authored = translation(embeddedNode(DRAWN_A));
-    const canvasBefore = canvasCamera();
     fireEvent.click(
       within(controlsOf(node(SPACE_RESOURCE_ID))).getByRole('button', { name: /^Edit Resource/ }),
     );
@@ -256,31 +250,20 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
     await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', {
       name: /Close Resource/,
     });
-    // Opening is not editing: the framing has not shifted.
-    expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
     fireEvent.click(
       await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', {
         name: /Edit Resource/,
       }),
     );
+    const drawer = await screen.findByRole('region', { name: /^Editing / });
     await waitFor(() =>
-      expect(
-        within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Save/ }),
-      ).toHaveAttribute('aria-disabled', 'false'),
+      expect(within(drawer).getByRole('button', { name: /^Save Resource/ })).toBeEnabled(),
     );
-    // The framing shifts the least distance that brings the editor's
-    // top-left the margin inside the window.
-    await waitFor(() =>
-      expect(translation(embeddedNode(DRAWN_A))).toEqual({
-        x: authored.x + VIEW_MARGIN,
-        y: authored.y + VIEW_MARGIN,
-      }),
-    );
-    // The canvas camera then keeps the editor's rect on the canvas in view.
-    expect(canvasCamera()).not.toBe(canvasBefore);
-    fireEvent.click(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Cancel/ }),
-    );
-    await waitFor(() => expect(translation(embeddedNode(DRAWN_A))).toEqual(authored));
+    // Editing changes nothing on the canvas (ADR 0192): the editor is in the
+    // drawer, so the framing does not shift to show it.
+    expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
+    fireEvent.click(within(drawer).getByLabelText(/^Close /));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
   }, 10_000);
 });
