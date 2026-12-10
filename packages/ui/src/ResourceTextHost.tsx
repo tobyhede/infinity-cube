@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import type { RenderedMarkdownProps, SourceEditorProps } from '@project/resource-api/view';
 import { Button } from './Button';
+import { Alert, AlertDescription } from './components/alert';
 import { Kbd, KbdGroup } from './components/kbd';
 import { RenderedMarkdown } from './RenderedMarkdown';
 import { MarkdownSourceEditor } from './markdown-source-editor-lazy';
@@ -56,7 +57,8 @@ export function HostRenderedMarkdown({
 
 /**
  * The source editor as a Resource surface draws it in place, handing the two
- * keys it withholds from CodeMirror to the edit that draws it.
+ * keys it withholds from CodeMirror to the edit that draws it, and saying a
+ * refused Save under the text, which keeps the draft.
  *
  * **The keys are the two the editor withholds from CodeMirror** (ADR 0063,
  * `PANE_OWNED_KEYS`): `Escape` runs `onCancel` and `Mod-Enter` runs `onSave`,
@@ -66,17 +68,17 @@ export function HostRenderedMarkdown({
  * stops a click-drag panning the canvas; the wheel stays the canvas's.
  */
 export function HostSourceEditor(props: SourceEditorProps) {
-  return <SourceEditorFrame {...props} escapeCancels hint />;
+  return <SourceEditorFrame {...props} escapeCancels hint saysRefusal />;
 }
 
 /**
  * The source editor as the Editor Drawer draws it: `Mod-Enter` runs `onSave`,
  * and `Escape` discards nothing (ADR 0193), going no further so nothing around
- * it acts on it either. The drawer draws Save and the edit's Cancel itself, so
- * there is no hint line.
+ * it acts on it either. The drawer draws Save, the edit's Cancel and a refused
+ * Save itself, so there is no hint line and no refusal here.
  */
 export function DrawerSourceEditor(props: SourceEditorProps) {
-  return <SourceEditorFrame {...props} escapeCancels={false} hint={false} />;
+  return <SourceEditorFrame {...props} escapeCancels={false} hint={false} saysRefusal={false} />;
 }
 
 function SourceEditorFrame({
@@ -87,9 +89,15 @@ function SourceEditorFrame({
   onSave,
   onCancel,
   className,
+  refusal,
   escapeCancels,
   hint,
-}: SourceEditorProps & { readonly escapeCancels: boolean; readonly hint: boolean }) {
+  saysRefusal,
+}: SourceEditorProps & {
+  readonly escapeCancels: boolean;
+  readonly hint: boolean;
+  readonly saysRefusal: boolean;
+}) {
   const handle = useRef<MarkdownSourceEditorHandle | null>(null);
   /**
    * Whether the caret is still to be placed. The editor may arrive behind
@@ -126,6 +134,11 @@ function SourceEditorFrame({
           onValueChange={onValueChange}
         />
       </Suspense>
+      {saysRefusal && refusal !== undefined && refusal !== null && (
+        <Alert variant="destructive" className="shrink-0 rounded-none border-x-0 border-b-0">
+          <AlertDescription>{refusal}</AlertDescription>
+        </Alert>
+      )}
       {hint && (
         <div className="markdown-resource-body__shortcut-hint" aria-hidden="true">
           <span className="markdown-resource-body__shortcut">

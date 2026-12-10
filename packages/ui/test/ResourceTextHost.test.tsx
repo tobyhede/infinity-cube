@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
-import { HostRenderedMarkdown, HostSourceEditor } from '../src/ResourceTextHost';
+import {
+  DrawerSourceEditor,
+  HostRenderedMarkdown,
+  HostSourceEditor,
+} from '../src/ResourceTextHost';
 
 describe('the text components a host gives a plugin (ADR 0142)', () => {
   it('draws a press target over rendered text only where the plugin offers an edit', () => {
@@ -45,5 +49,20 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     expect(outside).not.toHaveBeenCalled();
     fireEvent.keyDown(editor, { key: 'Enter' });
     expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a refused Save in place, and leaves it to the Editor Drawer there', () => {
+    const editor = {
+      value: 'A draft',
+      onValueChange: () => undefined,
+      ariaLabel: 'Markdown source of Notes',
+      refusal: 'Notes changed elsewhere.',
+    };
+    const { rerender } = render(<HostSourceEditor {...editor} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
+    rerender(<HostSourceEditor {...editor} refusal={null} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(<DrawerSourceEditor {...editor} />);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
