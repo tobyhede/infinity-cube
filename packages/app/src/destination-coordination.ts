@@ -1,6 +1,7 @@
 import type { ResourceId, SpaceSnapshot } from '@project/core';
 import { resolveProductDestinationInSnapshot, type ProductDestination } from '@project/http';
 import type { Space } from '@project/graph';
+import type { ComposedApp } from './compose-app';
 import { destinationOpening, type DestinationOpening } from './destination-opening';
 import { resolveMap } from './map-resolution';
 import { openingGraphId, type NavigationAddress } from './navigation';
@@ -20,6 +21,23 @@ export function destinationRestoration(
   if (resolution.kind === 'unresolved') return { kind: 'not-found' };
   if (resolution.kind !== 'resolved') return { kind: 'ignored' };
   return { kind: 'opening', opening: destinationOpening(space, resolution.destination) };
+}
+
+/** Resolve an address that keeps the current Map on the canvas, without presenting. */
+export function sameMapOpening(app: ComposedApp, pathname: string): DestinationOpening | null {
+  const restoration = destinationRestoration(
+    app.currentSpace(),
+    app.authoring.getState().session.working,
+    pathname,
+  );
+  if (
+    restoration.kind !== 'opening' ||
+    restoration.opening.presentationResourceId !== null ||
+    restoration.opening.selection !== app.navigation.getState().selectedMapId
+  ) {
+    return null;
+  }
+  return restoration.opening;
 }
 
 /**

@@ -256,6 +256,8 @@ it('holds Entering, switching and Exit during a source edit', async () => {
   await expect(openSpaces.open(META_ID)).rejects.toThrow(NavigationUnavailableError);
   await expect(openSpaces.openPath(metaPath)).rejects.toThrow(NavigationUnavailableError);
   await expect(openSpaces.exit(OTHER_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.openPath(otherPath)).resolves.toMatchObject({ opened: other });
+  await expect(openSpaces.select(OTHER_ID)).resolves.toMatchObject({ kind: 'switched' });
   history.popTo(metaPath);
   expect(history.pathname()).toBe(otherPath);
   expect(openSpaces.getState().activeSpaceId).toBe(OTHER_ID);

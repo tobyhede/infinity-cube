@@ -23,6 +23,7 @@ import {
 import { composeApp, type ComposedApp } from './compose-app';
 import { createPluginGate, type PluginGate } from './plugin-host/plugin-gate';
 import { createMountedEdits, type MountedEdits } from './mounted-edits';
+import { sameMapOpening } from './destination-coordination';
 import { destinationOpening, type DestinationOpening } from './destination-opening';
 import type { Fullscreen } from './presenting-fullscreen';
 import type { PresentationLinks } from './presentation-link';
@@ -448,13 +449,6 @@ export function createOpenSpaces({
     if (observable.getState().replacingImage) return 'all';
     return pluginGate.editingSource() ? 'leaving-map' : 'none';
   };
-  /**
-   * Either hold refuses every move the open set makes: opening an address,
-   * Entering, switching and Exit (navigation.md NV-50, NV-92). Each is taken
-   * as leaving the Map, even one that would leave the canvas where it is,
-   * such as switching to the Space already on it; the browser location tells
-   * a Back that stays on the Map apart from one that leaves it.
-   */
   const assertNavigationAvailable = (): void => {
     const hold = navigationHold();
     if (hold !== 'none' && holdsMove(hold, true)) throw new NavigationUnavailableError(hold);
@@ -833,6 +827,14 @@ export function createOpenSpaces({
   };
 
   const openPath: OpenSpaces['openPath'] = async (pathname) => {
+    if (navigationHold() === 'leaving-map') {
+      const { entries, activeSpaceId } = observable.getState();
+      const opened = entries.find(({ id }) => id === activeSpaceId);
+      if (opened !== undefined) {
+        const opening = sameMapOpening(opened.app, pathname);
+        if (opening !== null) return { opened, opening };
+      }
+    }
     assertNavigationAvailable();
     const { request, abandon } = beginActivation();
     try {
@@ -873,8 +875,12 @@ export function createOpenSpaces({
   };
 
   const switchTo = async (spaceId: UUID): Promise<OpenSpace> => {
+    const { entries, activeSpaceId } = observable.getState();
+    const target = entries.find(({ id }) => id === spaceId);
+    if (navigationHold() === 'leaving-map' && target !== undefined && spaceId === activeSpaceId) {
+      return target;
+    }
     assertNavigationAvailable();
-    const target = observable.getState().entries.find(({ id }) => id === spaceId);
     if (target === undefined) throw new Error(`Space ${spaceId} is not open`);
     const { request, abandon } = beginActivation();
     try {

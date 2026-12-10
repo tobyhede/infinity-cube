@@ -5,6 +5,7 @@ import type { ComposedApp } from './compose-app';
 import {
   destinationRestoration,
   destinationSync,
+  sameMapOpening,
   samePosition,
   type AddressedPosition,
 } from './destination-coordination';
@@ -394,20 +395,8 @@ export function createBrowserLocation(
    * Another Map, another Space, a presentation, which would cover the edit,
    * and an address that names nothing here all leave it.
    */
-  const staysOnMap = (): boolean => {
-    const app = followed;
-    if (app === null) return false;
-    const restoration = destinationRestoration(
-      app.currentSpace(),
-      app.authoring.getState().session.working,
-      history.pathname(),
-    );
-    return (
-      restoration.kind === 'opening' &&
-      restoration.opening.presentationResourceId === null &&
-      restoration.opening.selection === app.navigation.getState().selectedMapId
-    );
-  };
+  const staysOnMap = (): boolean =>
+    followed !== null && sameMapOpening(followed, history.pathname()) !== null;
 
   let restorationRequest = 0;
   const restore = (): PopStateAnswer => {
@@ -415,8 +404,7 @@ export function createBrowserLocation(
     const held = (): boolean => holds(!staysOnMap());
     if (held()) return false;
     if (navigationHold() === 'leaving-map') {
-      // The followed Space already shows this Map, so there is nothing to
-      // open, and opening is itself held.
+      // The followed Space already shows this Map, so restore it directly.
       restorationRequest += 1;
       restoreFollowed();
       return undefined;
