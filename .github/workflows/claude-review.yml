@@ -5,11 +5,12 @@
 # The `with:` block below sets who may ask and for which events. `authorization:
 # owner` lets only the repository's owner ask: the event names both the owner
 # and the requester, so nothing is looked up. `trigger-events` lists the three
-# kinds of request accepted: a non-draft pull request opened or reopened, and a
-# draft marked ready for review, if its author is the owner; and the owner's
-# comment whose first line starts `> orb ponder` (drafts too; the rest of the
-# comment goes to the review as instructions, and the comment gets a 👀 once the
-# request is sent). Drafts (for the first kind), bots and forks are skipped.
+# kinds of request accepted: a pull request opened or reopened (drafts too,
+# with `review-drafts: true`), and a draft marked ready for review, if its
+# author is the owner; and the owner's comment whose first line starts
+# `> orb ponder` (drafts too; the rest of the comment goes to the review as
+# instructions, and the comment gets a 👀 once the request is sent). Bots and
+# forks are skipped.
 # There is no review agent account, so the Reviewers box never requests a
 # review. A failed request shows as an error in the run and never turns the
 # check red. The job is kept out of `ci.yml` so the `ci` gate does not depend
@@ -66,7 +67,8 @@ jobs:
       # `push` here and `synchronize` to `on.pull_request.types` above. A name
       # that is not a trigger event skips every event, with an error in the run.
       trigger-events: opened, marked-ready, comment-command
-      # True would also review a draft when it is opened or reopened.
-      review-drafts: false
+      # Opened reviews drafts too. A draft reviewed when it is opened is reviewed
+      # again when it is marked ready.
+      review-drafts: true
     secrets:
       CLAUDE_ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
