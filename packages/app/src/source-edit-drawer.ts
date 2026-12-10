@@ -46,14 +46,22 @@ export const paintedIn = (color: string | undefined): EditPaint =>
       };
 
 /**
- * Close an edit from its tab: end it at once where its draft is unchanged,
- * and `ask` first where it has changed (ADR 0193).
+ * Whether closing `edit` ends it now: not while its Save runs, when its
+ * Cancel waits for the Save (UI-55), nor where it offers no Cancel.
+ */
+export const endsOnClose = (edit: DrawnSourceEdit | undefined): edit is DrawnSourceEdit =>
+  edit !== undefined && edit.editor.saving !== true && edit.editor.onCancel !== undefined;
+
+/**
+ * Close an edit from its tab: nothing while its Save runs, end it at once
+ * where its draft is unchanged, and `ask` first where it has changed (ADR 0193).
  */
 export const closeEdit = (
   edit: DrawnSourceEdit,
   ask: (edit: DrawnSourceEdit) => void,
   end: (edit: DrawnSourceEdit) => void,
 ): void => {
+  if (edit.editor.saving === true) return;
   if (edit.editor.changed === true) ask(edit);
   else end(edit);
 };

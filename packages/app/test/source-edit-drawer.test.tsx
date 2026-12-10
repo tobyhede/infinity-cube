@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { createSourceEditorDrawerStore } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
@@ -30,14 +30,27 @@ function drawn(props: SourceEditorProps) {
   const canvas = document.createElement('div');
   document.body.append(canvas);
   const source = Symbol('edit');
+  const returnFocus = vi.fn();
   const publish = (next: SourceEditorProps) =>
     act(() => {
-      store.publish(source, { name: 'Notes', returnFocus: () => undefined, editor: next });
+      store.publish(source, { name: 'Notes', returnFocus, editor: next });
+    });
+  const withdraw = () =>
+    act(() => {
+      store.withdraw(source);
     });
   render(<SourceEditDrawer store={store} container={canvas} inset={{}} />);
   publish(props);
-  return { publish };
+  return { publish, withdraw, returnFocus };
 }
+
+const pressDelete = () => {
+  const tab = screen.getByRole('tab', { name: /Notes/u });
+  act(() => {
+    tab.focus();
+  });
+  fireEvent.keyDown(tab, { key: 'Delete' });
+};
 
 describe('the application’s Editor Drawer', () => {
   it('shows a refused Save above Save, keeping the draft', async () => {
@@ -60,5 +73,36 @@ describe('the application’s Editor Drawer', () => {
     expect(save()).toBeEnabled();
     publish(editor({ onSave: undefined }));
     expect(save()).toBeDisabled();
+  });
+
+  it('closes nothing on Delete while a Save runs', () => {
+    const onCancel = vi.fn();
+    drawn(editor({ saving: true, onCancel }));
+
+    pressDelete();
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('leaves the focus where the author put it once a Discard a Save outran has passed', () => {
+    const onCancel = vi.fn();
+    const { publish, withdraw, returnFocus } = drawn(editor({ onCancel }));
+    pressDelete();
+    const ask = screen.getByRole('alertdialog', { name: 'Discard your changes to Notes?' });
+    // A Save starts while the question is open, so Cancel waits for it.
+    publish(editor({ onCancel, saving: true }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    act(() => {
+      elsewhere.focus();
+    });
+    // The Save lands and ends the edit.
+    withdraw();
+
+    expect(returnFocus).not.toHaveBeenCalled();
+    expect(elsewhere).toHaveFocus();
   });
 });
