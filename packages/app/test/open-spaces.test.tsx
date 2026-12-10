@@ -238,6 +238,36 @@ it('refuses opening an address and entering a Space during replacement', async (
   expect(openSpaces.getState().activeSpaceId).toBe(META_ID);
 });
 
+it('holds Entering, switching and Exit during a source edit', async () => {
+  const { openSpaces, history } = setup();
+  await openSpaces.open(META_ID);
+  const other = await openSpaces.open(OTHER_ID);
+  const otherPath = history.pathname();
+  const writes = [...history.writes];
+  // A source-edited view takes its Claim to edit (ADR 0192).
+  const edit = openSpaces.pluginGate.claim(
+    [{ resource: OTHER_IMAGE_ID, key: Symbol('source edit') }],
+    () => ({}),
+    true,
+  );
+  const metaPath = productDestinationPath({ kind: 'map', spaceId: META_ID, mapId: META_MAP_ID });
+  await expect(openSpaces.select(META_ID)).rejects.toThrow('Finish the edit in progress');
+  await expect(openSpaces.enter(META_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.open(META_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.openPath(metaPath)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.exit(OTHER_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.openPath(otherPath)).resolves.toMatchObject({ opened: other });
+  await expect(openSpaces.select(OTHER_ID)).resolves.toMatchObject({ kind: 'switched' });
+  history.popTo(metaPath);
+  expect(history.pathname()).toBe(otherPath);
+  expect(openSpaces.getState().activeSpaceId).toBe(OTHER_ID);
+  expect(openSpaces.entry(OTHER_ID)).toBe(other);
+  expect(history.writes).toEqual(writes);
+  edit?.release();
+  await openSpaces.select(META_ID);
+  expect(openSpaces.getState().activeSpaceId).toBe(META_ID);
+});
+
 it('holds a Back to another Space when a replacement starts while that Space opens', async () => {
   const { openSpaces, history } = setup();
   await openSpaces.open(META_ID);
@@ -256,6 +286,65 @@ it('holds a Back to another Space when a replacement starts while that Space ope
   history.popTo(metaPath);
   await vi.waitFor(() => expect(openSpaces.getState().activeSpaceId).toBe(META_ID));
   expect(openSpaces.browserLocation.getState().destinationNotFound).toBe(false);
+});
+
+it('keeps the Space named by Forward during a source edit when an earlier Back finishes later', async () => {
+  const { backend, openSpaces, history } = setup();
+  await openSpaces.open(OTHER_ID);
+  const otherPath = productDestinationPath({ kind: 'map', spaceId: OTHER_ID, mapId: MAP_ID });
+  history.replace(otherPath);
+  const metaPath = productDestinationPath({ kind: 'map', spaceId: META_ID, mapId: META_MAP_ID });
+  const pending = Promise.withResolvers<undefined>();
+  const load = backend.loadSpace.bind(backend);
+  vi.spyOn(backend, 'loadSpace').mockImplementationOnce(async (id) => {
+    await pending.promise;
+    return load(id);
+  });
+
+  history.popTo(metaPath);
+  const editing = openSpaces.pluginGate.claim(
+    [{ resource: OTHER_RESOURCE_ID, key: Symbol('source edit') }],
+    () => ({}),
+    true,
+  );
+  expect(editing).toBeDefined();
+  history.popTo(otherPath);
+  expect(history.pathname()).toBe(otherPath);
+  editing?.release();
+  pending.resolve(undefined);
+
+  await vi.waitFor(() => expect(openSpaces.entry(META_ID)).toBeDefined());
+  expect(openSpaces.getState().activeSpaceId).toBe(OTHER_ID);
+  expect(history.pathname()).toBe(otherPath);
+});
+
+it('keeps a Back within the current Map when a source edit starts during resolution', async () => {
+  const { openSpaces, history } = setup();
+  const other = await openSpaces.open(OTHER_ID);
+  const firstPath = productDestinationPath({
+    kind: 'map-graph',
+    spaceId: OTHER_ID,
+    mapId: MAP_ID,
+    graphId: GRAPH_ONE,
+  });
+  history.replace(firstPath);
+  openSpaces.browserLocation.activateGraph(GRAPH_TWO);
+  expect(history.pathname()).not.toBe(firstPath);
+
+  history.popTo(firstPath);
+  const editing = openSpaces.pluginGate.claim(
+    [{ resource: OTHER_RESOURCE_ID, key: Symbol('source edit') }],
+    () => ({}),
+    true,
+  );
+  expect(editing).toBeDefined();
+
+  try {
+    await vi.waitFor(() => expect(other.app.navigation.getState().activeGraphId).toBe(GRAPH_ONE));
+    expect(history.pathname()).toBe(firstPath);
+  } finally {
+    editing?.release();
+  }
 });
 
 it('releases a newly composed target when image replacement prevents its activation', async () => {

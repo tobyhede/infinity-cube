@@ -608,8 +608,9 @@ export function SpaceCanvas({
       showFullViewCommand({
         show: fullView === undefined ? undefined : (resourceId) => fullView.show(resourceId),
         selectNodes: availability.selectNodes,
+        fullView: availability.fullView,
       }),
-    [fullView, availability.selectNodes],
+    [fullView, availability.selectNodes, availability.fullView],
   );
   /**
    * Connect to Resource, for placed Resources only. Choosing it selects the
@@ -993,10 +994,11 @@ export function SpaceCanvas({
   };
 
   // Full View lasts while its Resource is drawn here and the canvas may be
-  // selected on: presenting, another Map or a removal ends it.
+  // selected on. A source edit withdraws it even while selection stays live.
   const fullViewDrawn =
     fullViewOf !== null &&
     availability.selectNodes &&
+    availability.fullView &&
     nodes.some((node) => node.data.resourceId === fullViewOf);
   useEffect(() => {
     if (fullViewOf !== null && !fullViewDrawn) fullView?.show(null);

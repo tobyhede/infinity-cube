@@ -195,7 +195,7 @@ export function useCanvasResourceAuthoring({
   // out through `usePlacementRendering`, an effect and a microtask later, so a
   // frame may still show the Resource at its size before it is drawn at its
   // Edit size.
-  const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.editors);
+  const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.sourceEdits);
   const embeddedIn = plugins?.embeddedIn;
   const editors = useMemo(
     () => canvasEditors(claimChain, editingDrawings, embeddedIn, nodes),

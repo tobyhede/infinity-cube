@@ -217,7 +217,7 @@ describe('Add Resource and Rename', () => {
 describe('Full View', () => {
   const reading = () => {
     const show = vi.fn();
-    return { show, command: showFullViewCommand({ show, selectNodes: true }) };
+    return { show, command: showFullViewCommand({ show, selectNodes: true, fullView: true }) };
   };
 
   /** Full View is the canvas's own, so it serves the Map the canvas draws alone. */
@@ -233,12 +233,18 @@ describe('Full View', () => {
   it('offers no Full View where the canvas cannot be selected on or draws none', () => {
     const own = { resourceId: ON_GRAPH };
 
-    expect(showFullViewCommand({ show: vi.fn(), selectNodes: false }).availability(own)).toEqual(
-      ABSENT,
-    );
-    expect(showFullViewCommand({ show: undefined, selectNodes: true }).availability(own)).toEqual(
-      ABSENT,
-    );
+    expect(
+      showFullViewCommand({ show: vi.fn(), selectNodes: false, fullView: true }).availability(own),
+    ).toEqual(ABSENT);
+    expect(
+      showFullViewCommand({ show: undefined, selectNodes: true, fullView: true }).availability(own),
+    ).toEqual(ABSENT);
+  });
+
+  it('offers no Full View while it is withdrawn, as a source edit withdraws it', () => {
+    const withdrawn = showFullViewCommand({ show: vi.fn(), selectNodes: true, fullView: false });
+
+    expect(withdrawn.availability({ resourceId: ON_GRAPH })).toEqual(ABSENT);
   });
 
   /**

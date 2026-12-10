@@ -1,4 +1,4 @@
-import { isStoredAsset, lineFeedText, type Answer, type AssetRef, type Size } from '../domain';
+import { isStoredAsset, lineFeedText, type Answer, type AssetRef } from '../domain';
 import type { Claim, ClaimOptions } from './index';
 import { BUSY_REFUSAL, refusalOf } from './refusal';
 import { openWhere, opensAfterSave, settledEdit, type SavingEdit } from './source-save';
@@ -27,8 +27,6 @@ export interface SourceEditOffer<C, M> {
   readonly commitMap?: ((next: M) => Promise<Answer>) | undefined;
   readonly store?: ((bytes: Blob) => Promise<AssetRef | { readonly refused: string }>) | undefined;
   readonly claim?: ((options?: ClaimOptions) => Claim | undefined) | undefined;
-  /** Whether the Map stores an Edit size. Without one, the Claim waits for the editor's size. */
-  readonly sized: boolean;
 }
 
 /** Whether `offer` lets an edit begin: it offers a content commit, storing and a Claim. */
@@ -65,8 +63,6 @@ export interface SourceEdit<C, M> {
   readonly setOpen: (opens: boolean) => void;
   /** Begin an edit of `source`, where the surface offers authoring and none runs. */
   readonly begin: (source: string) => void;
-  /** Take the Claim an edit begun without an Edit size waited for, suggesting `suggestedSize`. */
-  readonly claimSized: (suggestedSize: Size) => void;
   /** Replace the draft. */
   readonly type: (draft: string) => void;
   /** Store the draft and commit its URL, ending the edit where that lands. */
@@ -131,32 +127,17 @@ export function createSourceEdit<
   };
 
   const begin = (source: string): void => {
-    const { claim, sized } = offer;
+    const { claim } = offer;
     if (!mayBegin(offer) || claim === undefined) return;
     if (running !== null) return;
-    // Without an Edit size, the Claim waits for the editor to measure its suggestion.
-    let held: Claim | undefined;
-    if (sized) {
-      held = claim({ editor: {} });
-      if (held === undefined) {
-        say(BUSY_REFUSAL);
-        return;
-      }
+    const held = claim({ editor: true });
+    if (held === undefined) {
+      say(BUSY_REFUSAL);
+      return;
     }
     say(null);
     // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
     set({ draft: source, base: lineFeedText(source), saving: false, claim: held });
-  };
-
-  const claimSized = (suggestedSize: Size): void => {
-    if (running === null || running.claim !== undefined) return;
-    const held = offer.claim?.({ editor: { suggestedSize } });
-    if (held === undefined) {
-      say(BUSY_REFUSAL);
-      set(null);
-      return;
-    }
-    set({ ...running, claim: held });
   };
 
   const type = (draft: string): void => {
@@ -230,7 +211,6 @@ export function createSourceEdit<
     },
     setOpen,
     begin,
-    claimSized,
     type,
     save,
     cancel,

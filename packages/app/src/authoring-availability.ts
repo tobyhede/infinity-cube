@@ -104,6 +104,22 @@ export interface AuthoringInProgress {
    * together, where a report through a callback prop would land an effect late.
    */
   readonly editingEmbeddedMap: boolean;
+  /**
+   * Some composed Space draws a source edit whose Claim is held: a Markdown
+   * or Mermaid Resource's source editor (ADR 0192).
+   *
+   * Its draft lives with the drawing that began it, so leaving the Map would
+   * unmount the drawing and drop the draft. It is read off the application's
+   * one Claim chain, as `replacingImage` is, and not from the canvas's report
+   * (`packages/app/test/plugin-host.test.ts`, `says a source edit runs while
+   * any Claim taken to edit is held, and at no other Claim`): the open set and
+   * the browser location hold the same moves on the same answer
+   * (`packages/app/test/open-spaces.test.tsx`, `holds Entering, switching and
+   * Exit during a source edit`). `editingResourceBody` is a different fact,
+   * true for any plugin's Claim on this canvas, an image replacement's
+   * included.
+   */
+  readonly editingSource: boolean;
 }
 
 /** What each authoring operation answers to the surfaces that offer it. */
@@ -133,10 +149,10 @@ export interface AuthoringAvailability {
   /** React Flow may focus and select nodes and Edges. */
   readonly selectNodes: boolean;
   /**
-   * A navigation command may run: choosing a Space, a Map or a Graph, Open
-   * Spaces, the opener's crumb, Exit, and going to a Space that blocks a save.
+   * A navigation command may run. Alone, it answers choosing a Graph; every
+   * move that leaves the Map also reads `leaveMap`, which this withdraws.
    *
-   * The Dock draws each of them unavailable from this answer and nothing else.
+   * The Dock draws each of them unavailable from these answers and nothing else.
    * The domain refuses the same moves on its own, so the drawn state is what an
    * author sees and never the enforcement. `open-spaces.ts`'s
    * `assertNavigationAvailable` refuses selecting, opening, entering and exiting
@@ -149,6 +165,27 @@ export interface AuthoringAvailability {
    * navigation`).
    */
   readonly navigate: boolean;
+  /**
+   * The Map on the canvas may be left: choosing a Space or a Map, Open
+   * Spaces, the opener's crumb, Entering, Exit, and going to a Space that
+   * blocks a save. Image replacement withdraws it with all navigation. A
+   * source edit withdraws it while leaving Graphs live (ADR 0192).
+   *
+   * The domain refuses the same moves on its own
+   * (`packages/app/test/browser-location.test.ts`, `holds leaving the Map
+   * during a source edit and keeps Graphs live`;
+   * `packages/app/test/open-spaces.test.tsx`, `holds Entering, switching and
+   * Exit during a source edit`).
+   */
+  readonly leaveMap: boolean;
+  /**
+   * A Resource may be read in Full View, from the Space key and from its
+   * actions menu alike. Withdrawn by a source edit, so the Stage never sits
+   * over the editor (ADR 0192). The canvas also asks `selectNodes`
+   * (`packages/app/test/canvas-commands.test.tsx`, `offers no Full View where
+   * the canvas cannot be selected on or draws none`).
+   */
+  readonly fullView: boolean;
   /**
    * The open session may be replaced by the stored Space: a conflict's Reload.
    *
@@ -182,6 +219,8 @@ export const NOTHING_AVAILABLE: AuthoringAvailability = {
   dragNodes: false,
   selectNodes: false,
   navigate: false,
+  leaveMap: false,
+  fullView: false,
   replaceSession: false,
   embeddedMapEdit: false,
 };
@@ -203,6 +242,8 @@ export function authoringAvailability(inProgress: AuthoringInProgress): Authorin
     dragNodes: false,
     selectNodes: false,
     navigate: false,
+    leaveMap: false,
+    fullView: false,
     replaceSession: false,
     // The Edit control of an Open Space Resource stays drawn, as it is beside
     // every other withdrawal; the embedding it would edit is withdrawn above.
@@ -220,6 +261,7 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
     editingChromeTitle,
     spaceOnCanvas,
     editingEmbeddedMap,
+    editingSource,
   } = inProgress;
 
   /**
@@ -416,6 +458,14 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
   const navigate = true;
   const replaceSession = true;
 
+  /**
+   * A source edit holds the Map it is drawn on and withdraws Full View
+   * (ADR 0192). It reads nothing else: what an edit withdraws besides is the
+   * canvas's `editingResourceBody`, and Graphs, pan, zoom and selection stay.
+   */
+  const leaveMap = !editingSource;
+  const fullView = !editingSource;
+
   /** Withheld only by the surface policy off the canvas. */
   const embeddedMapEdit = true;
 
@@ -433,6 +483,8 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
     dragNodes,
     selectNodes,
     navigate,
+    leaveMap,
+    fullView,
     replaceSession,
     embeddedMapEdit,
   };

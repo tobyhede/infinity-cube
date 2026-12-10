@@ -14,7 +14,7 @@ import {
   type Drawing,
   type Embedding,
 } from './claim-chain';
-import type { PluginGate } from './plugin-gate';
+import { embedsEditor, type PluginGate } from './plugin-gate';
 
 /**
  * What a plugin surface on the canvas is offered (ADR 0142): a commit per Edit
@@ -43,6 +43,7 @@ type Refusal = { readonly refused: string };
 const GONE: Refusal = { refused: 'This Resource has changed since it was drawn. Try again.' };
 const BUSY: Refusal = { refused: BUSY_REFUSAL };
 const BROKE: Answer = { refused: 'This change could not be made.' };
+const EDIT_INSIDE: Refusal = { refused: 'Finish the edit in progress first.' };
 const NOT_FOUND: Refusal = { refused: 'This Resource is no longer available.' };
 
 /** A settled Edit as a plugin reads it, its refusal in the words every refusal is reported in. */
@@ -194,6 +195,19 @@ export function pluginSurfaceOperations(
     () => replaced() ?? (host.gate.exclusiveRunning() ? BUSY : null),
     host.complete,
   );
+  // While the Map this Resource draws holds a source edit, its Map content is
+  // not offered: Closing it would unmount the edit's drawing and drop the
+  // draft (ADR 0193). Read again when called, for a commit kept from before
+  // (`plugin-host.test.ts`, "offers a Space Resource no Close while a source
+  // edit runs in the Map it draws").
+  const drawsSourceEdit = (): boolean =>
+    embedsEditor(host.gate.getState(), host.gate.sourceEdits(), resourceId);
+  const plainMap = plain.map;
+  const commitMap =
+    plainMap === undefined || drawsSourceEdit()
+      ? undefined
+      : (content: JsonValue): Promise<Answer> =>
+          drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);
   // Exclusive work's own commits are admitted past the gate every Space's
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
@@ -224,7 +238,7 @@ export function pluginSurfaceOperations(
     ...drawn,
     commitTitle: plain.title,
     commitContent: plain.content,
-    commitMap: plain.map,
+    commitMap,
     commitStore: plain.store,
     pick,
     claim,

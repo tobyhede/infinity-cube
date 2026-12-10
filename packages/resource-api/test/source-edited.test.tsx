@@ -8,13 +8,10 @@ import {
 } from '@project/resource-api/domain';
 import {
   defineSourceEditedView,
-  type PluginViewProps,
   type SourceDrawAt,
   type SourceDrawnProps,
-  type SourceEditorProps,
   type SourceScheme,
 } from '@project/resource-api/view';
-import { ResourceHostProvider, useResourceHost } from '@project/resource-api/view/host';
 import { renderPlugin, type RenderPluginOptions } from '@project/resource-api/view/testing';
 
 const TEXT_REF: AssetRef = '/assets/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -382,7 +379,7 @@ describe('editing a source-edited view', () => {
     },
   );
 
-  it('takes its Claim at once with no suggestion where an Edit size is stored', async () => {
+  it('takes its Claim and focuses the editor when an Edit size is stored', async () => {
     const rendered = renderPlugin(plainView.View, {
       editSize: STORED_EDIT_SIZE,
       content,
@@ -392,19 +389,15 @@ describe('editing a source-edited view', () => {
       assets: reading({ [TEXT_REF]: 'Old' }),
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-    expect(rendered.commits.claims.editors).toEqual([{}]);
+    expect(rendered.commits.claims.editors).toEqual([true]);
     expect(screen.getByRole('textbox', { name: 'Note source of Notes' })).toHaveFocus();
   });
 
   it.each([open, closed])(
-    'suggests the measured editor size once per edit, the Title row added, without a stored Edit size, Map content %j',
+    'takes and focuses an edit without measuring an editor size, Map content %j',
     async (mapContent) => {
-      const width = vi
-        .spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get')
-        .mockReturnValue(431);
-      const height = vi
-        .spyOn(HTMLTextAreaElement.prototype, 'offsetHeight', 'get')
-        .mockReturnValue(187);
+      const width = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get');
+      const height = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetHeight', 'get');
       try {
         const rendered = renderPlugin(plainView.View, {
           content,
@@ -413,25 +406,14 @@ describe('editing a source-edited view', () => {
           grants: editable,
           assets: reading({ [TEXT_REF]: 'Old' }),
         });
-        // The Title row's height, which the suggestion adds to the editor's.
-        Object.defineProperty(screen.getByTestId('plugin-title').parentElement, 'scrollHeight', {
-          value: 40,
-        });
         fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
         const editor = await screen.findByRole('textbox');
-        expect(width.mock.contexts).toEqual([editor]);
+        expect(editor).toHaveFocus();
+        expect(width.mock.contexts).not.toContain(editor);
+        expect(height.mock.contexts).not.toContain(editor);
         fireEvent.change(editor, { target: { value: 'A different draft' } });
         expect(screen.getByRole('textbox')).toBe(editor);
-        // jsdom lays nothing out, so the inside of the frame has no size to add.
-        expect(rendered.commits.claims.editors).toEqual([
-          { suggestedSize: { width: 431, height: 187 + 40 } },
-        ]);
         fireEvent.keyDown(editor, { key: 'Escape' });
-        width.mockReturnValue(515);
-        fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-        expect(rendered.commits.claims.editors[1]).toEqual({
-          suggestedSize: { width: 515, height: 187 + 40 },
-        });
         expect(rendered.commits.map).toEqual([]);
       } finally {
         width.mockRestore();
@@ -712,7 +694,7 @@ describe('saving a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
     await screen.findByRole('button', { name: 'Edit Resource Notes' });
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [{}] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [true] });
   });
 
   it('keeps its draft and Claim while authoring is withdrawn, and Saves once it returns', async () => {
@@ -736,7 +718,7 @@ describe('saving a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
     await screen.findByRole('button', { name: 'Edit Resource Notes' });
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [{}] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [true] });
   });
 });
 
@@ -759,7 +741,7 @@ describe('leaving an edit of a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(rendered.commits.content).toEqual([]);
-    expect(rendered.commits.claims).toEqual({ taken: 2, released: 2, editors: [{}, {}] });
+    expect(rendered.commits.claims).toEqual({ taken: 2, released: 2, editors: [true, true] });
   });
 
   it('ignores Escape while a Save is under way, so a refused Save keeps its draft', async () => {
@@ -841,27 +823,8 @@ describe('a source-edited view and its host’s editor outlet', () => {
     await waitFor(() => expect(rendered.edits()).toEqual([]));
   });
 
-  it('registers an edit before the editor reports its size and records when it takes the Claim', async () => {
-    function ManualSizeEditor({ onSuggestedSize }: SourceEditorProps) {
-      return (
-        <button type="button" onClick={() => onSuggestedSize?.(STORED_EDIT_SIZE)}>
-          Report editor size
-        </button>
-      );
-    }
-
-    function View(props: PluginViewProps<NoteContent, NoteMapContent>) {
-      const host = useResourceHost('manual size test');
-      return (
-        <ResourceHostProvider
-          host={{ ...host, editor: { ...host.editor, Editor: ManualSizeEditor } }}
-        >
-          <plainView.View {...props} />
-        </ResourceHostProvider>
-      );
-    }
-
-    const rendered = renderPlugin(View, {
+  it('registers an edit with its Claim even without a stored Edit size', async () => {
+    const rendered = renderPlugin(plainView.View, {
       content,
       map: open,
       title: 'Notes',
@@ -869,8 +832,6 @@ describe('a source-edited view and its host’s editor outlet', () => {
       assets: reading({ [TEXT_REF]: 'Old' }),
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-    expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: false }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Report editor size' }));
     expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
   });
 
@@ -1162,7 +1123,7 @@ describe('editing a Closed source-edited view', () => {
     expect(read).toHaveBeenCalledTimes(1);
     pending.resolve(new Blob(['Requested source']));
     expect(await screen.findByRole('textbox')).toHaveValue('Requested source');
-    expect(rendered.commits.claims.editors).toEqual([{}]);
+    expect(rendered.commits.claims.editors).toEqual([true]);
   });
 
   it('drops a pending Closed edit when authoring is withdrawn and later granted again', async () => {

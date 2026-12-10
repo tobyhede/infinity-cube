@@ -1,5 +1,4 @@
 import type { ResourceId } from '@project/core';
-import type { EditorSizing } from '@project/resource-api/view';
 import type { ClaimChain, DrawingKey, Embedding } from './plugin-host/claim-chain';
 import { editorsOn } from './plugin-host/plugin-gate';
 
@@ -9,17 +8,16 @@ interface EditorNode {
 
 export function canvasEditors(
   chain: ClaimChain,
-  editors: ReadonlyMap<DrawingKey, EditorSizing>,
+  editors: ReadonlyMap<DrawingKey, true>,
   embeddedIn: Embedding | undefined,
   nodes: readonly EditorNode[],
-): ReadonlyMap<ResourceId, EditorSizing> {
+): ReadonlyMap<ResourceId, true> {
   const editing = editorsOn(chain, editors, embeddedIn ?? []);
-  const visible = new Map<ResourceId, EditorSizing>();
+  const visible = new Map<ResourceId, true>();
   for (const {
     data: { resourceId },
   } of nodes) {
-    const editor = editing.get(resourceId);
-    if (editor !== undefined) visible.set(resourceId, editor);
+    if (editing.has(resourceId)) visible.set(resourceId, true);
   }
   return visible;
 }

@@ -23,7 +23,7 @@ import {
   pluginSurfaceOperations,
   type PluginHost,
 } from '../src/plugin-host/plugin-commits';
-import { createPluginGate, editorsOn } from '../src/plugin-host/plugin-gate';
+import { createPluginGate, editorsOn, embedsEditor } from '../src/plugin-host/plugin-gate';
 import type { AuthoringResult, Settle } from '../src/space-authoring';
 
 const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000a1');
@@ -351,45 +351,43 @@ describe('the plugin gate', () => {
 });
 
 describe('a Claim taken to edit (ADR 0178)', () => {
-  const HINT = { width: 640, height: 360 };
-
   it('keeps the drawing an editor while its Claim is held, and drops it however the Claim ends', () => {
     const gate = createPluginGate();
-    const held = gate.claim([A], () => null, { suggestedSize: HINT });
-    expect(gate.editors()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
+    const held = gate.claim([A], () => null, true);
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, true]]));
     held?.release();
-    expect(gate.editors().size).toBe(0);
-    gate.claim([A], () => null, {});
-    expect(gate.editors()).toEqual(new Map([[A.key, {}]]));
+    expect(gate.sourceEdits().size).toBe(0);
+    gate.claim([A], () => null, true);
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, true]]));
     gate.unmount(A.key);
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('makes no editor of a Claim that does not opt in, nor of one the chain refuses', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
-    expect(gate.editors().size).toBe(0);
-    expect(gate.claim([B], () => null, {})).toBeUndefined();
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
+    expect(gate.claim([B], () => null, true)).toBeUndefined();
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('keeps an editor whose release waits on a Claim inside it, until that one ends', () => {
     const gate = createPluginGate();
-    const outer = gate.claim([A], () => null, {});
+    const outer = gate.claim([A], () => null, true);
     const inner = gate.claim([A, B], () => null);
     outer?.release();
-    expect([...gate.editors().keys()]).toEqual([A.key]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key]);
     inner?.release();
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('keeps its answer while the editors are unchanged, so a reader re-renders only on a change', () => {
     const gate = createPluginGate();
     const listener = vi.fn();
     gate.subscribe(listener);
-    const before = gate.editors();
+    const before = gate.sourceEdits();
     gate.claim([A], () => null);
-    expect(gate.editors()).toBe(before);
+    expect(gate.sourceEdits()).toBe(before);
     gate.getState();
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -399,12 +397,34 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     const outer = { resource: 'space', key: Symbol('space') };
     gate.claim([outer], () => null);
     const inside = { resource: 'note', key: Symbol('note') };
-    gate.claim([outer, inside], () => null, { suggestedSize: HINT });
-    expect(editorsOn(gate.getState(), gate.editors(), [outer])).toEqual(
-      new Map([['note', { suggestedSize: HINT }]]),
+    gate.claim([outer, inside], () => null, true);
+    expect(editorsOn(gate.getState(), gate.sourceEdits(), [outer])).toEqual(
+      new Map([['note', true]]),
     );
     // The canvas the Space Resource is drawn on draws the note in no rect of its own.
-    expect(editorsOn(gate.getState(), gate.editors(), []).size).toBe(0);
+    expect(editorsOn(gate.getState(), gate.sourceEdits(), []).size).toBe(0);
+  });
+
+  it('says a source edit runs while any Claim taken to edit is held, and at no other Claim', () => {
+    const gate = createPluginGate();
+    expect(gate.editingSource()).toBe(false);
+    const outer = gate.claim([A], () => null);
+    expect(gate.editingSource()).toBe(false);
+    const inner = gate.claim([A, B], () => null, true);
+    expect(gate.editingSource()).toBe(true);
+    inner?.release();
+    expect(gate.editingSource()).toBe(false);
+    outer?.release();
+  });
+
+  it('names the Resources whose drawing embeds an editor, and not the editor itself', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(false);
+    gate.claim([A, B], () => null, true);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(true);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'b')).toBe(false);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'c')).toBe(false);
   });
 });
 
@@ -849,6 +869,42 @@ describe('a plugin surface’s commits on the canvas', () => {
     expect(report).toHaveBeenCalledTimes(2);
   });
 
+  it('offers a Space Resource no Close while a source edit runs in the Map it draws', async () => {
+    const SPACE_RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000b1');
+    const complete = vi.fn((): AuthoringResult => ({ kind: 'completed' }));
+    const host = hostWith(complete);
+    const space = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
+    // Kept by the Space plugin from before the edit began.
+    const keptClose = space.commitMap;
+    const spaceDrawing = { resource: SPACE_RESOURCE, key: Symbol('space drawing') };
+    space.claim?.(spaceDrawing.key);
+    const inside: PluginHost = {
+      ...host,
+      get claims() {
+        return host.gate.getState();
+      },
+      embeddedIn: [spaceDrawing],
+    };
+    const edit = pluginSurfaceOperations('markdown', RESOURCE, FACTS, inside).claim?.(
+      Symbol('note drawing'),
+      { editor: true },
+    );
+    expect(edit).toBeDefined();
+
+    const during = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
+    expect(during.commitMap).toBeUndefined();
+    // Its view choice stays, so the Graph it shows can still change.
+    expect(during.commitContent).toBeTypeOf('function');
+    expect(reasonOf(await keptClose?.({ open: false }))).toMatch(/\S/u);
+    expect(complete).not.toHaveBeenCalled();
+
+    edit?.release();
+    expect(pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host).commitMap).toBeTypeOf(
+      'function',
+    );
+    expect(await keptClose?.({ open: false })).toBe('completed');
+  });
+
   it('grants one Claim across two drawings of one Resource, which unmounting the other keeps', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const first = pluginSurfaceOperations('ur', RESOURCE, FACTS, host);
@@ -866,17 +922,17 @@ describe('a plugin surface’s commits on the canvas', () => {
     expect(second.claimHolder?.(secondDrawing)).toBe('none');
   });
 
-  it('takes a Claim to edit for the drawing on this canvas, with its suggested size', () => {
+  it('takes a Claim to edit for the drawing on this canvas', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const drawing = Symbol('drawing');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing, {
-      editor: { suggestedSize: { width: 640, height: 360 } },
+      editor: true,
     });
-    expect(editorsOn(host.gate.getState(), host.gate.editors(), [])).toEqual(
-      new Map([[RESOURCE, { suggestedSize: { width: 640, height: 360 } }]]),
+    expect(editorsOn(host.gate.getState(), host.gate.sourceEdits(), [])).toEqual(
+      new Map([[RESOURCE, true]]),
     );
     held?.release();
     pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing);
-    expect(host.gate.editors().size).toBe(0);
+    expect(host.gate.sourceEdits().size).toBe(0);
   });
 });

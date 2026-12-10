@@ -151,11 +151,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
             id: 'open-close',
             label: `Close Resource ${name}`,
             icon: <CloseIcon />,
-            run: () => {
-              // A Closed face draws no Done, so Close ends the Edit first.
-              setHeld(null);
-              toggle({ open: false });
-            },
+            run: () => toggle({ open: false }),
           }
         : {
             kind: 'action',

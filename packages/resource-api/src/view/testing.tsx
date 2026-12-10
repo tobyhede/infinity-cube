@@ -60,8 +60,8 @@ export interface Commits<C, M> {
   /** How many times the picker was opened. */
   readonly picked: number;
   /**
-   * How many Claims were taken and released, and the editor sizing options each
-   * taken Claim carried, in order, `undefined` where it carried none.
+   * How many Claims were taken and released, and each Claim’s editor
+   * marker in order, `undefined` where it carried none.
    */
   readonly claims: {
     taken: number;
@@ -258,7 +258,6 @@ function TestOutletEditor(props: SourceEditorProps) {
 
 /** A source editor drawn as a text area. */
 function TestSourceEditor({
-  onSuggestedSize,
   value,
   onValueChange,
   ariaLabel,
@@ -271,8 +270,6 @@ function TestSourceEditor({
       aria-label={ariaLabel}
       value={value}
       ref={(element) => {
-        if (element !== null)
-          onSuggestedSize?.({ width: element.offsetWidth, height: element.offsetHeight });
         if (autoFocus === true) element?.focus();
       }}
       onChange={(event) => onValueChange(event.target.value)}

@@ -442,6 +442,13 @@ _Avoid_: overview traversal, browsing, walking.
 A Space's state saying what is shown: the selected Map, the Active Graph and, while Presenting, the Traversal history.
 _Avoid_: Graph navigation (moving along Edges).
 
+**Leaving the Map**:
+A move away from the Map on the canvas. Choosing a different Graph on that Map does not leave it.
+
+**Navigation hold**:
+A temporary limit on navigation while work is in progress. A source edit holds moves that leave the Map, while an image replacement holds navigation in all Spaces.
+_Avoid_: navigation lock, when only leaving the Map is held.
+
 **Address**:
 Navigation's position as one value: the selected Map, the Active Graph and the presented Resource, none outside Presenting. It is derived from Navigation, never stored.
 _Avoid_: URL, Location.

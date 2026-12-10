@@ -109,6 +109,8 @@ const EVERYTHING: AuthoringAvailability = {
   dragNodes: true,
   selectNodes: true,
   navigate: true,
+  leaveMap: true,
+  fullView: true,
   replaceSession: true,
   embeddedMapEdit: true,
 };
@@ -127,6 +129,8 @@ const NOTHING: AuthoringAvailability = {
   dragNodes: false,
   selectNodes: false,
   navigate: false,
+  leaveMap: false,
+  fullView: false,
   replaceSession: false,
   embeddedMapEdit: false,
 };
@@ -196,6 +200,8 @@ describe('what each policy offers on each drawing', () => {
       dragNodes: fc.boolean(),
       selectNodes: fc.boolean(),
       navigate: fc.boolean(),
+      leaveMap: fc.boolean(),
+      fullView: fc.boolean(),
       replaceSession: fc.boolean(),
       embeddedMapEdit: fc.boolean(),
     });

@@ -1,4 +1,3 @@
-import type { EditorSizing } from '@project/resource-api/view';
 import {
   beginExclusive,
   claim as claimIn,
@@ -48,14 +47,25 @@ export interface PluginGate {
   readonly claim: <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: EditorSizing,
+    editor?: true,
   ) => HostClaim<Own> | undefined;
   /**
-   * The drawings whose Claim was taken to edit, each until its Claim
-   * is released or unmounted, however long that release waits. The same
-   * value while they are unchanged.
+   * The source edits running: each drawing whose Claim was taken to edit,
+   * until its Claim is released or unmounted, however long release waits.
+   * The same value while they are unchanged.
    */
-  readonly editors: () => ReadonlyMap<DrawingKey, EditorSizing>;
+  readonly sourceEdits: () => ReadonlyMap<DrawingKey, true>;
+  /**
+   * Whether a source edit's Claim is held anywhere: some drawing took its
+   * Claim to edit (ADR 0192). The open set and the browser location hold
+   * leaving the Map on it (`packages/app/test/open-spaces.test.tsx`, `holds
+   * Entering, switching and Exit during a source edit`;
+   * `packages/app/test/browser-location.test.ts`, `holds leaving the Map
+   * during a source edit and keeps Graphs live`), and Availability withdraws
+   * Full View (`packages/app/test/authoring-availability.test.ts`, `withdraws
+   * what a source edit whose Claim is held takes away`).
+   */
+  readonly editingSource: () => boolean;
   /** The drawing is gone: its Claim and every Claim inside it are released. */
   readonly unmount: (drawing: DrawingKey) => void;
   /**
@@ -76,19 +86,41 @@ export interface PluginGate {
  */
 export function editorsOn(
   chain: ClaimChain,
-  editors: ReadonlyMap<DrawingKey, EditorSizing>,
+  sourceEdits: ReadonlyMap<DrawingKey, true>,
   embeddedIn: Embedding,
-): ReadonlyMap<string, EditorSizing> {
-  const drawn = new Map<string, EditorSizing>();
+): ReadonlyMap<string, true> {
+  const drawn = new Map<string, true>();
   for (const embedding of chain.holders) {
     const drawing = embedding.at(-1);
-    const edit = drawing === undefined ? undefined : editors.get(drawing.key);
-    if (drawing === undefined || edit === undefined) continue;
+    if (drawing === undefined || !sourceEdits.has(drawing.key)) continue;
     if (embedding.length !== embeddedIn.length + 1) continue;
     if (embeddedIn.every((outer, index) => embedding[index]?.key === outer.key))
-      drawn.set(drawing.resource, edit);
+      drawn.set(drawing.resource, true);
   }
   return drawn;
+}
+
+/**
+ * Whether a drawing of this Resource embeds a drawing that took its Claim to
+ * edit: an Open Space Resource whose Map draws a source edit. Closing it would
+ * unmount the edit's drawing and drop the draft (ADR 0193), so its surface
+ * offers no Map content commit (`packages/app/test/plugin-host.test.ts`,
+ * `offers a Space Resource no Close while a source edit runs in the Map it
+ * draws`).
+ */
+export function embedsEditor(
+  chain: ClaimChain,
+  sourceEdits: ReadonlyMap<DrawingKey, true>,
+  resource: string,
+): boolean {
+  return chain.holders.some((embedding) => {
+    const drawing = embedding.at(-1);
+    return (
+      drawing !== undefined &&
+      sourceEdits.has(drawing.key) &&
+      embedding.slice(0, -1).some((outer) => outer.resource === resource)
+    );
+  });
 }
 
 export function createPluginGate(): PluginGate {
@@ -103,7 +135,7 @@ export function createPluginGate(): PluginGate {
   let admitting = 0;
   const lentCounts = new Map<DrawingKey, number>();
   let lentDrawings: ReadonlySet<DrawingKey> = new Set();
-  let editing: ReadonlyMap<DrawingKey, EditorSizing> = new Map();
+  let editing: ReadonlyMap<DrawingKey, true> = new Map();
   const listeners = new Set<() => void>();
   const changeLent = (drawing: DrawingKey, by: 1 | -1): void => {
     const count = (lentCounts.get(drawing) ?? 0) + by;
@@ -127,15 +159,14 @@ export function createPluginGate(): PluginGate {
   const claim = <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: EditorSizing,
+    editor?: true,
   ): HostClaim<Own> | undefined => {
     const drawing = embedding.at(-1)?.key;
     const next = claimIn(chain, embedding);
     if (drawing === undefined || next === undefined) return undefined;
     // Asked again by the drawing that holds, the chain answers the Claim it
     // holds: the opt-in it was taken with stands.
-    if (editor !== undefined && !holds(chain, drawing))
-      editing = new Map([...editing, [drawing, editor]]);
+    if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
     install(next);
     return {
       release: () => install(releaseIn(chain, drawing)),
@@ -173,7 +204,8 @@ export function createPluginGate(): PluginGate {
       }
     },
     claim,
-    editors: () => editing,
+    sourceEdits: () => editing,
+    editingSource: () => editing.size > 0,
     unmount: (drawing) => install(unmountIn(chain, drawing)),
     lent: () => lentDrawings,
     lend: (drawing) => {

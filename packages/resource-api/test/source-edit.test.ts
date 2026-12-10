@@ -59,7 +59,6 @@ function surface(
       taken.push(options);
       return claim;
     },
-    sized: true,
     ...over,
   };
   const edit = createSourceEdit<Content, MapContent>(
@@ -96,7 +95,7 @@ describe('beginning a source edit', () => {
     expect(surface().edit.state()).toBeNull();
   });
 
-  it('takes its Claim at once where an Edit size is stored, measured against the text with `\\n` endings', () => {
+  it('takes its Claim at once without asking for a size, measured against the text with `\\n` endings', () => {
     const { edit, taken, said, changes } = surface();
     edit.begin('One\r\nTwo');
     expect(edit.state()).toEqual({
@@ -105,7 +104,7 @@ describe('beginning a source edit', () => {
       saving: false,
       claimed: true,
     });
-    expect(taken).toEqual([{ editor: {} }]);
+    expect(taken).toEqual([{ editor: true }]);
     expect(said).toEqual([null]);
     expect(changes()).toBe(1);
   });
@@ -134,43 +133,6 @@ describe('beginning a source edit', () => {
     edit.begin('Other');
     expect(edit.state()?.draft).toBe('Draft');
     expect(taken).toHaveLength(1);
-  });
-
-  it('waits for the editor’s size before taking its Claim where no Edit size is stored', () => {
-    const { edit, taken } = surface({ sized: false });
-    edit.begin('Old');
-    expect(edit.state()?.claimed).toBe(false);
-    expect(taken).toEqual([]);
-    edit.claimSized({ width: 400, height: 300 });
-    expect(edit.state()?.claimed).toBe(true);
-    expect(taken).toEqual([{ editor: { suggestedSize: { width: 400, height: 300 } } }]);
-  });
-
-  it('keeps its Claim when the editor suggests another size before the view updates', () => {
-    const { edit, hand, released, said, taken } = surface({ sized: false });
-    edit.begin('Old');
-    edit.claimSized({ width: 400, height: 300 });
-    hand({ claim: () => undefined });
-    edit.claimSized({ width: 420, height: 320 });
-    expect(edit.state()?.claimed).toBe(true);
-    expect(taken).toHaveLength(1);
-    expect(released()).toBe(0);
-    expect(said).toEqual([null]);
-  });
-
-  it('ends the edit, saying busy, where the Claim taken with its size is refused', () => {
-    const { edit, said, hand } = surface({ sized: false });
-    edit.begin('Old');
-    hand({ claim: () => undefined });
-    edit.claimSized({ width: 400, height: 300 });
-    expect(edit.state()).toBeNull();
-    expect(said).toEqual([null, BUSY]);
-  });
-
-  it('takes no Claim for a size that arrives when no edit runs', () => {
-    const { edit, taken } = surface({ sized: false });
-    edit.claimSized({ width: 400, height: 300 });
-    expect(taken).toEqual([]);
   });
 });
 
@@ -268,21 +230,19 @@ describe('saving a source edit', () => {
     expect(released()).toBe(1);
   });
 
-  it('Saves nothing before its Claim is taken, or while a Save is under way', async () => {
+  it('Saves nothing before an edit starts, or while a Save is under way', async () => {
     const storing = Promise.withResolvers<AssetRef>();
     let stores = 0;
     const { edit } = surface({
-      sized: false,
       store: () => {
         stores += 1;
         return storing.promise;
       },
     });
-    edit.begin('Old');
-    edit.type('New');
     edit.save();
     expect(stores).toBe(0);
-    edit.claimSized({ width: 1, height: 1 });
+    edit.begin('Old');
+    edit.type('New');
     edit.save();
     edit.save();
     expect(stores).toBe(1);

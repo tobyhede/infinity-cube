@@ -5,6 +5,7 @@ import type { ComposedApp } from './compose-app';
 import {
   destinationRestoration,
   destinationSync,
+  sameMapOpening,
   samePosition,
   type AddressedPosition,
 } from './destination-coordination';
@@ -46,10 +47,29 @@ export interface HistoryApi {
  */
 export type PopStateAnswer = undefined | false | Promise<undefined | false>;
 
-/** Navigation refused because a composed Space is mid-way through an exclusive operation. */
+/**
+ * How much of navigation is held, application-wide.
+ *
+ * - `all`: some composed Space runs exclusive work, as an image replacement
+ *   does (ADR 0126). Every move is held.
+ * - `leaving-map`: a source edit's Claim is held (ADR 0192). Every move that
+ *   would take the canvas off its Map is held, so the edit's draft is not
+ *   dropped with its drawing; a Graph of that Map stays live.
+ */
+export type NavigationHold = 'none' | 'leaving-map' | 'all';
+
+/** Whether `hold` refuses a move, given whether the move would take the canvas off its Map. */
+export const holdsMove = (hold: NavigationHold, leavesMap: boolean): boolean =>
+  hold === 'all' || (hold === 'leaving-map' && leavesMap);
+
+/** Navigation refused because it is held: by exclusive work, or by a source edit. */
 export class NavigationUnavailableError extends Error {
-  constructor() {
-    super('Navigation is unavailable while an image replacement is pending.');
+  constructor(hold: Exclude<NavigationHold, 'none'> = 'all') {
+    super(
+      hold === 'all'
+        ? 'Navigation is unavailable while an image replacement is pending.'
+        : 'Finish the edit in progress to leave this Map.',
+    );
     this.name = 'NavigationUnavailableError';
   }
 }
@@ -101,15 +121,18 @@ export interface BrowserLocation {
 /** What a browser location is composed with besides the history it drives. */
 export interface BrowserLocationOptions {
   /**
-   * Whether navigation is held: every composed Space's image replacement, not
-   * only the followed one's. Required, so no composition can forget the hold.
+   * How much of navigation is held: by every composed Space's image
+   * replacement and source edit, not only the followed one's. Required, so no
+   * composition can forget the hold.
    */
-  readonly isNavigationHeld: () => boolean;
+  readonly navigationHold: () => NavigationHold;
   /**
    * Opens the Space a traversed pathname names before it is restored. Absent,
    * a traversal restores against the followed Space alone.
    */
   readonly openPath?: (pathname: string) => Promise<void>;
+  /** Records an accepted traversal that needs no new Space activation. */
+  readonly recordSameMapTraversal?: () => void;
   readonly reportObserverError?: ObserverErrorReporter;
   /**
    * Whether the session is Mounting (ADR 0130), so that every product path
@@ -131,8 +154,9 @@ export interface BrowserLocationOptions {
 export function createBrowserLocation(
   history: HistoryApi,
   {
-    isNavigationHeld,
+    navigationHold,
     openPath,
+    recordSameMapTraversal,
     reportObserverError = (error) => console.error('Browser location observer failed', error),
     carriesSource = false,
   }: BrowserLocationOptions,
@@ -294,6 +318,9 @@ export function createBrowserLocation(
     app.adapter.getState().selectMap();
   };
 
+  /** Whether a move is held now, given whether it would leave the Map. */
+  const holds = (leavesMap: boolean): boolean => holdsMove(navigationHold(), leavesMap);
+
   /**
    * A move the reader made: it clears the addressed Resource and answers the report.
    *
@@ -304,8 +331,8 @@ export function createBrowserLocation(
    * point: activating a Graph does not change the Map, so it must not clear
    * the published projection.
    */
-  const deliberateMove = (move: () => void): void => {
-    if (isNavigationHeld()) return;
+  const deliberateMove = (move: () => void, leavesMap: boolean): void => {
+    if (holds(leavesMap)) return;
     addressedResourceId = null;
     destinationNotFound = false;
     move();
@@ -329,7 +356,7 @@ export function createBrowserLocation(
         presentationResourceId: null,
         resourceId: null,
       });
-    });
+    }, followed?.navigation.getState().selectedMapId !== mapId);
   };
 
   /**
@@ -340,7 +367,7 @@ export function createBrowserLocation(
   const activateGraph = (graphId: GraphId): void => {
     const app = followed;
     if (app === null) return;
-    deliberateMove(() => app.navigation.activateGraph(graphId));
+    deliberateMove(() => app.navigation.activateGraph(graphId), false);
   };
 
   const restoreFollowed = (): void => {
@@ -365,9 +392,27 @@ export function createBrowserLocation(
     settle();
   };
 
+  /**
+   * Whether the location the browser moved to keeps the canvas on its Map,
+   * unpresented: the one traversal a source edit leaves live (ADR 0192).
+   * Another Map, another Space, a presentation, which would cover the edit,
+   * and an address that names nothing here all leave it.
+   */
+  const staysOnMap = (): boolean =>
+    followed !== null && sameMapOpening(followed, history.pathname()) !== null;
+
   let restorationRequest = 0;
   const restore = (): PopStateAnswer => {
-    if (isNavigationHeld()) return false;
+    // Whether the traversal is held as navigation stands now.
+    const held = (): boolean => holds(!staysOnMap());
+    if (held()) return false;
+    if (navigationHold() === 'leaving-map') {
+      // The followed Space already shows this Map, so restore it directly.
+      restorationRequest += 1;
+      recordSameMapTraversal?.();
+      restoreFollowed();
+      return undefined;
+    }
     if (openPath === undefined) {
       restoreFollowed();
       return undefined;
@@ -414,7 +459,7 @@ export function createBrowserLocation(
         return undefined;
       }
       if (!current()) return undefined;
-      if (isNavigationHeld()) return false;
+      if (held()) return false;
       restoreFollowed();
       return undefined;
     };

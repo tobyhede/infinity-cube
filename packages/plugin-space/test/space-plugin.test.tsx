@@ -165,6 +165,25 @@ describe('the Space plugin’s view', () => {
     expect(await screen.findByRole('button', { name: 'Edit Resource Elsewhere' })).toBeVisible();
   });
 
+  it('keeps the embedding in Edit when Close is refused', async () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { claim: true, map: true },
+      answer: { refused: 'Finish the edit inside first.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Resource Elsewhere' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish the edit inside first.');
+
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+    expect(screen.getByRole('button', { name: 'Done editing Resource Elsewhere' })).toBeVisible();
+    expect(rendered.commits.claims.released).toBe(0);
+  });
+
   it('releases its Claim when Closed from outside, so nothing stays held behind a Closed face', async () => {
     const rendered = renderPlugin(spacePluginView.View, {
       content,

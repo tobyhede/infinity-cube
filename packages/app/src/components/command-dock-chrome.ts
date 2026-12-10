@@ -77,14 +77,22 @@ export interface DockChrome {
   readonly replacementEpoch: number;
   /**
    * Whether a navigation command may run — `AuthoringAvailability.navigate`,
-   * handed down unchanged.
-   *
-   * `DockChrome`'s rather than a group's because navigation crosses the groups:
-   * the Space name, Open Spaces and the opener's crumb, the Map and Graph
-   * names, and the notice's way to a blocking Space all draw unavailable from
-   * this one answer, as ADR 0073 asks — announced, focusable and inert.
+   * handed down unchanged. The Graph name draws unavailable from it, as
+   * ADR 0073 asks — announced, focusable and inert.
    */
   readonly navigate: boolean;
+  /**
+   * Whether the Map may be left — `AuthoringAvailability.leaveMap`, handed
+   * down unchanged. A source edit withdraws it and leaves `navigate`
+   * (ADR 0192; `packages/app/test/authoring-availability.test.ts`, "withdraws
+   * what a source edit whose Claim is held takes away").
+   *
+   * `DockChrome`'s rather than a group's because leaving crosses the groups:
+   * the Space name, Open Spaces and the opener's crumb, the Map name, and the
+   * notice's way to a blocking Space all draw unavailable from this one
+   * answer, as the Graph name does from `navigate`.
+   */
+  readonly leaveMap: boolean;
   /**
    * Whether the open session may be replaced by the stored Space —
    * `AuthoringAvailability.replaceSession`, handed down unchanged. A conflict's

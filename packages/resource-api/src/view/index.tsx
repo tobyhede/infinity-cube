@@ -58,14 +58,9 @@ export interface Claim {
   release(): void;
 }
 
-/** Geometry requested for the lifetime of a Resource's editor. */
-export interface EditorSizing {
-  readonly suggestedSize?: Size | undefined;
-}
-
-/** A plugin with an editor opts in to the canvas's Edit size when taking its Claim. */
+/** A plugin marks its source edit when it takes its Claim. */
 export interface ClaimOptions {
-  readonly editor?: EditorSizing | undefined;
+  readonly editor?: true | undefined;
 }
 
 /**
@@ -358,8 +353,6 @@ export interface RenderedMarkdownProps {
  * inside a positioned box that is exactly the area it should fill.
  */
 export interface SourceEditorProps {
-  /** Measure the mounted source editor before revealing it for this edit. */
-  readonly onSuggestedSize?: ((size: Size) => void) | undefined;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   /** Names the writing surface for a screen reader. */

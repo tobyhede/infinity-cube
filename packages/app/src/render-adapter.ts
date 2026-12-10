@@ -16,7 +16,6 @@ import {
   type ResourceSize,
 } from '@project/core';
 import { Placement } from '@project/graph';
-import type { EditorSizing } from '@project/resource-api/view';
 import {
   ROUTED_EDGE_TYPE,
   type ResourceFlowNode,
@@ -86,10 +85,7 @@ export interface ResourceResize {
    * knows one. The canvas tells it each time its plugins' Claims, its zoom or
    * its size change.
    */
-  drawEditors: (
-    editors: ReadonlyMap<ResourceId, EditorSizing>,
-    visibleCanvas?: ResourceSize,
-  ) => void;
+  drawEditors: (editors: ReadonlyMap<ResourceId, true>, visibleCanvas?: ResourceSize) => void;
   beginResize: (resourceId: ResourceId) => void;
   previewResize: (
     resourceId: ResourceId,

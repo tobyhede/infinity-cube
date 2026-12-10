@@ -14,13 +14,16 @@ import {
 } from '@project/persistence';
 import {
   createBrowserLocation,
+  holdsMove,
   NavigationUnavailableError,
+  type NavigationHold,
   type BrowserLocation,
   type HistoryApi,
 } from './browser-location';
 import { composeApp, type ComposedApp } from './compose-app';
 import { createPluginGate, type PluginGate } from './plugin-host/plugin-gate';
 import { createMountedEdits, type MountedEdits } from './mounted-edits';
+import { sameMapOpening } from './destination-coordination';
 import { destinationOpening, type DestinationOpening } from './destination-opening';
 import type { Fullscreen } from './presenting-fullscreen';
 import type { PresentationLinks } from './presentation-link';
@@ -435,10 +438,20 @@ export function createOpenSpaces({
   const mountedEdits = createMountedEdits(report);
   const compositions = new Map<UUID, Promise<OpenSpace>>();
   const drawingHolds = new Map<UUID, number>();
+  /**
+   * How much of navigation is held: all of it by exclusive work anywhere
+   * (ADR 0126), and leaving the Map by a source edit anywhere (ADR 0192),
+   * whose draft would go with the drawing that holds it. One answer for the
+   * open set and the browser location, so neither can let through what the
+   * other holds.
+   */
+  const navigationHold = (): NavigationHold => {
+    if (observable.getState().replacingImage) return 'all';
+    return pluginGate.editingSource() ? 'leaving-map' : 'none';
+  };
   const assertNavigationAvailable = (): void => {
-    if (observable.getState().replacingImage) {
-      throw new NavigationUnavailableError();
-    }
+    const hold = navigationHold();
+    if (hold !== 'none' && holdsMove(hold, true)) throw new NavigationUnavailableError(hold);
   };
   /**
    * Entries that have been the canvas, not merely composed for an embed.
@@ -455,7 +468,10 @@ export function createOpenSpaces({
     openPath: async (pathname) => {
       await openPath(pathname);
     },
-    isNavigationHeld: () => observable.getState().replacingImage,
+    navigationHold,
+    recordSameMapTraversal: () => {
+      ++activationRequest;
+    },
     carriesSource: mounted,
   });
 
@@ -813,7 +829,21 @@ export function createOpenSpaces({
     }
   };
 
+  const openOnHeldMap = (pathname: string) => {
+    if (navigationHold() !== 'leaving-map') return null;
+    const { entries, activeSpaceId } = observable.getState();
+    const opened = entries.find(({ id }) => id === activeSpaceId);
+    if (opened === undefined) return null;
+    const opening = sameMapOpening(opened.app, pathname);
+    return opening === null ? null : { opened, opening };
+  };
+
   const openPath: OpenSpaces['openPath'] = async (pathname) => {
+    const staying = openOnHeldMap(pathname);
+    if (staying !== null) {
+      ++activationRequest;
+      return staying;
+    }
     assertNavigationAvailable();
     const { request, abandon } = beginActivation();
     try {
@@ -836,8 +866,15 @@ export function createOpenSpaces({
     if (resolution.kind === 'unresolved') throw new Error('The product URL does not resolve.');
     const validated = validateLoadedSpace(resolution.loaded);
     const destination = destinationOpening(validated.space, resolution.destination);
+    const target = await composeValidated(validated, destination.selection);
+    // A source edit can begin while the address resolves. A current opening
+    // still allowed on that Map should not have to activate a Space again.
+    if (request === activationRequest) {
+      const staying = openOnHeldMap(pathname);
+      if (staying !== null) return staying;
+    }
     const opened = await activateAfterLeavingSettles(
-      await composeValidated(validated, destination.selection),
+      target,
       request,
       // An address is not a crossing: a Space reached by URL hangs off nothing,
       // whatever happened to be on the canvas when the location changed.
@@ -854,8 +891,12 @@ export function createOpenSpaces({
   };
 
   const switchTo = async (spaceId: UUID): Promise<OpenSpace> => {
+    const { entries, activeSpaceId } = observable.getState();
+    const target = entries.find(({ id }) => id === spaceId);
+    if (navigationHold() === 'leaving-map' && target !== undefined && spaceId === activeSpaceId) {
+      return target;
+    }
     assertNavigationAvailable();
-    const target = observable.getState().entries.find(({ id }) => id === spaceId);
     if (target === undefined) throw new Error(`Space ${spaceId} is not open`);
     const { request, abandon } = beginActivation();
     try {

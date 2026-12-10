@@ -541,7 +541,11 @@ describe('ResourceNode canvas Resource state adapter', () => {
       pressed.push('pick');
       return Promise.resolve([]);
     });
-    const held = { release: () => true, exclusively: vi.fn(), unmount: () => undefined };
+    const held = {
+      release: () => true,
+      exclusively: vi.fn(),
+      unmount: () => undefined,
+    };
     const claim = vi.fn(() => {
       pressed.push('claim');
       return held;

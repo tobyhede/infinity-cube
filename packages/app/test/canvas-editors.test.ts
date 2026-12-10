@@ -12,8 +12,8 @@ const inner = {
   key: Symbol('inner'),
 };
 const chain: ClaimChain = { holders: [[outer], [outer, inner]], exclusive: null, releasing: [] };
-const editor = { suggestedSize: { width: 300, height: 180 } };
-const editors = new Map([
+const editor = true;
+const editors = new Map<symbol, true>([
   [outer.key, editor],
   [inner.key, editor],
 ]);

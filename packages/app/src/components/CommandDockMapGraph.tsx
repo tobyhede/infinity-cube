@@ -58,16 +58,16 @@ const askFromTrigger = (
 export function MapControls({
   canvas,
   side = 'bottom',
-  navigate,
+  leaveMap,
 }: {
   readonly canvas: DockCanvas;
   readonly side?: MenuSide;
   /**
-   * Whether a navigation command may run (`DockChrome.navigate`). While it may
+   * Whether the Map may be left (`DockChrome.leaveMap`). While it may
    * not, this cluster's menu button is drawn unavailable, as
    * {@link IdentitySurface}'s `menuDisabled` describes.
    */
-  readonly navigate: boolean;
+  readonly leaveMap: boolean;
 }) {
   return (
     <ToolbarGroup aria-label="Map" className="command-dock__cluster">
@@ -78,7 +78,7 @@ export function MapControls({
         title={canvas.selected.title}
         triggerTitle="Switch or edit Map"
         onRename={canvas.onRename}
-        menuDisabled={!navigate}
+        menuDisabled={!leaveMap}
       >
         {(disclosure) => <MapIdentityMenu canvas={canvas} side={side} disclosure={disclosure} />}
       </IdentitySurface>

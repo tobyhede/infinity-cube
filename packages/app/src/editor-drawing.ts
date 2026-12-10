@@ -6,14 +6,12 @@ import {
   type ResourceSize,
 } from '@project/core';
 import { Placement } from '@project/graph';
-import type { EditorSizing } from '@project/resource-api/view';
 
 const sameSize = (a: ResourceSize | undefined, b: ResourceSize | undefined): boolean =>
   a?.width === b?.width && a?.height === b?.height;
 
-/** The size an editor asks for before the visible canvas caps it: its Edit size, else its suggestion, else its own size. */
-const uncappedEditorSize = (at: ResourcePlacement, editor: EditorSizing): ResourceSize =>
-  at.editSize ?? editor.suggestedSize ?? resourceSize(at);
+/** The editor uses its stored Edit size before capping it, or its Display size if none is stored. */
+const uncappedEditorSize = (at: ResourcePlacement): ResourceSize => at.editSize ?? resourceSize(at);
 
 function cappedSize(size: ResourceSize, visibleCanvas?: ResourceSize): ResourceSize {
   return visibleCanvas === undefined
@@ -32,10 +30,10 @@ export interface EditorResizeStart {
 export function editorResizeStart(
   original: ResourcePlacement | undefined,
   drawn: ResourcePlacement,
-  sizing: EditorSizing | undefined,
+  editing: true | undefined,
 ): EditorResizeStart | undefined {
-  if (original === undefined || sizing === undefined) return undefined;
-  return { initial: resourceSize(drawn), uncapped: uncappedEditorSize(original, sizing) };
+  if (original === undefined || editing === undefined) return undefined;
+  return { initial: resourceSize(drawn), uncapped: uncappedEditorSize(original) };
 }
 
 /** A viewport smaller than Closed Size cannot offer a new length on that axis. */
@@ -88,21 +86,21 @@ export function resizedEditorSize(
 }
 
 /**
- * Draw each editor at its stored Edit size or its plugin's suggested size,
+ * Draw each editor at its stored Edit size or Display size,
  * within the visible canvas. The Map keeps its authored placement.
  */
 function editorPlacement(
   placement: Placement,
-  editors: ReadonlyMap<ResourceId, EditorSizing>,
+  editors: ReadonlyMap<ResourceId, true>,
   visibleCanvas: ResourceSize | undefined,
   neighbours: ReadonlySet<ResourceId>,
 ): Placement {
   let drawn = placement;
-  for (const [resourceId, editor] of editors) {
+  for (const resourceId of editors.keys()) {
     const at = drawn.get(resourceId);
     if (at === undefined) continue;
     const size = resourceSize(at);
-    const capped = cappedSize(uncappedEditorSize(at, editor), visibleCanvas);
+    const capped = cappedSize(uncappedEditorSize(at), visibleCanvas);
     if (sameSize(capped, size)) continue;
     const displaced = Placement.displace(drawn, resourceId, size, capped, neighbours);
     drawn = Placement.place(displaced, resourceId, { ...at, size: capped });
@@ -110,27 +108,17 @@ function editorPlacement(
   return drawn;
 }
 
-const sameEditors = (
-  a: ReadonlyMap<ResourceId, EditorSizing>,
-  b: ReadonlyMap<ResourceId, EditorSizing>,
-): boolean =>
-  a.size === b.size &&
-  [...a].every(([resourceId, editor]) => {
-    const other = b.get(resourceId);
-    return other !== undefined && sameSize(other.suggestedSize, editor.suggestedSize);
-  });
-
 /** The editor's temporary drawing rules, separate from authored Map placement. */
 export class EditorDrawing {
   static readonly empty = new EditorDrawing(new Map(), undefined, new Set(), Symbol());
 
-  readonly editors: ReadonlyMap<ResourceId, EditorSizing>;
+  readonly editors: ReadonlyMap<ResourceId, true>;
   readonly visibleCanvas: ResourceSize | undefined;
   readonly #neighbours: ReadonlySet<ResourceId>;
   readonly #session: symbol;
 
   private constructor(
-    editors: ReadonlyMap<ResourceId, EditorSizing>,
+    editors: ReadonlyMap<ResourceId, true>,
     visibleCanvas: ResourceSize | undefined,
     neighbours: ReadonlySet<ResourceId>,
     session: symbol,
@@ -142,17 +130,17 @@ export class EditorDrawing {
   }
 
   configure(
-    editors: ReadonlyMap<ResourceId, EditorSizing>,
+    editors: ReadonlyMap<ResourceId, true>,
     visibleCanvas: ResourceSize | undefined,
     authored: () => Placement,
   ): EditorDrawing {
-    const nextEditors = sameEditors(this.editors, editors) ? this.editors : editors;
+    const sameSession =
+      editors.size === this.editors.size && [...editors.keys()].every((id) => this.editors.has(id));
+    const nextEditors = sameSession ? this.editors : editors;
     const nextVisibleCanvas = sameSize(this.visibleCanvas, visibleCanvas)
       ? this.visibleCanvas
       : visibleCanvas;
     if (nextEditors === this.editors && nextVisibleCanvas === this.visibleCanvas) return this;
-    const sameSession =
-      editors.size === this.editors.size && [...editors.keys()].every((id) => this.editors.has(id));
     // Only Resources already present when editing starts can be moved aside.
     const neighbours = sameSession
       ? this.#neighbours
