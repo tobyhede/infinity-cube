@@ -9,7 +9,9 @@ const sources = [
 ] as const;
 
 for (const { kind, label, text, media } of sources) {
-  test(`a narrow ${label} source editor fits below its wrapped Title`, async ({ page }) => {
+  test(`a ${label} source editor at its stored narrow Edit size fits below its wrapped Title`, async ({
+    page,
+  }) => {
     const url = await storeText(page, text, media);
     const id = uuidSchema.parse('00000000-0000-4000-8000-000000000095');
     const title = 'Three things to understand about how the presentation will change';
