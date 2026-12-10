@@ -157,6 +157,18 @@ describe('beginning a source edit', () => {
     expect(taken).toEqual([{ editor: { suggestedSize: { width: 400, height: 300 } } }]);
   });
 
+  it('keeps its Claim when the editor suggests another size before the view updates', () => {
+    const { edit, hand, released, said, taken } = surface({ sized: false });
+    edit.begin('Old');
+    edit.claimSized({ width: 400, height: 300 });
+    hand({ claim: () => undefined });
+    edit.claimSized({ width: 420, height: 320 });
+    expect(edit.state()?.claimed).toBe(true);
+    expect(taken).toHaveLength(1);
+    expect(released()).toBe(0);
+    expect(said).toEqual([null]);
+  });
+
   it('ends the edit, saying busy, where the Claim taken with its size is refused', () => {
     const { edit, said, hand } = surface({ sized: false });
     edit.begin('Old');
@@ -301,6 +313,23 @@ describe('saving a source edit', () => {
     expect(committed).toEqual([]);
     expect(said.at(-1)).toBe('Too large.');
     expect(released()).toBe(0);
+  });
+
+  it('clears a Save refusal when saving the base text ends the edit without Opening', async () => {
+    const { edit, said, released } = surface({
+      store: () => Promise.resolve({ refused: 'Too large.' }),
+    });
+    edit.begin('Old');
+    edit.type('New');
+    edit.save();
+    await settled();
+    expect(said.at(-1)).toBe('Too large.');
+
+    edit.type('Old');
+    edit.save();
+    expect(edit.state()).toBeNull();
+    expect(released()).toBe(1);
+    expect(said.at(-1)).toBeNull();
   });
 
   it('keeps the draft, saying why, where the content commit is refused', async () => {

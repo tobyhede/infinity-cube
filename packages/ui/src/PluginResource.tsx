@@ -307,8 +307,8 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const size = props.size ?? COLLAPSED_RESOURCE_SIZE;
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
-  // The outlet draws a source editor in place, in the rect where the plugin's
-  // view draws it.
+  // Keep the editor in the Resource until #717 moves the outlet to the Editor Drawer.
+  // The view uses this outlet (source-edited.test.tsx, 'draws its source editor through the outlet').
   const editor = useMemo(() => createSourceEditorStore(HostSourceEditor), []);
   useEffect(() => {
     lifetime.begin();

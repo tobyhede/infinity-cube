@@ -135,7 +135,7 @@ export function createSourceEdit<
   };
 
   const claimSized = (suggestedSize: Size): void => {
-    if (running === null) return;
+    if (running === null || running.claim !== undefined) return;
     const held = offer.claim?.({ editor: { suggestedSize } });
     if (held === undefined) {
       say(BUSY_REFUSAL);
@@ -173,6 +173,7 @@ export function createSourceEdit<
       // Nothing to store, so the edit ends before Open is committed, leaving
       // nothing to type into while it is answered; a refused Open is said as
       // a refusal from the rail would be.
+      if (!opens) say(null);
       set(null);
       if (opens) void commitOpen().then(say);
       return;
