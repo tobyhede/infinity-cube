@@ -251,7 +251,7 @@ export async function openDockStory(scenario: DockScenario) {
     const held = spaces.pluginGate.claim(
       [{ resource: edited.id, key: Symbol('source edit') }],
       () => ({}),
-      {},
+      true,
     );
     if (held === undefined)
       throw new Error('The Rendering Space grants the source edit its Claim.');

@@ -474,7 +474,7 @@ describe('a source edit holds its Map', () => {
     expect(navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
   });
 
-  it('holds leaving the Map from the moment the edit begins, before its editor has measured', async () => {
+  it('holds leaving the Map from the moment the edit begins', async () => {
     const { spaces, initial } = await openPresentable([], twoMaps());
     const { navigation } = initial.app;
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));

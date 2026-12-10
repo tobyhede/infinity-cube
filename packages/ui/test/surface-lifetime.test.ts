@@ -14,7 +14,6 @@ const claim = () => {
     release: () => undefined,
     unmount,
     exclusively: () => Promise.resolve<'busy'>('busy'),
-    suggestEditorSize: () => undefined,
   };
   return { held, unmount };
 };

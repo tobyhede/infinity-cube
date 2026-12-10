@@ -224,7 +224,6 @@ export function pluginSurfaceOperations(
       release: () => held.release(),
       exclusively: (work) => held.exclusively(work),
       unmount: () => host.gate.unmount(drawing),
-      suggestEditorSize: (size) => held.suggestEditorSize(size),
     };
   };
   const pickFiles = host.assets?.pick;

@@ -88,15 +88,10 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(commitMap).toHaveBeenCalledWith({ open: true });
   });
 
-  it('reveals the same source editor that suggested the size, without loading a preview image', async () => {
-    let measured: Element | null = null;
-    const suggestEditorSize = vi.fn(() => {
-      measured = document.querySelector('.cm-content');
-    });
+  it('takes an edit Claim and reveals its source editor', async () => {
     const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => ({
       release: () => undefined,
       exclusively: () => Promise.resolve('busy'),
-      suggestEditorSize,
       unmount: () => undefined,
     }));
     render(
@@ -118,10 +113,9 @@ describe('a Markdown Resource drawn by the application', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
     const editor = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
-    expect(editor).toBe(measured);
     expect(editor).toBeVisible();
     expect(claim).toHaveBeenCalledTimes(1);
-    expect(suggestEditorSize).toHaveBeenCalledTimes(1);
+    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { editor: true });
   });
 
   it('keeps no band clear for a rail on the Stage, which draws none', async () => {
@@ -165,7 +159,6 @@ describe('a Markdown Resource drawn by the application', () => {
           return {
             release: end,
             exclusively: () => Promise.resolve('busy'),
-            suggestEditorSize: () => undefined,
             unmount: end,
           };
         },

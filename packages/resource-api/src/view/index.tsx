@@ -58,14 +58,9 @@ export interface Claim {
   release(): void;
 }
 
-/** Geometry requested for the lifetime of a Resource's editor. */
-export interface EditorSizing {
-  readonly suggestedSize?: Size | undefined;
-}
-
-/** A plugin with an editor opts in to the canvas's Edit size when taking its Claim. */
+/** A plugin marks its source edit when it takes its Claim. */
 export interface ClaimOptions {
-  readonly editor?: EditorSizing | undefined;
+  readonly editor?: true | undefined;
 }
 
 /**
@@ -87,14 +82,6 @@ export interface OwnClaim<C, M> extends Claim {
    * before any work starts when other exclusive work runs.
    */
   exclusively<T>(work: (own: Exclusive<C, M>) => Promise<T>): Promise<T | 'busy'>;
-  /**
-   * The size the editor of a Claim taken with `editor` suggests once it has
-   * measured itself, which the canvas then draws it at where the Map stores no
-   * Edit size. The Claim is held from the edit's first moment, before the
-   * editor can measure. Ignored for a Claim taken without `editor`, and once
-   * the Claim is released.
-   */
-  suggestEditorSize(size: Size): void;
 }
 
 /**
@@ -366,8 +353,6 @@ export interface RenderedMarkdownProps {
  * inside a positioned box that is exactly the area it should fill.
  */
 export interface SourceEditorProps {
-  /** Measure the mounted source editor before revealing it for this edit. */
-  readonly onSuggestedSize?: ((size: Size) => void) | undefined;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   /** Names the writing surface for a screen reader. */

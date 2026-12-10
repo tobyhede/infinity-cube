@@ -169,6 +169,8 @@ interface Harness {
   readonly titleEditingChanged: ReturnType<typeof vi.fn>;
   /** Re-render with the canvas's own surface held at `policy`. */
   readonly holdPolicy: (policy: MapSurfacePolicy) => void;
+  /** Report whether a source edit's Claim is held. */
+  readonly setSourceEditing: (editing: boolean) => void;
   /** What `P` asked to present from; only {@link RESOURCE_ID} is on the Active Graph. */
   readonly presentFrom: ReturnType<typeof vi.fn>;
   /** The Resource Full View shows, held the way `App` holds it. */
@@ -220,6 +222,7 @@ async function mountGraph(
   }): ReactElement => children(useSyncExternalStore(subscribeFullView, readFullView, readFullView));
   let nodes = initialNodes;
   let titleEditing = true;
+  let sourceEditing = false;
   const stored = { snapshot, revision: 0n, exportedRevision: null };
   const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(stored), stored);
   const { surface, commandOutcomes, deleteConfirmation } = composeApp({
@@ -245,7 +248,7 @@ async function mountGraph(
               projected: held === 'placed' ? { nodes, edges: [] } : null,
               // `titleEditing` is the chrome rename `App` reports — the fact that
               // withdraws canvas authoring.
-              facts: { editingChromeTitle: !titleEditing },
+              facts: { editingChromeTitle: !titleEditing, editingSource: sourceEditing },
               changeNodes: nodesChanged,
               selectResource: onSelectResource,
               resourceResize,
@@ -292,6 +295,10 @@ async function mountGraph(
     rerender: () => view.rerender(graph()),
     holdPolicy: (policy) => {
       holdCanvasPolicy(surface, policy);
+      view.rerender(graph());
+    },
+    setSourceEditing: (editing) => {
+      sourceEditing = editing;
       view.rerender(graph());
     },
     presentFrom,
@@ -1061,6 +1068,22 @@ describe('Full View', () => {
     // The plugin's surface settles its withdrawn commits after the hold lands.
     holdPolicy('inert');
 
+    expect(fullViewOf()).toBeNull();
+  });
+
+  it('ends an open Full View when a source edit takes its Claim', async () => {
+    const { fullViewOf, setSourceEditing } = await enterFullView();
+    const canvas = nodeOf(RESOURCE_ID).closest('.react-flow');
+    expect(fullViewOf()).toBe(RESOURCE_ID);
+    expect(canvas).toHaveAttribute('inert');
+
+    setSourceEditing(true);
+
+    expect(fullViewOf()).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Full View' })).toBeNull();
+    expect(canvas).not.toHaveAttribute('inert');
+
+    setSourceEditing(false);
     expect(fullViewOf()).toBeNull();
   });
 });

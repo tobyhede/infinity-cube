@@ -216,11 +216,9 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
   };
   const size = await rect();
 
-  // The empty source takes the plugin's suggestion. A longer draft keeps
-  // that size until a later edit measures the saved source again.
+  // With no Edit size stored, the editor uses Display size regardless of the source.
   await edit();
-  await expect.poll(rect).not.toEqual(size);
-  const initial = await rect();
+  await expect.poll(rect).toEqual(size);
   await source.fill(
     [
       'flowchart LR',
@@ -233,13 +231,11 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
       '  F --> G',
     ].join('\n'),
   );
-  expect(await rect()).toEqual(initial);
+  expect(await rect()).toEqual(size);
   await source.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(source).toHaveCount(0);
   await edit();
-  await expect.poll(async () => (await rect()).width).toBeGreaterThan(initial.width);
-  await expect.poll(async () => (await rect()).height).toBeGreaterThan(initial.height);
-  const measured = await rect();
+  await expect.poll(rect).toEqual(size);
 
   // A resize while editing writes the Edit size, and leaves the size alone.
   await selectResource(sized);
@@ -258,8 +254,8 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
   });
   const edited = await rect();
-  expect(edited.width).toBeGreaterThan(measured.width);
-  expect(edited.height).toBeGreaterThan(measured.height);
+  expect(edited.width).toBeGreaterThan(size.width);
+  expect(edited.height).toBeGreaterThan(size.height);
   await expect(source).toBeVisible();
 
   // Cancel draws it at its size again; the next edit draws it at the Edit size.

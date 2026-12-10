@@ -96,40 +96,7 @@ describe('the Markdown plugin’s view', () => {
     expect(screen.getByRole('textbox', { name: 'Markdown source of Notes' })).toHaveValue('Old');
   });
 
-  it.each([
-    { text: '', width: 100, height: 50, expected: { width: 480, height: 300 } },
-    { text: 'Short', width: 560, height: 50, expected: { width: 560, height: 300 } },
-    { text: 'Tall', width: 100, height: 360, expected: { width: 480, height: 400 } },
-  ])(
-    'floors the automatic editor suggestion per axis for "$text"',
-    async ({ text, width, height, expected }) => {
-      const measuredWidth = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get');
-      const measuredHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetHeight', 'get');
-      measuredWidth.mockReturnValue(width);
-      measuredHeight.mockReturnValue(height);
-      try {
-        const rendered = renderPlugin(markdownPluginView.View, {
-          content,
-          map: closed,
-          title: 'Notes',
-          grants: editable,
-          assets: reading({ [TEXT_REF]: text }),
-        });
-        Object.defineProperty(screen.getByTestId('plugin-title').parentElement, 'scrollHeight', {
-          value: 40,
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-        await screen.findByRole('textbox');
-        expect(rendered.commits.claims.editors).toEqual([{}]);
-        expect(rendered.commits.suggested).toEqual([expected]);
-      } finally {
-        measuredWidth.mockRestore();
-        measuredHeight.mockRestore();
-      }
-    },
-  );
-
-  it('does not suggest a size over a smaller stored Edit size', async () => {
+  it('takes the edit Claim with an existing stored Edit size', async () => {
     const rendered = renderPlugin(markdownPluginView.View, {
       editSize: { width: 320, height: 200 },
       content,
@@ -140,7 +107,7 @@ describe('the Markdown plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     await screen.findByRole('textbox');
-    expect(rendered.commits.claims.editors).toEqual([{}]);
+    expect(rendered.commits.claims.editors).toEqual([true]);
   });
 
   it('offers no edit target on its text while it is not selected', async () => {

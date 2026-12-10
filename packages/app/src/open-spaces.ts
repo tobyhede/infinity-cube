@@ -469,6 +469,9 @@ export function createOpenSpaces({
       await openPath(pathname);
     },
     navigationHold,
+    recordSameMapTraversal: () => {
+      ++activationRequest;
+    },
     carriesSource: mounted,
   });
 
@@ -826,14 +829,20 @@ export function createOpenSpaces({
     }
   };
 
+  const openOnHeldMap = (pathname: string) => {
+    if (navigationHold() !== 'leaving-map') return null;
+    const { entries, activeSpaceId } = observable.getState();
+    const opened = entries.find(({ id }) => id === activeSpaceId);
+    if (opened === undefined) return null;
+    const opening = sameMapOpening(opened.app, pathname);
+    return opening === null ? null : { opened, opening };
+  };
+
   const openPath: OpenSpaces['openPath'] = async (pathname) => {
-    if (navigationHold() === 'leaving-map') {
-      const { entries, activeSpaceId } = observable.getState();
-      const opened = entries.find(({ id }) => id === activeSpaceId);
-      if (opened !== undefined) {
-        const opening = sameMapOpening(opened.app, pathname);
-        if (opening !== null) return { opened, opening };
-      }
+    const staying = openOnHeldMap(pathname);
+    if (staying !== null) {
+      ++activationRequest;
+      return staying;
     }
     assertNavigationAvailable();
     const { request, abandon } = beginActivation();
@@ -857,8 +866,15 @@ export function createOpenSpaces({
     if (resolution.kind === 'unresolved') throw new Error('The product URL does not resolve.');
     const validated = validateLoadedSpace(resolution.loaded);
     const destination = destinationOpening(validated.space, resolution.destination);
+    const target = await composeValidated(validated, destination.selection);
+    // A source edit can begin while the address resolves. A current opening
+    // still allowed on that Map should not have to activate a Space again.
+    if (request === activationRequest) {
+      const staying = openOnHeldMap(pathname);
+      if (staying !== null) return staying;
+    }
     const opened = await activateAfterLeavingSettles(
-      await composeValidated(validated, destination.selection),
+      target,
       request,
       // An address is not a crossing: a Space reached by URL hangs off nothing,
       // whatever happened to be on the canvas when the location changed.

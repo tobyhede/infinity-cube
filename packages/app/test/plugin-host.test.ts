@@ -351,37 +351,15 @@ describe('the plugin gate', () => {
 });
 
 describe('a Claim taken to edit (ADR 0178)', () => {
-  const HINT = { width: 640, height: 360 };
-
   it('keeps the drawing an editor while its Claim is held, and drops it however the Claim ends', () => {
     const gate = createPluginGate();
-    const held = gate.claim([A], () => null, { suggestedSize: HINT });
-    expect(gate.sourceEdits()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
+    const held = gate.claim([A], () => null, true);
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, true]]));
     held?.release();
     expect(gate.sourceEdits().size).toBe(0);
-    gate.claim([A], () => null, {});
-    expect(gate.sourceEdits()).toEqual(new Map([[A.key, {}]]));
+    gate.claim([A], () => null, true);
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, true]]));
     gate.unmount(A.key);
-    expect(gate.sourceEdits().size).toBe(0);
-  });
-
-  it('draws the size an editor suggests once its Claim is held, and makes no editor of a Claim that did not opt in', () => {
-    const gate = createPluginGate();
-    const held = gate.claim([A], () => null, {});
-    expect(gate.editingSource()).toBe(true);
-    const listener = vi.fn();
-    gate.subscribe(listener);
-    held?.suggestEditorSize(HINT);
-    expect(gate.sourceEdits()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
-    expect(listener).toHaveBeenCalledTimes(1);
-    const unchanged = gate.sourceEdits();
-    held?.suggestEditorSize({ ...HINT });
-    expect(gate.sourceEdits()).toBe(unchanged);
-    expect(listener).toHaveBeenCalledTimes(1);
-    held?.release();
-    held?.suggestEditorSize(HINT);
-    expect(gate.sourceEdits().size).toBe(0);
-    gate.claim([B], () => null)?.suggestEditorSize(HINT);
     expect(gate.sourceEdits().size).toBe(0);
   });
 
@@ -389,13 +367,13 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
     expect(gate.sourceEdits().size).toBe(0);
-    expect(gate.claim([B], () => null, {})).toBeUndefined();
+    expect(gate.claim([B], () => null, true)).toBeUndefined();
     expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('keeps an editor whose release waits on a Claim inside it, until that one ends', () => {
     const gate = createPluginGate();
-    const outer = gate.claim([A], () => null, {});
+    const outer = gate.claim([A], () => null, true);
     const inner = gate.claim([A, B], () => null);
     outer?.release();
     expect([...gate.sourceEdits().keys()]).toEqual([A.key]);
@@ -419,9 +397,9 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     const outer = { resource: 'space', key: Symbol('space') };
     gate.claim([outer], () => null);
     const inside = { resource: 'note', key: Symbol('note') };
-    gate.claim([outer, inside], () => null, { suggestedSize: HINT });
+    gate.claim([outer, inside], () => null, true);
     expect(editorsOn(gate.getState(), gate.sourceEdits(), [outer])).toEqual(
-      new Map([['note', { suggestedSize: HINT }]]),
+      new Map([['note', true]]),
     );
     // The canvas the Space Resource is drawn on draws the note in no rect of its own.
     expect(editorsOn(gate.getState(), gate.sourceEdits(), []).size).toBe(0);
@@ -432,7 +410,7 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     expect(gate.editingSource()).toBe(false);
     const outer = gate.claim([A], () => null);
     expect(gate.editingSource()).toBe(false);
-    const inner = gate.claim([A, B], () => null, {});
+    const inner = gate.claim([A, B], () => null, true);
     expect(gate.editingSource()).toBe(true);
     inner?.release();
     expect(gate.editingSource()).toBe(false);
@@ -443,7 +421,7 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
     expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(false);
-    gate.claim([A, B], () => null, {});
+    gate.claim([A, B], () => null, true);
     expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(true);
     expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'b')).toBe(false);
     expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'c')).toBe(false);
@@ -909,7 +887,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     };
     const edit = pluginSurfaceOperations('markdown', RESOURCE, FACTS, inside).claim?.(
       Symbol('note drawing'),
-      { editor: {} },
+      { editor: true },
     );
     expect(edit).toBeDefined();
 
@@ -944,14 +922,14 @@ describe('a plugin surface’s commits on the canvas', () => {
     expect(second.claimHolder?.(secondDrawing)).toBe('none');
   });
 
-  it('takes a Claim to edit for the drawing on this canvas, with its suggested size', () => {
+  it('takes a Claim to edit for the drawing on this canvas', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const drawing = Symbol('drawing');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing, {
-      editor: { suggestedSize: { width: 640, height: 360 } },
+      editor: true,
     });
     expect(editorsOn(host.gate.getState(), host.gate.sourceEdits(), [])).toEqual(
-      new Map([[RESOURCE, { suggestedSize: { width: 640, height: 360 } }]]),
+      new Map([[RESOURCE, true]]),
     );
     held?.release();
     pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing);

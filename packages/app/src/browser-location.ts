@@ -131,6 +131,8 @@ export interface BrowserLocationOptions {
    * a traversal restores against the followed Space alone.
    */
   readonly openPath?: (pathname: string) => Promise<void>;
+  /** Records an accepted traversal that needs no new Space activation. */
+  readonly recordSameMapTraversal?: () => void;
   readonly reportObserverError?: ObserverErrorReporter;
   /**
    * Whether the session is Mounting (ADR 0130), so that every product path
@@ -154,6 +156,7 @@ export function createBrowserLocation(
   {
     navigationHold,
     openPath,
+    recordSameMapTraversal,
     reportObserverError = (error) => console.error('Browser location observer failed', error),
     carriesSource = false,
   }: BrowserLocationOptions,
@@ -406,6 +409,7 @@ export function createBrowserLocation(
     if (navigationHold() === 'leaving-map') {
       // The followed Space already shows this Map, so restore it directly.
       restorationRequest += 1;
+      recordSameMapTraversal?.();
       restoreFollowed();
       return undefined;
     }

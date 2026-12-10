@@ -545,7 +545,6 @@ describe('ResourceNode canvas Resource state adapter', () => {
       release: () => true,
       exclusively: vi.fn(),
       unmount: () => undefined,
-      suggestEditorSize: () => undefined,
     };
     const claim = vi.fn(() => {
       pressed.push('claim');
@@ -797,7 +796,6 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
           claim: () => ({
             release: () => true,
             exclusively: () => Promise.resolve('busy'),
-            suggestEditorSize: () => undefined,
             unmount: () => undefined,
           }),
         },

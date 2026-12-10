@@ -60,16 +60,14 @@ export interface Commits<C, M> {
   /** How many times the picker was opened. */
   readonly picked: number;
   /**
-   * How many Claims were taken and released, and the editor sizing options each
-   * taken Claim carried, in order, `undefined` where it carried none.
+   * How many Claims were taken and released, and each Claim’s editor
+   * marker in order, `undefined` where it carried none.
    */
   readonly claims: {
     taken: number;
     released: number;
     readonly editors: (NonNullable<ClaimOptions['editor']> | undefined)[];
   };
-  /** Each size an editor suggested to the Claim it holds, in order. */
-  readonly suggested: Size[];
 }
 
 export interface RenderPluginOptions<C, M> {
@@ -260,7 +258,6 @@ function TestOutletEditor(props: SourceEditorProps) {
 
 /** A source editor drawn as a text area. */
 function TestSourceEditor({
-  onSuggestedSize,
   value,
   onValueChange,
   ariaLabel,
@@ -273,8 +270,6 @@ function TestSourceEditor({
       aria-label={ariaLabel}
       value={value}
       ref={(element) => {
-        if (element !== null)
-          onSuggestedSize?.({ width: element.offsetWidth, height: element.offsetHeight });
         if (autoFocus === true) element?.focus();
       }}
       onChange={(event) => onValueChange(event.target.value)}
@@ -388,7 +383,6 @@ export function renderPlugin<C, M>(
       return pickerOpenings;
     },
     claims: { taken: 0, released: 0, editors: [] },
-    suggested: [],
   };
   const grants = options.grants ?? {};
   const answer: Answer = options.answer ?? 'completed';
@@ -491,9 +485,6 @@ export function renderPlugin<C, M>(
         offered(commit === undefined ? undefined : guarded(commit, idle, WITHDRAWN));
       const claim: OwnClaim<C, M> = {
         release: () => hold.release(),
-        suggestEditorSize: (size) => {
-          if (hold.held()) commits.suggested.push(size);
-        },
         exclusively: (work) => {
           if (!hold.held()) return Promise.resolve('busy' as const);
           return gate.exclusively((live) => {

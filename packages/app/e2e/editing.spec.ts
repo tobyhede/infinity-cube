@@ -648,9 +648,12 @@ function editorRect(resource: Locator) {
   });
 }
 
-test('a new edit measures the saved source and keeps that size while typing', async ({ page }) => {
+test('an edit without a stored Edit size keeps Display size while typing and after Save', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  const seeded = await seedEditorMap(page, 'Source dimensions', { width: 700, height: 350 });
+  const size = { width: 700, height: 350 };
+  const seeded = await seedEditorMap(page, 'Source dimensions', size);
   await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
   await expect(selectedCanvas(page)).toContainText('Source dimensions');
   await settled(page);
@@ -661,17 +664,15 @@ test('a new edit measures the saved source and keeps that size while typing', as
     await expect(textbox).toBeFocused();
   };
   await edit();
-  await expect.poll(() => editorRect(resource)).toEqual({ width: 480, height: 300 });
-  const short = await editorRect(resource);
+  await expect.poll(() => editorRect(resource)).toEqual(size);
   const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
   await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
-  expect(await editorRect(resource)).toEqual(short);
+  expect(await editorRect(resource)).toEqual(size);
   await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(textbox).toHaveCount(0);
   await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
   await edit();
-  await expect.poll(async () => (await editorRect(resource)).width).toBeGreaterThan(short.width);
-  await expect.poll(async () => (await editorRect(resource)).height).toBeGreaterThan(short.height);
+  await expect.poll(() => editorRect(resource)).toEqual(size);
 });
 
 /**
@@ -775,16 +776,15 @@ for (const open of [true, false]) {
     const revision = await persistedRevision(page);
 
     await edit();
-    await expect.poll(async () => (await rect()).width).toBeLessThan(SIZE.width);
+    await expect.poll(rect).toEqual(SIZE);
     await expect(persistence).toHaveAttribute('data-revision', String(revision));
     expect(await stored()).not.toHaveProperty('editSize');
-    const measured = await rect();
     await cancel();
     await zoomCamera(page, 'Zoom out');
     await edit();
-    await expect.poll(rect).toEqual(measured);
+    await expect.poll(rect).toEqual(SIZE);
 
-    // A resize can go below the automatic suggestion without changing the Display size.
+    // The edit can be made smaller without changing the Display size.
     await selectResource(resource);
     const handle = await boxOf(
       resource.locator('.react-flow__resize-control.handle.bottom.right'),
@@ -801,8 +801,8 @@ for (const open of [true, false]) {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
     const edited = await rect();
-    expect(edited.width).toBeLessThan(480);
-    expect(edited.height).toBeLessThan(300);
+    expect(edited.width).toBeLessThan(SIZE.width);
+    expect(edited.height).toBeLessThan(SIZE.height);
     await expect(source).toBeVisible();
     expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
 
@@ -900,10 +900,9 @@ test('an Edit size written on one Map is not drawn on another Map that places th
     await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toHaveCount(0);
   };
 
-  // Each Map starts with the plugin’s suggestion until its editor is resized.
+  // Each Map uses Display size until its editor is resized.
   await edit();
-  await expect.poll(async () => (await rect()).width).toBeLessThan(SIZE.width);
-  const measured = await rect();
+  await expect.poll(rect).toEqual(SIZE);
   await selectResource(resource);
   const handle = await boxOf(
     resource.locator('.react-flow__resize-control.handle.bottom.right'),
@@ -920,16 +919,16 @@ test('an Edit size written on one Map is not drawn on another Map that places th
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
   });
   const edited = await rect();
-  expect(edited.width).toBeGreaterThan(measured.width);
+  expect(edited.width).toBeGreaterThan(SIZE.width);
   await cancel();
 
   // On the other Map the same Resource has no Edit size, so its editor is
-  // drawn as it was before any was written: at the plugin's suggestion.
+  // drawn at Display size.
   await selectCanvas(page, OTHER_MAP.title);
   await settled(page);
   await expect.poll(rect).toEqual(SIZE);
   await edit();
-  await expect.poll(rect).toEqual(measured);
+  await expect.poll(rect).toEqual(SIZE);
   await cancel();
 
   // Back on the first Map, the Edit size written there is drawn again.

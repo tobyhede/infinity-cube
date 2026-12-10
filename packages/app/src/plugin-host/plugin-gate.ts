@@ -1,5 +1,3 @@
-import type { Size } from '@project/resource-api/domain';
-import type { EditorSizing } from '@project/resource-api/view';
 import {
   beginExclusive,
   claim as claimIn,
@@ -26,11 +24,6 @@ export interface HostClaim<Own> {
   /** Let the Claim go: at once, or as soon as nothing runs inside it (`claim-chain.ts`). */
   release(): void;
   exclusively<T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'>;
-  /**
-   * The size its editor suggests, drawn from here while the Claim is held. A
-   * Claim taken without `editor`, or released, is no editor and ignores it.
-   */
-  suggestEditorSize(size: Size): void;
 }
 
 export interface PluginGate {
@@ -54,15 +47,14 @@ export interface PluginGate {
   readonly claim: <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: EditorSizing,
+    editor?: true,
   ) => HostClaim<Own> | undefined;
   /**
    * The source edits running: each drawing whose Claim was taken to edit,
-   * with the sizing its editor asks for, until its Claim is released or
-   * unmounted, however long that release waits. The same value while they
-   * are unchanged.
+   * until its Claim is released or unmounted, however long release waits.
+   * The same value while they are unchanged.
    */
-  readonly sourceEdits: () => ReadonlyMap<DrawingKey, EditorSizing>;
+  readonly sourceEdits: () => ReadonlyMap<DrawingKey, true>;
   /**
    * Whether a source edit's Claim is held anywhere: some drawing took its
    * Claim to edit (ADR 0192). The open set and the browser location hold
@@ -94,17 +86,16 @@ export interface PluginGate {
  */
 export function editorsOn(
   chain: ClaimChain,
-  sourceEdits: ReadonlyMap<DrawingKey, EditorSizing>,
+  sourceEdits: ReadonlyMap<DrawingKey, true>,
   embeddedIn: Embedding,
-): ReadonlyMap<string, EditorSizing> {
-  const drawn = new Map<string, EditorSizing>();
+): ReadonlyMap<string, true> {
+  const drawn = new Map<string, true>();
   for (const embedding of chain.holders) {
     const drawing = embedding.at(-1);
-    const edit = drawing === undefined ? undefined : sourceEdits.get(drawing.key);
-    if (drawing === undefined || edit === undefined) continue;
+    if (drawing === undefined || !sourceEdits.has(drawing.key)) continue;
     if (embedding.length !== embeddedIn.length + 1) continue;
     if (embeddedIn.every((outer, index) => embedding[index]?.key === outer.key))
-      drawn.set(drawing.resource, edit);
+      drawn.set(drawing.resource, true);
   }
   return drawn;
 }
@@ -119,7 +110,7 @@ export function editorsOn(
  */
 export function embedsEditor(
   chain: ClaimChain,
-  sourceEdits: ReadonlyMap<DrawingKey, EditorSizing>,
+  sourceEdits: ReadonlyMap<DrawingKey, true>,
   resource: string,
 ): boolean {
   return chain.holders.some((embedding) => {
@@ -144,7 +135,7 @@ export function createPluginGate(): PluginGate {
   let admitting = 0;
   const lentCounts = new Map<DrawingKey, number>();
   let lentDrawings: ReadonlySet<DrawingKey> = new Set();
-  let editing: ReadonlyMap<DrawingKey, EditorSizing> = new Map();
+  let editing: ReadonlyMap<DrawingKey, true> = new Map();
   const listeners = new Set<() => void>();
   const changeLent = (drawing: DrawingKey, by: 1 | -1): void => {
     const count = (lentCounts.get(drawing) ?? 0) + by;
@@ -168,26 +159,17 @@ export function createPluginGate(): PluginGate {
   const claim = <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: EditorSizing,
+    editor?: true,
   ): HostClaim<Own> | undefined => {
     const drawing = embedding.at(-1)?.key;
     const next = claimIn(chain, embedding);
     if (drawing === undefined || next === undefined) return undefined;
     // Asked again by the drawing that holds, the chain answers the Claim it
     // holds: the opt-in it was taken with stands.
-    if (editor !== undefined && !holds(chain, drawing))
-      editing = new Map([...editing, [drawing, editor]]);
+    if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
     install(next);
     return {
       release: () => install(releaseIn(chain, drawing)),
-      suggestEditorSize: (size) => {
-        const sizing = editing.get(drawing);
-        if (sizing === undefined) return;
-        const was = sizing.suggestedSize;
-        if (was?.width === size.width && was.height === size.height) return;
-        editing = new Map([...editing, [drawing, { ...sizing, suggestedSize: size }]]);
-        for (const listener of [...listeners]) listener();
-      },
       exclusively: async <T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'> => {
         const begun = beginExclusive(chain, drawing);
         if (begun === 'busy' || begun === 'not-held') return 'busy';

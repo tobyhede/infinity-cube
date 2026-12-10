@@ -168,8 +168,8 @@ export interface AuthoringAvailability {
   /**
    * The Map on the canvas may be left: choosing a Space or a Map, Open
    * Spaces, the opener's crumb, Entering, Exit, and going to a Space that
-   * blocks a save. Withdrawn wherever `navigate` is, and by a source edit
-   * (ADR 0192), which leaves Graphs live.
+   * blocks a save. Image replacement withdraws it with all navigation. A
+   * source edit withdraws it while leaving Graphs live (ADR 0192).
    *
    * The domain refuses the same moves on its own
    * (`packages/app/test/browser-location.test.ts`, `holds leaving the Map

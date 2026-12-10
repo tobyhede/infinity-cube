@@ -1,5 +1,4 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
-import { floorSuggestedEditSize } from './source-editor-size';
 import { useResourceHost } from './host';
 import { createSourceEdit, mayBegin, type SourceEditOffer } from './source-edit';
 import {
@@ -24,13 +23,7 @@ import {
   type RefObject,
 } from 'react';
 import { z } from 'zod';
-import {
-  titleName,
-  type AssetRef,
-  type ResourceId,
-  type ResourcePlugin,
-  type Size,
-} from '../domain';
+import { titleName, type AssetRef, type ResourceId, type ResourcePlugin } from '../domain';
 import {
   CloseIcon,
   definePluginView,
@@ -101,8 +94,6 @@ export interface SourceDrawAt {
 
 /** What a source-edited plugin hands the module besides how its content is drawn. */
 interface SourceEditedWords {
-  /** Floor for the automatic suggestion, including the Title and frame. */
-  readonly minimumSuggestedEditSize?: Size;
   /** The media type a Save stores the draft as. */
   readonly mediaType: string;
   /**
@@ -313,7 +304,10 @@ function useDrawing<D>(
     failed,
     atOnce,
   });
-  if (nextFailure !== failed) setFailed(nextFailure);
+  // Clearing a stale draw failure must not interrupt a source edit store update.
+  useLayoutEffect(() => {
+    queueMicrotask(() => setFailed((current) => (current === failed ? nextFailure : current)));
+  }, [failed, nextFailure]);
   const { draw } = drawer;
   useEffect(() => {
     if (drawText === null || draw === undefined) return undefined;
@@ -401,26 +395,6 @@ const CancelIcon = () => (
   </RailGlyph>
 );
 
-/**
- * Size a source editor with a Title row above it. The plugin's root fills
- * the inside of the Resource frame. Measure its Title at the width the
- * source needs, before the canvas changes the Resource's rect.
- */
-function editorSizeWithTitle(source: Size, titleRow: HTMLElement | null, rect: Size): Size {
-  const inside = titleRow?.parentElement;
-  if (!titleRow || !inside) return source;
-  const width = inside.clientWidth;
-  const height = inside.clientHeight;
-  const previousWidth = titleRow.style.width;
-  titleRow.style.width = `${source.width}px`;
-  const titleHeight = titleRow.scrollHeight;
-  titleRow.style.width = previousWidth;
-  return {
-    width: source.width + (width > 0 ? rect.width - width : 0),
-    height: source.height + titleHeight + (height > 0 ? rect.height - height : 0),
-  };
-}
-
 interface ViewParts<D> {
   readonly kindName: string;
   readonly words: SourceEditedWords;
@@ -434,7 +408,7 @@ function sourceEditedView<
   M extends { readonly open: boolean },
   D,
 >({ kindName, words, drawer, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
-  const { mediaType, names, Glyph, minimumSuggestedEditSize, opensOnSave = false } = words;
+  const { mediaType, names, Glyph, opensOnSave = false } = words;
   const unsaved = `${names.unsaved} ${DRAFT_KEPT}`;
 
   function SourceEditedView({ surface }: PluginViewProps<C, M>) {
@@ -460,7 +434,6 @@ function sourceEditedView<
       commitMap: mapCommit,
       store,
       claim: takeClaim,
-      sized: surface.editSize !== undefined,
     };
     const [edit] = useState(() =>
       createSourceEdit<C, M>(
@@ -475,7 +448,6 @@ function sourceEditedView<
     });
     const editing = useSyncExternalStore(edit.subscribe, edit.state, edit.state);
     useEffect(() => edit.drop, [edit]);
-    const titleRow = useRef<HTMLDivElement>(null);
     const root = useRef<HTMLDivElement | null>(null);
     const scratch = useRef<HTMLDivElement | null>(null);
     // Only a drawing drawn later is drawn in a scheme, so only its view reads one.
@@ -507,11 +479,6 @@ function sourceEditedView<
         setEditRead({ resourceId, url });
       }
     }, [readable, edit, resourceId, url]);
-
-    const suggestEditorSize = (source: Size) => {
-      const measured = editorSizeWithTitle(source, titleRow.current, surface.size);
-      edit.claimSized(floorSuggestedEditSize(measured, minimumSuggestedEditSize));
-    };
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
@@ -615,7 +582,6 @@ function sourceEditedView<
       >
         <div
           // The Title row is the rect's first child, as every Resource's is.
-          ref={titleRow}
           style={{
             padding: `${railBand}px ${INSET}px ${drawnOpen ? 0 : CLOSED_FOOT}px`,
             minHeight: 0,
@@ -670,7 +636,6 @@ function sourceEditedView<
                   onValueChange={edit.type}
                   ariaLabel={`${names.source} of ${name}`}
                   autoFocus={editing.claimed}
-                  onSuggestedSize={editing.claimed ? undefined : suggestEditorSize}
                   onSave={edit.save}
                   // Like the disabled Cancel, Escape waits for a Save under way.
                   onCancel={edit.escape}

@@ -62,8 +62,6 @@ export interface PluginHostClaim {
   exclusively<T>(work: (own: PluginCommits) => Promise<T>): Promise<T | 'busy'>;
   /** The surface that took it is gone: it and every Claim inside it are released. */
   unmount(): void;
-  /** The size its editor suggests, for a Claim taken with `editor` (`OwnClaim.suggestEditorSize`). */
-  suggestEditorSize(size: Size): void;
 }
 
 /**
@@ -362,7 +360,6 @@ export function pluginEntry<C, M>(
               return {
                 release: () => held.release(),
                 exclusively: (work) => held.exclusively((own) => work(exclusiveOf(own))),
-                suggestEditorSize: (size) => held.suggestEditorSize(size),
               };
             },
       [hostClaim, onClaim, drawing],
