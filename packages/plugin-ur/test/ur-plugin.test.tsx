@@ -40,6 +40,7 @@ describe('the Ur plugin’s view', () => {
       map: [],
       stored: [],
       claims: { taken: 0, released: 0, editors: [] },
+      suggested: [],
       exclusive: 0,
       picked: 0,
     });

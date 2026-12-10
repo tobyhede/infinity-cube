@@ -120,7 +120,8 @@ describe('the Markdown plugin’s view', () => {
         });
         fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
         await screen.findByRole('textbox');
-        expect(rendered.commits.claims.editors).toEqual([{ suggestedSize: expected }]);
+        expect(rendered.commits.claims.editors).toEqual([{}]);
+        expect(rendered.commits.suggested).toEqual([expected]);
       } finally {
         measuredWidth.mockRestore();
         measuredHeight.mockRestore();
