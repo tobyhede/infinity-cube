@@ -5,6 +5,7 @@
 #![allow(dead_code, reason = "each test file uses its own share of these")]
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
@@ -54,6 +55,66 @@ pub fn repository() -> PathBuf {
 
 pub fn corpus() -> PathBuf {
     repository().join("conformance/intake")
+}
+
+/// The tracked fixture: four Spaces and a Markdown asset.
+pub fn fixture() -> PathBuf {
+    repository().join("packages/app/fixture")
+}
+
+/// An aggregate other than the fixture's: a Meta Space and the Space it owns.
+pub fn other() -> PathBuf {
+    corpus().join("directory/accepted-space/aggregate")
+}
+
+pub const FIXTURE_META: &str = "00000000-0000-4000-8000-000000000040";
+pub const FIXTURE_SPACES: [&str; 4] = [
+    "00000000-0000-4000-8000-000000000040",
+    "00000000-0000-4000-8000-000000000060",
+    "00000000-0000-4000-8000-000000000070",
+    "00000000-0000-4000-8000-000000000080",
+];
+pub const OTHER_META: &str = "10000000-0000-4000-8000-000000000001";
+pub const OTHER_SPACES: [&str; 2] = [
+    "10000000-0000-4000-8000-000000000001",
+    "20000000-0000-4000-8000-000000000002",
+];
+
+/// The arguments of `infinity-cube import <directory>`.
+pub fn import(directory: &Path) -> [&OsStr; 2] {
+    [OsStr::new("import"), directory.as_os_str()]
+}
+
+/// The arguments of `infinity-cube import <directory> --dangerous-replace`.
+pub fn replace(directory: &Path) -> [&OsStr; 3] {
+    [
+        OsStr::new("import"),
+        directory.as_os_str(),
+        OsStr::new("--dangerous-replace"),
+    ]
+}
+
+/// The arguments of `infinity-cube export <directory>`.
+pub fn export(directory: &Path) -> [&OsStr; 2] {
+    [OsStr::new("export"), directory.as_os_str()]
+}
+
+/// Exit status, standard output and standard error.
+pub fn said(output: &std::process::Output) -> (Option<i32>, String, String) {
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr(output),
+    )
+}
+
+/// What a successful Import of the Spaces `ids` writes to standard output.
+pub fn imported(ids: &[&str]) -> String {
+    let mut text = "Imported the aggregate\n".to_owned();
+    for space in ids {
+        text.push_str(&format!("Imported space {space} at revision 0\n"));
+    }
+    text
 }
 
 pub fn copy_tree(from: &Path, to: &Path) {

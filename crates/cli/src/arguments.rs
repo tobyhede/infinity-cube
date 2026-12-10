@@ -1,10 +1,13 @@
 //! The command line: one directory, never an option or the empty string,
 //! each option that takes a value at most once, `--json` at most once, and
 //! any number of `--no-open`, or a usage error. `serve` takes no directory
-//! and requires `--store`.
+//! and requires `--store`; `import` and `export` require it beside their
+//! directory.
 
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
+
+use host::ImportMode;
 
 /// What a command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,9 +24,11 @@ pub(crate) enum Command {
     Serve(ServeCommand),
     /// `migrate --store <sqlite|postgres>`: apply the plain-SQL migrations.
     Migrate(Store),
+    Import(ImportCommand),
+    Export(ExportCommand),
 }
 
-/// The store `serve --store` or `migrate --store` names.
+/// The store `--store` names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Store {
     /// The SQLite file `SQLITE_PATH` names.
@@ -61,8 +66,24 @@ pub(crate) struct CheckCommand {
     pub(crate) json: bool,
 }
 
-pub(crate) const USAGE: &str =
-    "Usage: infinity-cube <init|run|check|mcp|serve|migrate|version|help> [arguments]\n";
+/// `import <dir> --store <sqlite|postgres> [--dangerous-replace]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ImportCommand {
+    pub(crate) directory: PathBuf,
+    pub(crate) store: Store,
+    /// The door the Import takes: `--dangerous-replace` replaces whatever
+    /// the store holds (ADR 0094).
+    pub(crate) mode: ImportMode,
+}
+
+/// `export <dir> --store <sqlite|postgres>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExportCommand {
+    pub(crate) directory: PathBuf,
+    pub(crate) store: Store,
+}
+
+pub(crate) const USAGE: &str = "Usage: infinity-cube <init|run|check|mcp|serve|migrate|import|export|version|help> [arguments]\n";
 
 pub(crate) const HELP: &str = "\
 Usage: infinity-cube <verb> [arguments]
@@ -83,6 +104,10 @@ Usage: infinity-cube <verb> [arguments]
       Apply every migration to the SQLite file SQLITE_PATH names, creating it
   migrate --store postgres
       Apply every migration to the PostgreSQL database DATABASE_URL names
+  import <dir> --store <sqlite|postgres> [--dangerous-replace]
+      Import an Aggregate directory into an empty database, or replace what it holds
+  export <dir> --store <sqlite|postgres>
+      Export a database's aggregate to a directory, in place
   version
       Show the version and the commit this build was made from
   help
@@ -188,6 +213,53 @@ fn migrate(args: &[OsString]) -> Option<Store> {
     }
 }
 
+/// One directory, exactly one `--store <store>`, and each
+/// `--dangerous-replace` that `replace` accepts.
+fn database(
+    args: &[OsString],
+    mut replace: impl FnMut() -> Option<()>,
+) -> Option<(PathBuf, Store)> {
+    let mut found: Option<PathBuf> = None;
+    let mut store = None;
+    let mut rest = args.iter();
+    while let Some(argument) = rest.next() {
+        match argument.to_str() {
+            Some("--store") => {
+                if store.is_some() {
+                    return None;
+                }
+                store = Some(store_named(rest.next()?)?);
+            }
+            Some("--dangerous-replace") => replace()?,
+            _ => {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(directory(argument)?);
+            }
+        }
+    }
+    Some((found?, store?))
+}
+
+/// At most one `--dangerous-replace` beside the directory and the store.
+fn import(args: &[OsString]) -> Option<ImportCommand> {
+    let mut mode = ImportMode::Initialize;
+    let (directory, store) = database(args, || {
+        (mode == ImportMode::Initialize).then(|| mode = ImportMode::Replace)
+    })?;
+    Some(ImportCommand {
+        directory,
+        store,
+        mode,
+    })
+}
+
+fn export(args: &[OsString]) -> Option<ExportCommand> {
+    let (directory, store) = database(args, || None)?;
+    Some(ExportCommand { directory, store })
+}
+
 fn serve(args: &[OsString]) -> Option<ServeCommand> {
     let mut store = None;
     let mut chosen_port = None;
@@ -242,6 +314,8 @@ pub(crate) fn parse(args: &[OsString]) -> Option<Command> {
         },
         "serve" => serve(rest).map(Command::Serve),
         "migrate" => migrate(rest).map(Command::Migrate),
+        "import" => import(rest).map(Command::Import),
+        "export" => export(rest).map(Command::Export),
         _ => None,
     }
 }
@@ -481,6 +555,89 @@ mod tests {
                 &["migrate", "--store", "sqlite", "--store", "sqlite"],
                 &["migrate", "--store", "sqlite", "--port", "5300"],
                 &["migrate", "sqlite"],
+            ] {
+                assert_eq!(parsed(args), None, "{args:?}");
+            }
+        }
+    }
+
+    mod given_import {
+        use super::*;
+
+        #[test]
+        fn reads_a_directory_and_either_store_initializing_unless_told_to_replace() {
+            assert_eq!(
+                parsed(&["import", "space", "--store", "sqlite"]),
+                Some(Command::Import(ImportCommand {
+                    directory: PathBuf::from("space"),
+                    store: Store::Sqlite,
+                    mode: ImportMode::Initialize,
+                })),
+                "sqlite"
+            );
+            assert_eq!(
+                parsed(&[
+                    "import",
+                    "--dangerous-replace",
+                    "--store",
+                    "postgres",
+                    "space"
+                ]),
+                Some(Command::Import(ImportCommand {
+                    directory: PathBuf::from("space"),
+                    store: Store::Postgres,
+                    mode: ImportMode::Replace,
+                })),
+                "every option in any order"
+            );
+        }
+
+        #[test]
+        fn refuses_no_store_no_directory_or_a_repeated_option() {
+            for args in [
+                &["import", "space"][..],
+                &["import", "--store", "sqlite"],
+                &["import", "", "--store", "sqlite"],
+                &["import", "a", "b", "--store", "sqlite"],
+                &["import", "space", "--store"],
+                &["import", "space", "--store", "memory"],
+                &["import", "space", "--store", "sqlite", "--store", "sqlite"],
+                &[
+                    "import",
+                    "space",
+                    "--store",
+                    "sqlite",
+                    "--dangerous-replace",
+                    "--dangerous-replace",
+                ],
+                &["import", "space", "--store", "sqlite", "--port", "1"],
+            ] {
+                assert_eq!(parsed(args), None, "{args:?}");
+            }
+        }
+    }
+
+    mod given_export {
+        use super::*;
+
+        #[test]
+        fn reads_a_directory_and_either_store() {
+            assert_eq!(
+                parsed(&["export", "--store", "postgres", "out"]),
+                Some(Command::Export(ExportCommand {
+                    directory: PathBuf::from("out"),
+                    store: Store::Postgres,
+                })),
+            );
+        }
+
+        #[test]
+        fn refuses_dangerous_replace_no_store_or_no_directory() {
+            for args in [
+                &["export", "out", "--store", "sqlite", "--dangerous-replace"][..],
+                &["export", "out"],
+                &["export", "--store", "sqlite"],
+                &["export", "-x", "--store", "sqlite"],
             ] {
                 assert_eq!(parsed(args), None, "{args:?}");
             }

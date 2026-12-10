@@ -207,7 +207,7 @@ const filesUnder = async (root: string): Promise<Record<string, Buffer>> => {
 };
 
 describe('tracked fixture export', () => {
-  it('exports the files it imports from its own export, byte for byte', async () => {
+  it('exports the tracked fixture byte for byte, and its own export again', async () => {
     const root = await mkdtemp(join(tmpdir(), 'infinity-cube-fixture-export-'));
     temporaryDirectories.push(root);
     const exportOf = async (directory: string, destination: string) => {
@@ -223,5 +223,7 @@ describe('tracked fixture export', () => {
     expect(Object.keys(first).filter((path) => path.endsWith('.json')).length).toBeGreaterThan(0);
     expect(Object.keys(first).filter((path) => path.endsWith('.md')).length).toBeGreaterThan(0);
     expect(second).toEqual(first);
+    // The tracked fixture is itself in Export's canonical form.
+    expect(first).toEqual(await filesUnder(trackedFixture));
   });
 });
