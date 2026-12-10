@@ -2,15 +2,20 @@
 # tobyhede/workflows, pinned below by commit. It replaces this repository's own
 # call to the code-review routine.
 #
-# Two kinds of request reach it, and the shared workflow decides each one: a
-# non-draft pull request opened, reopened or marked ready for review, if its
-# author is the repository's owner; and the owner's comment whose first line
-# starts `> orb ponder` (drafts too; the rest of the comment goes to the review
-# as instructions, and the comment gets a 👀 once the request is sent). Nothing
-# is looked up: the event names both the owner and the requester. Drafts (for
-# the first kind), bots and forks are skipped. A failed request shows as an
-# error in the run and never turns the check red. The job is kept out of
-# `ci.yml` so the `ci` gate does not depend on it.
+# The `with:` block below sets who may ask and for which events. `authorization:
+# owner` lets only the repository's owner ask: the event names both the owner
+# and the requester, so nothing is looked up. `trigger-events` lists the three
+# kinds of request accepted: a pull request opened or reopened (drafts too,
+# with `review-drafts: true`), and a draft marked ready for review, if its
+# author is the owner; and the owner's comment whose first line starts
+# `> orb ponder` (drafts too; the rest of the comment goes to the review as
+# instructions, and the comment gets a 👀 once the request is sent). Bots are
+# skipped. Pull requests from forks are skipped when they are opened, reopened
+# or marked ready; the comment command works on them too.
+# There is no review agent account, so the Reviewers box never requests a
+# review. A failed request shows as an error in the run and never turns the
+# check red. The job is kept out of `ci.yml` so the `ci` gate does not depend
+# on it.
 #
 # Comments run this file from the default branch, so the comment command works
 # only once this file is merged there.
@@ -33,21 +38,39 @@ permissions: {}
 
 jobs:
   review:
-    # Saves runners for comments that cannot be a command: only comments on pull
-    # requests that start with `>` and contain `orb` go on. The shared workflow's
-    # owner check is the gate and still checks every rule.
+    # Saves runners for comments that cannot be a command: only people's comments
+    # on pull requests that start with `>` and contain `orb` go on. If
+    # `comment-command` below changes, change this filter to match. The shared
+    # workflow's owner check is the gate and still checks every rule.
     if: >-
       github.event_name != 'issue_comment' || (
       github.event.issue.pull_request
+      && github.event.comment.user.type != 'Bot'
       && startsWith(github.event.comment.body, '>')
       && contains(github.event.comment.body, 'orb')
       )
-    # The shared workflow's jobs hold no more than this; only its reaction job
-    # uses it, to add 👀 to a comment command.
+    # The shared workflow's jobs hold no more than this, and GitHub refuses to
+    # start it if a job asks for more. Its reaction job uses issues: write and
+    # pull-requests: write, to add 👀 to a comment command. Its settle job, which
+    # runs only for Push reviews, uses contents: read, issues: read and
+    # pull-requests: read; the write grants below cover those two reads.
     permissions:
+      contents: read
       issues: write
-    uses: tobyhede/workflows/.github/workflows/claude-review.yml@36d5e4d8f64eedd4a5321eba6355b9b28777fe8e # main, PR 1 merged
+      pull-requests: write
+    uses: tobyhede/workflows/.github/workflows/claude-review.yml@e5a52e5fcd71cec479d317d7a41468bd21c041a2 # personal-v4
     with:
       routine-trigger-id: ${{ vars.CLAUDE_ROUTINE_TRIGGER_ID }}
+      authorization: owner
+      comment-command: '> orb ponder'
+      review-agent: ''
+      # The trigger events accepted, from `opened`, `marked-ready`,
+      # `comment-command`, `requested-reviewer` and `push`. For Push reviews, add
+      # `push` here and `synchronize` to `on.pull_request.types` above. A name
+      # that is not a trigger event skips every event, with an error in the run.
+      trigger-events: opened, marked-ready, comment-command
+      # Opened reviews drafts too. A draft reviewed when it is opened is reviewed
+      # again when it is marked ready.
+      review-drafts: true
     secrets:
       CLAUDE_ROUTINE_TOKEN: ${{ secrets.CLAUDE_ROUTINE_TOKEN }}
