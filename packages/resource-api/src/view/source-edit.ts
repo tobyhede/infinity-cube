@@ -23,7 +23,7 @@ export interface SourceEditState {
 }
 
 /** What the surface offers an edit, as its view was last handed it. */
-export interface SourceEditPorts<C, M> {
+export interface SourceEditOffer<C, M> {
   readonly content: C;
   readonly map: M;
   readonly commitContent?: ((next: C) => Promise<Answer>) | undefined;
@@ -35,7 +35,7 @@ export interface SourceEditPorts<C, M> {
 }
 
 /** The plugin's part in a Save. */
-export interface SourceEditWords {
+export interface SourceEditSaving {
   /** The media type a Save stores the draft as. */
   readonly mediaType: string;
   /** What is said where a Save failed rather than being refused. */
@@ -47,7 +47,7 @@ export interface SourceEditWords {
 /** What an edit reaches beyond its own state. */
 export interface SourceEditSurface<C, M> {
   /** The surface's offer as the edit is created. */
-  readonly offered: SourceEditPorts<C, M>;
+  readonly offered: SourceEditOffer<C, M>;
   /** Know the text stored at `url`, so it is not read again. */
   readonly remember: (url: AssetRef, text: string) => void;
   /** Say a refusal, or clear what was said. */
@@ -56,7 +56,7 @@ export interface SourceEditSurface<C, M> {
 
 export interface SourceEdit<C, M> {
   /** Hand the edit the surface's offer now, which each operation reads as it runs. */
-  readonly offer: (ports: SourceEditPorts<C, M>) => void;
+  readonly offer: (offered: SourceEditOffer<C, M>) => void;
   /** The running edit, or `null`; the same value until it changes. */
   readonly state: () => SourceEditState | null;
   readonly subscribe: (listener: () => void) => () => void;
@@ -84,7 +84,7 @@ interface Running {
   readonly claim: Claim | undefined;
 }
 
-const drawn = (running: Running | null): SourceEditState | null =>
+const stateOf = (running: Running | null): SourceEditState | null =>
   running === null
     ? null
     : {
@@ -98,11 +98,10 @@ export function createSourceEdit<
   C extends { readonly url: AssetRef },
   M extends { readonly open: boolean },
 >(
-  { mediaType, unsaved, opensOnSave }: SourceEditWords,
+  { mediaType, unsaved, opensOnSave }: SourceEditSaving,
   { offered, remember, say }: SourceEditSurface<C, M>,
 ): SourceEdit<C, M> {
-  let now = offered;
-  const ports = (): SourceEditPorts<C, M> => now;
+  let offer = offered;
   let running: Running | null = null;
   let state: SourceEditState | null = null;
   const listeners = new Set<() => void>();
@@ -112,13 +111,13 @@ export function createSourceEdit<
     if (next === running) return;
     const left = running?.claim;
     running = next;
-    state = drawn(next);
+    state = stateOf(next);
     if (left !== undefined && left !== next?.claim) left.release();
     for (const listener of [...listeners]) listener();
   };
 
   const begin = (source: string): void => {
-    const { commitContent, store, claim, sized } = ports();
+    const { commitContent, store, claim, sized } = offer;
     if (commitContent === undefined || store === undefined || claim === undefined) return;
     if (running !== null) return;
     // Without an Edit size, the Claim waits for the editor to measure its suggestion.
@@ -137,7 +136,7 @@ export function createSourceEdit<
 
   const claimSized = (suggestedSize: Size): void => {
     if (running === null) return;
-    const held = ports().claim?.({ editor: { suggestedSize } });
+    const held = offer.claim?.({ editor: { suggestedSize } });
     if (held === undefined) {
       say(BUSY_REFUSAL);
       set(null);
@@ -152,17 +151,17 @@ export function createSourceEdit<
 
   const save = (): void => {
     if (running?.claim === undefined || running.saving) return;
-    const { commitContent, store, commitMap } = ports();
+    const { commitContent, store, commitMap } = offer;
     if (commitContent === undefined || store === undefined) return;
     const saved = running.draft;
     const next = lineFeedText(saved);
     // A Save also commits Open where the plugin asks for it and the
     // Resource is Closed on a surface that offers the commit (ADR 0191).
-    const opens = opensOnSave && commitMap !== undefined && !ports().map.open;
+    const opens = opensOnSave && commitMap !== undefined && !offer.map.open;
     // Commit Open after a Save, answering its refusal, or none. A commit that
     // fails outright leaves the Resource as it was, as Open from the rail does.
     const commitOpen = (): Promise<string | null> =>
-      commitMap?.({ ...ports().map, open: true }).then(refusalOf, () => null) ??
+      commitMap?.({ ...offer.map, open: true }).then(refusalOf, () => null) ??
       Promise.resolve(null);
     // The editor stays live while a Save runs: text typed meanwhile is a new
     // draft, which a Save that lands leaves up rather than discarding.
@@ -183,7 +182,7 @@ export function createSourceEdit<
       .then((answer) => {
         if (!isStoredAsset(answer)) return answer;
         remember(answer, next);
-        return commitContent({ ...ports().content, url: answer });
+        return commitContent({ ...offer.content, url: answer });
       })
       .then(
         async (answer) => {
@@ -209,7 +208,7 @@ export function createSourceEdit<
 
   return {
     offer: (next) => {
-      now = next;
+      offer = next;
     },
     state: () => state,
     subscribe: (listener) => {

@@ -308,7 +308,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
   // The outlet draws a source editor in place, in the rect where the plugin's
-  // view draws it, and keeps this surface's running edits for the host to read.
+  // view draws it.
   const editor = useMemo(() => createEditorStore(HostSourceEditor), []);
   useEffect(() => {
     lifetime.begin();

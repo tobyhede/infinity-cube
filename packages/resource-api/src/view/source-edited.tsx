@@ -1,7 +1,7 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { floorSuggestedEditSize } from './source-editor-size';
 import { useResourceHost } from './host';
-import { createSourceEdit, type SourceEditPorts } from './source-edit';
+import { createSourceEdit, type SourceEditOffer } from './source-edit';
 import {
   READING,
   sourceTextShouldRead,
@@ -455,7 +455,7 @@ function sourceEditedView<
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
     const hasEditSize = surface.editSize !== undefined;
-    const offered: SourceEditPorts<C, M> = {
+    const offered: SourceEditOffer<C, M> = {
       content: currentContent,
       map: mapValue,
       commitContent: contentCommit,
@@ -517,7 +517,8 @@ function sourceEditedView<
       edit.claimSized(floorSuggestedEditSize(measured, minimumSuggestedEditSize));
     };
 
-    // The host reads which edits run, and which holds the Claim, from its outlet.
+    // Registered for as long as the edit runs, saying whether it holds the Claim: the test
+    // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
     const { editor } = useResourceHost('SourceEditedView');
     const [registration] = useState(() => Symbol('source edit'));
     const runs = editing !== null;

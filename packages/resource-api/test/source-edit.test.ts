@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Answer, AssetRef } from '../src/domain';
 import type { Claim, ClaimOptions } from '../src/view';
-import { createSourceEdit, type SourceEditPorts } from '../src/view/source-edit';
+import { createSourceEdit, type SourceEditOffer } from '../src/view/source-edit';
 
 const TEXT_REF: AssetRef = '/assets/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const SAVED_REF: AssetRef = '/assets/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA';
@@ -36,7 +36,7 @@ const settled = async (): Promise<void> => {
 
 /** A running edit over a surface that records what it was asked, every capability offered. */
 function surface(
-  over: Partial<SourceEditPorts<Content, MapContent>> = {},
+  over: Partial<SourceEditOffer<Content, MapContent>> = {},
   words: { readonly opensOnSave?: boolean } = {},
 ) {
   const taken: (ClaimOptions | undefined)[] = [];
@@ -51,7 +51,7 @@ function surface(
       released += 1;
     },
   };
-  let ports: SourceEditPorts<Content, MapContent> = {
+  let ports: SourceEditOffer<Content, MapContent> = {
     content: { url: TEXT_REF, note: 'kept' },
     map: { open: true, tint: 'warm' },
     commitContent: (next) => {
@@ -95,7 +95,7 @@ function surface(
     remembered,
     released: () => released,
     changes: () => changes,
-    hand: (next: Partial<SourceEditPorts<Content, MapContent>>) => {
+    hand: (next: Partial<SourceEditOffer<Content, MapContent>>) => {
       ports = { ...ports, ...next };
       edit.offer(ports);
     },
