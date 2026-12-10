@@ -53,6 +53,22 @@ export const endsOnClose = (edit: DrawnSourceEdit | undefined): edit is DrawnSou
   edit !== undefined && edit.editor.saving !== true && edit.editor.onCancel !== undefined;
 
 /**
+ * End `edit` as `drawn` holds it now, not as it was when a question about it
+ * opened: where closing ends it, call `ending` and then its Cancel; where a
+ * Save started meanwhile, or it has gone, do nothing.
+ */
+export const endDrawn = (
+  drawn: readonly DrawnSourceEdit[],
+  edit: DrawnSourceEdit,
+  ending: () => void,
+): void => {
+  const now = drawn.find(({ id }) => id === edit.id);
+  if (!endsOnClose(now)) return;
+  ending();
+  now.editor.onCancel?.();
+};
+
+/**
  * Close an edit from its tab: nothing while its Save runs, end it at once
  * where its draft is unchanged, and `ask` first where it has changed (ADR 0193).
  */

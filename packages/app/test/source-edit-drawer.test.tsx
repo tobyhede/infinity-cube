@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { createSourceEditorDrawerStore } from '@project/ui';
+import { createSourceEditorDrawerStore, type DrawnSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
 import { SourceEditDrawer } from '../src/components/SourceEditDrawer';
+import { endDrawn } from '../src/source-edit-drawer';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -104,5 +105,33 @@ describe('the application’s Editor Drawer', () => {
 
     expect(returnFocus).not.toHaveBeenCalled();
     expect(elsewhere).toHaveFocus();
+  });
+});
+
+describe('ending an edit as it is drawn now', () => {
+  const edit = (id: string, props: SourceEditorProps = editor()): DrawnSourceEdit => ({
+    id,
+    name: 'Notes',
+    returnFocus: () => undefined,
+    editor: props,
+  });
+  const withoutCancel = ({ onCancel: _onCancel, ...rest }: SourceEditorProps): SourceEditorProps =>
+    rest;
+
+  it.each([
+    { case: 'is drawn with a Cancel', saving: false, offersCancel: true, drawnId: 'a', calls: 1 },
+    { case: 'has a Save running', saving: true, offersCancel: true, drawnId: 'a', calls: 0 },
+    { case: 'offers no Cancel', saving: false, offersCancel: false, drawnId: 'a', calls: 0 },
+    { case: 'is no longer drawn', saving: false, offersCancel: true, drawnId: 'b', calls: 0 },
+  ])('cancels it only where it $case', ({ saving, offersCancel, drawnId, calls }) => {
+    const onCancel = vi.fn();
+    const ending = vi.fn();
+    const props = editor({ saving, onCancel });
+    const current = edit(drawnId, offersCancel ? props : withoutCancel(props));
+
+    endDrawn([current], edit('a'), ending);
+
+    expect(ending).toHaveBeenCalledTimes(calls);
+    expect(onCancel).toHaveBeenCalledTimes(calls);
   });
 });

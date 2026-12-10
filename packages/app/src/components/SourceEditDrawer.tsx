@@ -32,7 +32,7 @@ import {
   CLOSE_EDIT,
   closeEdit,
   discardAsked,
-  endsOnClose,
+  endDrawn,
   focusReturns,
   paintedIn,
   regionName,
@@ -86,12 +86,10 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
   // Ends the edit as it is drawn now, not as it was when a question about it
   // opened, so a Save that started meanwhile leaves it running and marks
   // nothing as ended from here.
-  const end = (edit: DrawnSourceEdit): void => {
-    const now = store.edits().find(({ id }) => id === edit.id);
-    if (!endsOnClose(now)) return;
-    endedFromTab.current = true;
-    now.editor.onCancel?.();
-  };
+  const end = (edit: DrawnSourceEdit): void =>
+    endDrawn(store.edits(), edit, () => {
+      endedFromTab.current = true;
+    });
   const close = (edit: DrawnSourceEdit): void => closeEdit(edit, setAsking, end);
   const save = saveCommand(selected, named);
   return (
