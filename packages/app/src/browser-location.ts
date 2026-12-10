@@ -310,6 +310,12 @@ export function createBrowserLocation(
     app.adapter.getState().selectMap();
   };
 
+  /** Whether a move is held now, given whether it would leave the Map. */
+  const holds = (leavesMap: boolean): boolean => {
+    const hold = navigationHold();
+    return hold === 'all' || (hold === 'leaving-map' && leavesMap);
+  };
+
   /**
    * A move the reader made: it clears the addressed Resource and answers the report.
    *
@@ -321,8 +327,7 @@ export function createBrowserLocation(
    * the published projection.
    */
   const deliberateMove = (move: () => void, leavesMap: boolean): void => {
-    const hold = navigationHold();
-    if (hold === 'all' || (hold === 'leaving-map' && leavesMap)) return;
+    if (holds(leavesMap)) return;
     addressedResourceId = null;
     destinationNotFound = false;
     move();
@@ -406,10 +411,7 @@ export function createBrowserLocation(
   let restorationRequest = 0;
   const restore = (): PopStateAnswer => {
     // Whether the traversal is held as navigation stands now.
-    const held = (): boolean => {
-      const hold = navigationHold();
-      return hold === 'all' || (hold === 'leaving-map' && !staysOnMap());
-    };
+    const held = (): boolean => holds(!staysOnMap());
     if (held()) return false;
     if (navigationHold() === 'leaving-map') {
       // The followed Space already shows this Map, so there is nothing to

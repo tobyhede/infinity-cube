@@ -110,11 +110,14 @@ export interface AuthoringInProgress {
    *
    * Its draft lives with the drawing that began it, so leaving the Map would
    * unmount the drawing and drop the draft. It is read off the application's
-   * one Claim chain (`plugin-gate.ts`, `editingSource`), as `replacingImage`
-   * is, and not from the canvas's report: the open set and the browser
-   * location hold the same moves on the same answer (`open-spaces.ts`,
-   * `navigationHold`). `editingResourceBody` is a different fact, true for
-   * any plugin's Claim on this canvas, an image replacement's included.
+   * one Claim chain, as `replacingImage` is, and not from the canvas's report
+   * (`packages/app/test/plugin-host.test.ts`, `says a source edit runs while
+   * any Claim taken to edit is held, and at no other Claim`): the open set and
+   * the browser location hold the same moves on the same answer
+   * (`packages/app/test/open-spaces.test.tsx`, `holds Entering, switching and
+   * Exit during a source edit`). `editingResourceBody` is a different fact,
+   * true for any plugin's Claim on this canvas, an image replacement's
+   * included.
    */
   readonly editingSource: boolean;
 }
@@ -178,7 +181,9 @@ export interface AuthoringAvailability {
   /**
    * A Resource may be read in Full View, from the Space key and from its
    * actions menu alike. Withdrawn by a source edit, so the Stage never sits
-   * over the editor (ADR 0192). The canvas also asks `selectNodes`.
+   * over the editor (ADR 0192). The canvas also asks `selectNodes`
+   * (`packages/app/test/canvas-commands.test.tsx`, `offers no Full View where
+   * the canvas cannot be selected on or draws none`).
    */
   readonly fullView: boolean;
   /**

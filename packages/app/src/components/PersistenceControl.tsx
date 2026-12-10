@@ -34,7 +34,7 @@ import type { StoredSpaceRefusal } from '../space-authoring';
 
 export interface PersistenceControlProps {
   /** Whether going to the blocking Space may run (`AuthoringAvailability.leaveMap`). */
-  readonly navigate: boolean;
+  readonly leaveMap: boolean;
   /**
    * Whether a conflict's Reload may run (`AuthoringAvailability.replaceSession`):
    * it replaces the session with the stored Space. Keep local and retry
@@ -86,7 +86,7 @@ const rejectionDescription = ({ failure }: Rejection): string =>
  * never shows.
  */
 export function PersistenceControl({
-  navigate,
+  leaveMap,
   replaceSession,
   active = true,
   persistence,
@@ -113,7 +113,7 @@ export function PersistenceControl({
   if (persistence.kind === 'conflicted') {
     return (
       <ConflictControl
-        navigate={navigate}
+        leaveMap={leaveMap}
         replaceSession={replaceSession}
         conflict={persistence}
         onAcceptRemote={onAcceptRemote}
@@ -153,7 +153,7 @@ export interface PersistenceNoticeProps {
    * Retry is not a navigation: it commits the working Space again and replaces
    * nothing, so it stays available whatever this answers.
    */
-  readonly navigate: boolean;
+  readonly leaveMap: boolean;
 }
 
 /**
@@ -178,7 +178,7 @@ export function PersistenceNotice({
   persistence,
   onRetry,
   onOpenSpace = null,
-  navigate,
+  leaveMap,
 }: PersistenceNoticeProps) {
   if (!canRetry(persistence)) return null;
 
@@ -190,7 +190,7 @@ export function PersistenceNotice({
       <OpenBlockingSpaceButton
         blocked={persistence.blocked}
         onOpenSpace={onOpenSpace}
-        disabled={!navigate}
+        disabled={!leaveMap}
       />
       <AlertAction>
         <Button
@@ -270,14 +270,14 @@ interface RefusedRecovery {
  * conflict.
  */
 function ConflictControl({
-  navigate,
+  leaveMap,
   replaceSession,
   conflict,
   onAcceptRemote,
   onKeepLocal,
   onOpenSpace,
 }: {
-  readonly navigate: boolean;
+  readonly leaveMap: boolean;
   readonly replaceSession: boolean;
   readonly conflict: Conflict;
   readonly onAcceptRemote: () => StoredSpaceRefusal | null;
@@ -315,7 +315,7 @@ function ConflictControl({
             <OpenBlockingSpaceButton
               blocked={conflict.blocked}
               onOpenSpace={onOpenSpace}
-              disabled={!navigate}
+              disabled={!leaveMap}
             />
           </Alert>
         )}

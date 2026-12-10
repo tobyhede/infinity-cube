@@ -657,8 +657,8 @@ export const InTheApplication: Story = () => <InApplication scenario="mounted" /
 InTheApplication.meta = { iframed: true };
 
 /**
- * #716: leaving the Map held while the edit runs. A source edit holds the Map,
- * Space and Open Spaces menus and leaves Graphs live.
+ * Leaving the Map held while the edit runs. A source edit holds the Map,
+ * Space and Open Spaces menus and leaves Graphs live (ADR 0192).
  */
 export const HeldMap: Story = () => <InApplication scenario="editing-source" />;
 HeldMap.meta = { iframed: true };

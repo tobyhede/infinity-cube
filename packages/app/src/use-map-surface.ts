@@ -25,8 +25,9 @@ export function useMapSurface(
   // holds every composed Space through the open set (ADR 0126, ADR 0142).
   const ownReplacement = useExclusiveRunning(app.pluginGate);
   const anyReplacement = useAnySpaceReplacingImage();
-  // The open set composes every Space behind one gate, so this answers for a
-  // source edit drawn anywhere, as the open set's own hold does (ADR 0192).
+  // A source edit's Claim behind this drawing's composition's gate holds its
+  // Map and withdraws Full View (ADR 0192; `SpaceApp.test.tsx`, "holds leaving
+  // the Map and withdraws Full View until the edit ends, and keeps Graphs live").
   const editingSource = useEditingSource(app.pluginGate);
   // The Space Authoring state an Edit mints from, rather than the surface's
   // copy, which lags until the surface observes the Space
