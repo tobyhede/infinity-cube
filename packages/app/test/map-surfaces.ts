@@ -120,6 +120,7 @@ export function canvasReading(
         editingResourceTitle: false,
         editingChromeTitle: false,
         spaceOnCanvas: true,
+        editingSource: false,
         ...facts,
         ...renderedFacts({ hasResourcesOnCanvas, editingEmbeddedMap }),
       }),

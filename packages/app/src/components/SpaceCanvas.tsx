@@ -608,8 +608,9 @@ export function SpaceCanvas({
       showFullViewCommand({
         show: fullView === undefined ? undefined : (resourceId) => fullView.show(resourceId),
         selectNodes: availability.selectNodes,
+        fullView: availability.fullView,
       }),
-    [fullView, availability.selectNodes],
+    [fullView, availability.selectNodes, availability.fullView],
   );
   /**
    * Connect to Resource, for placed Resources only. Choosing it selects the

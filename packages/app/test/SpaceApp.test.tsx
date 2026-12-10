@@ -373,6 +373,108 @@ describe('Present from here, by key and on the rail', () => {
   });
 });
 
+/**
+ * A source edit's draft lives with its drawing, so the Map that draws it is
+ * held and Full View is withdrawn until the edit ends (ADR 0192).
+ */
+describe('a source edit holds its Map', () => {
+  const SECOND_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000a');
+  /** The presentable Space with a second Graph on its Map and a second Map beside it. */
+  const twoMaps = (): SpaceSnapshot => {
+    const base = presentableMeta();
+    const [first] = base.document.maps ?? [];
+    if (first === undefined) throw new Error('the presentable Space has a Map');
+    return spaceSnapshotSchema.parse({
+      ...base,
+      document: {
+        ...base.document,
+        maps: [
+          {
+            ...first,
+            graphs: [...first.graphs, { id: SECOND_GRAPH_ID, title: 'Second', edges: [] }],
+          },
+          {
+            id: OTHER_MAP_ID,
+            title: 'Other Map',
+            kind: 'positioned',
+            positions: {},
+            graphs: [{ id: OTHER_GRAPH_ID, title: 'Other Graph', edges: [] }],
+          },
+        ],
+      },
+    });
+  };
+  const source = (): HTMLElement =>
+    screen.getByRole('textbox', { name: 'Markdown source of First Resource' });
+  const fullViewItem = async (): Promise<HTMLElement | null> => {
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Actions for Resource First Resource' }),
+    );
+    const item = within(await screen.findByRole('menu')).queryByRole('menuitem', {
+      name: 'Read in Full View',
+    });
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    return item;
+  };
+  const pressSpaceOnTheResource = async (): Promise<void> => {
+    const node = focusResource();
+    await act(async () => {
+      fireEvent.keyDown(node, { key: ' ' });
+      await Promise.resolve();
+    });
+  };
+  /** A move and the placement it resolves, settled inside the test's boundary. */
+  const moved = async (move: () => void): Promise<void> => {
+    await act(async () => {
+      move();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+  const leavingControls = (): HTMLElement[] => [
+    screen.getByTestId('selected-canvas'),
+    screen.getByTestId('space-title'),
+    screen.getByRole('button', { name: /^Spaces\./ }),
+  ];
+
+  it('holds leaving the Map and withdraws Full View until the edit ends, and keeps Graphs live', async () => {
+    const { spaces, initial } = await openPresentable([], twoMaps());
+    const { navigation } = initial.app;
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
+    await screen.findByRole('button', { name: 'Close Resource First Resource' });
+    expect(await fullViewItem()).not.toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource First Resource' }));
+    await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
+    source().focus();
+    fireEvent.paste(source(), { clipboardData: { getData: () => 'A draft' } });
+    expect(source()).toHaveTextContent('A draft');
+
+    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([true, true, true]));
+    expect(unavailable(screen.getByTestId('active-graph'))).toBe(false);
+
+    await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
+    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
+    expect(await fullViewItem()).toBeNull();
+    await pressSpaceOnTheResource();
+    expect(screen.queryByRole('region', { name: 'Full View' })).toBeNull();
+
+    await moved(() => spaces.browserLocation.activateGraph(SECOND_GRAPH_ID));
+    expect(navigation.getState().activeGraphId).toBe(SECOND_GRAPH_ID);
+    expect(source()).toHaveTextContent('A draft');
+
+    fireEvent.keyDown(source(), { key: 'Escape' });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('textbox', { name: 'Markdown source of First Resource' }),
+      ).toBeNull(),
+    );
+    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([false, false, false]));
+    expect(await fullViewItem()).not.toBeNull();
+    await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
+    expect(navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
+  });
+});
+
 describe('Space app conflict recovery', () => {
   it('replaces the visible runtime and editor placement when remote state is accepted', async () => {
     const local = snapshot('Local space', 'Local resource', 10, 20);
@@ -894,7 +996,7 @@ describe('Space app failure reporting', () => {
     expect(() =>
       mountSpaceApp(
         { id: runtime(valid).id, session, app, spaceResources },
-        createBrowserLocation(recordingHistory(), { isNavigationHeld: () => false }),
+        createBrowserLocation(recordingHistory(), { navigationHold: () => 'none' }),
         (view) => {
           render(view);
         },

@@ -276,7 +276,7 @@ function OpenerAndOpenSpaces({
 }: {
   readonly space: DockSpace;
   readonly side?: MenuSide;
-  /** Whether a navigation command may run (`DockChrome.navigate`). */
+  /** Whether the Map may be left (`DockChrome.leaveMap`). */
   readonly navigate: boolean;
 }) {
   const { id: triggerId, open, onOpenChange } = useDockDisclosure();
@@ -546,7 +546,7 @@ export function SpacesControl({
   readonly side?: MenuSide;
   readonly vertical?: boolean;
   /**
-   * Whether a navigation command may run (`DockChrome.navigate`). While it may
+   * Whether the Map may be left (`DockChrome.leaveMap`). While it may
    * not, the opener's crumb, Open Spaces and the Space name are each a
    * `ToolbarButton` given `disabled`, so each is drawn unavailable as
    * {@link IdentitySurface}'s `menuDisabled` describes.

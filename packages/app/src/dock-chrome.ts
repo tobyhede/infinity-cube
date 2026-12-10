@@ -320,6 +320,7 @@ export function useDockChrome(
     // replacement discards is a name control's own.
     replacementEpoch,
     navigate: availability.navigate,
+    leaveMap: availability.leaveMap,
     replaceSession: availability.replaceSession,
     space: {
       title: space.title,

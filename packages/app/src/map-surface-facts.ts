@@ -20,10 +20,12 @@ export function mapSurfaceFacts(
   rendering: Pick<CanvasRendering, 'hasResourcesOnCanvas' | 'editingEmbeddedMap'>,
   ownReplacement: boolean,
   anyReplacement: boolean,
+  editingSource: boolean,
 ): AuthoringFacts {
   return {
     ...facts,
     ...renderedFacts(rendering),
     replacingImage: ownReplacement || anyReplacement,
+    editingSource,
   };
 }

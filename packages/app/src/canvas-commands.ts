@@ -286,20 +286,23 @@ export interface OwnResourceTarget {
 
 /**
  * Read in Full View (Space): read a Resource of the canvas's own Map in Full
- * View. Absent on a canvas that draws no Full View, and wherever the canvas
- * cannot be selected on (while presenting).
+ * View. Absent on a canvas that draws no Full View, wherever the canvas
+ * cannot be selected on (while presenting), and while Full View is withdrawn
+ * (a source edit, ADR 0192): the Space key and the actions menu alike.
  */
 export function showFullViewCommand(input: {
   readonly show: ((resourceId: ResourceId) => void) | undefined;
   /** `AuthoringAvailability.selectNodes` for the canvas's own Map. */
   readonly selectNodes: boolean;
+  /** `AuthoringAvailability.fullView` for the canvas's own Map. */
+  readonly fullView: boolean;
 }): CanvasCommand<OwnResourceTarget> {
-  const { show, selectNodes } = input;
+  const { show, selectNodes, fullView } = input;
   return {
     id: 'canvas.showFullView',
     aim: 'focused-resource',
     serves: 'own-map',
-    availability: () => (show !== undefined && selectNodes ? AVAILABLE : ABSENT),
+    availability: () => (show !== undefined && selectNodes && fullView ? AVAILABLE : ABSENT),
     run: ({ resourceId }) => show?.(resourceId),
   };
 }

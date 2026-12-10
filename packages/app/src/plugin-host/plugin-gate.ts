@@ -56,6 +56,12 @@ export interface PluginGate {
    * value while they are unchanged.
    */
   readonly editors: () => ReadonlyMap<DrawingKey, EditorSizing>;
+  /**
+   * Whether a source edit's Claim is held anywhere: some drawing took its
+   * Claim to edit (ADR 0192). While it is, leaving the Map that draws the edit
+   * is held and Full View is withdrawn, so its draft is not dropped.
+   */
+  readonly editingSource: () => boolean;
   /** The drawing is gone: its Claim and every Claim inside it are released. */
   readonly unmount: (drawing: DrawingKey) => void;
   /**
@@ -89,6 +95,27 @@ export function editorsOn(
       drawn.set(drawing.resource, edit);
   }
   return drawn;
+}
+
+/**
+ * Whether a drawing of this Resource embeds a drawing that took its Claim to
+ * edit: an Open Space Resource whose Map draws a source edit. Its Map content
+ * is then not offered, because Closing it would unmount the edit's drawing and
+ * drop the draft (ADR 0193).
+ */
+export function embedsEditor(
+  chain: ClaimChain,
+  editors: ReadonlyMap<DrawingKey, EditorSizing>,
+  resource: string,
+): boolean {
+  return chain.holders.some((embedding) => {
+    const drawing = embedding.at(-1);
+    return (
+      drawing !== undefined &&
+      editors.has(drawing.key) &&
+      embedding.slice(0, -1).some((outer) => outer.resource === resource)
+    );
+  });
 }
 
 export function createPluginGate(): PluginGate {
@@ -174,6 +201,7 @@ export function createPluginGate(): PluginGate {
     },
     claim,
     editors: () => editing,
+    editingSource: () => editing.size > 0,
     unmount: (drawing) => install(unmountIn(chain, drawing)),
     lent: () => lentDrawings,
     lend: (drawing) => {

@@ -558,10 +558,10 @@ describe('a Resource’s commands on the canvas rail', () => {
   });
 
   /**
-   * A body edit holds Shift+Enter and Space, not the commands they run: the
-   * rail still offers Open and Expand and Read in Full View while one is open.
+   * A source edit withdraws Full View, so the Stage never covers the edit
+   * (ADR 0192): the rail offers Read in Full View until one is open.
    */
-  it('keeps Read in Full View while the Resource’s body is edited, offering no Open and Expand for a Markdown Resource', async () => {
+  it('withdraws Read in Full View while the Resource’s source is edited, offering no Open and Expand for a Markdown Resource', async () => {
     const session = mount(undefined, undefined, openedA());
 
     await selectResource('A');
@@ -575,7 +575,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     await screen.findByRole('textbox', { name: /of A$/ });
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
 
-    expect(await screen.findByRole('menuitem', { name: 'Read in Full View' })).toBeVisible();
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(within(menu).queryByRole('menuitem', { name: 'Read in Full View' })).toBeNull();
     await settled(session);
   });
 

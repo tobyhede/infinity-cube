@@ -24,7 +24,10 @@ import {
   createResource,
   createResourceControl,
   dock,
+  dockNavigation,
   dragBy,
+  expectAvailable,
+  expectWithheld,
   expectMenuGroups,
   expectResourceFillsNode,
   mapChoices,
@@ -318,6 +321,53 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await page.reload();
   const reopened = nodeByTitle(page, 'A').first();
   await expect(reopened).toContainText('Authored from the graph');
+});
+
+/**
+ * A draft lives with the drawing that began it, so a Map change would drop it
+ * with the Resource it unmounts. While the edit runs the Map is held, by the
+ * Dock and by Back alike, and the Graph stays live (ADR 0192).
+ */
+test('a source edit holds its Map, so an attempted Map change keeps the draft', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // Two entries, so Back from the second would move to another Map.
+  await selectCanvas(page, 'Collection 2');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await settled(page);
+  await openResource(resource, 'A');
+  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+  await source.fill('A draft the Map change must not drop');
+  const heldUrl = page.url();
+
+  const [openSpaces, spaceButton, mapButton, graphButton] = dockNavigation(page);
+  if (
+    openSpaces === undefined ||
+    spaceButton === undefined ||
+    mapButton === undefined ||
+    graphButton === undefined
+  ) {
+    throw new Error('the Dock draws its four navigation buttons');
+  }
+  await expectWithheld([openSpaces, spaceButton, mapButton]);
+  await expectAvailable([graphButton]);
+
+  await page.evaluate(() => {
+    window.history.back();
+  });
+  await expect.poll(() => page.url()).toBe(heldUrl);
+  await settled(page);
+  expect(page.url()).toBe(heldUrl);
+  await expect(selectedCanvas(page)).toHaveText('Collection 1');
+  await expect(source).toContainText('A draft the Map change must not drop');
+
+  await source.press('Escape');
+  await expect(source).toHaveCount(0);
+  await expectAvailable([openSpaces, spaceButton, mapButton]);
+  await selectCanvas(page, 'Collection 2');
 });
 
 test(

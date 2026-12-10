@@ -26,6 +26,7 @@ export type DockScenario =
   | 'presenting'
   | 'mounted'
   | 'replacing'
+  | 'editing-source'
   | 'save-failed'
   | 'save-rejected'
   | 'save-refused'
@@ -240,6 +241,14 @@ export async function openDockStory(scenario: DockScenario) {
       () => ({}),
     );
     void held?.exclusively(() => new Promise<never>(() => undefined));
+  }
+  // A source edit's Claim on a Resource of the Rendering Space, taken to edit
+  // as a Markdown Resource's is, held for as long as the story is mounted
+  // (ADR 0192).
+  if (scenario === 'editing-source') {
+    const edited = commandDockSnapshot.resources[0];
+    if (edited === undefined) throw new Error('The Rendering Space holds a Resource to edit.');
+    spaces.pluginGate.claim([{ resource: edited.id, key: Symbol('source edit') }], () => ({}), {});
   }
   if (scenario === 'save-blocked') {
     await quiesced(spaces);

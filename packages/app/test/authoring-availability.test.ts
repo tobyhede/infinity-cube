@@ -20,6 +20,7 @@ const NOTHING_IN_PROGRESS: AuthoringInProgress = {
   editingChromeTitle: false,
   spaceOnCanvas: true,
   editingEmbeddedMap: false,
+  editingSource: false,
 };
 
 const ALL_AVAILABLE: AuthoringAvailability = {
@@ -36,6 +37,8 @@ const ALL_AVAILABLE: AuthoringAvailability = {
   dragNodes: true,
   selectNodes: true,
   navigate: true,
+  leaveMap: true,
+  fullView: true,
   replaceSession: true,
   embeddedMapEdit: true,
 };
@@ -138,6 +141,11 @@ describe('authoring availability', () => {
       { editingEmbeddedMap: true },
       { ...ALL_AVAILABLE, authorOnCanvas: false },
     ],
+    [
+      'a source edit whose Claim is held',
+      { editingSource: true },
+      { ...ALL_AVAILABLE, leaveMap: false, fullView: false },
+    ],
   ])('withdraws what %s takes away', (_what, inProgress, expected) => {
     expect(authoringAvailability({ ...NOTHING_IN_PROGRESS, ...inProgress })).toStrictEqual(
       expected,
@@ -192,6 +200,22 @@ describe('authoring availability', () => {
           authoringAvailability({ ...NOTHING_IN_PROGRESS, ...inProgress }).authorInEmbeddedMap,
         ).toBe(false);
       }
+    });
+
+    it('keeps Graphs, selection and moving a Resource live during a source edit, as its canvas reports it', () => {
+      const availability = authoringAvailability({
+        ...NOTHING_IN_PROGRESS,
+        editingSource: true,
+        editingResourceBody: true,
+      });
+
+      expect(availability.navigate).toBe(true);
+      expect(availability.selectNodes).toBe(true);
+      expect(availability.dragNodes).toBe(true);
+      expect(availability.leaveMap).toBe(false);
+      expect(availability.fullView).toBe(false);
+      expect(availability.present).toBe(false);
+      expect(availability.addResource).toBe(false);
     });
 
     it('keeps a chrome title edit going once it has begun, and offers no second start', () => {

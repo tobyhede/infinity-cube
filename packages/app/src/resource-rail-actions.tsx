@@ -103,7 +103,7 @@ const commandItem = (command: BoundCommand) => {
  * A rail command that navigates, carrying its own availability.
  *
  * Entering moves the canvas to another Space, so it is drawn from the
- * navigation answer (`AuthoringAvailability.navigate`) — the same answer the
+ * answer to leaving the Map (`AuthoringAvailability.leaveMap`) — the same answer the
  * Dock's navigation draws from — rather than offered and then refused by
  * `OpenSpaces.enter` (ADR 0112).
  */
@@ -255,7 +255,7 @@ export interface ResourceRailInput {
   readonly entityActions: (entity: SpaceEntity) => readonly EntityActionGroup[];
   readonly availability: Pick<
     AuthoringAvailability,
-    'addResource' | 'authorOnCanvas' | 'deleteResource' | 'navigate'
+    'addResource' | 'authorOnCanvas' | 'deleteResource' | 'leaveMap'
   >;
   readonly editingResourceBody: boolean;
   /** Run the creation of `kind` offered on `resource`. */
@@ -315,7 +315,7 @@ export function useResourceRailActions(
     spaces,
   }: ResourceRailInput,
 ): ResourceRailActions {
-  const { addResource, authorOnCanvas, deleteResource, navigate } = availability;
+  const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
   return useCallback(
     (
       resourceId: ResourceId,
@@ -357,7 +357,7 @@ export function useResourceRailActions(
             spaces === null || shown === undefined
               ? null
               : {
-                  available: navigate,
+                  available: leaveMap,
                   run: () => {
                     void commandOutcomes.run(
                       'space-enter',
@@ -384,7 +384,7 @@ export function useResourceRailActions(
       addResource,
       authorOnCanvas,
       deleteResource,
-      navigate,
+      leaveMap,
       editingResourceBody,
       createFromResource,
       spaces,

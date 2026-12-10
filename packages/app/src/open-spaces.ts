@@ -15,6 +15,7 @@ import {
 import {
   createBrowserLocation,
   NavigationUnavailableError,
+  type NavigationHold,
   type BrowserLocation,
   type HistoryApi,
 } from './browser-location';
@@ -435,10 +436,22 @@ export function createOpenSpaces({
   const mountedEdits = createMountedEdits(report);
   const compositions = new Map<UUID, Promise<OpenSpace>>();
   const drawingHolds = new Map<UUID, number>();
+  /**
+   * How much of navigation is held: all of it by exclusive work anywhere
+   * (ADR 0126), and leaving the Map by a source edit anywhere (ADR 0192),
+   * whose draft would go with the drawing that holds it. One answer for the
+   * open set and the browser location, so neither can let through what the
+   * other holds.
+   */
+  const navigationHold = (): NavigationHold => {
+    if (observable.getState().replacingImage) return 'all';
+    return pluginGate.editingSource() ? 'leaving-map' : 'none';
+  };
+  // Every move the open set makes leaves the Map: it changes the Space on the
+  // canvas or closes one, so either hold refuses it.
   const assertNavigationAvailable = (): void => {
-    if (observable.getState().replacingImage) {
-      throw new NavigationUnavailableError();
-    }
+    const hold = navigationHold();
+    if (hold !== 'none') throw new NavigationUnavailableError(hold);
   };
   /**
    * Entries that have been the canvas, not merely composed for an embed.
@@ -455,7 +468,7 @@ export function createOpenSpaces({
     openPath: async (pathname) => {
       await openPath(pathname);
     },
-    isNavigationHeld: () => observable.getState().replacingImage,
+    navigationHold,
     carriesSource: mounted,
   });
 

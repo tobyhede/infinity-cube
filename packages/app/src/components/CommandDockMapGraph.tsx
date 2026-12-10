@@ -63,7 +63,7 @@ export function MapControls({
   readonly canvas: DockCanvas;
   readonly side?: MenuSide;
   /**
-   * Whether a navigation command may run (`DockChrome.navigate`). While it may
+   * Whether the Map may be left (`DockChrome.leaveMap`). While it may
    * not, this cluster's menu button is drawn unavailable, as
    * {@link IdentitySurface}'s `menuDisabled` describes.
    */

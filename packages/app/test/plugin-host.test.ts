@@ -23,7 +23,7 @@ import {
   pluginSurfaceOperations,
   type PluginHost,
 } from '../src/plugin-host/plugin-commits';
-import { createPluginGate, editorsOn } from '../src/plugin-host/plugin-gate';
+import { createPluginGate, editorsOn, embedsEditor } from '../src/plugin-host/plugin-gate';
 import type { AuthoringResult, Settle } from '../src/space-authoring';
 
 const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000a1');
@@ -405,6 +405,28 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     );
     // The canvas the Space Resource is drawn on draws the note in no rect of its own.
     expect(editorsOn(gate.getState(), gate.editors(), []).size).toBe(0);
+  });
+
+  it('says a source edit runs while any Claim taken to edit is held, and at no other Claim', () => {
+    const gate = createPluginGate();
+    expect(gate.editingSource()).toBe(false);
+    const outer = gate.claim([A], () => null);
+    expect(gate.editingSource()).toBe(false);
+    const inner = gate.claim([A, B], () => null, {});
+    expect(gate.editingSource()).toBe(true);
+    inner?.release();
+    expect(gate.editingSource()).toBe(false);
+    outer?.release();
+  });
+
+  it('names the Resources whose drawing embeds an editor, and not the editor itself', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null);
+    expect(embedsEditor(gate.getState(), gate.editors(), 'a')).toBe(false);
+    gate.claim([A, B], () => null, {});
+    expect(embedsEditor(gate.getState(), gate.editors(), 'a')).toBe(true);
+    expect(embedsEditor(gate.getState(), gate.editors(), 'b')).toBe(false);
+    expect(embedsEditor(gate.getState(), gate.editors(), 'c')).toBe(false);
   });
 });
 
@@ -847,6 +869,42 @@ describe('a plugin surface’s commits on the canvas', () => {
     const bare = pluginSurfaceOperations('ur', RESOURCE, { ...FACTS, editable: false }, host);
     bare.onFailure?.(thrown);
     expect(report).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers a Space Resource no Close while a source edit runs in the Map it draws', async () => {
+    const SPACE_RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000b1');
+    const complete = vi.fn((): AuthoringResult => ({ kind: 'completed' }));
+    const host = hostWith(complete);
+    const space = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
+    // Kept by the Space plugin from before the edit began.
+    const keptClose = space.commitMap;
+    const spaceDrawing = { resource: SPACE_RESOURCE, key: Symbol('space drawing') };
+    space.claim?.(spaceDrawing.key);
+    const inside: PluginHost = {
+      ...host,
+      get claims() {
+        return host.gate.getState();
+      },
+      embeddedIn: [spaceDrawing],
+    };
+    const edit = pluginSurfaceOperations('markdown', RESOURCE, FACTS, inside).claim?.(
+      Symbol('note drawing'),
+      { editor: {} },
+    );
+    expect(edit).toBeDefined();
+
+    const during = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
+    expect(during.commitMap).toBeUndefined();
+    // Its view choice stays, so the Graph it shows can still change.
+    expect(during.commitContent).toBeTypeOf('function');
+    expect(reasonOf(await keptClose?.({ open: false }))).toMatch(/\S/u);
+    expect(complete).not.toHaveBeenCalled();
+
+    edit?.release();
+    expect(pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host).commitMap).toBeTypeOf(
+      'function',
+    );
+    expect(await keptClose?.({ open: false })).toBe('completed');
   });
 
   it('grants one Claim across two drawings of one Resource, which unmounting the other keeps', () => {

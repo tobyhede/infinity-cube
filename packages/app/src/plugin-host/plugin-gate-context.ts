@@ -13,6 +13,14 @@ export function usePluginGate(): PluginGate {
 }
 
 /**
+ * Whether a source edit's Claim is held behind this gate: the hold ADR 0192
+ * sets on leaving the Map and on Full View while it is.
+ */
+export function useEditingSource(gate: PluginGate): boolean {
+  return useSyncExternalStore(gate.subscribe, gate.editingSource, gate.editingSource);
+}
+
+/**
  * Whether exclusive work runs behind this gate: the hold ADR 0126 sets on
  * authoring and navigation while it does.
  */

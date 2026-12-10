@@ -528,6 +528,7 @@ describe('useAuthoringAvailability', () => {
     presenting: false,
     spaceOnCanvas: true,
     editingEmbeddedMap: false,
+    editingSource: false,
   };
   const withheld = authoringAvailability({
     ...facts,
@@ -626,7 +627,7 @@ describe('useResourceRailActions', () => {
           addResource: available,
           authorOnCanvas: available,
           deleteResource: available,
-          navigate: available,
+          leaveMap: available,
         },
         editingResourceBody: false,
         createFromResource: () => 'done',
@@ -757,6 +758,7 @@ describe('useDockChrome', () => {
       editingChromeTitle: false,
       spaceOnCanvas: true,
       editingEmbeddedMap: false,
+      editingSource: false,
     });
     const containingSpaceId = () => SPACE_ID;
     const reportBreak = () => undefined;

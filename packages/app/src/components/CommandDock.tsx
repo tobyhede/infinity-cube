@@ -581,7 +581,7 @@ function PersistenceReport({
 }: {
   readonly persistence: DockPersistence;
   readonly edge: DockEdge;
-  /** Whether the way to a blocking Space may run — {@link DockChrome.navigate}. */
+  /** Whether the way to a blocking Space may run — {@link DockChrome.leaveMap}. */
   readonly navigate: boolean;
   /** Whether a conflict's Reload may run — {@link DockChrome.replaceSession}. */
   readonly replaceSession: boolean;
@@ -672,7 +672,7 @@ export function CommandDock({
             <PersistenceReport
               persistence={chrome.persistence}
               edge={dock.edge}
-              navigate={chrome.navigate}
+              navigate={chrome.leaveMap}
               replaceSession={chrome.replaceSession}
             />
           }
@@ -696,10 +696,10 @@ export function CommandDock({
             space={chrome.space}
             side={side}
             vertical={vertical}
-            navigate={chrome.navigate}
+            navigate={chrome.leaveMap}
           />
           <Divider orientation={divider} />
-          <MapControls canvas={chrome.canvas} side={side} navigate={chrome.navigate} />
+          <MapControls canvas={chrome.canvas} side={side} navigate={chrome.leaveMap} />
           <Divider orientation={divider} />
           <GraphControls
             graph={chrome.graph}

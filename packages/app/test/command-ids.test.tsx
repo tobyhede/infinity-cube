@@ -23,7 +23,7 @@ const commands = [
   REMOVE_SELECTION,
   ADD_RESOURCE,
   RENAME_RESOURCE,
-  showFullViewCommand({ show: undefined, selectNodes: false }),
+  showFullViewCommand({ show: undefined, selectNodes: false, fullView: false }),
   ...presentingCommands({
     advance: nothing,
     retreat: nothing,

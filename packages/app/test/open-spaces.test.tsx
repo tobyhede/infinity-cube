@@ -238,6 +238,34 @@ it('refuses opening an address and entering a Space during replacement', async (
   expect(openSpaces.getState().activeSpaceId).toBe(META_ID);
 });
 
+it('holds Entering, switching and Exit during a source edit', async () => {
+  const { openSpaces, history } = setup();
+  await openSpaces.open(META_ID);
+  const other = await openSpaces.open(OTHER_ID);
+  const otherPath = history.pathname();
+  const writes = [...history.writes];
+  // A source-edited view takes its Claim to edit (ADR 0192).
+  const edit = openSpaces.pluginGate.claim(
+    [{ resource: OTHER_IMAGE_ID, key: Symbol('source edit') }],
+    () => ({}),
+    {},
+  );
+  const metaPath = productDestinationPath({ kind: 'map', spaceId: META_ID, mapId: META_MAP_ID });
+  await expect(openSpaces.select(META_ID)).rejects.toThrow('Finish the edit in progress');
+  await expect(openSpaces.enter(META_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.open(META_ID)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.openPath(metaPath)).rejects.toThrow(NavigationUnavailableError);
+  await expect(openSpaces.exit(OTHER_ID)).rejects.toThrow(NavigationUnavailableError);
+  history.popTo(metaPath);
+  expect(history.pathname()).toBe(otherPath);
+  expect(openSpaces.getState().activeSpaceId).toBe(OTHER_ID);
+  expect(openSpaces.entry(OTHER_ID)).toBe(other);
+  expect(history.writes).toEqual(writes);
+  edit?.release();
+  await openSpaces.select(META_ID);
+  expect(openSpaces.getState().activeSpaceId).toBe(META_ID);
+});
+
 it('holds a Back to another Space when a replacement starts while that Space opens', async () => {
   const { openSpaces, history } = setup();
   await openSpaces.open(META_ID);

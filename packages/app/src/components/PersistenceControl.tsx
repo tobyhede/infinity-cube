@@ -33,7 +33,7 @@ import {
 import type { StoredSpaceRefusal } from '../space-authoring';
 
 export interface PersistenceControlProps {
-  /** Whether going to the blocking Space may run (`AuthoringAvailability.navigate`). */
+  /** Whether going to the blocking Space may run (`AuthoringAvailability.leaveMap`). */
   readonly navigate: boolean;
   /**
    * Whether a conflict's Reload may run (`AuthoringAvailability.replaceSession`):
@@ -149,7 +149,7 @@ export interface PersistenceNoticeProps {
   /** Go to the Space whose recovery blocks this save, when there is a way to. */
   readonly onOpenSpace?: OpenBlockingSpace | null;
   /**
-   * Whether going to the blocking Space may run (`AuthoringAvailability.navigate`).
+   * Whether going to the blocking Space may run (`AuthoringAvailability.leaveMap`).
    * Retry is not a navigation: it commits the working Space again and replaces
    * nothing, so it stays available whatever this answers.
    */
