@@ -351,11 +351,11 @@ export interface RenderedMarkdownProps {
   readonly edit?: { readonly label: string; readonly begin: () => void } | undefined;
 }
 
-/** What the host draws a source editor with. */
 /**
- * The host's source editor fills its nearest positioned ancestor, so it can
- * take a box taller than its text: draw it inside a positioned box that is
- * exactly the area it should fill, as `defineSourceEditedView` does.
+ * What the host draws a source editor with, through its editor outlet. Drawn
+ * in a rect, the host's source editor fills its nearest positioned ancestor,
+ * so it can take a box taller than its text: `defineSourceEditedView` draws it
+ * inside a positioned box that is exactly the area it should fill.
  */
 export interface SourceEditorProps {
   /** Measure the mounted source editor before revealing it for this edit. */
@@ -411,13 +411,6 @@ function ResourceLines({ middle }: { readonly middle: boolean }) {
   );
 }
 
-/** The refusal a plugin shows where its Claim is refused because another change is running. */
-export const BUSY_REFUSAL = 'Another change is still being made. Try again when it ends.';
-
-/** The words of a settled commit's refusal, or `null` where it completed or changed nothing. */
-export const refusalOf = (answer: Answer): string | null =>
-  answer === 'completed' || answer === 'unchanged' ? null : answer.refused;
-
 /** The Resource's Title, drawn as the surface draws a Title, with the rename it offers. */
 export function Title(props: TitleProps) {
   const { Title: HostTitle } = useResourceHost('Title');
@@ -447,12 +440,6 @@ export function useRailBand(): number {
   return useResourceHost('useRailBand').railBand;
 }
 
-/** The host's source editor, for a plugin whose content is text it edits. */
-export function SourceEditor(props: SourceEditorProps) {
-  const { SourceEditor: HostSourceEditor } = useResourceHost('SourceEditor');
-  return <HostSourceEditor {...props} />;
-}
-
 /** Emit commands for the canvas to draw on this Resource's rail. Draws nothing in place. */
 export function Rail({ commands }: { readonly commands: readonly RailCommand[] }) {
   const { rail } = useResourceHost('Rail');
@@ -464,6 +451,7 @@ export function Rail({ commands }: { readonly commands: readonly RailCommand[] }
   return null;
 }
 
+export { BUSY_REFUSAL, refusalOf } from './refusal';
 export {
   defineSourceEditedView,
   type SourceDrawAt,

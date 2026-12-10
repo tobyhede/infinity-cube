@@ -3,6 +3,7 @@ import { mapContentWithoutMap, titleName, type ResourceKind, type Resource } fro
 import type { Size } from '@project/resource-api/domain';
 import type { OwnProps, TitleProps } from '@project/resource-api/view';
 import {
+  createEditorStore,
   createRailStore,
   ResourceHostProvider,
   type ResourceHost,
@@ -78,7 +79,7 @@ export function PresentedPluginSurface(
     Own: StageOwn,
     rail: createRailStore(),
     RenderedMarkdown: HostRenderedMarkdown,
-    SourceEditor: HostSourceEditor,
+    editor: createEditorStore(HostSourceEditor),
     // The Stage draws no rail.
     railBand: 0,
   }));
@@ -173,7 +174,7 @@ export function PresentedPluginContent({ kind, title, content }: PresentedPlugin
     Own: StageOwn,
     rail: createRailStore(),
     RenderedMarkdown: HostRenderedMarkdown,
-    SourceEditor: HostSourceEditor,
+    editor: createEditorStore(HostSourceEditor),
     // `PresentedResource` draws no rail around this content.
     railBand: 0,
   }));

@@ -1,0 +1,233 @@
+import { isStoredAsset, lineFeedText, type Answer, type AssetRef, type Size } from '../domain';
+import type { Claim, ClaimOptions } from './index';
+import { BUSY_REFUSAL, refusalOf } from './refusal';
+import { openWhere, opensAfterSave, settledEdit } from './source-save';
+
+/**
+ * A source-edited view's edit lifecycle, outside React: the draft, the text it
+ * is measured against, whether a Save is under way, and taking and releasing
+ * the edit's Claim. The view's component draws what `state` answers and calls
+ * these operations; it decides none of them.
+ */
+
+/**
+ * A running edit as its view draws it: the draft, the text it is measured
+ * against, which is the text the edit began from or last Saved, whether a
+ * Save is under way, and whether the edit holds its Claim.
+ */
+export interface SourceEditState {
+  readonly draft: string;
+  readonly base: string;
+  readonly saving: boolean;
+  readonly claimed: boolean;
+}
+
+/** What the surface offers an edit, as its view was last handed it. */
+export interface SourceEditPorts<C, M> {
+  readonly content: C;
+  readonly map: M;
+  readonly commitContent?: ((next: C) => Promise<Answer>) | undefined;
+  readonly commitMap?: ((next: M) => Promise<Answer>) | undefined;
+  readonly store?: ((bytes: Blob) => Promise<AssetRef | { readonly refused: string }>) | undefined;
+  readonly claim?: ((options?: ClaimOptions) => Claim | undefined) | undefined;
+  /** Whether the Map stores an Edit size. Without one, the Claim waits for the editor's size. */
+  readonly sized: boolean;
+}
+
+/** The plugin's part in a Save. */
+export interface SourceEditWords {
+  /** The media type a Save stores the draft as. */
+  readonly mediaType: string;
+  /** What is said where a Save failed rather than being refused. */
+  readonly unsaved: string;
+  /** Whether a Save leaves the Resource Open (ADR 0191). */
+  readonly opensOnSave: boolean;
+}
+
+/** What an edit reaches beyond its own state. */
+export interface SourceEditSurface<C, M> {
+  /** The surface's offer as the edit is created. */
+  readonly offered: SourceEditPorts<C, M>;
+  /** Know the text stored at `url`, so it is not read again. */
+  readonly remember: (url: AssetRef, text: string) => void;
+  /** Say a refusal, or clear what was said. */
+  readonly say: (refusal: string | null) => void;
+}
+
+export interface SourceEdit<C, M> {
+  /** Hand the edit the surface's offer now, which each operation reads as it runs. */
+  readonly offer: (ports: SourceEditPorts<C, M>) => void;
+  /** The running edit, or `null`; the same value until it changes. */
+  readonly state: () => SourceEditState | null;
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Begin an edit of `source`, where the surface offers authoring and none runs. */
+  readonly begin: (source: string) => void;
+  /** Take the Claim an edit begun without an Edit size waited for, suggesting `suggestedSize`. */
+  readonly claimSized: (suggestedSize: Size) => void;
+  /** Replace the draft. */
+  readonly type: (draft: string) => void;
+  /** Store the draft and commit its URL, ending the edit where that lands. */
+  readonly save: () => void;
+  /** End the edit, committing nothing. */
+  readonly cancel: () => void;
+  /** Cancel, unless a Save is under way: a Save that is refused leaves its draft up. */
+  readonly escape: () => void;
+  /** Release the Claim because the edit's drawing is gone. */
+  readonly drop: () => void;
+}
+
+/** A running edit and the Claim it holds, if it has taken one. */
+interface Running {
+  readonly draft: string;
+  readonly base: string;
+  readonly saving: boolean;
+  readonly claim: Claim | undefined;
+}
+
+const drawn = (running: Running | null): SourceEditState | null =>
+  running === null
+    ? null
+    : {
+        draft: running.draft,
+        base: running.base,
+        saving: running.saving,
+        claimed: running.claim !== undefined,
+      };
+
+export function createSourceEdit<
+  C extends { readonly url: AssetRef },
+  M extends { readonly open: boolean },
+>(
+  { mediaType, unsaved, opensOnSave }: SourceEditWords,
+  { offered, remember, say }: SourceEditSurface<C, M>,
+): SourceEdit<C, M> {
+  let now = offered;
+  const ports = (): SourceEditPorts<C, M> => now;
+  let running: Running | null = null;
+  let state: SourceEditState | null = null;
+  const listeners = new Set<() => void>();
+
+  /** Install the next edit, releasing a Claim it no longer holds. */
+  const set = (next: Running | null): void => {
+    if (next === running) return;
+    const left = running?.claim;
+    running = next;
+    state = drawn(next);
+    if (left !== undefined && left !== next?.claim) left.release();
+    for (const listener of [...listeners]) listener();
+  };
+
+  const begin = (source: string): void => {
+    const { commitContent, store, claim, sized } = ports();
+    if (commitContent === undefined || store === undefined || claim === undefined) return;
+    if (running !== null) return;
+    // Without an Edit size, the Claim waits for the editor to measure its suggestion.
+    let held: Claim | undefined;
+    if (sized) {
+      held = claim({ editor: {} });
+      if (held === undefined) {
+        say(BUSY_REFUSAL);
+        return;
+      }
+    }
+    say(null);
+    // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
+    set({ draft: source, base: lineFeedText(source), saving: false, claim: held });
+  };
+
+  const claimSized = (suggestedSize: Size): void => {
+    if (running === null) return;
+    const held = ports().claim?.({ editor: { suggestedSize } });
+    if (held === undefined) {
+      say(BUSY_REFUSAL);
+      set(null);
+      return;
+    }
+    set({ ...running, claim: held });
+  };
+
+  const type = (draft: string): void => {
+    if (running !== null) set({ ...running, draft });
+  };
+
+  const save = (): void => {
+    if (running?.claim === undefined || running.saving) return;
+    const { commitContent, store, commitMap } = ports();
+    if (commitContent === undefined || store === undefined) return;
+    const saved = running.draft;
+    const next = lineFeedText(saved);
+    // A Save also commits Open where the plugin asks for it and the
+    // Resource is Closed on a surface that offers the commit (ADR 0191).
+    const opens = opensOnSave && commitMap !== undefined && !ports().map.open;
+    // Commit Open after a Save, answering its refusal, or none. A commit that
+    // fails outright leaves the Resource as it was, as Open from the rail does.
+    const commitOpen = (): Promise<string | null> =>
+      commitMap?.({ ...ports().map, open: true }).then(refusalOf, () => null) ??
+      Promise.resolve(null);
+    // The editor stays live while a Save runs: text typed meanwhile is a new
+    // draft, which a Save that lands leaves up rather than discarding.
+    const settle = (refused: string | null): void => {
+      say(refused);
+      set(settledEdit(running, refused, saved, next));
+    };
+    if (next === running.base) {
+      // Nothing to store, so the edit ends before Open is committed, leaving
+      // nothing to type into while it is answered; a refused Open is said as
+      // a refusal from the rail would be.
+      set(null);
+      if (opens) void commitOpen().then(say);
+      return;
+    }
+    set({ ...running, saving: true });
+    void store(new Blob([next], { type: mediaType }))
+      .then((answer) => {
+        if (!isStoredAsset(answer)) return answer;
+        remember(answer, next);
+        return commitContent({ ...ports().content, url: answer });
+      })
+      .then(
+        async (answer) => {
+          const refused = refusalOf(answer);
+          const opensNow = opensAfterSave(opens, refused, running?.draft, saved);
+          // The text is saved whatever the Open answers, so the edit settles
+          // first, leaving nothing to type into while Open is answered, and a
+          // refused Open is said as a refusal from the rail would be.
+          settle(refused);
+          const openRefused = await openWhere(opensNow, commitOpen);
+          say(refused ?? openRefused);
+        },
+        // A store or commit that fails outright, as a network failure, a
+        // server error or a timeout does, keeps the draft and Save, to retry.
+        () => settle(unsaved),
+      );
+  };
+
+  const cancel = (): void => {
+    say(null);
+    set(null);
+  };
+
+  return {
+    offer: (next) => {
+      now = next;
+    },
+    state: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    begin,
+    claimSized,
+    type,
+    save,
+    cancel,
+    escape: () => {
+      if (running?.saving !== true) cancel();
+    },
+    drop: () => {
+      if (running?.claim !== undefined) set({ ...running, claim: undefined });
+    },
+  };
+}

@@ -1,6 +1,7 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { floorSuggestedEditSize } from './source-editor-size';
-import { openWhere, opensAfterSave, settledEdit } from './source-save';
+import { useResourceHost } from './host';
+import { createSourceEdit, type SourceEditPorts } from './source-edit';
 import {
   READING,
   sourceTextShouldRead,
@@ -16,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
   type CSSProperties,
   type ReactNode,
@@ -23,8 +25,6 @@ import {
 } from 'react';
 import { z } from 'zod';
 import {
-  isStoredAsset,
-  lineFeedText,
   titleName,
   type AssetRef,
   type ResourceId,
@@ -32,18 +32,15 @@ import {
   type Size,
 } from '../domain';
 import {
-  BUSY_REFUSAL,
   CloseIcon,
   definePluginView,
   OpenIcon,
   Own,
   Rail,
   refusalOf,
-  SourceEditor,
   Title,
   useRailBand,
   type Assets,
-  type Claim,
   type Creation,
   type PluginView,
   type PluginViewProps,
@@ -345,17 +342,6 @@ function useDrawing<D>(
 }
 
 /**
- * A running edit: the draft, the text it is measured against, which is the
- * text the edit began from or last Saved, and whether a Save is under way.
- */
-interface Editing {
-  readonly claim: Claim | undefined;
-  readonly draft: string;
-  readonly base: string;
-  readonly saving: boolean;
-}
-
-/**
  * The view fills its rect at least, in flow, so content longer than the rect
  * grows past it, for the surface to clip or scroll. A running edit keeps to
  * the rect, where the source editor scrolls.
@@ -468,17 +454,31 @@ function sourceEditedView<
     const store = surface.assets.store;
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
-    const [editing, setEditing] = useState<Editing | null>(null);
+    const hasEditSize = surface.editSize !== undefined;
+    const offered: SourceEditPorts<C, M> = {
+      content: currentContent,
+      map: mapValue,
+      commitContent: contentCommit,
+      commitMap: mapCommit,
+      store,
+      claim: takeClaim,
+      sized: hasEditSize,
+    };
+    const [edit] = useState(() =>
+      createSourceEdit<C, M>(
+        { mediaType, unsaved, opensOnSave },
+        { offered, remember: known.remember, say: setRefusal },
+      ),
+    );
     // Equal host values must not republish rail commands. See the test
     // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
-    const latestContent = useRef(currentContent);
     const latestMap = useRef(mapValue);
-    const latestDraft = useRef<string | undefined>(undefined);
     useLayoutEffect(() => {
-      latestContent.current = currentContent;
+      edit.offer(offered);
       latestMap.current = mapValue;
-      latestDraft.current = editing?.draft;
     });
+    const editing = useSyncExternalStore(edit.subscribe, edit.state, edit.state);
+    useEffect(() => edit.drop, [edit]);
     const titleRow = useRef<HTMLDivElement>(null);
     const root = useRef<HTMLDivElement | null>(null);
     const scratch = useRef<HTMLDivElement | null>(null);
@@ -486,37 +486,14 @@ function sourceEditedView<
     const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
-    const claim = editing?.claim;
-    useEffect(() => () => claim?.release(), [claim]);
-
     const mayAuthor = contentCommit !== undefined && store !== undefined && takeClaim !== undefined;
-    const hasEditSize = surface.editSize !== undefined;
-    const startEdit = useCallback(
-      (source: string) => {
-        if (!mayAuthor || editing !== null) return;
-        // Without an Edit size, the Claim waits for the editor to measure its suggestion.
-        let held: Claim | undefined;
-        if (hasEditSize) {
-          held = takeClaim({ editor: {} });
-          if (held === undefined) {
-            setRefusal(BUSY_REFUSAL);
-            return;
-          }
-        }
-        setRefusal(null);
-        // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
-        setEditing({ draft: source, base: lineFeedText(source), saving: false, claim: held });
-      },
-      [mayAuthor, editing, takeClaim, hasEditSize],
-    );
-
     const answerEdit = useCallback(
       (answer: TextAnswer) => {
         setEditRead(null);
         if (answer.state === 'refused') setRefusal(names.uneditable);
-        else startEdit(answer.text);
+        else edit.begin(answer.text);
       },
-      [startEdit],
+      [edit],
     );
     const resourceId = surface.resource.id;
     const readingForEdit = editRead?.url === url && editRead.resourceId === resourceId && mayAuthor;
@@ -528,90 +505,28 @@ function sourceEditedView<
     const mayEdit = readable !== null && mayAuthor;
     const mayEditClosed = !open && mayAuthor;
     const beginEdit = useCallback(() => {
-      if (readable !== null) startEdit(readable);
+      if (readable !== null) edit.begin(readable);
       else {
         setRefusal(null);
         setEditRead({ resourceId, url });
       }
-    }, [readable, startEdit, resourceId, url]);
+    }, [readable, edit, resourceId, url]);
 
     const suggestEditorSize = (source: Size) => {
       const measured = editorSizeWithTitle(source, titleRow.current, surface.size);
-      const suggestedSize = floorSuggestedEditSize(measured, minimumSuggestedEditSize);
-      const held = takeClaim?.({ editor: { suggestedSize } });
-      if (held === undefined) {
-        setRefusal(BUSY_REFUSAL);
-        setEditing(null);
-        return;
-      }
-      setEditing((now) => (now === null ? null : { ...now, claim: held }));
+      edit.claimSized(floorSuggestedEditSize(measured, minimumSuggestedEditSize));
     };
 
-    const end = useCallback(() => setEditing(null), []);
-
-    // Commit Open after a Save, answering its refusal, or none. A commit that
-    // fails outright leaves the Resource as it was, as Open from the rail does.
-    const commitSavedOpen = useCallback(
-      (): Promise<string | null> =>
-        mapCommit?.({ ...latestMap.current, open: true }).then(refusalOf, () => null) ??
-        Promise.resolve(null),
-      [mapCommit],
-    );
-
-    const save = useCallback(() => {
-      if (editing?.claim === undefined || editing.saving) return;
-      if (contentCommit === undefined || store === undefined) return;
-      const next = lineFeedText(editing.draft);
-      // A Save also commits Open where the plugin asks for it and the
-      // Resource is Closed on a surface that offers the commit (ADR 0191).
-      const opens = opensOnSave && mapCommit !== undefined && !latestMap.current.open;
-      const saved = editing.draft;
-      // The editor stays live while a Save runs: text typed meanwhile is a new
-      // draft, which a Save that lands leaves up rather than discarding.
-      const settle = (refused: string | null): void => {
-        setRefusal(refused);
-        setEditing((now) => settledEdit(now, refused, saved, next));
-      };
-      if (next === editing.base) {
-        if (!opens) {
-          end();
-          return;
-        }
-        // Nothing to store, so the edit ends before Open is committed, leaving
-        // nothing to type into while it is answered; a refused Open is said as
-        // a refusal from the rail would be.
-        end();
-        void commitSavedOpen().then(setRefusal);
-        return;
-      }
-      setEditing({ ...editing, saving: true });
-      void store(new Blob([next], { type: mediaType }))
-        .then((answer) => {
-          if (!isStoredAsset(answer)) return answer;
-          known.remember(answer, next);
-          return contentCommit({ ...latestContent.current, url: answer });
-        })
-        .then(
-          async (answer) => {
-            const refused = refusalOf(answer);
-            const opensNow = opensAfterSave(opens, refused, latestDraft.current, saved);
-            // The text is saved whatever the Open answers, so the edit settles
-            // first, leaving nothing to type into while Open is answered, and a
-            // refused Open is said as a refusal from the rail would be.
-            settle(refused);
-            const openRefused = await openWhere(opensNow, commitSavedOpen);
-            setRefusal(refused ?? openRefused);
-          },
-          // A store or commit that fails outright, as a network failure, a
-          // server error or a timeout does, keeps the draft and Save, to retry.
-          () => settle(unsaved),
-        );
-    }, [editing, contentCommit, store, known, end, mapCommit, commitSavedOpen]);
-
-    const cancel = useCallback(() => {
-      setRefusal(null);
-      end();
-    }, [end]);
+    // The host reads which edits run, and which holds the Claim, from its outlet.
+    const { editor } = useResourceHost('SourceEditedView');
+    const [registration] = useState(() => Symbol('source edit'));
+    const runs = editing !== null;
+    const holdsClaim = editing?.claimed === true;
+    useLayoutEffect(() => {
+      if (runs) editor.register(registration, { resource: resourceId, holdsClaim });
+      else editor.withdraw(registration);
+    }, [editor, registration, runs, resourceId, holdsClaim]);
+    useLayoutEffect(() => () => editor.withdraw(registration), [editor, registration]);
 
     const commitOpen = useCallback(
       (opens: boolean) => {
@@ -648,8 +563,8 @@ function sourceEditedView<
                   id: 'save',
                   label: `Save Resource ${name}`,
                   icon: <SaveIcon />,
-                  run: save,
-                  disabled: editing.claim === undefined || editing.saving,
+                  run: edit.save,
+                  disabled: !editing.claimed || editing.saving,
                   keyshortcuts: 'Meta+Enter Control+Enter',
                 },
               ]),
@@ -658,7 +573,7 @@ function sourceEditedView<
             id: 'cancel',
             label: `Cancel editing Resource ${name}`,
             icon: <CancelIcon />,
-            run: cancel,
+            run: edit.cancel,
             disabled: editing.saving,
             keyshortcuts: 'Escape',
           },
@@ -668,7 +583,7 @@ function sourceEditedView<
             : [{ ...openClose(!open), run: () => undefined, disabled: true }]),
         ];
       }
-      const edit: RailCommand[] =
+      const offerEdit: RailCommand[] =
         mayEdit || mayEditClosed
           ? [
               {
@@ -680,15 +595,14 @@ function sourceEditedView<
               },
             ]
           : [];
-      if (mapCommit === undefined) return edit;
-      return [...edit, { ...openClose(!open), run: () => commitOpen(!open) }];
+      if (mapCommit === undefined) return offerEdit;
+      return [...offerEdit, { ...openClose(!open), run: () => commitOpen(!open) }];
     }, [
       editing,
       contentCommit,
       store,
       name,
-      save,
-      cancel,
+      edit,
       mapCommit,
       mayEdit,
       mayEditClosed,
@@ -698,12 +612,6 @@ function sourceEditedView<
     ]);
 
     const drawnOpen = open || editing !== null;
-
-    // Like the disabled Cancel, Escape waits for a Save under way: a Save that
-    // is refused leaves its draft up.
-    const escape = (): void => {
-      if (editing?.saving !== true) cancel();
-    };
 
     return (
       <div
@@ -759,9 +667,9 @@ function sourceEditedView<
           </span>
         )}
         {drawnOpen && (
-          // Positioned, and filling the Resource below the Title: the host's
-          // source editor fills its nearest positioned ancestor
-          // (`SourceEditorProps`), so this box is the area it edits in.
+          // Positioned, and filling the Resource below the Title: a source
+          // editor the host's outlet draws here fills its nearest positioned
+          // ancestor (`SourceEditorProps`), so this box is the area it edits in.
           <div
             style={{
               position: 'relative',
@@ -772,16 +680,15 @@ function sourceEditedView<
           >
             {editing !== null ? (
               <Own>
-                <SourceEditor
+                <editor.Editor
                   value={editing.draft}
-                  onValueChange={(draft) =>
-                    setEditing((now) => (now === null ? now : { ...now, draft }))
-                  }
+                  onValueChange={edit.type}
                   ariaLabel={`${names.source} of ${name}`}
-                  autoFocus={editing.claim !== undefined}
-                  onSuggestedSize={editing.claim === undefined ? suggestEditorSize : undefined}
-                  onSave={save}
-                  onCancel={escape}
+                  autoFocus={editing.claimed}
+                  onSuggestedSize={editing.claimed ? undefined : suggestEditorSize}
+                  onSave={edit.save}
+                  // Like the disabled Cancel, Escape waits for a Save under way.
+                  onCancel={edit.escape}
                 />
               </Own>
             ) : text.state === 'refused' ? (

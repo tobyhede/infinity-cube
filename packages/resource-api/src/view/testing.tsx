@@ -9,7 +9,13 @@ import {
 } from 'react';
 import { act, render, type RenderResult } from '@testing-library/react';
 import type { Answer, AssetRef, Size } from '../domain';
-import { createRailStore, ResourceHostProvider, type ResourceHost } from './host';
+import {
+  createEditorStore,
+  createRailStore,
+  ResourceHostProvider,
+  type ResourceHost,
+  type RunningEdit,
+} from './host';
 import {
   RAIL_BAND,
   type Assets,
@@ -28,8 +34,9 @@ import {
 /**
  * Rendering a plugin's view with a test host (ADR 0142), so a plugin's own
  * tests need nothing but the Resource API: every capability is absent unless
- * granted, a granted commit is recorded and answers as told, and the rail's
- * commands are drawn as plain buttons and radio groups.
+ * granted, a granted commit is recorded and answers as told, the rail's
+ * commands are drawn as plain buttons and radio groups, and the host's editor
+ * outlet draws a source editor as a text area and is read back as `edits`.
  */
 
 /** The capabilities a test grants; every one is absent unless named. */
@@ -121,6 +128,8 @@ export type RenderedPlugin<C, M> = RenderResult & {
    * when nothing it offers has changed.
    */
   readonly railChanges: () => number;
+  /** The source edits registered with the host's editor outlet, as a host reads them. */
+  readonly edits: () => readonly RunningEdit[];
 };
 
 /** Where a test surface draws an asset from: a URL that names the reference, so a test can see it. */
@@ -235,6 +244,15 @@ function TestRenderedMarkdown({ markdown, drawnName, className, edit }: Rendered
       </div>
       {edit !== undefined && <button type="button" aria-label={edit.label} onClick={edit.begin} />}
     </>
+  );
+}
+
+/** The test host's editor outlet draws each editor in a region of its own, so a test sees it was drawn through the outlet. */
+function TestOutletEditor(props: SourceEditorProps) {
+  return (
+    <div data-testid="editor-outlet">
+      <TestSourceEditor {...props} />
+    </div>
   );
 }
 
@@ -398,6 +416,8 @@ export function renderPlugin<C, M>(
   rail.subscribe(() => {
     railChanges += 1;
   });
+  // One editor outlet for the surface's life, as a host keeps its own.
+  const editor = createEditorStore(TestOutletEditor);
   const contentChanges = new Set<(next: C) => void>();
   const mapChanges = new Set<(next: M) => void>();
   /** A commit answering refused when `live` says it is not, as the host's withdrawn and ended commits do. */
@@ -431,7 +451,7 @@ export function renderPlugin<C, M>(
         Own: TestOwn,
         rail,
         RenderedMarkdown: TestRenderedMarkdown,
-        SourceEditor: TestSourceEditor,
+        editor,
         railBand: options.railBand ?? RAIL_BAND,
       }),
       [],
@@ -558,5 +578,6 @@ export function renderPlugin<C, M>(
     changeContent,
     changeMap,
     railChanges: () => railChanges,
+    edits: editor.edits,
   });
 }

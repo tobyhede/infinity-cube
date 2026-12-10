@@ -1,4 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import type { ResourceId } from '../domain';
 import type {
   OwnProps,
   RailCommand,
@@ -20,6 +21,28 @@ export interface RailOutlet {
   readonly withdraw: (source: symbol) => void;
 }
 
+/** A source edit that is running, as its view registers it with the host. */
+export interface RunningEdit {
+  readonly resource: ResourceId;
+  /** Whether this edit holds its Claim. */
+  readonly holdsClaim: boolean;
+}
+
+/**
+ * Where a source-edited view's editor goes, so the host decides where an
+ * editor is drawn (ADR 0192): the view draws its source editor as `Editor`,
+ * and registers its edit for as long as it runs.
+ */
+export interface EditorOutlet {
+  /**
+   * The host's source editor, drawn where the host draws editors. `Escape`
+   * and `Mod-Enter` run the view's `onCancel` and `onSave`, and go no further.
+   */
+  readonly Editor: ComponentType<SourceEditorProps>;
+  readonly register: (source: symbol, edit: RunningEdit) => void;
+  readonly withdraw: (source: symbol) => void;
+}
+
 /** What a host provides the API's components with. */
 export interface ResourceHost {
   readonly Title: ComponentType<TitleProps>;
@@ -30,11 +53,7 @@ export interface ResourceHost {
    * so the same text never reads differently on the Map and on the Stage.
    */
   readonly RenderedMarkdown: ComponentType<RenderedMarkdownProps>;
-  /**
-   * The host's source editor. `Escape` and `Mod-Enter` run the plugin's
-   * `onCancel` and `onSave`, and go no further.
-   */
-  readonly SourceEditor: ComponentType<SourceEditorProps>;
+  readonly editor: EditorOutlet;
   /**
    * The band along the top of the rect the host keeps clear for its rail, in
    * pixels: {@link RAIL_BAND} where it draws a rail over the rect, 0 where it
@@ -106,6 +125,43 @@ export function createRailStore(): RailStore {
     ...outlet(own),
     embedded: outlet(inner),
     commands: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+/** An editor outlet a host reads back: the edits that run, in the order they first registered. */
+export interface EditorStore extends EditorOutlet {
+  readonly edits: () => readonly RunningEdit[];
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+/** An editor outlet that draws `Editor` and keeps the edits registered, for a host to read. */
+export function createEditorStore(Editor: ComponentType<SourceEditorProps>): EditorStore {
+  const registered = new Map<symbol, RunningEdit>();
+  const listeners = new Set<() => void>();
+  let snapshot: readonly RunningEdit[] = [];
+  const changed = () => {
+    snapshot = [...registered.values()];
+    for (const listener of [...listeners]) listener();
+  };
+  return {
+    Editor,
+    register: (source, edit) => {
+      const was = registered.get(source);
+      if (was?.resource === edit.resource && was.holdsClaim === edit.holdsClaim) return;
+      registered.set(source, edit);
+      changed();
+    },
+    withdraw: (source) => {
+      if (!registered.delete(source)) return;
+      changed();
+    },
+    edits: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
