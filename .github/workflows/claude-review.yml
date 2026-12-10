@@ -9,8 +9,9 @@
 # with `review-drafts: true`), and a draft marked ready for review, if its
 # author is the owner; and the owner's comment whose first line starts
 # `> orb ponder` (drafts too; the rest of the comment goes to the review as
-# instructions, and the comment gets a 👀 once the request is sent). Bots and
-# forks are skipped.
+# instructions, and the comment gets a 👀 once the request is sent). Bots are
+# skipped. Pull requests from forks are skipped when they are opened, reopened
+# or marked ready; the comment command works on them too.
 # There is no review agent account, so the Reviewers box never requests a
 # review. A failed request shows as an error in the run and never turns the
 # check red. The job is kept out of `ci.yml` so the `ci` gate does not depend
@@ -51,7 +52,8 @@ jobs:
     # The shared workflow's jobs hold no more than this, and GitHub refuses to
     # start it if a job asks for more. Its reaction job uses issues: write and
     # pull-requests: write, to add 👀 to a comment command. Its settle job, which
-    # runs only for Push reviews, uses contents: read.
+    # runs only for Push reviews, uses contents: read, issues: read and
+    # pull-requests: read; the write grants below cover those two reads.
     permissions:
       contents: read
       issues: write
