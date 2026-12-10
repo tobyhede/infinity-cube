@@ -33,6 +33,7 @@ const tabStops = () => railButtons().filter((button) => button.tabIndex === 0);
 const grantedClaim = (): PluginHostClaim => ({
   release: () => undefined,
   exclusively: (work) => work({}),
+  suggestEditorSize: () => undefined,
   unmount: () => undefined,
 });
 

@@ -351,6 +351,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
             return Promise.resolve(REF);
           },
         }),
+      suggestEditorSize: () => undefined,
       unmount: () => undefined,
     };
     render(
@@ -442,6 +443,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     const held: PluginHostClaim = {
       release: () => undefined,
       exclusively: () => Promise.resolve('busy'),
+      suggestEditorSize: () => undefined,
       unmount: unmountClaim,
     };
     const claim = vi.fn(() => held);
@@ -472,6 +474,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
       const held: PluginHostClaim = {
         release,
         exclusively: () => Promise.resolve('busy'),
+        suggestEditorSize: () => undefined,
         unmount: unmountClaim,
       };
       const authoring = {
@@ -509,6 +512,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     const claim = vi.fn((): PluginHostClaim => ({
       release: () => undefined,
       exclusively: () => Promise.resolve('busy'),
+      suggestEditorSize: () => undefined,
       unmount: unmountClaim,
     }));
     const { unmount } = render(
@@ -530,6 +534,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     const held: PluginHostClaim = {
       release,
       exclusively: (work) => work({}),
+      suggestEditorSize: () => undefined,
       unmount: () => undefined,
     };
     const toolbarHeld: boolean[] = [];
@@ -769,6 +774,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     const claim = vi.fn((): PluginHostClaim => ({
       release: () => undefined,
       exclusively: () => Promise.resolve('busy'),
+      suggestEditorSize: () => undefined,
       unmount: unmountClaim,
     }));
     const operations = { kind: 'ur' as const, claim };
@@ -798,6 +804,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
         return {
           release: () => undefined,
           exclusively: () => Promise.resolve('busy'),
+          suggestEditorSize: () => undefined,
           unmount: () => {
             holder = undefined;
           },

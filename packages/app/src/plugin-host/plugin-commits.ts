@@ -197,9 +197,11 @@ export function pluginSurfaceOperations(
   );
   // While the Map this Resource draws holds a source edit, its Map content is
   // not offered: Closing it would unmount the edit's drawing and drop the
-  // draft (ADR 0193). Read again when called, for a commit kept from before.
+  // draft (ADR 0193). Read again when called, for a commit kept from before
+  // (`plugin-host.test.ts`, "offers a Space Resource no Close while a source
+  // edit runs in the Map it draws").
   const drawsSourceEdit = (): boolean =>
-    embedsEditor(host.gate.getState(), host.gate.editors(), resourceId);
+    embedsEditor(host.gate.getState(), host.gate.sourceEdits(), resourceId);
   const plainMap = plain.map;
   const commitMap =
     plainMap === undefined || drawsSourceEdit()
@@ -222,6 +224,7 @@ export function pluginSurfaceOperations(
       release: () => held.release(),
       exclusively: (work) => held.exclusively(work),
       unmount: () => host.gate.unmount(drawing),
+      suggestEditorSize: (size) => held.suggestEditorSize(size),
     };
   };
   const pickFiles = host.assets?.pick;

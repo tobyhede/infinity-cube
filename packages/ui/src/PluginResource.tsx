@@ -278,6 +278,7 @@ function guarded(
         settle();
         taken.unmount();
       },
+      suggestEditorSize: (size) => taken.suggestEditorSize(size),
     };
   }
 }

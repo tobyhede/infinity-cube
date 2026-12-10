@@ -1,3 +1,4 @@
+import type { Size } from '@project/resource-api/domain';
 import type { EditorSizing } from '@project/resource-api/view';
 import {
   beginExclusive,
@@ -25,6 +26,11 @@ export interface HostClaim<Own> {
   /** Let the Claim go: at once, or as soon as nothing runs inside it (`claim-chain.ts`). */
   release(): void;
   exclusively<T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'>;
+  /**
+   * The size its editor suggests, drawn from here while the Claim is held. A
+   * Claim taken without `editor`, or released, is no editor and ignores it.
+   */
+  suggestEditorSize(size: Size): void;
 }
 
 export interface PluginGate {
@@ -51,15 +57,21 @@ export interface PluginGate {
     editor?: EditorSizing,
   ) => HostClaim<Own> | undefined;
   /**
-   * The drawings whose Claim was taken to edit, each until its Claim
-   * is released or unmounted, however long that release waits. The same
-   * value while they are unchanged.
+   * The source edits running: each drawing whose Claim was taken to edit,
+   * with the sizing its editor asks for, until its Claim is released or
+   * unmounted, however long that release waits. The same value while they
+   * are unchanged.
    */
-  readonly editors: () => ReadonlyMap<DrawingKey, EditorSizing>;
+  readonly sourceEdits: () => ReadonlyMap<DrawingKey, EditorSizing>;
   /**
    * Whether a source edit's Claim is held anywhere: some drawing took its
-   * Claim to edit (ADR 0192). While it is, leaving the Map that draws the edit
-   * is held and Full View is withdrawn, so its draft is not dropped.
+   * Claim to edit (ADR 0192). The open set and the browser location hold
+   * leaving the Map on it (`packages/app/test/open-spaces.test.tsx`, `holds
+   * Entering, switching and Exit during a source edit`;
+   * `packages/app/test/browser-location.test.ts`, `holds leaving the Map
+   * during a source edit and keeps Graphs live`), and Availability withdraws
+   * Full View (`packages/app/test/authoring-availability.test.ts`, `withdraws
+   * what a source edit whose Claim is held takes away`).
    */
   readonly editingSource: () => boolean;
   /** The drawing is gone: its Claim and every Claim inside it are released. */
@@ -82,13 +94,13 @@ export interface PluginGate {
  */
 export function editorsOn(
   chain: ClaimChain,
-  editors: ReadonlyMap<DrawingKey, EditorSizing>,
+  sourceEdits: ReadonlyMap<DrawingKey, EditorSizing>,
   embeddedIn: Embedding,
 ): ReadonlyMap<string, EditorSizing> {
   const drawn = new Map<string, EditorSizing>();
   for (const embedding of chain.holders) {
     const drawing = embedding.at(-1);
-    const edit = drawing === undefined ? undefined : editors.get(drawing.key);
+    const edit = drawing === undefined ? undefined : sourceEdits.get(drawing.key);
     if (drawing === undefined || edit === undefined) continue;
     if (embedding.length !== embeddedIn.length + 1) continue;
     if (embeddedIn.every((outer, index) => embedding[index]?.key === outer.key))
@@ -99,20 +111,22 @@ export function editorsOn(
 
 /**
  * Whether a drawing of this Resource embeds a drawing that took its Claim to
- * edit: an Open Space Resource whose Map draws a source edit. Its Map content
- * is then not offered, because Closing it would unmount the edit's drawing and
- * drop the draft (ADR 0193).
+ * edit: an Open Space Resource whose Map draws a source edit. Closing it would
+ * unmount the edit's drawing and drop the draft (ADR 0193), so its surface
+ * offers no Map content commit (`packages/app/test/plugin-host.test.ts`,
+ * `offers a Space Resource no Close while a source edit runs in the Map it
+ * draws`).
  */
 export function embedsEditor(
   chain: ClaimChain,
-  editors: ReadonlyMap<DrawingKey, EditorSizing>,
+  sourceEdits: ReadonlyMap<DrawingKey, EditorSizing>,
   resource: string,
 ): boolean {
   return chain.holders.some((embedding) => {
     const drawing = embedding.at(-1);
     return (
       drawing !== undefined &&
-      editors.has(drawing.key) &&
+      sourceEdits.has(drawing.key) &&
       embedding.slice(0, -1).some((outer) => outer.resource === resource)
     );
   });
@@ -166,6 +180,14 @@ export function createPluginGate(): PluginGate {
     install(next);
     return {
       release: () => install(releaseIn(chain, drawing)),
+      suggestEditorSize: (size) => {
+        const sizing = editing.get(drawing);
+        if (sizing === undefined) return;
+        const was = sizing.suggestedSize;
+        if (was?.width === size.width && was.height === size.height) return;
+        editing = new Map([...editing, [drawing, { ...sizing, suggestedSize: size }]]);
+        for (const listener of [...listeners]) listener();
+      },
       exclusively: async <T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'> => {
         const begun = beginExclusive(chain, drawing);
         if (begun === 'busy' || begun === 'not-held') return 'busy';
@@ -200,7 +222,7 @@ export function createPluginGate(): PluginGate {
       }
     },
     claim,
-    editors: () => editing,
+    sourceEdits: () => editing,
     editingSource: () => editing.size > 0,
     unmount: (drawing) => install(unmountIn(chain, drawing)),
     lent: () => lentDrawings,

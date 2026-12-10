@@ -473,6 +473,47 @@ describe('a source edit holds its Map', () => {
     await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
     expect(navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
   });
+
+  it('holds leaving the Map from the moment the edit begins, before its editor has measured', async () => {
+    const { spaces, initial } = await openPresentable([], twoMaps());
+    const { navigation } = initial.app;
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
+    await screen.findByRole('button', { name: 'Close Resource First Resource' });
+    expect(screen.queryByRole('textbox', { name: 'Markdown source of First Resource' })).toBeNull();
+    const edit = await screen.findByRole('button', { name: 'Edit Resource First Resource' });
+    fireEvent.click(edit);
+    expect(spaces.pluginGate.editingSource()).toBe(true);
+    spaces.browserLocation.chooseMap(OTHER_MAP_ID);
+    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
+    await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
+    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
+  });
+
+  it.each([
+    ['Save', 'Save Resource First Resource'],
+    ['Cancel', 'Cancel editing Resource First Resource'],
+  ])('lifts the hold when %s ends the edit', async (_way, control) => {
+    const { spaces, initial } = await openPresentable([], twoMaps());
+    const { navigation } = initial.app;
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
+    await screen.findByRole('button', { name: 'Close Resource First Resource' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource First Resource' }));
+    await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
+    source().focus();
+    fireEvent.paste(source(), { clipboardData: { getData: () => 'A draft' } });
+    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([true, true, true]));
+
+    fireEvent.click(await screen.findByRole('button', { name: control }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('textbox', { name: 'Markdown source of First Resource' }),
+      ).toBeNull(),
+    );
+    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([false, false, false]));
+    expect(await fullViewItem()).not.toBeNull();
+    await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
+    expect(navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
+  });
 });
 
 describe('Space app conflict recovery', () => {

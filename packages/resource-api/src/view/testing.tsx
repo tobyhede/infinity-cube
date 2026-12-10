@@ -68,6 +68,8 @@ export interface Commits<C, M> {
     released: number;
     readonly editors: (NonNullable<ClaimOptions['editor']> | undefined)[];
   };
+  /** Each size an editor suggested to the Claim it holds, in order. */
+  readonly suggested: Size[];
 }
 
 export interface RenderPluginOptions<C, M> {
@@ -386,6 +388,7 @@ export function renderPlugin<C, M>(
       return pickerOpenings;
     },
     claims: { taken: 0, released: 0, editors: [] },
+    suggested: [],
   };
   const grants = options.grants ?? {};
   const answer: Answer = options.answer ?? 'completed';
@@ -488,6 +491,9 @@ export function renderPlugin<C, M>(
         offered(commit === undefined ? undefined : guarded(commit, idle, WITHDRAWN));
       const claim: OwnClaim<C, M> = {
         release: () => hold.release(),
+        suggestEditorSize: (size) => {
+          if (hold.held()) commits.suggested.push(size);
+        },
         exclusively: (work) => {
           if (!hold.held()) return Promise.resolve('busy' as const);
           return gate.exclusively((live) => {

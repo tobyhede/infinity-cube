@@ -190,6 +190,7 @@ function useStoryHost(initialText: string) {
     release: () => true,
     exclusively: (work) => work(commits),
     unmount: () => undefined,
+    suggestEditorSize: () => undefined,
   });
   const operations: PluginOperations = {
     kind: 'markdown',

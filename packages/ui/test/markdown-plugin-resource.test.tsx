@@ -90,14 +90,15 @@ describe('a Markdown Resource drawn by the application', () => {
 
   it('reveals the same source editor that suggested the size, without loading a preview image', async () => {
     let measured: Element | null = null;
-    const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => {
+    const suggestEditorSize = vi.fn(() => {
       measured = document.querySelector('.cm-content');
-      return {
-        release: () => undefined,
-        exclusively: () => Promise.resolve('busy'),
-        unmount: () => undefined,
-      };
     });
+    const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => ({
+      release: () => undefined,
+      exclusively: () => Promise.resolve('busy'),
+      suggestEditorSize,
+      unmount: () => undefined,
+    }));
     render(
       <WithTexts>
         <PluginResource
@@ -120,6 +121,7 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(editor).toBe(measured);
     expect(editor).toBeVisible();
     expect(claim).toHaveBeenCalledTimes(1);
+    expect(suggestEditorSize).toHaveBeenCalledTimes(1);
   });
 
   it('keeps no band clear for a rail on the Stage, which draws none', async () => {
@@ -163,6 +165,7 @@ describe('a Markdown Resource drawn by the application', () => {
           return {
             release: end,
             exclusively: () => Promise.resolve('busy'),
+            suggestEditorSize: () => undefined,
             unmount: end,
           };
         },

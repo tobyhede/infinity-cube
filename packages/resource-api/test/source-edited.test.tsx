@@ -422,16 +422,16 @@ describe('editing a source-edited view', () => {
         expect(width.mock.contexts).toEqual([editor]);
         fireEvent.change(editor, { target: { value: 'A different draft' } });
         expect(screen.getByRole('textbox')).toBe(editor);
+        // The Claim is taken as the edit begins, before the editor measures,
+        // and the measured size is suggested to it after.
+        expect(rendered.commits.claims.editors).toEqual([{}]);
         // jsdom lays nothing out, so the inside of the frame has no size to add.
-        expect(rendered.commits.claims.editors).toEqual([
-          { suggestedSize: { width: 431, height: 187 + 40 } },
-        ]);
+        expect(rendered.commits.suggested).toEqual([{ width: 431, height: 187 + 40 }]);
         fireEvent.keyDown(editor, { key: 'Escape' });
         width.mockReturnValue(515);
         fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-        expect(rendered.commits.claims.editors[1]).toEqual({
-          suggestedSize: { width: 515, height: 187 + 40 },
-        });
+        expect(rendered.commits.claims.editors).toEqual([{}, {}]);
+        expect(rendered.commits.suggested[1]).toEqual({ width: 515, height: 187 + 40 });
         expect(rendered.commits.map).toEqual([]);
       } finally {
         width.mockRestore();

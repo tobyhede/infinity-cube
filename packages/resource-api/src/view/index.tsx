@@ -87,6 +87,14 @@ export interface OwnClaim<C, M> extends Claim {
    * before any work starts when other exclusive work runs.
    */
   exclusively<T>(work: (own: Exclusive<C, M>) => Promise<T>): Promise<T | 'busy'>;
+  /**
+   * The size the editor of a Claim taken with `editor` suggests once it has
+   * measured itself, which the canvas then draws it at where the Map stores no
+   * Edit size. The Claim is held from the edit's first moment, before the
+   * editor can measure. Ignored for a Claim taken without `editor`, and once
+   * the Claim is released.
+   */
+  suggestEditorSize(size: Size): void;
 }
 
 /**

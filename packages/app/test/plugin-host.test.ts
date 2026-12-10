@@ -356,21 +356,41 @@ describe('a Claim taken to edit (ADR 0178)', () => {
   it('keeps the drawing an editor while its Claim is held, and drops it however the Claim ends', () => {
     const gate = createPluginGate();
     const held = gate.claim([A], () => null, { suggestedSize: HINT });
-    expect(gate.editors()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
     held?.release();
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
     gate.claim([A], () => null, {});
-    expect(gate.editors()).toEqual(new Map([[A.key, {}]]));
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, {}]]));
     gate.unmount(A.key);
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
+  });
+
+  it('draws the size an editor suggests once its Claim is held, and makes no editor of a Claim that did not opt in', () => {
+    const gate = createPluginGate();
+    const held = gate.claim([A], () => null, {});
+    expect(gate.editingSource()).toBe(true);
+    const listener = vi.fn();
+    gate.subscribe(listener);
+    held?.suggestEditorSize(HINT);
+    expect(gate.sourceEdits()).toEqual(new Map([[A.key, { suggestedSize: HINT }]]));
+    expect(listener).toHaveBeenCalledTimes(1);
+    const unchanged = gate.sourceEdits();
+    held?.suggestEditorSize({ ...HINT });
+    expect(gate.sourceEdits()).toBe(unchanged);
+    expect(listener).toHaveBeenCalledTimes(1);
+    held?.release();
+    held?.suggestEditorSize(HINT);
+    expect(gate.sourceEdits().size).toBe(0);
+    gate.claim([B], () => null)?.suggestEditorSize(HINT);
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('makes no editor of a Claim that does not opt in, nor of one the chain refuses', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
     expect(gate.claim([B], () => null, {})).toBeUndefined();
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('keeps an editor whose release waits on a Claim inside it, until that one ends', () => {
@@ -378,18 +398,18 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     const outer = gate.claim([A], () => null, {});
     const inner = gate.claim([A, B], () => null);
     outer?.release();
-    expect([...gate.editors().keys()]).toEqual([A.key]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key]);
     inner?.release();
-    expect(gate.editors().size).toBe(0);
+    expect(gate.sourceEdits().size).toBe(0);
   });
 
   it('keeps its answer while the editors are unchanged, so a reader re-renders only on a change', () => {
     const gate = createPluginGate();
     const listener = vi.fn();
     gate.subscribe(listener);
-    const before = gate.editors();
+    const before = gate.sourceEdits();
     gate.claim([A], () => null);
-    expect(gate.editors()).toBe(before);
+    expect(gate.sourceEdits()).toBe(before);
     gate.getState();
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -400,11 +420,11 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     gate.claim([outer], () => null);
     const inside = { resource: 'note', key: Symbol('note') };
     gate.claim([outer, inside], () => null, { suggestedSize: HINT });
-    expect(editorsOn(gate.getState(), gate.editors(), [outer])).toEqual(
+    expect(editorsOn(gate.getState(), gate.sourceEdits(), [outer])).toEqual(
       new Map([['note', { suggestedSize: HINT }]]),
     );
     // The canvas the Space Resource is drawn on draws the note in no rect of its own.
-    expect(editorsOn(gate.getState(), gate.editors(), []).size).toBe(0);
+    expect(editorsOn(gate.getState(), gate.sourceEdits(), []).size).toBe(0);
   });
 
   it('says a source edit runs while any Claim taken to edit is held, and at no other Claim', () => {
@@ -422,11 +442,11 @@ describe('a Claim taken to edit (ADR 0178)', () => {
   it('names the Resources whose drawing embeds an editor, and not the editor itself', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
-    expect(embedsEditor(gate.getState(), gate.editors(), 'a')).toBe(false);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(false);
     gate.claim([A, B], () => null, {});
-    expect(embedsEditor(gate.getState(), gate.editors(), 'a')).toBe(true);
-    expect(embedsEditor(gate.getState(), gate.editors(), 'b')).toBe(false);
-    expect(embedsEditor(gate.getState(), gate.editors(), 'c')).toBe(false);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'a')).toBe(true);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'b')).toBe(false);
+    expect(embedsEditor(gate.getState(), gate.sourceEdits(), 'c')).toBe(false);
   });
 });
 
@@ -930,11 +950,11 @@ describe('a plugin surface’s commits on the canvas', () => {
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing, {
       editor: { suggestedSize: { width: 640, height: 360 } },
     });
-    expect(editorsOn(host.gate.getState(), host.gate.editors(), [])).toEqual(
+    expect(editorsOn(host.gate.getState(), host.gate.sourceEdits(), [])).toEqual(
       new Map([[RESOURCE, { suggestedSize: { width: 640, height: 360 } }]]),
     );
     held?.release();
     pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing);
-    expect(host.gate.editors().size).toBe(0);
+    expect(host.gate.sourceEdits().size).toBe(0);
   });
 });
