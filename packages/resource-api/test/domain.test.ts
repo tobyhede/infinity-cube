@@ -132,7 +132,6 @@ describe('the view entry a plugin draws with', () => {
       'RAIL_BAND',
       'Rail',
       'RenderedMarkdown',
-      'SourceEditor',
       'Title',
       'URL_MEDIA_TYPE',
       'definePluginView',
@@ -141,7 +140,12 @@ describe('the view entry a plugin draws with', () => {
       'useRailBand',
     ]);
     expect(host).toEqual(
-      expect.arrayContaining(['ResourceHostProvider', 'createRailStore', 'useResourceHost']),
+      expect.arrayContaining([
+        'ResourceHostProvider',
+        'createSourceEditorStore',
+        'createRailStore',
+        'useResourceHost',
+      ]),
     );
   });
 });

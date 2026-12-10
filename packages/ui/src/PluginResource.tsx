@@ -27,6 +27,7 @@ import {
   type RailCommand,
 } from '@project/resource-api/view';
 import {
+  createSourceEditorStore,
   createRailStore,
   ResourceHostProvider,
   type ResourceHost,
@@ -306,6 +307,9 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const size = props.size ?? COLLAPSED_RESOURCE_SIZE;
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
+  // Keep the editor in the Resource until #717 moves the outlet to the Editor Drawer.
+  // The view uses this outlet (source-edited.test.tsx, 'draws its source editor through the outlet').
+  const editor = useMemo(() => createSourceEditorStore(HostSourceEditor), []);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;
@@ -316,10 +320,10 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       Own: MapOwn,
       rail,
       RenderedMarkdown: HostRenderedMarkdown,
-      SourceEditor: HostSourceEditor,
+      editor,
       railBand: RAIL_BAND,
     }),
-    [rail],
+    [rail, editor],
   );
   // One set of commits while the operations the surface is handed stay the
   // same, so the plugin's own render, and the rail it publishes, settle.
