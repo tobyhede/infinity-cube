@@ -3,7 +3,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import { EMPTY_ASSET_REF, uuidSchema, type SpaceSnapshot } from '@project/core';
 import { MemorySpaceBackend } from '@project/persistence';
 import { createSourceEditorDrawerStore } from '@project/ui';
-import { useResumeEditCommands } from '../src/use-selected-source-edit';
+import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { createOpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
 import { createResourceControl, unavailable } from './command-dock';

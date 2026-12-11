@@ -7,14 +7,13 @@ import { createKeyDispatcher, KeyDispatcherContext } from '../src/key-dispatcher
 import {
   drawnSelection,
   endDrawerEdit,
-  resumeEditCommands,
   saveCommand,
   selectedEdit,
   selectTab,
   tabValue,
 } from '../src/source-edit-drawer';
 import { createPluginGate } from '../src/plugin-host/plugin-gate';
-import { useResumeEditCommands } from '../src/use-selected-source-edit';
+import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -374,14 +373,8 @@ describe('returning to a Resource’s open edit', () => {
         </div>
       </>,
     );
-    const commands = resumeEditCommands({
-      targets: drawer.editTargets(),
-      exclusive: false,
-      store: drawer,
-      gate,
-      popup: container,
-    });
-    commands.get('resource-a')?.();
+    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, container));
+    result.current.get('resource-a')?.();
     expect(selectA).toHaveBeenCalledOnce();
     expect(within(container).getByRole('textbox')).not.toHaveFocus();
   });
