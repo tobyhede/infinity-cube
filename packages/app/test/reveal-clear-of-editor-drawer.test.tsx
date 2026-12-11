@@ -254,11 +254,40 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport).toHaveBeenCalledTimes(1);
   });
 
-  it('pans the drawing on this canvas that embeds the edit', () => {
-    draw('S', { left: 500, right: 800, top: 10, bottom: 300 });
+  it('pans the edited placement inside its Open Space Resource', () => {
+    draw('S', canvasBox);
+    draw('embedded:S:A', { left: 700, right: 900, top: 10, bottom: 200 });
+    draw('embedded:T:A', { left: 100, right: 300, top: 10, bottom: 200 });
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('S'), drawing('A')]]) });
     vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -300, y: 0, zoom: 2 }]]);
+  });
+
+  it('reveals once when a missing toolbar returns after the edit begins', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
+    canvas.append(rail('A', box));
+    await Promise.resolve();
+    vi.advanceTimersToNextFrame();
+    canvas.append(document.createElement('div'));
+    await Promise.resolve();
+    vi.advanceTimersToNextFrame();
     expect(setViewport.mock.calls).toEqual([[{ x: -200, y: 0, zoom: 2 }]]);
+  });
+
+  it('cancels a pending reveal when the edit ends before its toolbar returns', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    const { rerender } = reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    canvas.append(rail('A', box));
+    await Promise.resolve();
+    rerender({ editId: undefined, moving: false });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
   });
 
   it('pans once the Claim is held, when it lands after the Editor Drawer opens', () => {

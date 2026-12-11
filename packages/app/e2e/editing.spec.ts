@@ -907,11 +907,11 @@ for (const side of ['left', 'right'] as const) {
     const zoom = await canvasZoom(page);
     const revision = await persistedRevision(page);
     await edit.click();
-    const drawer = editorDrawer(page, 'A');
-    await expect(drawer).toBeVisible();
+    const editingRegion = editorDrawer(page, 'A');
+    await expect(editingRegion).toBeVisible();
     await expect
       .poll(async () => {
-        const box = await boxOf(drawer, 'Editor Drawer');
+        const box = await boxOf(editingRegion, 'Editor Drawer');
         return Math.abs((await edge()) - (side === 'left' ? box.x + box.width : box.x));
       })
       .toBeLessThan(2);
@@ -922,7 +922,7 @@ for (const side of ['left', 'right'] as const) {
     await settled(page);
     expect(await viewportTransform(page)).toBe(cleared);
     await edit.click();
-    await expect(drawer).toBeVisible();
+    await expect(editingRegion).toBeVisible();
     await settled(page);
     expect(await viewportTransform(page)).toBe(cleared);
     expect(await persistedRevision(page)).toBe(revision);

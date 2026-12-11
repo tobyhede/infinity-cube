@@ -15,12 +15,22 @@ import {
   type ResourceFlowNode,
 } from '@project/react-flow-adapter';
 
+import type { Embedding } from './plugin-host/claim-chain';
 import type { CanvasNodesAndEdges } from './canvas-projection';
 import { DRAG_TILT_RADIANS, rotateAbout, tiltResourcePosition } from './drag-tilt';
 
 /** A placement identity: the same target Resource can appear through several Space Resources. */
 export const embeddedNodeId = (parentId: string, resourceId: string): string =>
   `embedded:${parentId}:${resourceId}`;
+
+/** The placement drawn for the deepest Resource along this Claim’s embedding. */
+export function nodeIdOfEmbedding(embedding: Embedding | undefined): string | undefined {
+  return embedding?.reduce<string | undefined>(
+    (parent, { resource }) => (parent === undefined ? resource : embeddedNodeId(parent, resource)),
+    undefined,
+  );
+}
+
 export const embeddedClipId = (parentId: string): string => `embedded-clip-${parentId}`;
 
 /** Embedded Edges keep their domain subject while their endpoints name this drawing. */

@@ -5,6 +5,7 @@ import {
   resourceControls,
   resourceToolbar,
   selectResource,
+  settled,
   boxOf,
   graphLegendMarkLine,
 } from '../e2e/graph';
@@ -367,6 +368,54 @@ test('the embedded Map story is isolated from the Ladle catalogue', async ({ pag
 
 const TWO_SELECTIONS_STORY =
   '/?story=surfaces--space-resource-embedded-map--two-selections-of-one-target&mode=preview';
+
+test('Editing pans the nested drawing and its toolbar just clear of the Editor Drawer', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.goto(TWO_SELECTIONS_STORY);
+  const copies = embeddedNodes(page).filter({
+    has: page.getByRole('heading', { name: 'Storage', exact: true }),
+  });
+  await expect(copies).toHaveCount(2);
+  const detailId = '00000000-0000-4000-8000-000000000024';
+  const detail = page.locator(`.react-flow__node[data-id="${detailId}"]`);
+  const storage = copies.and(page.locator(`[data-id^="embedded:${detailId}:"]`));
+  await beginPortalEdit(page, detail);
+  await selectResource(storage);
+  const toolbar = await resourceToolbar(page, storage);
+  const rightEdge = async () => {
+    const boxes = await Promise.all([
+      boxOf(storage, 'Storage in The detail'),
+      boxOf(toolbar, 'its toolbar'),
+    ]);
+    return Math.max(...boxes.map(({ x, width }) => x + width));
+  };
+  await settled(page);
+  const before = await rightEdge();
+  const outerBefore = await boxOf(detail, 'The detail');
+  const childBefore = await boxOf(storage, 'Storage in The detail');
+  await toolbar.getByRole('button', { name: 'Edit Resource Storage' }).click();
+  const editingRegion = editorDrawer(page, 'Storage');
+  await expect(
+    editingRegion.getByRole('tab', { name: 'The detail Storage', exact: true }),
+  ).toBeVisible();
+
+  // The outer Space Resource can remain partly covered. The edge that should
+  // meet the Editor Drawer is the edited occurrence and its toolbar.
+  await expect
+    .poll(async () =>
+      Math.abs((await rightEdge()) - (await boxOf(editingRegion, 'Editor Drawer')).x),
+    )
+    .toBeLessThan(2);
+  const editorDrawerLeft = (await boxOf(editingRegion, 'Editor Drawer')).x;
+  expect(before).toBeGreaterThan(editorDrawerLeft + 2);
+  const outerAfter = await boxOf(detail, 'The detail');
+  const childAfter = await boxOf(storage, 'Storage in The detail');
+  expect(outerAfter.x + outerAfter.width).toBeGreaterThan(editorDrawerLeft + 2);
+  expect(childAfter.x - outerAfter.x).toBeCloseTo(childBefore.x - outerBefore.x, 0);
+  expect(childAfter.width).toBeCloseTo(childBefore.width, 0);
+});
 
 /**
  * One Space drawn twice, differently, because the selection lives on the Resource.

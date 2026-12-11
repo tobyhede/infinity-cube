@@ -148,18 +148,34 @@ export function scheduleEditorDrawerReveal(
   if (!element || !editorDrawer || editId === undefined || resource === undefined || moving)
     return undefined;
   const { element: docked, side } = editorDrawer;
-  const frame = requestAnimationFrame(() => {
-    const next = revealClearOfEditorDrawer(
-      revealed.current,
-      { editId, resource, side },
-      measure(element, docked, resource),
-    );
+  const request = { editId, resource, side };
+  let observer: MutationObserver | undefined;
+  if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
+  let frame: number;
+  const attempt = (): void => {
+    const measured = measure(element, docked, request.resource);
+    if (measured === undefined) {
+      // React Flow removes the toolbar during a drag. Its return can be the
+      // only change after the edit begins, so wait for the canvas DOM itself.
+      observer ??= new MutationObserver(() => {
+        observer?.disconnect();
+        frame = requestAnimationFrame(attempt);
+      });
+      observer.observe(element, { childList: true, subtree: true });
+      return;
+    }
+    const next = revealClearOfEditorDrawer(revealed.current, request, measured);
     revealed.current = next.revealed;
     if (next.pan === undefined) return;
     const view = getViewport();
     void setViewport({ ...view, x: view.x + next.pan });
-  });
-  return () => cancelAnimationFrame(frame);
+  };
+  frame = requestAnimationFrame(attempt);
+
+  return () => {
+    observer?.disconnect();
+    cancelAnimationFrame(frame);
+  };
 }
 
 /** The Editor Drawer the canvas pans clear of: only while an edit is open, since the drawer stays mounted while it slides out. */
