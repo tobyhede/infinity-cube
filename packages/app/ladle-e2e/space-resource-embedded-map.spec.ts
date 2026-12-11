@@ -389,17 +389,18 @@ test(
         await beginPortalEdit(page, containing);
         await selectResource(storage);
         const toolbar = await resourceToolbar(page, storage);
-        const edge = async () => {
+        const bounds = async () => {
           const boxes = await Promise.all([
             boxOf(storage, `Storage in ${title}`),
             boxOf(toolbar, 'its toolbar'),
           ]);
-          return side === 'left'
-            ? Math.min(...boxes.map(({ x }) => x))
-            : Math.max(...boxes.map(({ x, width }) => x + width));
+          return {
+            left: Math.min(...boxes.map(({ x }) => x)),
+            right: Math.max(...boxes.map(({ x, width }) => x + width)),
+          };
         };
         await settled(page);
-        const before = await edge();
+        const before = (await bounds())[side];
         const outerBefore = await boxOf(containing, title);
         const childBefore = await boxOf(storage, `Storage in ${title}`);
         await toolbar.getByRole('button', { name: 'Edit Resource Storage' }).click();
@@ -418,13 +419,17 @@ test(
 
         // The edited occurrence and its toolbar were covered before the pan.
         // The containing Space Resource still extends behind the Editor Drawer.
-        if (side === 'right') {
-          expect(before).toBeGreaterThan(boundary + 2);
-          await expect.poll(async () => Math.abs((await edge()) - boundary)).toBeLessThan(2);
-        } else {
-          expect(before).toBeLessThan(boundary - 2);
-          await expect.poll(edge).toBeGreaterThan(boundary - 1);
-        }
+        if (side === 'right') expect(before).toBeGreaterThan(boundary + 2);
+        else expect(before).toBeLessThan(boundary - 2);
+        const canvas = await boxOf(page.locator('.react-flow:visible'), 'canvas');
+        const clearWidth =
+          side === 'right' ? boundary - canvas.x : canvas.x + canvas.width - boundary;
+        const drawn = await bounds();
+        expect(clearWidth - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
+        const expectedEdge = side === 'right' ? boundary - 24 : boundary + 24;
+        await expect
+          .poll(async () => Math.abs((await bounds())[side] - expectedEdge))
+          .toBeLessThan(2);
         const outerAfter = await boxOf(containing, title);
         if (side === 'right') expect(outerAfter.x + outerAfter.width).toBeGreaterThan(boundary + 2);
         else expect(outerAfter.x).toBeLessThan(boundary - 2);

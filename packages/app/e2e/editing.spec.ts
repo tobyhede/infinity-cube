@@ -912,7 +912,9 @@ for (const side of ['left', 'right'] as const) {
     await expect
       .poll(async () => {
         const box = await boxOf(editingRegion, 'Editor Drawer');
-        return Math.abs((await edge()) - (side === 'left' ? box.x + box.width : box.x));
+        const resourceEdge = await edge();
+        const gap = side === 'left' ? resourceEdge - (box.x + box.width) : box.x - resourceEdge;
+        return Math.abs(gap - 24);
       })
       .toBeLessThan(2);
     expect(Math.abs((await edge()) - before)).toBeGreaterThan(2);

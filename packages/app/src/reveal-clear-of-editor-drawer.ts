@@ -19,9 +19,8 @@ function shift(start: number, end: number, near: number, far: number): number {
 
 /**
  * How far across the screen the camera pans so a Resource and its toolbar sit
- * clear of the Editor Drawer docked to `side`: the least distance, and none
- * for a Resource already clear (RD-87). Nothing when the Editor Drawer leaves
- * no canvas beside it.
+ * 24px clear of the Editor Drawer docked to `side` (RD-87). A narrower
+ * canvas gives the Resource and toolbar as much of that margin as fits.
  */
 export function panClearOfEditorDrawer(
   canvas: Bounds,
@@ -33,12 +32,12 @@ export function panClearOfEditorDrawer(
   const left = side === 'left' ? editorDrawer.right : canvas.left;
   const right = side === 'right' ? editorDrawer.left : canvas.right;
   if (right <= left || editorDrawer.right <= editorDrawer.left) return 0;
-  return shift(
-    Math.min(resource.left, toolbar.left),
-    Math.max(resource.right, toolbar.right),
-    left,
-    right,
-  );
+  const start = Math.min(resource.left, toolbar.left);
+  const end = Math.max(resource.right, toolbar.right);
+  const margin = Math.min(24, Math.max(0, right - left - (end - start)));
+  return side === 'left'
+    ? shift(start, end, left + margin, right)
+    : shift(start, end, left, right - margin);
 }
 
 /** The edit, and the Resource drawn for it, that the camera last panned clear of the Editor Drawer. */
