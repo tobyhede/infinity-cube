@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
-import { bindingOf, EDITOR_DRAWER_KEYS, pressesBinding } from './key-bindings';
+import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
 
 /**
  * What the application's Editor Drawer decides about the source edits it
@@ -23,12 +23,14 @@ export const SAVE_EDIT = EDITOR_DRAWER_KEYS.save;
 export const selectedEdit = (edits: readonly DrawerSourceEdit[]): DrawerSourceEdit | undefined =>
   edits.at(-1);
 
-/**
- * The name the drawer's region carries: the selected edit's Resource, and,
- * while the last edit ends and the drawer goes, the name it last carried.
- */
-export const regionName = (selected: DrawerSourceEdit | undefined, last: string): string =>
-  selected === undefined ? last : `Editing ${selected.name}`;
+/** The region and Save retain the selected Resource's name through the closing transition. */
+export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: string) => {
+  const name = selected?.name ?? lastName;
+  return { name, region: name ? `Editing ${name}` : 'Editing' };
+};
+
+/** The edit a discard question still names after its dialog opens or closes. */
+export const askedWhile = (id: string | null, open: boolean): string | null => (open ? id : null);
 
 /** What an edit's tab and editor frame are painted with: its Graph's colour, read as `--tab-mark`. */
 export type EditPaint = CSSProperties & {
@@ -85,13 +87,6 @@ export const closeEdit = (
   else end(edit);
 };
 
-/** Run `close` for the press that closes an edit on its focused tab, and for no other. */
-export const answerTabKey = (event: KeyboardEvent, close: () => void): void => {
-  if (!pressesBinding(CLOSE_EDIT, event)) return;
-  event.preventDefault();
-  close();
-};
-
 /** End the edit an open question asked about, where one did. */
 export const discardAsked = (
   asking: DrawerSourceEdit | null,
@@ -99,12 +94,6 @@ export const discardAsked = (
 ): void => {
   if (asking !== null) end(asking);
 };
-
-/** The edit still asked about once the question's dialog opens or closes. */
-export const askedWhile = (
-  asking: DrawerSourceEdit | null,
-  open: boolean,
-): DrawerSourceEdit | null => (open ? asking : null);
 
 /**
  * The edits drawn before and no longer drawn whose Resource takes the focus
@@ -117,6 +106,7 @@ export const focusReturns = (
   now: readonly DrawerSourceEdit[],
   endedFromTab: boolean,
   focused: Element | null,
+  popup: HTMLElement | null,
 ): readonly DrawerSourceEdit[] => {
   const remaining = new Set(now.map(({ id }) => id));
   const ended = before.filter(({ id }) => !remaining.has(id));
@@ -124,9 +114,14 @@ export const focusReturns = (
     endedFromTab ||
     focused === null ||
     focused === focused.ownerDocument.body ||
-    focused.closest('[data-slot="drawer-popup"]') !== null;
+    popup?.contains(focused) === true;
   return back ? ended : [];
 };
+
+/** Keep the caret when Save is pressed from inside the drawer. From elsewhere the button takes focus. */
+export function keepDrawerFocus(event: MouseEvent, popup: HTMLElement | null): void {
+  if (popup?.contains(popup.ownerDocument.activeElement)) event.preventDefault();
+}
 
 /** Save at the drawer's foot, for the selected edit: unavailable while a Save runs, or none is offered. */
 export interface SaveCommand {
@@ -138,14 +133,24 @@ export interface SaveCommand {
 const NOTHING = (): void => undefined;
 
 /** The selected edit's Save, as the drawer's foot draws it; named for the last edit while it goes. */
-export const saveCommand = (
-  selected: DrawerSourceEdit | undefined,
-  region: string,
-): SaveCommand => {
+export const saveCommand = (selected: DrawerSourceEdit | undefined, name: string): SaveCommand => {
   const save = selected?.editor.onSave;
   return {
-    label: `Save Resource ${selected?.name ?? region.replace(/^Editing /u, '')}`,
+    label: name ? `Save Resource ${name}` : 'Save Resource',
     disabled: save === undefined || selected?.editor.saving === true,
     run: save ?? NOTHING,
   };
 };
+
+export function closeFocusedTab(
+  target: EventTarget | null,
+  list: HTMLElement | null,
+  edits: readonly DrawerSourceEdit[],
+  close: (edit: DrawerSourceEdit) => void,
+): boolean {
+  if (!(target instanceof HTMLElement) || !list?.contains(target)) return false;
+  const edit = edits.find(({ id }) => id === target.dataset['editId']);
+  if (!endsOnClose(edit)) return false;
+  close(edit);
+  return true;
+}

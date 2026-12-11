@@ -8,7 +8,6 @@ import type { Continuation } from './continuation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
-import type { Size } from '@project/resource-api/domain';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { usePluginAssets, type EntityActionGroup } from '@project/ui';
@@ -108,11 +107,6 @@ export interface CanvasResourceAuthoringInput {
    * one the canvas around it provides.
    */
   readonly mapEmbedding?: MapEmbedding | undefined;
-  /**
-   * The visible canvas an editor on this canvas is drawn within
-   * (`visibleCanvas`). A canvas awaiting measurement omits it.
-   */
-  readonly visibleCanvas?: Size | undefined;
 }
 
 export interface CanvasResourceAuthoring {

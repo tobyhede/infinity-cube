@@ -365,8 +365,8 @@ export interface SourceEditorProps {
   /**
    * The edit's Cancel: it ends the edit, committing nothing, except while a
    * Save is under way. A host draws it where it ends the edit; the Editor
-   * Drawer draws it as the close control on the edit's tab, and binds no key
-   * to it (ADR 0193).
+   * Drawer offers it on the edit's tab through Close and Delete. Escape in
+   * the source editor leaves the edit open (ADR 0193).
    */
   readonly onCancel?: () => void;
   /** The edited Resource's name, for the host to name the edit by. */

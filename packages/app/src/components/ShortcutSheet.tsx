@@ -5,7 +5,7 @@ import { useKeyAnswers } from '../key-dispatcher';
 import {
   SHORTCUT_SHEET_DESCRIPTIONS,
   shortcutSections,
-  type ShortcutSheetMode,
+  shortcutSheetMode,
 } from '../shortcut-sheet';
 
 /**
@@ -39,7 +39,7 @@ export function ShortcutSheet({
     'on-screen',
     'capture',
   );
-  const mode: ShortcutSheetMode = presenting ? 'presenting' : editing ? 'editing' : 'authoring';
+  const mode = shortcutSheetMode(presenting, editing);
   return (
     <KeyboardShortcutsDialog
       open={open}

@@ -101,6 +101,7 @@ import { GraphControls, MapControls } from './CommandDockMapGraph';
 import { ResourcesControl } from './CommandDockResources';
 import { ThemeControl } from './CommandDockTheme';
 import { ColorSchemeContext } from '../color-scheme';
+import { reportDockFrame, type DockFrame } from '../editor-drawer-inset';
 import './command-dock.css';
 
 /* ------------------------------------------------------------------ state */
@@ -201,6 +202,7 @@ type DockSurfaceStyle = CSSProperties & { readonly '--command-dock-creates': str
 function Dock({
   dock,
   onDock,
+  onDocked,
   container,
   presenting,
   label,
@@ -211,6 +213,7 @@ function Dock({
 }: {
   readonly dock: DockPosition;
   readonly onDock: (next: DockPosition) => void;
+  readonly onDocked?: ((frame: DockFrame | null) => void) | undefined;
   /**
    * The box the Dock docks to: the twelve slots are its edges and stops, and
    * every measurement the drag makes is relative to it.
@@ -236,6 +239,7 @@ function Dock({
   readonly children: ReactNode;
 }) {
   const frame = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => reportDockFrame(frame.current, dock.edge, onDocked), [dock, onDocked]);
   const surfaceStyle: DockSurfaceStyle = { '--command-dock-creates': String(creates) };
   /**
    * The grip, which the slot menu positions against.
@@ -645,12 +649,9 @@ export function CommandDock({
   readonly container: RefObject<HTMLElement | null>;
   readonly initialEdge: DockEdge;
   /** Told the slot the Dock is docked to, each time it is docked to another. */
-  readonly onDocked?: (dock: DockPosition) => void;
+  readonly onDocked?: (frame: DockFrame | null) => void;
 }) {
   const [dock, setDock] = useState<DockPosition>({ edge: initialEdge, along: 'center' });
-  useLayoutEffect(() => {
-    onDocked?.(dock);
-  }, [dock, onDocked]);
   const [openId, setOpenId] = useState<string | null>(
     // The one disclosure the Dock opens for the application rather than for the
     // reader: Add Map makes an empty Map, and the Resources are what fills it.
@@ -671,6 +672,7 @@ export function CommandDock({
         <Dock
           dock={dock}
           onDock={setDock}
+          onDocked={onDocked}
           container={container}
           presenting={chrome.graph.presenting}
           label="Command Dock"

@@ -145,7 +145,6 @@
   inset: 0;
   --markdown-source-content-inset: var(--markdown-resource-content-gap);
   --markdown-source-content-padding-top: var(--markdown-resource-content-top);
-  --markdown-source-focus-outline: none;
   /* The gutter's ink and its rule come from the **Resource's** muted tone, not the
      chrome's. Both are drawn on the Resource's face, and `--canvas-resource-muted-color` is the
      one role held to AA against both Resource faces

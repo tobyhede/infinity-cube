@@ -33,7 +33,10 @@ const resize = (element: Element): void => {
 };
 
 /** Fix the rect jsdom, which has no layout, answers for `element`. */
-const placed = (element: HTMLElement, rect: Edges): void => {
+const placed = (
+  element: HTMLElement,
+  rect: Pick<DOMRectReadOnly, 'top' | 'right' | 'bottom' | 'left'>,
+): void => {
   element.getBoundingClientRect = () =>
     DOMRect.fromRect({
       x: rect.left,
@@ -43,17 +46,8 @@ const placed = (element: HTMLElement, rect: Edges): void => {
     });
 };
 
-interface Edges {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
-
 const topDock = (): HTMLElement => {
   const dock = document.createElement('div');
-  dock.className = 'command-dock';
-  dock.dataset['edge'] = 'top';
   placed(dock, { top: 112, right: 700, bottom: 156, left: 400 });
   return dock;
 };
@@ -104,7 +98,7 @@ describe('watching the band the Command Dock occupies', () => {
     const dock = topDock();
     element.append(dock);
     const onChange = vi.fn();
-    const stop = watchDockInset(element, onChange);
+    const stop = watchDockInset(element, { element: dock, edge: 'top' }, onChange);
     expect(onChange).toHaveBeenLastCalledWith({ top: 64 });
 
     placed(dock, { top: 112, right: 700, bottom: 256, left: 400 });
@@ -114,18 +108,9 @@ describe('watching the band the Command Dock occupies', () => {
     stop?.();
   });
 
-  it('measures again when the Dock is drawn or goes', async () => {
-    const element = canvas();
+  it('clears the occupied band when the Dock goes', () => {
     const onChange = vi.fn();
-    const stop = watchDockInset(element, onChange);
-    expect(onChange).toHaveBeenLastCalledWith({});
-
-    const dock = topDock();
-    element.append(dock);
-    await vi.waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ top: 64 }));
-
-    dock.remove();
-    await vi.waitFor(() => expect(onChange).toHaveBeenLastCalledWith({}));
-    stop?.();
+    watchDockInset(canvas(), null, onChange);
+    expect(onChange).toHaveBeenCalledWith({});
   });
 });

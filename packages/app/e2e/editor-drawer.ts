@@ -9,7 +9,7 @@ export function editorDrawer(page: Page, name: string): Locator {
 }
 
 /** The drawer's Save, which commits the edit and closes it. */
-export function drawerSave(page: Page, name: string): Locator {
+export function editorDrawerSave(page: Page, name: string): Locator {
   return page.getByRole('button', { name: `Save Resource ${name}` });
 }
 

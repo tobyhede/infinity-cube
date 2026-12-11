@@ -207,6 +207,14 @@ test('an edit draws a Mermaid Resource at its size, with its source in the Edito
       .click();
     await expect(source).toBeVisible();
   };
+  await (
+    await resourceControls(page, sized)
+  )
+    .getByRole('button', { name: 'Close Resource Sized' })
+    .click();
+  await expect(
+    (await resourceControls(page, sized)).getByRole('button', { name: 'Open Resource Sized' }),
+  ).toBeVisible();
   const size = await rect();
 
   // The source is edited in the Editor Drawer, so the Resource keeps its size
@@ -227,8 +235,7 @@ test('an edit draws a Mermaid Resource at its size, with its source in the Edito
     ].join('\n'),
   );
   expect(await rect()).toEqual(size);
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
-  await expect(source).toHaveCount(0);
+  await save(sized, 'Sized');
   await edit();
   await expect.poll(rect).toEqual(size);
 

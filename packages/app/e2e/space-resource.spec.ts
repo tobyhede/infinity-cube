@@ -21,7 +21,7 @@ import {
 } from './space-resource-context-menu';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
-import { closeEdit, drawerSave, editorDrawer } from './editor-drawer';
+import { closeEdit, editorDrawerSave, editorDrawer } from './editor-drawer';
 import { seedPositionedMap } from './seed';
 import { expect, test, type Locator, type Page } from './fixtures';
 import { expectEmbeddedResourceToFollowDrag } from './support/embedded-drag';
@@ -848,7 +848,7 @@ test(
     const editor = page.getByRole('textbox', { name: 'Markdown source of Resource 1' });
     await expect(editor).toBeVisible();
     await editor.fill('Written inside the Space Resource');
-    await drawerSave(page, 'Resource 1').click();
+    await editorDrawerSave(page, 'Resource 1').click();
     await expect(embedded).toContainText('Written inside the Space Resource');
     await enterThrough(page, nodeByTitle(page, 'Architecture'), 'Space 1');
     await expect(

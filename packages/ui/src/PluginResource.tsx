@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   COLLAPSED_RESOURCE_SIZE,
+  shortTitle,
   titleName,
   type JsonValue,
   type ResourceKind,
@@ -345,8 +346,8 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const returnFocus = title.onReturnFocus;
   const graphColor = props.graphColor;
   const drawnResource = useMemo(
-    (): DrawnResource => ({ name, graphColor, returnFocus }),
-    [name, graphColor, returnFocus],
+    (): DrawnResource => ({ name, shortTitle: shortTitle(title.title), graphColor, returnFocus }),
+    [name, title.title, graphColor, returnFocus],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;

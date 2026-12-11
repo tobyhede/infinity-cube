@@ -92,9 +92,9 @@ describe('a Markdown Resource drawn by the application', () => {
   });
 
   it('takes an edit Claim and reveals its source editor in the Editor Drawer', async () => {
+    const store = createSourceEditorDrawerStore();
     /** The application's Editor Drawer, reduced to the editor of each edit it is handed. */
     function WithDrawer({ children }: { readonly children: ReactNode }) {
-      const [store] = useState(createSourceEditorDrawerStore);
       const edits = useSyncExternalStore(store.subscribe, store.edits);
       return (
         <SourceEditorDrawerProvider store={store}>
@@ -116,6 +116,7 @@ describe('a Markdown Resource drawn by the application', () => {
           <PluginResource
             {...onTheMap({
               state: 'selected',
+              title: { title: 'Notes\nSubtitle', readOnly: false, onReturnFocus: () => undefined },
               content: { url: textAsset('# Notes\n\n![Chart](https://example.com/chart.png)') },
               mapContent: { open: true },
               operations: {
@@ -132,6 +133,7 @@ describe('a Markdown Resource drawn by the application', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
     const editor = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
     expect(editor).toBeVisible();
+    expect(store.edits()[0]).toMatchObject({ name: 'Notes', shortTitle: 'Notes…' });
     expect(claim).toHaveBeenCalledTimes(1);
     expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { editor: true });
   });

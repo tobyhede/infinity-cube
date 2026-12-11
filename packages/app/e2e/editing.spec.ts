@@ -9,7 +9,7 @@ import { productDestinationPath } from '@project/http';
 import { z } from 'zod';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { closeEdit, drawerSave, editorDrawer } from './editor-drawer';
+import { closeEdit, editorDrawerSave, editorDrawer } from './editor-drawer';
 import { markdownSource, PRIMARY_MODIFIER } from './markdown-source';
 import {
   AUTHORING_HANDLE_SIDES,
@@ -35,6 +35,7 @@ import {
   mapMenu,
   deleteActiveGraph,
   graphMenu,
+  graphLegendLineStroke,
   newMap,
   newGraph,
   openGraphColourPicker,
@@ -315,7 +316,7 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   const source = page.getByRole('textbox', { name: 'Markdown source of A' });
   await source.fill('Authored from the graph');
-  await drawerSave(page, 'A').click();
+  await editorDrawerSave(page, 'A').click();
   await persistedAt(page, openedRevision + 1);
 
   await page.reload();
@@ -449,7 +450,11 @@ test(
     await source.press('Escape');
     await expect(source).toContainText('two spaces and `code`');
     // The tab's close asks before a changed draft is discarded.
-    await closeEdit(page, 'A', true);
+    await editorDrawer(page, 'A').locator('button[aria-label="Close A"]').click();
+    await page
+      .getByRole('alertdialog', { name: 'Discard your changes to A?' })
+      .getByRole('button', { name: 'Discard' })
+      .click();
     await expect(source).toHaveCount(0);
     await expect(resourceA).toContainText('entry point');
 
@@ -507,6 +512,58 @@ test("the tab's close discards edited source once asked", async ({ page }) => {
   );
 });
 
+test('a long edit tab leaves its close control reachable in a narrow drawer', async ({ page }) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await resource.getByRole('button', { name: 'Edit Title A' }).click();
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  const longTitle = 'A long Resource title '.repeat(10).trim();
+  await title.fill(longTitle);
+  await title.press('Enter');
+  const renamed = nodeByTitle(page, longTitle).first();
+  await (
+    await controls(renamed)
+  )
+    .getByRole('button', { name: `Edit Resource ${longTitle}` })
+    .click();
+  await page.setViewportSize({ width: 520, height: 720 });
+  const drawer = editorDrawer(page, longTitle);
+  await drawer.getByRole('textbox').fill('Unsaved draft');
+  const close = drawer.locator(`button[aria-label="Close ${longTitle}"]`);
+  await expect.poll(() => topmostIsWithin(page, close)).toBe(true);
+  await close.click();
+  await expect(
+    page.getByRole('alertdialog', { name: `Discard your changes to ${longTitle}?` }),
+  ).toBeVisible();
+});
+
+test('a refused pointer Save keeps the draft and typing focus in the drawer', async ({ page }) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const drawer = editorDrawer(page, 'A');
+  const source = drawer.getByRole('textbox');
+  await source.fill('Keep this draft');
+  await source.press('End');
+  await page.route(
+    (url) => url.pathname === '/assets',
+    (route) => route.fulfill({ status: 500 }),
+  );
+  await editorDrawerSave(page, 'A').click();
+  await expect(drawer.getByRole('alert')).toContainText('Save refused');
+  await expect(source).toBeFocused();
+  await page.keyboard.type(' here');
+  expect(await markdownSource(source)).toBe('Keep this draft here');
+  await page.keyboard.press('Tab');
+  await expect(editorDrawerSave(page, 'A')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect
+    .poll(() => drawer.evaluate((region) => region.contains(document.activeElement)))
+    .toBe(false);
+});
+
 test('the Markdown editor code loads only when a Markdown Resource opens', async ({ page }) => {
   const editorRequests: string[] = [];
   page.on('request', (request) => {
@@ -561,12 +618,19 @@ test('the opened Resource keeps its paper face, and its editor takes the drawer 
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   await expect(face).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
-  const source = editorDrawer(page, 'A').locator('[data-slot="markdown-source-editor"]');
+  const drawer = editorDrawer(page, 'A');
+  const source = drawer.getByRole('textbox', { name: 'Markdown source of A' });
+  await expect(source).toBeFocused();
+  const graphInk = await graphLegendLineStroke(page, 'Long');
+  await expect(drawer.getByRole('tab').locator('..')).toHaveCSS('border-top-color', graphInk);
+  const frame = drawer.locator('[data-slot="markdown-source-editor"]');
+  await expect(frame).toHaveCSS('outline-style', 'solid');
+  await expect(frame).toHaveCSS('outline-color', graphInk);
   await expect(source).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  const drawerInk = await editorDrawer(page, 'A').evaluate(
+  const editorDrawerInk = await editorDrawer(page, 'A').evaluate(
     (element) => getComputedStyle(element).color,
   );
-  await expect(source).toHaveCSS('color', drawerInk);
+  await expect(source).toHaveCSS('color', editorDrawerInk);
 });
 
 /**
@@ -601,7 +665,7 @@ test('Opening an unresized Markdown Resource keeps the Closed Size and moves nob
 
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   await page.getByRole('textbox', { name: 'Markdown source of A' }).fill('# Edited\n\nNew source');
-  await drawerSave(page, 'A').click();
+  await editorDrawerSave(page, 'A').click();
   await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toHaveCount(0);
   await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
   expect(await allPositions(page)).toEqual(before);
@@ -706,7 +770,7 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
     (await controls(resource)).getByRole('button', { name: 'Open Resource A' }),
   ).toBeDisabled();
   await source.fill('# Edited from Closed\n\nSaved without Opening');
-  await drawerSave(page, 'A').click();
+  await editorDrawerSave(page, 'A').click();
   await expect(source).toHaveCount(0);
   await persistedAt(page, revision + 1);
   await expect(drawnOpen).toHaveCount(0);
@@ -804,9 +868,16 @@ test('An edit moves no neighbour and draws no stored Edit size', async ({ page }
   const persistence = page.getByTestId('persistence-status');
   const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
   const stored = { x: 400, y: 300 };
-  const edgeEnd = async () => (await pointOnEdge(edge, 1)).x;
+  const anchors = () =>
+    edge.locator('.react-flow__edge-path').evaluate((path) => {
+      if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
+      return [0, path.getTotalLength()].map((length) => {
+        const { x, y } = path.getPointAtLength(length);
+        return { x, y };
+      });
+    });
   await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  const restingEdgeEnd = await edgeEnd();
+  const restingAnchors = await anchors();
   const textbox = page.getByRole('textbox', { name: 'Markdown source of A' });
 
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
@@ -814,17 +885,18 @@ test('An edit moves no neighbour and draws no stored Edit size', async ({ page }
   await settled(page);
   expect(await editorRect(resource)).toEqual(SIZE);
   expect(await positionOf(neighbour)).toEqual(stored);
-  expect(await edgeEnd()).toBeCloseTo(restingEdgeEnd, 0);
+  expect(await anchors()).toEqual(restingAnchors);
   // The Resource's toolbar stays drawn while its source is edited.
   await expect(
     (await controls(resource)).getByRole('button', { name: 'Close Resource A' }),
   ).toBeDisabled();
 
   await textbox.fill('# Saved');
-  await drawerSave(page, 'A').click();
+  await editorDrawerSave(page, 'A').click();
   await expect(textbox).toHaveCount(0);
   await persistedAt(page, revision + 1);
   expect(await positionOf(neighbour)).toEqual(stored);
+  expect(await anchors()).toEqual(restingAnchors);
   expect((await storedPositions(page, seeded.snapshot.id))?.[SUBJECT.id]).toMatchObject({
     size: SIZE,
     editSize: EDIT_SIZE,

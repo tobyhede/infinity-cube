@@ -3,7 +3,8 @@ import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { createSourceEditorDrawerStore, type DrawerSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
 import { SourceEditDrawer } from '../src/components/SourceEditDrawer';
-import { endDrawerEdit } from '../src/source-edit-drawer';
+import { createKeyDispatcher, KeyDispatcherContext } from '../src/key-dispatcher';
+import { endDrawerEdit, saveCommand } from '../src/source-edit-drawer';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -26,7 +27,7 @@ const editor = (overrides: Partial<SourceEditorProps> = {}): SourceEditorProps =
 });
 
 /** The drawer over a canvas, with one edit published as a surface publishes it. */
-function inDrawer(props: SourceEditorProps) {
+function inDrawer(props: SourceEditorProps, shortTitle = 'Notes') {
   const store = createSourceEditorDrawerStore();
   const canvas = document.createElement('div');
   document.body.append(canvas);
@@ -34,15 +35,20 @@ function inDrawer(props: SourceEditorProps) {
   const returnFocus = vi.fn();
   const publish = (next: SourceEditorProps) =>
     act(() => {
-      store.publish(source, { name: 'Notes', returnFocus, editor: next });
+      store.publish(source, { name: 'Notes', shortTitle, returnFocus, editor: next });
     });
   const withdraw = () =>
     act(() => {
       store.withdraw(source);
     });
-  render(<SourceEditDrawer store={store} container={canvas} inset={{}} />);
+  const dispatcher = createKeyDispatcher(window);
+  render(
+    <KeyDispatcherContext.Provider value={dispatcher}>
+      <SourceEditDrawer store={store} container={canvas} inset={{}} />
+    </KeyDispatcherContext.Provider>,
+  );
   publish(props);
-  return { publish, withdraw, returnFocus };
+  return { publish, withdraw, returnFocus, dispatcher };
 }
 
 const pressDelete = () => {
@@ -62,18 +68,63 @@ describe('the application’s Editor Drawer', () => {
     expect(
       await within(drawer).findByRole('textbox', { name: 'Markdown source of Notes' }),
     ).toHaveTextContent('A draft');
-    expect(within(drawer).getByRole('button', { name: 'Save Resource Notes' })).toBeEnabled();
+    expect(within(drawer).getByRole('button', { name: 'Save Resource Notes' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('preserves focus for a pointer Save from the editor and accepts focus from outside', async () => {
+    inDrawer(editor());
+    const field = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
+    const save = screen.getByRole('button', { name: 'Save Resource Notes' });
+    act(() => field.focus());
+    expect(fireEvent.mouseDown(save)).toBe(false);
+    act(() => field.blur());
+    expect(fireEvent.mouseDown(save)).toBe(true);
   });
 
   it('draws Save unavailable while a Save runs, or where the surface offers none', () => {
-    const { publish } = inDrawer(editor({ saving: true }));
+    const onSave = vi.fn();
+    const { publish } = inDrawer(editor({ saving: true, onSave }));
     const save = () => screen.getByRole('button', { name: 'Save Resource Notes' });
-    expect(save()).toBeDisabled();
-    expect(save()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
-    publish(editor());
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(save()).toBeEnabled();
+    expect(save()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
+    fireEvent.click(save());
+    expect(onSave).not.toHaveBeenCalled();
+    publish(editor());
+    expect(save()).not.toHaveAttribute('aria-disabled', 'true');
     publish(editor({ onSave: undefined }));
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+    expect(save()).toBeEnabled();
+  });
+
+  it('quotes the short Title in the discard question while the tab uses the name', () => {
+    inDrawer(editor(), 'Notes…');
+    pressDelete();
+    expect(
+      screen.getByRole('alertdialog', { name: 'Discard your changes to Notes…?' }),
+    ).toBeVisible();
+  });
+
+  it('drops a discard question when its edit is withdrawn', () => {
+    const { withdraw } = inDrawer(editor());
+    pressDelete();
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    withdraw();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('leaves Delete unanswered when the Space is covered', () => {
+    const { dispatcher } = inDrawer(editor());
+    dispatcher.cover('off-screen');
+    pressDelete();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('names Save before any Resource has been edited', () => {
+    expect(saveCommand(undefined, '').label).toBe('Save Resource');
   });
 
   it('closes nothing on Delete while a Save runs', () => {
@@ -112,6 +163,7 @@ describe('ending an edit as it is drawn now', () => {
   const edit = (id: string, props: SourceEditorProps = editor()): DrawerSourceEdit => ({
     id,
     name: 'Notes',
+    shortTitle: 'Notes',
     returnFocus: () => undefined,
     editor: props,
   });

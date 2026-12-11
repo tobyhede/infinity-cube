@@ -1,4 +1,5 @@
 import type { EditorDrawerInset } from '@project/ui';
+import type { DockEdge } from './dock-placement';
 
 /**
  * The band of the canvas the Command Dock occupies, which the Editor Drawer
@@ -11,18 +12,13 @@ import type { EditorDrawerInset } from '@project/ui';
 const DOCK_GAP = 8;
 
 /** The part of a `DOMRect` the band is measured from. */
-export interface Edges {
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly left: number;
-}
+type RectSides = Pick<DOMRectReadOnly, 'top' | 'right' | 'bottom' | 'left'>;
 
 /** The inset that keeps the drawer clear of a Dock drawn at `dock` on `edge` of `container`. */
 export const dockInset = (
-  edge: string | undefined,
-  container: Edges,
-  dock: Edges,
+  edge: DockEdge | undefined,
+  container: RectSides,
+  dock: RectSides,
 ): EditorDrawerInset => {
   const band = (depth: number): number => Math.max(0, Math.round(depth) + DOCK_GAP);
   switch (edge) {
@@ -35,7 +31,6 @@ export const dockInset = (
     case 'right':
       return { right: band(container.right - dock.left) };
     case undefined:
-    default:
       return {};
   }
 };
@@ -43,61 +38,53 @@ export const dockInset = (
 const sameInset = (a: EditorDrawerInset, b: EditorDrawerInset): boolean =>
   a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
 
-/** The inset of the Command Dock drawn as a child of `container`; none where no Dock is drawn. */
-const measuredInset = (container: HTMLElement, dock: HTMLElement | null): EditorDrawerInset =>
-  dock === null
-    ? {}
-    : dockInset(
-        dock.dataset['edge'],
-        container.getBoundingClientRect(),
-        dock.getBoundingClientRect(),
-      );
+/** The Dock reports its own frame and slot as it mounts, moves and unmounts. */
+export interface DockFrame {
+  readonly element: HTMLElement;
+  readonly edge: DockEdge;
+}
 
-/**
- * Tell `onChange` the inset of the Command Dock in `container` now, and again
- * as the container or the Dock resizes, as the Dock is drawn or goes, and once
- * the Dock's slide to a slot ends, each time it differs. Answers how to stop,
- * or nothing where there is no container.
- */
-export const watchDockInset = (
+export function reportDockFrame(
+  element: HTMLElement | null,
+  edge: DockEdge,
+  report?: (frame: DockFrame | null) => void,
+): (() => void) | undefined {
+  if (element === null || report === undefined) return undefined;
+  report({ element, edge });
+  return () => report(null);
+}
+
+/** Measure the Dock now, on resize and after it finishes sliding to its slot. */
+export function watchDockInset(
   container: HTMLElement | null,
+  dock: DockFrame | null,
   onChange: (inset: EditorDrawerInset) => void,
-): (() => void) | undefined => {
-  if (container === null) return undefined;
+): (() => void) | undefined {
+  if (container === null || dock === null) {
+    onChange({});
+    return undefined;
+  }
   let last: EditorDrawerInset | null = null;
-  const dock = (): HTMLElement | null =>
-    container.querySelector<HTMLElement>(':scope > .command-dock');
   const measure = (): void => {
-    const next = measuredInset(container, dock());
+    const next = dockInset(
+      dock.edge,
+      container.getBoundingClientRect(),
+      dock.element.getBoundingClientRect(),
+    );
     if (last !== null && sameInset(last, next)) return;
     last = next;
     onChange(next);
   };
   const resized = new ResizeObserver(measure);
   resized.observe(container);
-  // The Dock grows and shrinks with its disclosures and the presenting
-  // switch, so it is watched as well as the container, whichever Dock is drawn.
-  let watchedDock: HTMLElement | null = null;
-  const follow = (): void => {
-    const drawn = dock();
-    if (drawn !== watchedDock) {
-      if (watchedDock !== null) resized.unobserve(watchedDock);
-      if (drawn !== null) resized.observe(drawn);
-      watchedDock = drawn;
-    }
-    measure();
-  };
-  follow();
-  const mounted = new MutationObserver(follow);
-  mounted.observe(container, { childList: true });
-  // The Dock slides to a new slot, so its place is read again once it stops.
+  resized.observe(dock.element);
+  measure();
   const slid = (event: TransitionEvent): void => {
-    if (event.target === dock()) measure();
+    if (event.target === dock.element) measure();
   };
-  container.addEventListener('transitionend', slid);
+  dock.element.addEventListener('transitionend', slid);
   return () => {
     resized.disconnect();
-    mounted.disconnect();
-    container.removeEventListener('transitionend', slid);
+    dock.element.removeEventListener('transitionend', slid);
   };
-};
+}

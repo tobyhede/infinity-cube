@@ -530,8 +530,11 @@ test(
     await editor.press('Escape');
     await expect(editor).toContainText('Abandoned.');
 
-    // The tab's close asks before discarding a changed draft.
-    await closeEdit(page, true);
+    await drawer(page).locator('button[aria-label="Close Strategies"]').click();
+    await page
+      .getByRole('alertdialog', { name: 'Discard your changes to Strategies?' })
+      .getByRole('button', { name: 'Discard' })
+      .click();
     await expect(editor).toHaveCount(0);
     await expect(resource).not.toContainText('Abandoned.');
     await expect(returnedTo(page)).toBeFocused();

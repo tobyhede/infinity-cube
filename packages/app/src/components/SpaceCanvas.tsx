@@ -116,7 +116,7 @@ import {
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
 import { useKeepEditorInView } from '../keep-editor-in-view';
-import { editorToShow, visibleCanvas } from '../editor-in-view';
+import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -565,17 +565,8 @@ export function SpaceCanvas({
     connecting === null || connectingFrom === undefined
       ? null
       : { from: connectingFrom, anchor: connecting.anchor };
-  /**
-   * The visible canvas editors are drawn within (ADR 0178, `visibleCanvas`).
-   * It follows the zoom, so zooming out draws more of a large Edit size.
-   */
   const flowWidth = useStore((flow) => flow.width);
   const flowHeight = useStore((flow) => flow.height);
-  const flowZoom = useStore((flow) => flow.transform[2]);
-  const canvasVisible = useMemo(
-    () => visibleCanvas({ width: flowWidth, height: flowHeight }, flowZoom),
-    [flowWidth, flowHeight, flowZoom],
-  );
   /**
    * The camera keeps an editor in view (`panToShowEditor`), from the rect and
    * the visible canvas the render adapter drew, so both describe one drawing.
@@ -669,7 +660,6 @@ export function SpaceCanvas({
     onSelectResource: selectResource,
     spaceResourceTargets,
     resourceEntityActions: resourceActions,
-    visibleCanvas: canvasVisible,
     mapEmbedding,
   });
   const { bodyEditing, beginTitleEditing } = resourceAuthoring;

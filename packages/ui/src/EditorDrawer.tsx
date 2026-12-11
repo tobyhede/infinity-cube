@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button } from './Button';
 import {
   Drawer,
@@ -63,6 +63,7 @@ export interface EditorDrawerProps {
    * drawer mounts: a different store given later is not used.
    */
   readonly storage?: EditorDrawerStorage | null;
+  readonly popupRef?: Ref<HTMLDivElement>;
   readonly className?: string;
 }
 
@@ -100,6 +101,7 @@ export function EditorDrawer({
   inset,
   storage,
   className,
+  popupRef,
 }: EditorDrawerProps) {
   const { top = 0, right = 0, bottom = 0, left = 0 } = inset ?? {};
   const [store] = useState(() => storeFor(storage));
@@ -144,6 +146,7 @@ export function EditorDrawer({
       groupResizeBehavior="preserve-pixel-size"
     >
       <DrawerContent
+        render={<div ref={popupRef} />}
         role="region"
         aria-label={label}
         initialFocus={false}

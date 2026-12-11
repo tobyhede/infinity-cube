@@ -118,6 +118,9 @@ export const SHORTCUT_SHEET_DESCRIPTIONS = {
 /** The mode the reader is in: authoring, authoring with a source edit open, or presenting. */
 export type ShortcutSheetMode = keyof typeof SHORTCUT_SHEET_DESCRIPTIONS;
 
+export const shortcutSheetMode = (presenting: boolean, editing: boolean): ShortcutSheetMode =>
+  presenting ? 'presenting' : editing ? 'editing' : 'authoring';
+
 /**
  * The sheet's sections for the mode the reader is in. A command's key is read
  * by its id, so the sheet shows the key the dispatcher answers; the tests hold

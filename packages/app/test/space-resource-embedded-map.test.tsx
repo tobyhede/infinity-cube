@@ -259,7 +259,12 @@ const beginEmbeddedEdit = async (): Promise<void> => {
   );
   // The edit is drawn in the Editor Drawer, whose Save is available once the
   // edit holds its Claim (ADR 0192).
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Save Resource/ })).toBeEnabled());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    ),
+  );
 };
 
 const queryEmbeddedNode = (resourceId: ResourceId): HTMLElement | null => {

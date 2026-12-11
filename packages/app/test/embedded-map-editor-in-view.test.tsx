@@ -257,7 +257,10 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
     );
     const drawer = await screen.findByRole('region', { name: /^Editing / });
     await waitFor(() =>
-      expect(within(drawer).getByRole('button', { name: /^Save Resource/ })).toBeEnabled(),
+      expect(within(drawer).getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      ),
     );
     // Editing changes nothing on the canvas (ADR 0192): the editor is in the
     // drawer, so the framing does not shift to show it.

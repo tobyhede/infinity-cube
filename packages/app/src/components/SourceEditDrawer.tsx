@@ -27,19 +27,20 @@ import {
   type SourceEditorDrawerStore,
 } from '@project/ui';
 import {
-  answerTabKey,
-  askedWhile,
   CLOSE_EDIT,
   SAVE_EDIT,
   closeEdit,
   discardAsked,
   endDrawerEdit,
   focusReturns,
+  keepDrawerFocus,
   paintedIn,
-  regionName,
+  askedWhile,
+  drawerNames,
   saveCommand,
   selectedEdit,
 } from '../source-edit-drawer';
+import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
   /** The edits the Space's surfaces publish. */
@@ -67,10 +68,13 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
   const selected = selectedEdit(edits);
   // The region keeps the last edit's name while it slides out.
-  const [named, setNamed] = useState('Editing');
-  const name = regionName(selected, named);
-  if (name !== named) setNamed(name);
-  const [asking, setAsking] = useState<DrawerSourceEdit | null>(null);
+  const [lastName, setLastName] = useState('');
+  const { name, region } = drawerNames(selected, lastName);
+  if (lastName !== name) setLastName(name);
+  const [askedId, setAskedId] = useState<string | null>(null);
+  const asking = edits.find((edit) => edit.id === askedId) ?? null;
+  const popup = useRef<HTMLDivElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
   // from here or the focus was in the drawer or nowhere.
@@ -78,7 +82,13 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
   const endedFromTab = useRef(false);
   useLayoutEffect(() => {
     const focused = container?.ownerDocument.activeElement ?? null;
-    const returning = focusReturns(drawerEdits.current, edits, endedFromTab.current, focused);
+    const returning = focusReturns(
+      drawerEdits.current,
+      edits,
+      endedFromTab.current,
+      focused,
+      popup.current,
+    );
     drawerEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
@@ -91,8 +101,10 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
     endDrawerEdit(store.edits(), edit, () => {
       endedFromTab.current = true;
     });
-  const close = (edit: DrawerSourceEdit): void => closeEdit(edit, setAsking, end);
-  const save = saveCommand(selected, named);
+  const close = (edit: DrawerSourceEdit): void =>
+    closeEdit(edit, (asked) => setAskedId(asked.id), end);
+  useDrawerTabClose(tabList, edits, close);
+  const save = saveCommand(selected, name);
   return (
     <Tabs
       // No element of its own: the drawer's portal keeps its place in the
@@ -104,11 +116,12 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
         open={selected !== undefined}
         container={container}
         inset={inset}
-        label={named}
-        // Under the Command Dock (20) and the notices (22): both stay above it.
+        label={region}
+        popupRef={popup}
         className="z-18"
         heading={
           <TabsList
+            render={<div ref={tabList} />}
             variant="line"
             aria-label="Edits"
             className="h-8 min-w-0 translate-y-[9px] items-stretch justify-start gap-1 p-0"
@@ -123,8 +136,8 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                 <TabsTrigger
                   value={edit.id}
                   aria-keyshortcuts={CLOSE_EDIT.ariaKeyShortcuts}
-                  onKeyDown={(event) => answerTabKey(event.nativeEvent, () => close(edit))}
-                  className="h-full min-w-0 flex-none border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
+                  data-edit-id={edit.id}
+                  className="h-full min-w-0 shrink border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
                 >
                   <span className="truncate">{edit.name}</span>
                   {edit.editor.changed === true && (
@@ -141,7 +154,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                   aria-label={`Close ${edit.name}`}
                   aria-hidden="true"
                   tabIndex={-1}
-                  className="mr-0.5"
+                  className="mr-0.5 shrink-0"
                   disabled={edit.editor.saving === true}
                   onClick={() => close(edit)}
                 >
@@ -158,6 +171,8 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
             aria-label={save.label}
             aria-keyshortcuts={SAVE_EDIT.ariaKeyShortcuts}
             disabled={save.disabled}
+            focusableWhenDisabled
+            onMouseDown={(event) => keepDrawerFocus(event.nativeEvent, popup.current)}
             onClick={save.run}
           >
             Save
@@ -193,11 +208,11 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       </EditorDrawer>
       <AlertDialog
         open={asking !== null}
-        onOpenChange={(open) => setAsking((was) => askedWhile(was, open))}
+        onOpenChange={(open) => setAskedId((id) => askedWhile(id, open))}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes to {asking?.name}?</AlertDialogTitle>
+            <AlertDialogTitle>Discard your changes to {asking?.shortTitle}?</AlertDialogTitle>
             <AlertDialogDescription>
               Its draft has changes that are not saved. Closing the edit discards them.
             </AlertDialogDescription>

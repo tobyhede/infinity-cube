@@ -99,12 +99,7 @@ const frameIn = (color: string): FrameStyle => ({
 /** The canvas left showing between the Command Dock and the drawer. */
 const DOCK_GAP = 8;
 
-/**
- * The band the Command Dock occupies in `container`, on the edge its
- * `data-edge` names, as the inset the drawer stays out of. Proposed for #717,
- * where the application will hand the drawer the same band from the Dock's
- * own placement; here it is measured from whatever `selector` finds.
- */
+/** Measure the story Dock found by `selector` against the edge named by its `data-edge`. */
 function useDockInset(container: HTMLElement | null, selector: string): EditorDrawerInset {
   const [inset, setInset] = useState<EditorDrawerInset>({});
   useEffect(() => {

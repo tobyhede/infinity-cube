@@ -21,6 +21,8 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 export interface DrawnResource {
   /** The Resource's Title as a name. */
   readonly name: string;
+  /** The Resource's Title shortened to one line. */
+  readonly shortTitle: string;
   /** The colour of the Graph the surface draws the Resource in, if any. */
   readonly graphColor?: string | undefined;
   /** Put the focus back on the Resource on the canvas. */
@@ -44,22 +46,27 @@ export interface SourceEditorDrawerStore {
 }
 
 /** Every field of what an edit hands its editor, so a publish that changes none is no change. */
-const EDITOR_FIELDS = [
-  'value',
-  'onValueChange',
-  'ariaLabel',
-  'autoFocus',
-  'onSave',
-  'onCancel',
-  'name',
-  'changed',
-  'saving',
-  'refusal',
-  'className',
-] as const satisfies readonly (keyof SourceEditorProps)[];
+const EDITOR_FIELDS = {
+  value: true,
+  onValueChange: true,
+  ariaLabel: true,
+  autoFocus: true,
+  onSave: true,
+  onCancel: true,
+  name: true,
+  changed: true,
+  saving: true,
+  refusal: true,
+  className: true,
+} satisfies Record<keyof SourceEditorProps, true>;
 
-const sameEditor = (a: SourceEditorProps, b: SourceEditorProps): boolean =>
-  EDITOR_FIELDS.every((field) => a[field] === b[field]);
+function sameEditor(a: SourceEditorProps, b: SourceEditorProps): boolean {
+  let field: keyof SourceEditorProps;
+  for (field in EDITOR_FIELDS) {
+    if (a[field] !== b[field]) return false;
+  }
+  return true;
+}
 
 /** A store for the source edits a Space's surfaces draw in its Editor Drawer. */
 export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
@@ -76,6 +83,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       const was = published.get(source);
       if (
         was?.name === edit.name &&
+        was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
         was.returnFocus === edit.returnFocus &&
         sameEditor(was.editor, edit.editor)
@@ -147,6 +155,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
     latestReturn.current = resource?.returnFocus;
     store?.publish(source, {
       name: resource?.name ?? props.name ?? '',
+      shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
       returnFocus,
       editor: props,

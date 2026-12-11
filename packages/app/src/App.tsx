@@ -43,7 +43,7 @@ import { CanvasContinuation } from './components/CanvasContinuation';
 import { ChromeContinuation } from './components/ChromeContinuation';
 import { ArmedDeleteConfirmation } from './components/DeleteConfirmation';
 import { CommandDock } from './components/CommandDock';
-import type { DockPosition } from './dock-placement';
+import type { DockFrame } from './editor-drawer-inset';
 import { PlacementFailure } from './components/PlacementFailure';
 import { PlacementPending } from './components/PlacementPending';
 import { PresentingStage } from './components/PresentingStage';
@@ -278,7 +278,7 @@ export const createApp = (
       graphArea.current = element;
       setGraphAreaElement(element);
     }, []);
-    const [docked, setDocked] = useState<DockPosition | null>(null);
+    const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
@@ -488,9 +488,6 @@ export const createApp = (
             )}
             <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
           </div>
-          {/* After the canvas in the document, not inside it, so Tab from the
-            drawer's last control goes forwards rather than back into its
-            editor (`EditorDrawer`'s `container`). */}
           <SourceEditDrawer store={sourceEdits} container={graphAreaElement} inset={dockInset} />
         </SourceEditorDrawerProvider>
       </AppShell>

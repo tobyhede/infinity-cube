@@ -170,6 +170,17 @@ export const handRolledStyles = [
  */
 export const interactiveDeviations = [
   {
+    subject: 'Closing an Editor Drawer tab',
+    existingInfinityCubeComponentConsidered: '@project/ui Tabs and Button',
+    shadcnOrBaseUiConsidered: 'shadcn Tabs over Base UI Tabs',
+    productRequirement:
+      'UI-56 and UI-57 give each tab a pointer close control and Delete on the focused tab.',
+    whyCompositionIsInsufficient: 'Tabs supplies tab navigation but has no close command.',
+    customBehaviour:
+      'A close button beside the tab serves pointers. The Space answers Delete on the tab for keyboard users.',
+    tests: 'resource-open.spec.ts, editing.spec.ts, and source-edit-drawer.test.tsx',
+  },
+  {
     subject: 'Resource resize with Shift held at start',
     existingInfinityCubeComponentConsidered: 'ResourceNode with the existing NodeResizeControl',
     shadcnOrBaseUiConsidered: 'React Flow NodeResizeControl',
