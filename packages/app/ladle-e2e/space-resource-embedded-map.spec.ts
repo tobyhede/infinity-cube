@@ -261,14 +261,30 @@ test(
     )
       .getByRole('button', { name: 'Edit Resource Intake' })
       .click();
-    // The source is edited in the Editor Drawer (ADR 0193).
+    // The source is edited in the one Editor Drawer (ADR 0193), its tab named
+    // under the Space Resource whose Map draws the Resource (#719).
+    await expect(page.getByRole('region', { name: /^Editing / })).toHaveCount(1);
+    await expect(
+      editorDrawer(page, 'Intake').getByRole('tab', { name: 'Elsewhere / Intake' }),
+    ).toBeVisible();
     const source = editorDrawer(page, 'Intake').getByRole('textbox', {
       name: 'Markdown source of Intake',
     });
     await source.fill('Edited in the embedded Map');
+    // Escape discards nothing in the drawer.
+    await source.press('Escape');
+    await expect(source).toContainText('Edited in the embedded Map');
     await source.press('ControlOrMeta+Enter');
     await expect(editorDrawer(page, 'Intake')).toHaveCount(0);
     await expect(embedded).toContainText('Edited in the embedded Map');
+    // Ending the edit returns to the Space Resource's Edit, with the focus on
+    // the Resource that was edited.
+    await expect(embedded).toBeFocused();
+    await expect(
+      (await resourceToolbar(page, spaceResource(page))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    ).toBeVisible();
     // Crossing into the target Space to read the same edit there. A Space
     // that is only drawn is held without being listed in Open Spaces, so it is
     // entered through the Space Resource that draws it (ADR 0112) — and the
