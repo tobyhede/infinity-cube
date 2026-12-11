@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 const story = (name: string): string => `/?story=components--editor-drawer--${name}&mode=preview`;
 
 const drawer = (page: Page): Locator => page.getByRole('region', { name: 'Editing Field notes' });
-const area = (page: Page): Locator => page.getByTestId('drawer-area');
+const container = (page: Page): Locator => page.getByTestId('editor-drawer-container');
 const edge = (page: Page): Locator => page.getByRole('separator', { name: 'Resize editor' });
 const source = (page: Page): Locator =>
   page.getByRole('textbox', { name: 'Markdown source of Field notes' });
@@ -31,7 +31,7 @@ const beginEdit = async (page: Page, name: string): Promise<void> => {
   await expect(source(page)).toBeFocused();
 };
 
-/** Drag the drawer's inner edge `by` pixels across, as an author resizes it. */
+/** Drag the Editor Drawer's inner edge `by` pixels across, as an author resizes it. */
 const dragEdge = async (page: Page, by: number): Promise<void> => {
   const grip = await box(edge(page));
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -40,7 +40,7 @@ const dragEdge = async (page: Page, by: number): Promise<void> => {
   await page.mouse.up();
 };
 
-/** The drawer once it has stopped sliding in, moving sides or resizing. */
+/** The Editor Drawer once it has stopped sliding in, moving sides or resizing. */
 const settled = async (page: Page) => {
   let previous = { x: Number.NaN, width: Number.NaN };
   await expect
@@ -55,30 +55,31 @@ const settled = async (page: Page) => {
 };
 
 test(
-  'floats over the right of the area, traps no focus, and Escape or a press outside leave it standing',
+  'floats over the right of its container, traps no focus, and Escape or a press outside leave it standing',
   { tag: '@parity:editor-drawer-floats-without-trapping-or-dismissing' },
   async ({ page }) => {
     await beginEdit(page, 'desktop');
-    const [drawn, over] = [await settled(page), await box(area(page))];
+    const [drawn, over] = [await settled(page), await box(container(page))];
     expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(over.x + over.width));
     expect(drawn.width).toBeLessThan(over.width);
 
-    // The Resource behind it takes a press, and the drawer stays.
+    // The Resource behind it takes a press, and the Editor Drawer stays.
     const heading = page.getByRole('heading', { name: 'Field notes', exact: true }).first();
     await heading.click();
     await expect(drawer(page)).toBeVisible();
 
-    // Escape in the editor discards nothing and leaves the drawer standing.
+    // Escape in the editor discards nothing and leaves the Editor Drawer standing.
     await source(page).focus();
     await page.keyboard.type('Kept. ');
     await source(page).press('Escape');
     await expect(drawer(page)).toBeVisible();
     await expect(source(page)).toContainText('Kept.');
 
-    // Non-modal: Shift+Tab walks from the editor out of the drawer, back to
-    // the Resource it is rendered after. Nothing follows the drawer here, so
-    // forwards there is nowhere in the page to go. The drawer is placed inside
-    // the area, so arriving on the Resource is the proof, not the area.
+    // Non-modal: Shift+Tab walks from the editor out of the Editor Drawer,
+    // back to the Resource it is rendered after. Nothing follows the Editor
+    // Drawer here, so forwards there is nowhere in the page to go. The Editor
+    // Drawer is placed inside its container, so arriving on the Resource is
+    // the proof, not arriving in the container.
     const resource = page.getByRole('group', { name: 'Field notes on the canvas' });
     const onResource = () =>
       resource.evaluate((element) => element.contains(document.activeElement));
@@ -97,7 +98,7 @@ test(
     const before = await settled(page);
 
     await page.getByRole('button', { name: 'Dock editor on the left' }).click();
-    const over = await box(area(page));
+    const over = await box(container(page));
     const moved = await settled(page);
     expect(Math.round(moved.x)).toBe(Math.round(over.x));
 
@@ -131,12 +132,12 @@ test('opens at the width it was resized to after its edit closes and another sta
   expect(Math.round((await settled(page)).width)).toBe(Math.round(resized.width));
 });
 
-test('keeps its width between a floor and a strip of the area it always leaves', async ({
+test('keeps its width between a floor and a strip of its container it always leaves', async ({
   page,
 }) => {
   await beginEdit(page, 'desktop');
   await settled(page);
-  const over = await box(area(page));
+  const over = await box(container(page));
 
   await edge(page).focus();
   await page.keyboard.press('End');
@@ -151,7 +152,7 @@ test('keeps its width between a floor and a strip of the area it always leaves',
   expect(clear).toBeLessThanOrEqual(65);
 });
 
-test('a drag across the editor selects text and leaves the drawer where it is', async ({
+test('a drag across the editor selects text and leaves the Editor Drawer where it is', async ({
   page,
 }) => {
   await beginEdit(page, 'desktop');
@@ -167,15 +168,15 @@ test('a drag across the editor selects text and leaves the drawer where it is', 
 });
 
 test(
-  'in a narrow area it takes the whole width, with no edge to resize and no side to choose',
+  'in a narrow container it takes the whole width, with no edge to resize and no side to choose',
   { tag: '@parity:editor-drawer-takes-the-whole-width-when-narrow' },
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await beginEdit(page, 'phone');
 
-    // The area's own border, which the drawer is drawn inside.
+    // The container's own border, which the Editor Drawer is drawn inside.
     const BORDER = 1;
-    const [drawn, over] = [await settled(page), await box(area(page))];
+    const [drawn, over] = [await settled(page), await box(container(page))];
     expect(Math.round(drawn.width)).toBe(Math.round(over.width) - 2 * BORDER);
     await expect(edge(page)).toBeHidden();
     await expect(page.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);

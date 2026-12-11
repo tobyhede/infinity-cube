@@ -12,10 +12,10 @@ import { boxOf, dock, nodeByTitle, resourceControls, selectCanvas, settled } fro
 
 const resize = (page: Page) => page.getByRole('separator', { name: 'Resize editor' });
 
-/** The canvas the drawer floats over: the element the application gives it as its container. */
+/** The canvas the Editor Drawer floats over: the element the application gives it as its container. */
 const graphArea = (page: Page) => page.locator('.graph-area');
 
-/** Begin a source edit of Resource A from its rail, and wait for the drawer to stop moving. */
+/** Begin a source edit of Resource A from its rail, and wait for the Editor Drawer to stop moving. */
 async function beginEdit(page: Page) {
   await selectCanvas(page, 'Collection 1');
   await settled(page);
@@ -30,7 +30,7 @@ async function beginEdit(page: Page) {
   return drawer;
 }
 
-/** The drawer's box once it has stopped sliding in or moving sides. */
+/** The Editor Drawer's box once it has stopped sliding in, moving sides or resizing. */
 async function stillBox(page: Page) {
   const drawer = editorDrawer(page, 'A');
   let previous = { x: Number.NaN, width: Number.NaN };
@@ -46,20 +46,20 @@ async function stillBox(page: Page) {
 }
 
 test(
-  'the drawer floats over the right of the canvas, traps no focus and dismisses itself on nothing',
+  'the Editor Drawer floats over the right of the canvas, traps no focus and dismisses itself on nothing',
   { tag: '@parity:editor-drawer-floats-without-trapping-or-dismissing' },
   async ({ page }) => {
     await page.goto('/');
     const drawer = await beginEdit(page);
     const drawn = await stillBox(page);
     // The default Dock lies along the top edge, so it insets neither side, and
-    // the drawer's right edge is the canvas's.
+    // the Editor Drawer's right edge is the canvas's.
     await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
     const canvas = await boxOf(graphArea(page), 'the canvas');
     expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
     expect(drawn.width).toBeLessThan(canvas.width);
 
-    // Non-modal: Tab walks from the editor through Save and out of the drawer,
+    // Non-modal: Tab walks from the editor through Save and out of the Editor Drawer,
     // and Shift+Tab walks from the editor back onto the canvas it floats over.
     const source = drawer.getByRole('textbox');
     await page.keyboard.press('Tab');
@@ -89,7 +89,7 @@ test(
 );
 
 test(
-  'the drawer opens on the side and at the width it was moved and resized to',
+  'the Editor Drawer opens on the side and at the width it was moved and resized to',
   { tag: '@parity:editor-drawer-moves-resizes-and-remembers' },
   async ({ page }) => {
     await page.goto('/');
@@ -103,7 +103,7 @@ test(
     expect(moved.x + moved.width / 2).toBeLessThan(viewport.width / 2);
 
     // A width is remembered when the author drags the edge.
-    const grip = await boxOf(resize(page), 'the drawer’s edge');
+    const grip = await boxOf(resize(page), 'the Editor Drawer’s edge');
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await page.mouse.down();
     await page.mouse.move(grip.x + grip.width / 2 + 140, grip.y + grip.height / 2, { steps: 6 });
@@ -122,7 +122,7 @@ test(
   },
 );
 
-test('under a top Command Dock the drawer starts below it, with its heading in reach', async ({
+test('under a top Command Dock the Editor Drawer starts below it, with its heading in reach', async ({
   page,
 }) => {
   await page.goto('/');
@@ -135,13 +135,13 @@ test('under a top Command Dock the drawer starts below it, with its heading in r
   expect(drawn.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 
   // A trial click succeeds only where nothing covers the control, so the Dock
-  // covers neither the tab nor the control that moves the drawer.
+  // covers neither the tab nor the control that moves the Editor Drawer.
   await drawer.getByRole('tab', { name: 'A' }).click({ trial: true });
   await drawer.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
 });
 
 test(
-  'at phone width the drawer takes the canvas’s width, with no edge to resize and no side to choose',
+  'at phone width the Editor Drawer takes the canvas’s width, with no edge to resize and no side to choose',
   { tag: '@parity:editor-drawer-takes-the-whole-width-when-narrow' },
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -149,7 +149,7 @@ test(
     const drawer = await beginEdit(page);
     const drawn = await stillBox(page);
     // The Dock lies along an edge at phone width, so it insets neither side,
-    // and the drawer spans the canvas from edge to edge.
+    // and the Editor Drawer spans the canvas from edge to edge.
     await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
     const canvas = await boxOf(graphArea(page), 'the canvas');
     expect(Math.round(drawn.x)).toBe(Math.round(canvas.x));
@@ -158,7 +158,7 @@ test(
     await expect(drawer.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
 
     // A trial click succeeds only where nothing covers the control: the Dock
-    // covers neither Save nor the drawer its own controls.
+    // covers neither Save nor the Editor Drawer its own controls.
     await editorDrawerSave(page, 'A').click({ trial: true });
     // The Active Graph stays live through an edit (NV-92), unlike leaving the Map.
     await dock(page)

@@ -223,7 +223,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/editor-drawer.stories.tsx',
     storyExport: 'Desktop',
     claim:
-      'The Editor Drawer floats over the right of the area it is rendered after, with the caret in the editor and the area behind it still usable. Unlike the shadcn Drawer it is non-modal and its own dismissals are off (ADR 0192): the keyboard walks focus out of it, and Escape and a press outside it leave it standing.',
+      'The Editor Drawer floats over the right of the container it is rendered after, with the caret in the editor and what lies behind it still usable. Unlike the shadcn Drawer it is non-modal and its own dismissals are off (ADR 0192): the keyboard walks focus out of it, and Escape and a press outside it leave it standing.',
   },
   {
     id: 'editor-drawer-moves-resizes-and-remembers',
@@ -237,7 +237,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/editor-drawer.stories.tsx',
     storyExport: 'Phone',
     claim:
-      'Where the area is narrower than 36rem the Editor Drawer takes its whole width, with no edge to resize and no side to choose.',
+      'Where its container is narrower than 36rem the Editor Drawer takes its whole width, with no edge to resize and no side to choose.',
   },
   {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',

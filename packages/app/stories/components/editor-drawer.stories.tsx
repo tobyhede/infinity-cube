@@ -8,7 +8,7 @@ import { useMarkdownStoryHost } from '../support/markdown-story-host';
 /**
  * The Editor Drawer (ADR 0192, ADR 0193) as the application mounts it: the
  * production `SourceEditDrawer`, which composes `@project/ui`'s `EditorDrawer`
- * over the shadcn Drawer, rendered after the area it floats over. Its edits
+ * over the shadcn Drawer, rendered after the container it floats over. Its edits
  * come from a Markdown Resource drawn by its plugin through the Map surface's
  * host (ADR 0142); Edit on the Resource's rail opens one behind a tab.
  *
@@ -55,7 +55,7 @@ function EditedResource({ frame }: { readonly frame: ResourceFrameStyle }) {
 }
 
 /**
- * A Resource over a full-height area. Edit on its rail opens the drawer on the
+ * A Resource in a full-height container. Edit on its rail opens the Editor Drawer on the
  * right, beside the Resource it leaves usable; it moves to the left edge,
  * resizes by its inner edge, and remembers both.
  */
@@ -67,7 +67,7 @@ export const Desktop: Story = () => (
 Desktop.meta = { iframed: true };
 
 /**
- * One Resource in an area narrower than `36rem`: the drawer takes the whole
+ * One Resource in a container narrower than `36rem`: the Editor Drawer takes the whole
  * width, with no edge to resize and no side to choose.
  */
 export const Phone: Story = () => (
