@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { EMPTY_ASSET_REF, uuidSchema, type SpaceSnapshot } from '@project/core';
 import { MemorySpaceBackend } from '@project/persistence';
+import { createSourceEditorDrawerStore } from '@project/ui';
+import { useResumeEditCommands } from '../src/use-selected-source-edit';
 import { createOpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
 import { createResourceControl, unavailable } from './command-dock';
@@ -105,12 +107,12 @@ beforeAll(() => {
 
 afterAll(() => vi.unstubAllGlobals());
 
-it('withdraws the canvas Space’s navigation and authoring while an only-drawn Space replaces an image', async () => {
+const openSpaces = () => {
   const backend = new MemorySpaceBackend(
     META_ID,
     [meta, other].map((snapshot) => ({ snapshot, revision: 1n, exportedRevision: null })),
   );
-  const spaces = createOpenSpaces({
+  return createOpenSpaces({
     fullscreen: refusingFullscreen,
     presentations: unlinkedPresentations,
     backend,
@@ -119,6 +121,10 @@ it('withdraws the canvas Space’s navigation and authoring while an only-drawn 
     newId: mintingIds(UNMINTED_ID),
     history: recordingHistory(),
   });
+};
+
+it('withdraws the canvas Space’s navigation and authoring while an only-drawn Space replaces an image', async () => {
+  const spaces = openSpaces();
   const initial = await spaces.open(META_ID);
   const drawing = await spaces.hold(OTHER_ID);
   render(<OpenSpacesApplication spaces={spaces} initial={initial} />);
@@ -150,4 +156,52 @@ it('withdraws the canvas Space’s navigation and authoring while an only-drawn 
   await act(async () => {
     await drawing.release();
   });
+});
+
+it('withdraws resume commands and refuses a retained command during exclusive work in another composed Space', async () => {
+  const spaces = openSpaces();
+  const metaSpace = await spaces.open(META_ID);
+  const otherSpace = await spaces.hold(OTHER_ID);
+  const drawer = createSourceEditorDrawerStore();
+  const select = vi.fn();
+  drawer.publish(Symbol('source edit'), {
+    name: 'Resource',
+    shortTitle: 'Resource',
+    resourceId: META_RESOURCE_ID,
+    editor: {
+      name: 'Resource',
+      ariaLabel: 'Markdown source of Resource',
+      value: 'draft',
+      changed: true,
+      saving: false,
+      refusal: null,
+      onValueChange: () => undefined,
+    },
+    selected: false,
+    select,
+    returnFocus: () => undefined,
+  });
+  const { result } = renderHook(() =>
+    useResumeEditCommands(drawer, metaSpace.app.pluginGate, null),
+  );
+  const retained = result.current.get(META_RESOURCE_ID);
+  expect(retained).toBeDefined();
+  let replacement: HeldExclusive | undefined;
+  act(() => {
+    replacement = holdExclusive(otherSpace.entry.app.pluginGate, OTHER_IMAGE_ID);
+  });
+  try {
+    expect(replacement).toBeDefined();
+    expect(retained?.()).toBe('busy');
+    expect(result.current.has(META_RESOURCE_ID)).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => {
+      replacement?.release();
+      await replacement?.running;
+    });
+    await otherSpace.release();
+  }
+  result.current.get(META_RESOURCE_ID)?.();
+  expect(select).toHaveBeenCalledOnce();
 });

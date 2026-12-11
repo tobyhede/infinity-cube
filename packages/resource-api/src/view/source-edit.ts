@@ -1,5 +1,6 @@
 import { isStoredAsset, lineFeedText, type Answer, type AssetRef } from '../domain';
 import type { Claim, ClaimOptions } from './index';
+import type { ResumeSourceEdit } from './host';
 import { BUSY_REFUSAL, refusalOf } from './refusal';
 import { openWhere, opensAfterSave, settledEdit, type SavingEdit } from './source-save';
 
@@ -28,6 +29,16 @@ export interface SourceEditOffer<C, M> {
   readonly store?: ((bytes: Blob) => Promise<AssetRef | { readonly refused: string }>) | undefined;
   readonly claim?: ((options?: ClaimOptions) => Claim | undefined) | undefined;
   readonly claimSourceEdit?: (() => Claim | undefined) | undefined;
+}
+
+/** Return to the existing draft, or begin editing this drawing when it has none. */
+export function beginOrResumeSourceEdit(
+  resume: ResumeSourceEdit | undefined,
+  begin: () => void,
+  say: (refusal: string | null) => void,
+): void {
+  if (resume === undefined) begin();
+  else say(resume() === 'busy' ? BUSY_REFUSAL : null);
 }
 
 /**

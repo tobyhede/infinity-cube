@@ -20,9 +20,8 @@ import {
   SourceEditorDrawerProvider,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
-import { resumeEditCommands } from './source-edit-drawer';
 import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
-import { useSelectedSourceEdit } from './use-selected-source-edit';
+import { useResumeEditCommands, useSelectedSourceEdit } from './use-selected-source-edit';
 import type { BrowserLocation } from './browser-location';
 import type { OpenSpace } from './open-spaces';
 import { resourceSizeVars } from './resource';
@@ -287,16 +286,10 @@ export const createApp = (
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
     const [editorDrawerPopup, setEditorDrawerPopup] = useState<HTMLDivElement | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
-    const resumeEdits = useMemo(
-      () =>
-        resumeEditCommands(
-          openEdits,
-          sourceEdits.edits,
-          composition.pluginGate.exclusiveRunning,
-          editorDrawerPopup,
-          replacingImage,
-        ),
-      [openEdits, sourceEdits, editorDrawerPopup, replacingImage],
+    const resumeEdits = useResumeEditCommands(
+      sourceEdits,
+      composition.pluginGate,
+      editorDrawerPopup,
     );
     const sourceEditOpen = openEdits.length > 0;
     const editId = useSelectedSourceEdit(openEdits)?.id;

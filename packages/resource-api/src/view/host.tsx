@@ -45,6 +45,10 @@ export interface SourceEditorOutlet {
   readonly withdraw: (source: symbol) => void;
 }
 
+/** Returning to an existing draft can be refused if exclusive work began after the command was drawn. */
+export type ResumeSourceEdit = () => 'busy' | undefined;
+export type ResumeEditCommands = ReadonlyMap<string, ResumeSourceEdit>;
+
 /** What a host provides the API's components with. */
 export interface ResourceHost {
   readonly Title: ComponentType<TitleProps>;
@@ -56,6 +60,8 @@ export interface ResourceHost {
    */
   readonly RenderedMarkdown: ComponentType<RenderedMarkdownProps>;
   readonly editor: SourceEditorOutlet;
+  /** Edits this drawing may return to, keyed by the Resource owning each draft (ED-84). */
+  readonly resumeEdits?: ResumeEditCommands | undefined;
   /**
    * The band along the top of the rect the host keeps clear for its rail, in
    * pixels: {@link RAIL_BAND} where it draws a rail over the rect, 0 where it
@@ -63,11 +69,6 @@ export interface ResourceHost {
    */
   readonly railBand: number;
 }
-
-export const ResumeEditContext = createContext<ReadonlyMap<string, () => void> | undefined>(
-  undefined,
-);
-export const useResumeEdit = (resourceId: string) => useContext(ResumeEditContext)?.get(resourceId);
 
 const ResourceHostContext = createContext<ResourceHost | null>(null);
 

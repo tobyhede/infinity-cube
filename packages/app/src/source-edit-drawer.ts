@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName } from '@project/core';
-import { graphPaint, type DrawerSourceEdit } from '@project/ui';
+import { graphPaint, type DrawerSourceEdit, type SourceEditorDrawerStore } from '@project/ui';
+import type { ResumeEditCommands, ResumeSourceEdit } from '@project/resource-api/view/host';
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
 
 /**
@@ -77,22 +79,33 @@ export const selectTab = (edits: readonly DrawerSourceEdit[], id: string | null)
 };
 
 /** Edit from another drawing uses the tab that owns the Resource's draft (ED-84). */
-export function resumeEditCommands(
-  edits: readonly DrawerSourceEdit[],
-  currentEdits: () => readonly DrawerSourceEdit[],
-  exclusiveRunning: () => boolean,
-  popup: HTMLElement | null,
-  exclusive: boolean,
-): ReadonlyMap<string, () => void> {
-  const commands = new Map<string, () => void>();
+export function resumeEditCommands({
+  targets,
+  exclusive,
+  store,
+  gate,
+  popup,
+}: {
+  readonly targets: ReturnType<SourceEditorDrawerStore['editTargets']>;
+  readonly exclusive: boolean;
+  readonly store: SourceEditorDrawerStore;
+  readonly gate: PluginGate;
+  readonly popup: HTMLElement | null;
+}): ResumeEditCommands {
+  const commands = new Map<string, ResumeSourceEdit>();
   if (exclusive) return commands;
-  for (const { resourceId, id } of edits) {
+  for (const { resourceId, id } of targets) {
     if (resourceId === undefined) continue;
     commands.set(resourceId, () => {
-      if (exclusiveRunning()) return;
-      const current = currentEdits().find((edit) => edit.id === id);
-      if (current?.selected) selectedEditorIn(popup)?.focus();
-      else current?.select();
+      if (gate.exclusiveRunning()) return 'busy';
+      const current = store
+        .edits()
+        .find((edit) => edit.id === id && edit.resourceId === resourceId);
+      if (current === undefined) return;
+      const tab = popup?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (tab?.getAttribute('data-edit-id') === id) selectedEditorIn(popup)?.focus();
+      else current.select();
+      return undefined;
     });
   }
   return commands;

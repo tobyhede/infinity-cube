@@ -1,6 +1,11 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
-import { useResourceHost, useResumeEdit } from './host';
-import { createSourceEdit, mayBegin, type SourceEditOffer } from './source-edit';
+import { useResourceHost } from './host';
+import {
+  beginOrResumeSourceEdit,
+  createSourceEdit,
+  mayBegin,
+  type SourceEditOffer,
+} from './source-edit';
 import {
   READING,
   sourceTextShouldRead,
@@ -463,8 +468,8 @@ function sourceEditedView<
     // Open content is drawn while it is Open, an edit or none: the editor is
     // the host's to draw, so the Resource stays as the Map stores it (ADR 0192).
     const drawing = useDrawing(open ? readable : null, scheme, drawer, scratch);
-    const { editor } = useResourceHost('SourceEditedView');
-    const resumeEdit = useResumeEdit(resourceId);
+    const { editor, resumeEdits } = useResourceHost('SourceEditedView');
+    const resumeEdit = resumeEdits?.get(resourceId);
     const mayEdit = resumeEdit !== undefined || (readable !== null && mayAuthor);
     const mayEditClosed = !open && mayAuthor;
     const beginNewEdit = useCallback(() => {
@@ -474,7 +479,10 @@ function sourceEditedView<
         setEditRead({ resourceId, url });
       }
     }, [readable, edit, resourceId, url]);
-    const beginEdit = resumeEdit ?? beginNewEdit;
+    const beginEdit = useCallback(
+      () => beginOrResumeSourceEdit(resumeEdit, beginNewEdit, setRefusal),
+      [resumeEdit, beginNewEdit],
+    );
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.

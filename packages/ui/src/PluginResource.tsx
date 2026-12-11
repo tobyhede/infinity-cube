@@ -57,6 +57,7 @@ import {
 import {
   createSurfaceLifetime,
   drawnClaim,
+  resumeCommandsForSurface,
   selectingIn,
   selectWhileDrawn,
   type SurfaceLifetime,
@@ -66,6 +67,7 @@ import {
   DrawnResourceProvider,
   outletEditorFor,
   useSourceEditorDrawer,
+  useDrawerResumeCommands,
   type DrawnResource,
 } from './source-editor-drawer';
 import { HostRenderedMarkdown } from './ResourceTextHost';
@@ -340,6 +342,11 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     lifetime.begin();
     return lifetime.end;
   }, [lifetime]);
+  const resumeEdits = resumeCommandsForSurface(
+    useDrawerResumeCommands(),
+    props.operations,
+    props.readOnly,
+  );
   const host: ResourceHost = useMemo(
     () => ({
       Title: MapTitleView,
@@ -347,9 +354,10 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       rail,
       RenderedMarkdown: HostRenderedMarkdown,
       editor,
+      resumeEdits,
       railBand: RAIL_BAND,
     }),
-    [rail, editor],
+    [rail, editor, resumeEdits],
   );
   // One set of commits while the operations the surface is handed stay the
   // same, so the plugin's own render, and the rail it publishes, settle.
