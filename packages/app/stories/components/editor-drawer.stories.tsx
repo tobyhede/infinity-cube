@@ -16,11 +16,11 @@ import { useMarkdownStoryHost } from '../support/markdown-story-host';
  * come from a Markdown Resource drawn by its plugin through the Map surface's
  * host (ADR 0142); Edit on the Resource's rail opens one behind a tab.
  *
- * Against the shadcn Drawer it keeps the Base UI Drawer's portal, viewport,
- * swipe direction and slots, and deviates in two ways ADR 0192 asks for: it is
+ * Against the shadcn Drawer it keeps the Base UI Drawer's portal, viewport
+ * and slots, and deviates in two ways ADR 0192 asks for: it is
  * non-modal, so nothing behind it is inert and focus is not trapped, and its
- * own dismissals are off, so Escape, a press outside and a focus that leaves
- * all keep it standing. It is drawn exactly as long as an edit runs.
+ * own dismissals are off, so Escape, a press outside, a focus that leaves and
+ * a swipe all keep it standing. It is drawn exactly as long as an edit runs.
  */
 export default { title: 'Components/Editor Drawer' };
 
@@ -35,33 +35,22 @@ const frameOf = (width: number, height: number): ResourceFrameStyle => ({
   height: `${String(height)}px`,
 });
 
-/** One selected, Open Markdown Resource with its own host, its Edit on the rail. */
-function EditedResource({
-  id,
-  title,
-  text,
-  graphColor,
-  frame,
-}: {
-  readonly id: string;
-  readonly title: string;
-  readonly text: string;
-  readonly graphColor: string;
-  readonly frame: ResourceFrameStyle;
-}) {
-  const { content, mapContent, operations } = useMarkdownStoryHost(text);
+/** The selected, Open Markdown Resource Field notes with its own host, its Edit on the rail. */
+function EditedResource({ frame }: { readonly frame: ResourceFrameStyle }) {
+  const title = 'Field notes';
+  const { content, mapContent, operations } = useMarkdownStoryHost(FIELD_NOTES);
   const group = useRef<HTMLDivElement>(null);
   return (
     <div role="group" aria-label={`${title} on the canvas`} tabIndex={-1} ref={group} style={frame}>
       <PluginResource
-        resourceId={id}
+        resourceId="story-field-notes"
         kind="markdown"
         title={{ title, readOnly: true, onReturnFocus: () => group.current?.focus() }}
         content={content}
         mapContent={mapContent}
         outline="rectangle"
         state="selected"
-        graphColor={graphColor}
+        graphColor="#1f77b4"
         readOnly={false}
         operations={operations}
       />
@@ -106,13 +95,7 @@ function DrawerScene({
  */
 export const Desktop: Story = () => (
   <DrawerScene className="h-dvh w-full">
-    <EditedResource
-      id="story-field-notes"
-      title="Field notes"
-      text={FIELD_NOTES}
-      graphColor="#1f77b4"
-      frame={frameOf(420, 280)}
-    />
+    <EditedResource frame={frameOf(420, 280)} />
   </DrawerScene>
 );
 Desktop.meta = { iframed: true };
@@ -123,13 +106,7 @@ Desktop.meta = { iframed: true };
  */
 export const Phone: Story = () => (
   <DrawerScene className="h-[844px] w-[390px] border border-border">
-    <EditedResource
-      id="story-field-notes"
-      title="Field notes"
-      text={FIELD_NOTES}
-      graphColor="#1f77b4"
-      frame={frameOf(300, 200)}
-    />
+    <EditedResource frame={frameOf(300, 200)} />
   </DrawerScene>
 );
 Phone.meta = { iframed: true };

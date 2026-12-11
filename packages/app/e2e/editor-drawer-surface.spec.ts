@@ -30,12 +30,12 @@ async function beginEdit(page: Page) {
 /** The drawer's box once it has stopped sliding in or moving sides. */
 async function stillBox(page: Page) {
   const drawer = editorDrawer(page, 'A');
-  let previous = Number.NaN;
+  let previous = { x: Number.NaN, width: Number.NaN };
   await expect
     .poll(async () => {
       const { x, width } = await boxOf(drawer, 'the Editor Drawer');
-      const still = x + width / 1000 === previous;
-      previous = x + width / 1000;
+      const still = x === previous.x && width === previous.width;
+      previous = { x, width };
       return still;
     })
     .toBe(true);

@@ -40,14 +40,14 @@ const dragEdge = async (page: Page, by: number): Promise<void> => {
   await page.mouse.up();
 };
 
-/** The drawer once it has stopped sliding in or moving sides. */
+/** The drawer once it has stopped sliding in, moving sides or resizing. */
 const settled = async (page: Page) => {
-  let previous = Number.NaN;
+  let previous = { x: Number.NaN, width: Number.NaN };
   await expect
     .poll(async () => {
-      const { x } = await box(drawer(page));
-      const still = x === previous;
-      previous = x;
+      const { x, width } = await box(drawer(page));
+      const still = x === previous.x && width === previous.width;
+      previous = { x, width };
       return still;
     })
     .toBe(true);
@@ -68,17 +68,23 @@ test(
     await heading.click();
     await expect(drawer(page)).toBeVisible();
 
+    // Escape in the editor discards nothing and leaves the drawer standing.
     await source(page).focus();
+    await page.keyboard.type('Kept. ');
     await source(page).press('Escape');
     await expect(drawer(page)).toBeVisible();
+    await expect(source(page)).toContainText('Kept.');
 
     // Non-modal: Shift+Tab walks from the editor out of the drawer, back to
     // the Resource it is rendered after. Nothing follows the drawer here, so
-    // forwards there is nowhere in the page to go.
-    const inArea = () => area(page).evaluate((element) => element.contains(document.activeElement));
-    for (let press = 0; press < 8 && !(await inArea()); press += 1)
+    // forwards there is nowhere in the page to go. The drawer is placed inside
+    // the area, so arriving on the Resource is the proof, not the area.
+    const resource = page.getByRole('group', { name: 'Field notes on the canvas' });
+    const onResource = () =>
+      resource.evaluate((element) => element.contains(document.activeElement));
+    for (let press = 0; press < 8 && !(await onResource()); press += 1)
       await page.keyboard.press('Shift+Tab');
-    expect(await inArea()).toBe(true);
+    expect(await onResource()).toBe(true);
     await expect(drawer(page)).toBeVisible();
   },
 );
