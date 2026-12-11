@@ -5,14 +5,12 @@ import {
   createSourceEditorDrawerStore,
   PluginResource,
   SourceEditorDrawerProvider,
-  type PluginCommits,
-  type PluginHostClaim,
-  type PluginOperations,
 } from '@project/ui';
 import { SourceEditDrawer } from '#components/SourceEditDrawer';
 import { resourceSizeVars } from '#src/resource';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
-import { storeStoryText, storyText } from '../support/story-assets';
+import { useMarkdownStoryHost } from '../support/markdown-story-host';
+import { storyText } from '../support/story-assets';
 
 export default { title: 'Components/Resource/Editing' };
 
@@ -171,41 +169,6 @@ const markdown = `## Placement is authored
 
 A **Map** owns explicit Resource rects. A strategy only computes placement.`;
 
-/**
- * The story's own host for one Markdown Resource: its content and Map content
- * in state, every commit answered `completed`, and a Claim that hands the
- * plugin those same commits while it is held.
- */
-function useStoryHost(initialText: string) {
-  const [content, setContent] = useState<JsonValue>({ url: storyText(initialText) });
-  const [mapContent, setMapContent] = useState<JsonValue>({ open: true });
-  const commits: PluginCommits = {
-    content: (next) => {
-      setContent(next);
-      return Promise.resolve('completed');
-    },
-    map: (next) => {
-      setMapContent(next);
-      return Promise.resolve('completed');
-    },
-  };
-  const claim = (): PluginHostClaim => ({
-    release: () => true,
-    exclusively: (work) => work(commits),
-    unmount: () => undefined,
-  });
-  const operations: PluginOperations = {
-    kind: 'markdown',
-    commitContent: commits.content,
-    commitMap: commits.map,
-    // The host offers a store only where it says so: Save stores its text in
-    // the catalogue's asset store.
-    commitStore: storeStoryText,
-    claim,
-  };
-  return { content, mapContent, operations };
-}
-
 /** The drawer has no Command Dock beside it here, so nothing insets it. */
 const NO_INSET = {};
 
@@ -218,7 +181,7 @@ const NO_INSET = {};
  * in the catalogue's asset store.
  */
 export const Markdown: Story = () => {
-  const { content, mapContent, operations } = useStoryHost(markdown);
+  const { content, mapContent, operations } = useMarkdownStoryHost(markdown);
   const group = useRef<HTMLDivElement>(null);
   const [edits] = useState(createSourceEditorDrawerStore);
   const [area, setArea] = useState<HTMLDivElement | null>(null);

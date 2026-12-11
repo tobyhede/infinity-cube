@@ -219,6 +219,27 @@ export const parityClaims: readonly ParityClaim[] = [
       'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Drawer, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
   },
   {
+    id: 'editor-drawer-floats-without-trapping-or-dismissing',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Drawer floats over the right of the area it is rendered after, with the caret in the editor and the area behind it still usable. Unlike the shadcn Drawer it is non-modal and its own dismissals are off (ADR 0192): the keyboard walks focus out of it, and Escape and a press outside it leave it standing.',
+  },
+  {
+    id: 'editor-drawer-moves-resizes-and-remembers',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Drawer moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
+  },
+  {
+    id: 'editor-drawer-takes-the-whole-width-when-narrow',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Phone',
+    claim:
+      'Where the area is narrower than 36rem the Editor Drawer takes its whole width, with no edge to resize and no side to choose.',
+  },
+  {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'Actions',
