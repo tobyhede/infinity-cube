@@ -66,6 +66,13 @@ export interface EditorDrawerRevealAnswer {
   readonly pan?: number;
 }
 
+function alreadyRevealed(
+  previous: EditorDrawerReveal | undefined,
+  request: EditorDrawerReveal,
+): boolean {
+  return previous?.editId === request.editId && previous.resource === request.resource;
+}
+
 /**
  * Whether the camera pans to reveal a Resource beside the Editor Drawer, and
  * by how much: once for each edit and the Resource drawn for it, so the camera
@@ -78,8 +85,7 @@ export function revealClearOfEditorDrawer(
   request: EditorDrawerRevealRequest,
   measured: EditorDrawerRevealMeasured | undefined,
 ): EditorDrawerRevealAnswer {
-  if (revealed?.editId === request.editId && revealed.resource === request.resource)
-    return { revealed };
+  if (alreadyRevealed(revealed, request)) return { revealed };
   if (measured === undefined) return { revealed };
   const next = { editId: request.editId, resource: request.resource };
   const pan = panClearOfEditorDrawer(
@@ -93,8 +99,13 @@ export function revealClearOfEditorDrawer(
 }
 
 /** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
-function ownElement(canvas: HTMLElement, selector: string): Element | undefined {
-  for (const element of canvas.querySelectorAll(selector)) {
+function ownElement(
+  canvas: HTMLElement,
+  selector: string,
+  root: Element = canvas,
+): Element | undefined {
+  if (root.matches(selector) && root.closest('.react-flow') === canvas) return root;
+  for (const element of root.querySelectorAll(selector)) {
     if (element.closest('.react-flow') === canvas) return element;
   }
   return undefined;
@@ -104,11 +115,11 @@ function ownElement(canvas: HTMLElement, selector: string): Element | undefined 
 function measure(
   canvas: HTMLElement,
   editorDrawer: HTMLElement,
-  resource: string,
+  drawingSelector: string,
+  toolbarSelector: string,
 ): EditorDrawerRevealMeasured | undefined {
-  const key = CSS.escape(resource);
-  const drawn = ownElement(canvas, `.react-flow__node[data-id="${key}"]`);
-  const toolbar = ownElement(canvas, `[data-resource-rail-for="${key}"]`);
+  const drawn = ownElement(canvas, drawingSelector);
+  const toolbar = ownElement(canvas, toolbarSelector);
   if (!drawn || !toolbar) return undefined;
   return {
     canvas: canvas.getBoundingClientRect(),
@@ -149,15 +160,26 @@ export function scheduleEditorDrawerReveal(
     return undefined;
   const { element: docked, side } = editorDrawer;
   const request = { editId, resource, side };
+  // Skip scheduling and measuring an edit that already has clearance.
+  if (alreadyRevealed(revealed.current, request)) return undefined;
+  const key = CSS.escape(resource);
+  const drawingSelector = `.react-flow__node[data-id="${key}"]`;
+  const toolbarSelector = `[data-resource-rail-for="${key}"]`;
+  const targetSelector = `${drawingSelector}, ${toolbarSelector}`;
   let observer: MutationObserver | undefined;
-  if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
   let frame: number;
   const attempt = (): void => {
-    const measured = measure(element, docked, request.resource);
+    const measured = measure(element, docked, drawingSelector, toolbarSelector);
     if (measured === undefined) {
-      // React Flow removes the toolbar during a drag. Its return can be the
-      // only change after the edit begins, so wait for the canvas DOM itself.
-      observer ??= new MutationObserver(() => {
+      // Wait for the edited placement or its toolbar to appear before measuring again.
+      observer ??= new MutationObserver((records) => {
+        const targetAdded = records.some(({ addedNodes }) =>
+          Array.from(addedNodes).some(
+            (node) =>
+              node instanceof Element && ownElement(element, targetSelector, node) !== undefined,
+          ),
+        );
+        if (!targetAdded) return;
         observer?.disconnect();
         frame = requestAnimationFrame(attempt);
       });
@@ -178,7 +200,7 @@ export function scheduleEditorDrawerReveal(
   };
 }
 
-/** The Editor Drawer the canvas pans clear of: only while an edit is open, since the drawer stays mounted while it slides out. */
+/** The Editor Drawer the canvas pans clear of while an edit is open. */
 export const openEditorDrawer = (
   frame: EditorDrawerFrame | null,
   editId: string | undefined,

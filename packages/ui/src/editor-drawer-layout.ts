@@ -8,26 +8,26 @@
 /** The edge of its container the Editor Drawer is docked to. */
 export type EditorDrawerSide = 'left' | 'right';
 
-/**
- * Where the Editor Drawer is docked, as it reports it to its owner: the
- * element that holds its place at full width, even while it slides in or out,
- * and the edge of the container it is against.
- */
+/** The Editor Drawer's resizable panel element and the edge it is docked to. */
 export interface EditorDrawerFrame {
   readonly element: HTMLElement;
   readonly side: EditorDrawerSide;
 }
 
-/** Report the drawer's frame to `report`, and how to report that it is gone. */
+/** Report the mounted editor panel and its docked side. */
 export const reportDrawerFrame = (
   element: HTMLElement | null,
   side: EditorDrawerSide,
   report?: (frame: EditorDrawerFrame | null) => void,
-): (() => void) | undefined => {
-  if (element === null || report === undefined) return undefined;
-  report({ element, side });
-  return () => report(null);
+): void => {
+  if (element !== null) report?.({ element, side });
 };
+
+/** A mounted panel clears its last report when it leaves or its owner stops listening. */
+export const clearDrawerFrameOnUnmount = (
+  element: HTMLElement | null,
+  clear: () => void,
+): (() => void) | undefined => (element === null ? undefined : clear);
 
 /**
  * Where the Editor Drawer remembers its side and width: the browser's storage,

@@ -987,6 +987,13 @@ export const parityClaims: readonly ParityClaim[] = [
       'Portal Edit frames authored coordinates without stretching a Resource flow-pixel size; a Resource that leaves the window is clipped to it and never paints on the containing canvas after zoom-out.',
   },
   {
+    id: 'embedded-source-edit-camera-reveal',
+    storyFile: 'surfaces/space-resource-embedded-map.stories.tsx',
+    storyExport: 'TwoSelectionsOfOneTarget',
+    claim:
+      'Beginning a source edit inside an Open Space Resource pans the canvas to keep that drawing and its toolbar clear of the Editor Drawer on either side, preserving the embedded Map’s framing.',
+  },
+  {
     id: 'space-resource-portal-independent-framing',
     storyFile: 'surfaces/space-resource-embedded-map.stories.tsx',
     storyExport: 'TwoSelectionsOfOneTarget',

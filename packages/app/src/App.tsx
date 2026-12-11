@@ -289,7 +289,7 @@ export const createApp = (
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const sourceEditOpen = openEdits.length > 0;
     const editId = useSelectedSourceEdit(openEdits)?.id;
-    // The drawer stays mounted while it slides out, so it counts only while an edit is open.
+    // The Editor Drawer stays mounted while it slides out, so it counts only while an edit is open.
     const editorDrawer = useMemo(
       () => openEditorDrawer(editorDrawerFrame, editId),
       [editorDrawerFrame, editId],

@@ -278,6 +278,28 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport.mock.calls).toEqual([[{ x: -200, y: 0, zoom: 2 }]]);
   });
 
+  it('waits for the edited placement or its toolbar without scheduling frames for other drawings', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    try {
+      draw('B', box);
+      await Promise.resolve();
+      expect(frames).not.toHaveBeenCalled();
+
+      const portal = document.createElement('div');
+      portal.append(rail('A', box));
+      canvas.append(portal);
+      await Promise.resolve();
+      vi.advanceTimersToNextFrame();
+      expect(setViewport.mock.calls).toEqual([[{ x: -200, y: 0, zoom: 2 }]]);
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
   it('cancels a pending reveal when the edit ends before its toolbar returns', async () => {
     const box = { left: 500, right: 800, top: 10, bottom: 200 };
     canvas.append(node('A', box));

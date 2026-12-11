@@ -1,7 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { EditorDrawer, type EditorDrawerProps, type EditorDrawerStorage } from '../src/index';
+import {
+  EditorDrawer,
+  type EditorDrawerFrame,
+  type EditorDrawerProps,
+  type EditorDrawerStorage,
+} from '../src/index';
 
 /**
  * The width jsdom reports for the container. It lays nothing out, so resizing
@@ -143,14 +148,44 @@ describe('EditorDrawer', () => {
     const frame = onFrame.mock.lastCall?.[0];
     expect(frame?.side).toBe('right');
     expect(frame?.element.contains(region())).toBe(true);
+    onFrame.mockClear();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dock editor on the left' }));
+    expect(onFrame).not.toHaveBeenCalledWith(null);
     const moved = onFrame.mock.lastCall?.[0];
     expect(moved?.side).toBe('left');
     expect(moved?.element.contains(region())).toBe(true);
 
     drawn.unmount();
     expect(onFrame).toHaveBeenLastCalledWith(null);
+  });
+
+  it('reports an already mounted panel to a new listener and clears it when the listener is removed', () => {
+    const onFrame = vi.fn<NonNullable<EditorDrawerProps['onFrame']>>();
+    const drawn = render(<Over />);
+    drawn.rerender(<Over onFrame={onFrame} />);
+    expect(onFrame.mock.lastCall?.[0]?.element).toContainElement(region());
+
+    drawn.rerender(<Over />);
+    expect(onFrame).toHaveBeenLastCalledWith(null);
+  });
+
+  it('lets an owner keep the reported frame in state through an inline callback', () => {
+    function Owner() {
+      const [frame, setFrame] = useState<EditorDrawerFrame | null>(null);
+      return (
+        <>
+          <output aria-label="Reported side">{frame?.side}</output>
+          <Over onFrame={(next) => setFrame(next)} />
+        </>
+      );
+    }
+
+    render(<Owner />);
+    const side = screen.getByRole('status', { name: 'Reported side' });
+    expect(side).toHaveTextContent('right');
+    fireEvent.click(screen.getByRole('button', { name: 'Dock editor on the left' }));
+    expect(side).toHaveTextContent('left');
   });
 
   it('docks to the right until moved to the left, and remembers the side', () => {

@@ -13,8 +13,8 @@ import {
  * `scheduleEditorDrawerReveal` measures and decides.
  *
  * It pans the edited drawing on this canvas, including an embedded placement,
- * once the camera rests and both the drawing and its toolbar are present. It measures a frame after the Editor Drawer reports its frame, which
- * holds its final place while the drawer slides in
+ * once the camera rests and both the drawing and its toolbar are present.
+ * It measures the docked frame as the Editor Drawer slides in
  * (`reveal-clear-of-editor-drawer.test.tsx`; `editing.spec.ts` › "Editing
  * pans the Resource just clear of the Editor Drawer on the left").
  */

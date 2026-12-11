@@ -15,6 +15,7 @@ import {
 } from './components/resizable';
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
+  clearDrawerFrameOnUnmount,
   inOrder,
   insetBorders,
   movedFrom,
@@ -120,9 +121,19 @@ export function EditorDrawer({
   /** Whether the container is too narrow to share: the drawer then takes all of it. */
   const [narrow, setNarrow] = useState(false);
   const panel = useRef<PanelImperativeHandle | null>(null);
-  /** The editor's panel, which holds the drawer's place while its popup slides. */
-  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  useLayoutEffect(() => reportDrawerFrame(frame, side, onFrame), [frame, side, onFrame]);
+  const [panelElement, setPanelElement] = useState<HTMLDivElement | null>(null);
+  const listener = useRef(onFrame);
+  const reportsFrame = onFrame !== undefined;
+  useLayoutEffect(() => {
+    listener.current = onFrame;
+  }, [onFrame]);
+  useLayoutEffect(() => {
+    reportDrawerFrame(panelElement, side, listener.current);
+  }, [panelElement, side, reportsFrame]);
+  useLayoutEffect(
+    () => clearDrawerFrameOnUnmount(panelElement, () => listener.current?.(null)),
+    [panelElement, reportsFrame],
+  );
 
   useEffect(
     () => watchNarrow(open, container, { left, right }, setNarrow),
@@ -153,7 +164,7 @@ export function EditorDrawer({
       key="editor"
       id="editor"
       panelRef={panel}
-      elementRef={setFrame}
+      elementRef={setPanelElement}
       defaultSize={width}
       minSize={sizes.editorMin}
       groupResizeBehavior="preserve-pixel-size"
