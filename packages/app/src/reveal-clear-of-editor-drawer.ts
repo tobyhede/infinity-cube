@@ -1,10 +1,11 @@
-import type { EditorDrawerSide } from '@project/ui';
+import type { Viewport } from '@xyflow/react';
+import type { EditorDrawerFrame, EditorDrawerSide } from '@project/ui';
 
 /**
  * Whether and how far the camera pans a Resource clear of the Editor Drawer
- * when a source edit begins (RD-87), with no React (ADR 0184).
- * `use-reveal-clear-of-editor-drawer.ts` measures the drawing and applies what
- * these answer.
+ * when a source edit begins (RD-87), with no React (ADR 0184): the pure
+ * decision, and the frame-scheduled measuring that feeds it and applies its
+ * answer. `use-reveal-clear-of-editor-drawer.ts` only runs it.
  */
 
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
@@ -59,6 +60,12 @@ export interface EditorDrawerRevealMeasured {
   readonly toolbar: Bounds;
 }
 
+/** What was revealed after a decision, and how far across the screen to pan, if at all. */
+export interface EditorDrawerRevealAnswer {
+  readonly revealed: EditorDrawerReveal | undefined;
+  readonly pan?: number;
+}
+
 /**
  * Whether the camera pans to reveal a Resource beside the Editor Drawer, and
  * by how much: once for each edit and the Resource drawn for it, so the camera
@@ -70,7 +77,7 @@ export function revealClearOfEditorDrawer(
   revealed: EditorDrawerReveal | undefined,
   request: EditorDrawerRevealRequest,
   measured: EditorDrawerRevealMeasured | undefined,
-): { readonly revealed: EditorDrawerReveal | undefined; readonly pan?: number } {
+): EditorDrawerRevealAnswer {
   if (revealed?.editId === request.editId && revealed.resource === request.resource)
     return { revealed };
   if (measured === undefined) return { revealed };
@@ -84,3 +91,80 @@ export function revealClearOfEditorDrawer(
   );
   return pan === 0 ? { revealed: next } : { revealed: next, pan };
 }
+
+/** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
+function ownElement(canvas: HTMLElement, selector: string): Element | undefined {
+  for (const element of canvas.querySelectorAll(selector)) {
+    if (element.closest('.react-flow') === canvas) return element;
+  }
+  return undefined;
+}
+
+/** Where `canvas` drew the Resource, its toolbar and the Editor Drawer, or nothing while the Resource is not drawn. */
+function measure(
+  canvas: HTMLElement,
+  editorDrawer: HTMLElement,
+  resource: string,
+): EditorDrawerRevealMeasured | undefined {
+  const key = CSS.escape(resource);
+  const drawn = ownElement(canvas, `.react-flow__node[data-id="${key}"]`);
+  const toolbar = ownElement(canvas, `[data-resource-rail-for="${key}"]`);
+  if (!drawn || !toolbar) return undefined;
+  return {
+    canvas: canvas.getBoundingClientRect(),
+    editorDrawer: editorDrawer.getBoundingClientRect(),
+    resource: drawn.getBoundingClientRect(),
+    toolbar: toolbar.getBoundingClientRect(),
+  };
+}
+
+/** What a canvas gives to pan its edited Resource clear of the Editor Drawer. */
+export interface EditorDrawerRevealInputs {
+  /** This canvas's React Flow element. */
+  readonly canvas: { readonly current: HTMLElement | null };
+  /** Where the Editor Drawer is docked while an edit is open, else null. */
+  readonly editorDrawer: EditorDrawerFrame | null;
+  /** The selected edit's id: a new one begins a new reveal. */
+  readonly editId: string | undefined;
+  /** That the camera is part-way through a move (`useCameraMoving`). */
+  readonly moving: boolean;
+  readonly getViewport: () => Viewport;
+  readonly setViewport: (viewport: Viewport) => Promise<boolean>;
+}
+
+/**
+ * Measure a frame from now, when the canvas and the Editor Drawer have been
+ * drawn, and pan as `revealClearOfEditorDrawer` decides, keeping what it
+ * revealed in `revealed`. Nothing while the camera moves, since setting the
+ * viewport stops a move part-way (`useKeepEditorInView`). Answers how to
+ * cancel the frame.
+ */
+export function scheduleEditorDrawerReveal(
+  { canvas, editorDrawer, editId, moving, getViewport, setViewport }: EditorDrawerRevealInputs,
+  resource: string | undefined,
+  revealed: { current: EditorDrawerReveal | undefined },
+): (() => void) | undefined {
+  const element = canvas.current;
+  if (!element || !editorDrawer || editId === undefined || resource === undefined || moving)
+    return undefined;
+  const { element: docked, side } = editorDrawer;
+  const frame = requestAnimationFrame(() => {
+    const next = revealClearOfEditorDrawer(
+      revealed.current,
+      { editId, resource, side },
+      measure(element, docked, resource),
+    );
+    revealed.current = next.revealed;
+    if (next.pan === undefined) return;
+    const view = getViewport();
+    void setViewport({ ...view, x: view.x + next.pan });
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
+/** The Editor Drawer the canvas pans clear of: only while an edit is open, since the drawer stays mounted while it slides out. */
+export const openEditorDrawer = (
+  frame: EditorDrawerFrame | null,
+  editId: string | undefined,
+): { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined =>
+  frame === null || editId === undefined ? undefined : { frame, editId };

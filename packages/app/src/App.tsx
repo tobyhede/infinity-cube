@@ -21,6 +21,7 @@ import {
   type EditorDrawerFrame,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
+import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
 import { selectedEdit } from './source-edit-drawer';
 import type { BrowserLocation } from './browser-location';
 import type { OpenSpace } from './open-spaces';
@@ -290,10 +291,7 @@ export const createApp = (
     const editId = selectedEdit(openEdits)?.id;
     // The drawer stays mounted while it slides out, so it counts only while an edit is open.
     const editorDrawer = useMemo(
-      () =>
-        editorDrawerFrame === null || editId === undefined
-          ? undefined
-          : { frame: editorDrawerFrame, editId },
+      () => openEditorDrawer(editorDrawerFrame, editId),
       [editorDrawerFrame, editId],
     );
     const canvasLayer = useRef<HTMLDivElement | null>(null);
