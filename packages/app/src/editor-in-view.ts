@@ -1,26 +1,21 @@
 import {
   COLLAPSED_RESOURCE_SIZE,
   resourceSize,
-  type MapPosition,
   type ResourceId,
   type ResourceSize,
 } from '@project/core';
 import type { Placement } from '@project/graph';
-import type { EmbeddedBounds } from './embedded-map';
 
 /**
  * Keeping an editor in view (ADR 0178, ADR 0182): the visible canvas an editor
- * is drawn within, and when and how far the canvas camera pans, or an embedded
- * Map's framing shifts, to show it. Every decision is here, for the canvas and
- * for a Map embedded in it; the canvas
- * reads React Flow, calls these, and applies what they return. A pan is not an
- * Edit.
+ * is drawn within, and when and how far the canvas camera pans to show it. The
+ * canvas reads React Flow, calls these, and applies what they return. A pan is
+ * not an Edit. A Map embedded in a Space Resource keeps its authored framing:
+ * a source edit inside it is drawn in the Editor Drawer (ADR 0192).
  */
 
 /** The screen pixels kept clear on each side of the visible canvas. */
 const VIEW_MARGIN = 48;
-
-const ORIGIN: MapPosition = { x: 0, y: 0 };
 
 interface Rect {
   readonly x: number;
@@ -136,102 +131,4 @@ export function panToShowEditor(
   const pan = leastPanToShow(editor.rect, viewport, area);
   const next = { resourceId: editor.resourceId, visibleCanvas: drawnVisibleCanvas };
   return pan.x === 0 && pan.y === 0 ? { shown: next } : { shown: next, pan };
-}
-
-/** Where a framing draws an embedded Map: its offset and zoom inside its window. */
-export interface DrawnFraming {
-  readonly offset: MapPosition;
-  readonly zoom: number;
-}
-
-/** A Map drawn inside a Space Resource: the window it is clipped to, where that sits, and where its authored framing draws it. */
-export interface EmbeddedWindow {
-  /** The window, in the canvas's Map units. */
-  readonly bounds: EmbeddedBounds;
-  /** Where the embedded Map's origin is drawn on the canvas. */
-  readonly absolute: MapPosition;
-  /** Where its authored framing draws it, before any shift to show an editor. */
-  readonly authored: DrawnFraming;
-}
-
-/** What an embedded Map last showed an editor for, and how far its framing is shifted, in Map units. */
-export interface EmbeddedEditorView {
-  readonly shown: EditorShown | undefined;
-  readonly offset: MapPosition;
-}
-
-/** An embedded Map showing no editor: its authored framing, not shifted. */
-export const EMBEDDED_AT_AUTHORED: EmbeddedEditorView = { shown: undefined, offset: ORIGIN };
-
-/** An embedded Map's window, in screen pixels at the canvas `zoom`. */
-export function embeddedWindowSize(bounds: EmbeddedBounds, zoom: number): ResourceSize {
-  return {
-    width: (bounds.right - bounds.left) * zoom,
-    height: (bounds.bottom - bounds.top) * zoom,
-  };
-}
-
-/** What `embeddedEditorInView` decides for one drawing of an embedded Map. */
-export interface EmbeddedEditorInView {
-  /** The next view; the same object as the previous one when nothing changed. */
-  readonly view: EmbeddedEditorView;
-  /** Where the embedded Map is drawn: its authored framing, shifted to show the editor. */
-  readonly framing: DrawnFraming;
-  /** The editor's rect on the canvas, for the canvas camera to keep in view, or none. */
-  readonly editorOnCanvas: EditorToShow | undefined;
-}
-
-/**
- * Keeping an editor in view inside an embedded Map. Its framing shifts within
- * its window when an edit begins or the visible canvas changes
- * (`panToShowEditor`), and goes back to its authored framing when the edit ends;
- * the canvas camera then keeps the editor's rect on the canvas in view, as it does any editor.
- * `editor` is in the embedded Map's coordinates, at the rect it is drawn at.
- */
-export function embeddedEditorInView(
-  previous: EmbeddedEditorView,
-  editor: EditorToShow | undefined,
-  drawnVisibleCanvas: ResourceSize | undefined,
-  window: EmbeddedWindow,
-  zoom: number,
-): EmbeddedEditorInView {
-  const { bounds, absolute, authored } = window;
-  const inWindow = editor && {
-    resourceId: editor.resourceId,
-    rect: {
-      ...editor.rect,
-      x: editor.rect.x * authored.zoom + authored.offset.x,
-      y: editor.rect.y * authored.zoom + authored.offset.y,
-    },
-  };
-  const decided = panToShowEditor(
-    previous.shown,
-    inWindow,
-    drawnVisibleCanvas,
-    { x: -bounds.left * zoom, y: -bounds.top * zoom, zoom },
-    embeddedWindowSize(bounds, zoom),
-  );
-  const view =
-    decided.shown === previous.shown
-      ? previous
-      : {
-          shown: decided.shown,
-          offset: decided.pan ? { x: decided.pan.x / zoom, y: decided.pan.y / zoom } : ORIGIN,
-        };
-  const { offset } = view;
-  return {
-    view,
-    framing: {
-      zoom: authored.zoom,
-      offset: { x: authored.offset.x + offset.x, y: authored.offset.y + offset.y },
-    },
-    editorOnCanvas: inWindow && {
-      resourceId: inWindow.resourceId,
-      rect: {
-        ...inWindow.rect,
-        x: absolute.x + offset.x + inWindow.rect.x,
-        y: absolute.y + offset.y + inWindow.rect.y,
-      },
-    },
-  };
 }

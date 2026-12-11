@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { titleName } from '@project/core';
 import {
   Alert,
   AlertDescription,
@@ -18,6 +19,8 @@ import {
   EditorDrawer,
   Kbd,
   KbdGroup,
+  ResourceKindIcon,
+  SpaceIcon,
   Tabs,
   TabsContent,
   TabsList,
@@ -31,12 +34,14 @@ import {
   SAVE_EDIT,
   closeEdit,
   discardAsked,
+  discardQuestion,
   endDrawerEdit,
   focusReturns,
   keepDrawerFocus,
   paintedIn,
   askedWhile,
   drawerNames,
+  namedWithin,
   saveCommand,
   selectedEdit,
 } from '../source-edit-drawer';
@@ -55,8 +60,8 @@ export interface SourceEditDrawerProps {
 
 /**
  * The application's Editor Drawer (ADR 0192, ADR 0193): drawn exactly as long
- * as a source edit runs, with a tab naming each edit's Resource in its Graph's
- * colour, the selected edit's editor, a refused Save above Save, and Save
+ * as a source edit runs, with a tab naming each edit's Resource, after its
+ * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
  * is that edit's Cancel, asking first where its draft has changed. Escape in
  * the editor discards nothing. When an edit ends from the drawer, from Save,
@@ -148,6 +153,27 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
                   data-edit-id={edit.id}
                   className="h-full min-w-0 shrink border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
                 >
+                  {edit.within !== undefined && (
+                    // Where the Resource is drawn: inside an Open Space
+                    // Resource's Map (UI-55). The slash is a mark, so the tab
+                    // is named by the two names alone.
+                    <>
+                      <SpaceIcon />
+                      <span className="truncate text-muted-foreground">
+                        {titleName(edit.within)}
+                      </span>{' '}
+                      <span aria-hidden="true" className="text-muted-foreground">
+                        /
+                      </span>
+                    </>
+                  )}
+                  {edit.kind !== undefined && (
+                    // The kind's glyph in the Graph's colour, as a mark: the
+                    // tab is named by its words alone.
+                    <span className="inline-flex *:text-(--tab-mark)">
+                      <ResourceKindIcon kind={edit.kind} decorative />
+                    </span>
+                  )}
                   <span className="truncate">{edit.name}</span>
                   {edit.editor.changed === true && (
                     <span
@@ -160,7 +186,7 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Close ${edit.name}`}
+                  aria-label={`Close ${namedWithin(edit, edit.name)}`}
                   aria-hidden="true"
                   tabIndex={-1}
                   className="mr-0.5 shrink-0"
@@ -221,7 +247,7 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes to {asking?.shortTitle}?</AlertDialogTitle>
+            <AlertDialogTitle>{discardQuestion(asking)}</AlertDialogTitle>
             <AlertDialogDescription>
               Its draft has changes that are not saved. Closing the edit discards them.
             </AlertDialogDescription>
