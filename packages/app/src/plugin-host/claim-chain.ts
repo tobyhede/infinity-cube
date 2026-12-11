@@ -79,6 +79,9 @@ export const claimedElsewhere = (chain: ClaimChain, resource: string): boolean =
   chain.holders.length > 0 &&
   !chain.holders.some((embedding) => embedding.some((drawing) => drawing.resource === resource));
 
+/** Whether a Claim is held inside another, as an edit in the Map an Open Space Resource draws is. */
+export const holdsNested = (chain: ClaimChain): boolean => chain.holders.length > 1;
+
 /** Whether two embeddings are the same drawings, outermost first. */
 export const sameEmbedding = (a: Embedding, b: Embedding): boolean =>
   a.length === b.length && a.every((drawing, index) => b[index]?.key === drawing.key);
@@ -193,16 +196,21 @@ export function replace(chain: ClaimChain, next: ClaimChain): ClaimChain | undef
 /**
  * The chain a drawing's Claim would head if it took the Claim from the
  * deepest holder: the holders its embedding is drawn inside, which it nests
- * under, then its own (ADR 0193). Exclusive work refuses it.
+ * under, then its own (ADR 0193). Those holders are read from `chain` and from
+ * `waiting`, the chains that hold no Claim now, each with its release still
+ * pending where it was (`packages/app/test/plugin-host.test.ts`, `parks and
+ * restores the whole nested chain when a containing edit takes the Claim` and
+ * `keeps an Open Space Resource’s release pending for another edit inside it
+ * begun while its Claim is parked`). Exclusive work refuses it.
  */
 export function chainFor(
   chain: ClaimChain,
   embedding: Embedding,
-  parked: readonly ClaimChain[],
+  waiting: readonly ClaimChain[],
 ): ClaimChain | undefined {
   if (chain.exclusive !== null || drawingOf(embedding) === undefined) return undefined;
-  // A sibling edit can start in a Map whose outer Claim is parked.
-  const ancestry = [chain, ...parked].flatMap((candidate) =>
+  const candidates = [chain, ...waiting];
+  const ancestry = candidates.flatMap((candidate) =>
     candidate.holders.filter((held) => isStrictPrefix(held, embedding)),
   );
   const holders = embedding
@@ -213,7 +221,7 @@ export function chainFor(
   return {
     holders,
     exclusive: null,
-    releasing: [...new Set([chain, ...parked].flatMap((held) => held.releasing))].filter((key) =>
+    releasing: [...new Set(candidates.flatMap((held) => held.releasing))].filter((key) =>
       left.has(key),
     ),
   };

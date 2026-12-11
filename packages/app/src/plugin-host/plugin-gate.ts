@@ -143,6 +143,8 @@ export function createPluginGate(): PluginGate {
   /** Each parked source edit's chain, by its drawing, which holds no Claim (ADR 0193). */
   let parkedChains: ReadonlyMap<DrawingKey, ClaimChain> = new Map();
   let parkedList: readonly ClaimChain[] = [];
+  /** Each chain left by an edit that ended, whose Claims wait to return (`source-edits.ts`). */
+  let suspended: readonly ClaimChain[] = [];
   /**
    * The one exclusive run whose commits are live. It ends whichever way the
    * chain's exclusive work ends — the work settling, or its surface unmounting
@@ -166,16 +168,23 @@ export function createPluginGate(): PluginGate {
     for (const listener of [...listeners]) listener();
   };
   /**
-   * Install the next chain and parked chains, as `settleEdits` settles them
+   * Install the next chain, parked chains and suspended chains, as `settleEdits` settles them
    * (`source-edits.ts`), and tell every listener.
    */
   const install = (
     next: ClaimChain,
     nextParked: ReadonlyMap<DrawingKey, ClaimChain> = parkedChains,
+    nextSuspended: readonly ClaimChain[] = suspended,
   ): void => {
-    if (next === chain && nextParked === parkedChains) return;
-    const settled = settleEdits({ chain, parked: parkedChains, edits: editing }, next, nextParked);
+    if (next === chain && nextParked === parkedChains && nextSuspended === suspended) return;
+    const settled = settleEdits(
+      { chain, parked: parkedChains, edits: editing, suspended },
+      next,
+      nextParked,
+      nextSuspended,
+    );
     chain = settled.chain;
+    suspended = settled.suspended;
     if (settled.parked !== parkedChains) {
       parkedChains = settled.parked;
       parkedList = [...settled.parked.values()];
@@ -184,20 +193,21 @@ export function createPluginGate(): PluginGate {
     if (chain.exclusive === null) liveRun = null;
     for (const listener of [...listeners]) listener();
   };
-  /** Every parked chain changed by `change`: the same map where none changed. */
-  const everywhere = (
-    change: (held: ClaimChain) => ClaimChain,
-  ): ReadonlyMap<DrawingKey, ClaimChain> => {
-    const changed = [...parkedChains].map(([key, held]) => [key, change(held)] as const);
-    return changed.every(([key, held]) => parkedChains.get(key) === held)
-      ? parkedChains
-      : new Map(changed);
-  };
-  const releaseEverywhere = (drawing: DrawingKey): void =>
+  /**
+   * Install every chain, held, parked or suspended, changed by `change`. A
+   * part none of whose chains changed stays the same value.
+   */
+  const changeEverywhere = (change: (held: ClaimChain) => ClaimChain): void => {
+    const parked = [...parkedChains].map(([key, held]) => [key, change(held)] as const);
+    const waiting = suspended.map(change);
     install(
-      releaseIn(chain, drawing),
-      everywhere((held) => releaseIn(held, drawing)),
+      change(chain),
+      parked.every(([key, held]) => parkedChains.get(key) === held)
+        ? parkedChains
+        : new Map(parked),
+      waiting.every((held, index) => suspended[index] === held) ? suspended : waiting,
     );
+  };
 
   const claim = <Own>(
     embedding: Embedding,
@@ -217,7 +227,9 @@ export function createPluginGate(): PluginGate {
     } else {
       // Beside an open edit, only another edit is granted, which parks it.
       const fresh =
-        editor && selected !== undefined ? chainFor(chain, embedding, parkedList) : undefined;
+        editor && selected !== undefined
+          ? chainFor(chain, embedding, [...parkedList, ...suspended])
+          : undefined;
       if (
         fresh === undefined ||
         selected === undefined ||
@@ -229,7 +241,7 @@ export function createPluginGate(): PluginGate {
       install(fresh, new Map([...parkedChains, [selected, chain]]));
     }
     return {
-      release: () => releaseEverywhere(drawing),
+      release: () => changeEverywhere((held) => releaseIn(held, drawing)),
       exclusively: async <T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'> => {
         const begun = beginExclusive(chain, drawing);
         if (begun === 'busy' || begun === 'not-held') return 'busy';
@@ -253,7 +265,9 @@ export function createPluginGate(): PluginGate {
     const selected = selectedIn(chain, editing);
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
-    install(next, parked);
+    // A chain no edit heads, as once exclusive work outlasts the edit inside
+    // it, is not parked, so what it holds is suspended.
+    install(next, parked, selected === undefined ? [...suspended, chain] : suspended);
     return true;
   };
 
@@ -280,11 +294,7 @@ export function createPluginGate(): PluginGate {
     parked: () => parkedList,
     sourceEdits: () => editing,
     editingSource: () => editing.size > 0,
-    unmount: (drawing) =>
-      install(
-        unmountIn(chain, drawing),
-        everywhere((held) => unmountIn(held, drawing)),
-      ),
+    unmount: (drawing) => changeEverywhere((held) => unmountIn(held, drawing)),
     lent: () => lentDrawings,
     lend: (drawing) => {
       changeLent(drawing, 1);

@@ -23,7 +23,13 @@ import {
   pluginSurfaceOperations,
   type PluginHost,
 } from '../src/plugin-host/plugin-commits';
-import { createPluginGate, editorsOn, embedsEditor } from '../src/plugin-host/plugin-gate';
+import {
+  createPluginGate,
+  editorsOn,
+  embedsEditor,
+  type HostClaim,
+  type PluginGate,
+} from '../src/plugin-host/plugin-gate';
 import type { AuthoringResult, Settle } from '../src/space-authoring';
 
 const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000a1');
@@ -44,6 +50,9 @@ const drawingOf = (resource: string): Drawing => ({ resource, key: Symbol(resour
 const A = drawingOf('a');
 const B = drawingOf('b');
 const C = drawingOf('c');
+
+/** A Claim the gate answered, or its refusal. */
+type Held = HostClaim<null> | undefined;
 
 describe('the Claim chain (ADR 0142)', () => {
   it('grants a first Claim to any drawing, and a later one only inside the deepest', () => {
@@ -525,6 +534,123 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     expect(gate.getState().holders).toEqual([[space], [space, B]]);
   });
 
+  it.each([
+    {
+      how: 'the selected nested edit ends by release',
+      end: (gate: PluginGate, nested: Held) => {
+        gate.select(A.key);
+        nested?.release();
+      },
+    },
+    {
+      how: 'the selected nested edit ends by unmount',
+      end: (gate: PluginGate) => {
+        gate.select(A.key);
+        gate.unmount(A.key);
+      },
+    },
+    {
+      how: 'the parked nested edit ends by release',
+      end: (_gate: PluginGate, nested: Held) => nested?.release(),
+    },
+    {
+      how: 'the parked nested edit ends by unmount',
+      end: (gate: PluginGate) => gate.unmount(A.key),
+    },
+  ])(
+    'returns an Open Space Resource’s own Claim once the containing edit ends, where $how',
+    ({ end }) => {
+      const gate = createPluginGate();
+      const space = drawingOf('space');
+      const outer = gate.claim([space], () => null);
+      const nested = gate.claim([space, A], () => null, true);
+      const containing = gate.claim([C], () => null, true);
+      end(gate, nested);
+      expect(gate.getState().holders).toEqual([[C]]);
+      containing?.release();
+      expect(gate.getState().holders).toEqual([[space]]);
+      outer?.release();
+      expect(gate.getState()).toEqual(NO_CLAIMS);
+    },
+  );
+
+  it.each([
+    { how: 'selected', select: true },
+    { how: 'parked', select: false },
+  ])(
+    'nests another edit under an Open Space Resource’s own Claim after the $how edit inside it ends beside a containing edit',
+    ({ select }) => {
+      const gate = createPluginGate();
+      const space = drawingOf('space');
+      gate.claim([space], () => null);
+      const nested = gate.claim([space, A], () => null, true);
+      gate.claim([C], () => null, true);
+      if (select) gate.select(A.key);
+      nested?.release();
+      gate.claim([space, B], () => null, true);
+      expect(gate.getState().holders).toEqual([[space], [space, B]]);
+    },
+  );
+
+  it('keeps an Open Space Resource’s own Claim when a parked edit is selected after exclusive work outlasts the edit inside it', async () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    const outer = gate.claim([space], () => null);
+    gate.claim([space, A], () => null, true);
+    const containing = gate.claim([C], () => null, true);
+    gate.select(A.key);
+    let finish = (): void => undefined;
+    const running = outer?.exclusively(() => new Promise<void>((resolve) => (finish = resolve)));
+    gate.unmount(A.key);
+    finish();
+    await running;
+    expect(gate.select(C.key)).toBe(true);
+    expect(gate.getState().holders).toEqual([[C]]);
+    containing?.release();
+    expect(gate.getState().holders).toEqual([[space]]);
+  });
+
+  it.each([
+    { how: 'released', end: (_gate: PluginGate, outer: Held) => outer?.release() },
+    {
+      how: 'unmounted',
+      end: (gate: PluginGate, _outer: Held, space: Drawing) => gate.unmount(space.key),
+    },
+  ])(
+    'returns no Claim of an Open Space Resource $how after the edit inside it ended',
+    ({ end }) => {
+      const gate = createPluginGate();
+      const space = drawingOf('space');
+      const outer = gate.claim([space], () => null);
+      const nested = gate.claim([space, A], () => null, true);
+      const containing = gate.claim([C], () => null, true);
+      nested?.release();
+      end(gate, outer, space);
+      expect(gate.getState().holders).toEqual([[C]]);
+      containing?.release();
+      expect(gate.getState()).toEqual(NO_CLAIMS);
+    },
+  );
+
+  it('keeps an Open Space Resource’s release pending for another edit inside it begun while its Claim is parked', () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    const outer = gate.claim([space], () => null);
+    const first = gate.claim([space, A], () => null, true);
+    const containing = gate.claim([C], () => null, true);
+    outer?.release();
+    const second = gate.claim([space, B], () => null, true);
+    expect(gate.getState()).toEqual({
+      holders: [[space], [space, B]],
+      exclusive: null,
+      releasing: [space.key],
+    });
+    first?.release();
+    containing?.release();
+    second?.release();
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+  });
+
   it('tells its listeners nothing for a release or unmount that changes nothing', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null, true);
@@ -874,6 +1000,29 @@ describe('a plugin surface’s commits on the canvas', () => {
     host.gate.unmount(first);
     host.gate.unmount(second);
     expect(pluginSurfaceOperations('markdown', OTHER, FACTS, host).claimSourceEdit).toBeUndefined();
+  });
+
+  it('refuses Edit on the canvas around a nested edit while exclusive work runs, and offers it again after (ADR 0126)', async () => {
+    const host = hostWith(() => ({ kind: 'completed' }));
+    const space = drawingOf('space');
+    host.gate.claim([space], () => null);
+    const nested = host.gate.claim([space, A], () => null, true);
+    const around = { authorOnCanvas: false, editable: true, besideNestedEdit: true };
+    const operations = () => pluginSurfaceOperations('markdown', RESOURCE, around, host);
+    const kept = operations();
+    expect(kept.claimSourceEdit).toBeTypeOf('function');
+    const drawing = Symbol('around');
+    const held = host.gate.getState().holders;
+    let finish = (): void => undefined;
+    const running = nested?.exclusively(() => new Promise<void>((resolve) => (finish = resolve)));
+    expect(operations().claimSourceEdit).toBeUndefined();
+    expect(operations().withdrawn).toBe(true);
+    expect(kept.claimSourceEdit?.(drawing)).toBeUndefined();
+    expect(host.gate.getState().holders).toEqual(held);
+    finish();
+    await running;
+    expect(operations().claimSourceEdit?.(drawing)).toBeDefined();
+    expect(host.gate.getState().holders).toEqual([[{ resource: RESOURCE, key: drawing }]]);
   });
 
   /**

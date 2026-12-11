@@ -9,6 +9,7 @@ import {
   claimedElsewhere,
   heldByAnotherDrawing,
   holds,
+  holdsNested,
   nestsUnderDeepest,
   type ClaimChain,
   type Drawing,
@@ -31,7 +32,12 @@ export interface PluginSurfaceFacts {
   readonly authorOnCanvas: boolean;
   /** Whether this Resource is the working Space's own, which may be authored here. */
   readonly editable: boolean;
-  readonly besideNestedEdit?: boolean | undefined;
+  /**
+   * Whether this canvas, withdrawn around an edit inside an Open Space
+   * Resource, still offers Edit beside an open source edit (ED-37). Absent, it
+   * does not.
+   */
+  readonly besideNestedEdit?: boolean;
 }
 
 /** Whether a surface offers commits: on an authoring canvas, for a Resource it may author. */
@@ -214,7 +220,7 @@ export function pluginSurfaceOperations(
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
   if (
-    (canvasWithdrawn && host.claims.holders.length > 1) ||
+    (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
     // Beside an open source edit, the one thing offered is another edit,

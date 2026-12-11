@@ -51,7 +51,11 @@ export type PluginSurfaceDecorationContext = Pick<
    * `mapSurfacePolicy` allows.
    */
   readonly embeddedMapEdit: boolean;
-  readonly besideNestedEdit?: boolean;
+  /**
+   * Whether the canvas still offers Edit beside an open source edit where an
+   * edit inside an Open Space Resource withdraws it (`PluginSurfaceFacts`).
+   */
+  readonly besideNestedEdit: boolean;
   /**
    * Where the plugin's commits go and the gate that withdraws them (ADR 0142).
    * Absent where this canvas offers a plugin no commit.

@@ -4,7 +4,9 @@ import { deepest, holds, replace, type ClaimChain, type DrawingKey } from './cla
  * The source edits open in the Editor Drawer (ADR 0193), as a pure core over
  * the Claim chain: the selected edit holds the chain's deepest Claim, and each
  * parked edit keeps its own chain, which holds no Claim until it is selected.
- * The shell (`plugin-gate.ts`) holds one of these and publishes each next
+ * A Claim no edit took, as an Open Space Resource's own, outlives the edits
+ * inside it: where the edit that kept it ends, it is suspended until another
+ * edit nests under it or no edit is open. The shell (`plugin-gate.ts`) holds one of these and publishes each next
  * state.
  */
 export interface SourceEdits {
@@ -14,6 +16,25 @@ export interface SourceEdits {
   readonly parked: ReadonlyMap<DrawingKey, ClaimChain>;
   /** Every drawing that took its Claim to edit, selected or parked, in the order they began. */
   readonly edits: ReadonlyMap<DrawingKey, true>;
+  /**
+   * The chains of Claims no edit took, whose drawings have not released them
+   * and which neither `chain` nor a parked chain holds. Like a parked chain,
+   * each holds no Claim until it returns.
+   */
+  readonly suspended: readonly ClaimChain[];
+}
+
+/** The chains that hold a Claim none of `kept`, nor a chain before them, holds. */
+function notHeldIn(
+  kept: readonly ClaimChain[],
+  chains: readonly ClaimChain[],
+): readonly ClaimChain[] {
+  const left: ClaimChain[] = [];
+  for (const each of chains) {
+    const key = deepest(each);
+    if (key !== undefined && ![...kept, ...left].some((held) => holds(held, key))) left.push(each);
+  }
+  return left;
 }
 
 /** The source edit that holds the Claim: the deepest holder, where it took its Claim to edit. */
@@ -40,18 +61,25 @@ export function besideIn(
 
 /**
  * The state after `prior` once the chain becomes `next` and the parked chains
- * `nextParked`. A parked chain that no longer holds its edit is dropped, and
- * an edit held nowhere has ended. Where the selected edit ended, the edit
- * beside it in the order they began is selected and takes the Claim, so the
- * Claim stays held while an edit is open. Unchanged parts keep their identity.
+ * `nextParked`. A parked chain that no longer holds its edit is parked no
+ * more, and an edit held nowhere has ended. Where the selected edit ended, the
+ * edit beside it in the order they began is selected and takes the Claim, so
+ * the Claim stays held while an edit is open. What an ended edit's chain still
+ * holds is suspended unless another chain holds it, and returns once the chain
+ * is empty (`packages/app/test/plugin-host.test.ts`, `returns an Open Space
+ * Resource’s own Claim once the containing edit ends, where $how`). Unchanged
+ * parked chains and edits keep their identity.
  */
 export function settleEdits(
   prior: SourceEdits,
   next: ClaimChain,
   nextParked: ReadonlyMap<DrawingKey, ClaimChain> = prior.parked,
+  nextSuspended: readonly ClaimChain[] = prior.suspended,
 ): SourceEdits {
   let chain = next;
   let parked = new Map([...nextParked].filter(([key, held]) => holds(held, key)));
+  const outliving = [...nextSuspended];
+  for (const [key, held] of nextParked) if (!parked.has(key)) outliving.push(held);
   const open = (key: DrawingKey): boolean => holds(chain, key) || parked.has(key);
   const wasSelected = selectedIn(prior.chain, prior.edits);
   if (
@@ -63,9 +91,16 @@ export function settleEdits(
     const beside = besideIn([...prior.edits.keys()], wasSelected, (key) => parked.has(key));
     const chosen = beside === undefined ? undefined : parked.get(beside);
     if (chosen !== undefined) {
+      outliving.push(chain);
       chain = replace(chain, chosen) ?? chain;
       parked = new Map([...parked].filter(([key]) => key !== beside));
     }
+  }
+  let suspended = notHeldIn([chain, ...parked.values()], outliving);
+  const [returning, ...rest] = suspended;
+  if (returning !== undefined && chain.holders.length === 0) {
+    chain = returning;
+    suspended = rest;
   }
   const sameParked =
     parked.size === prior.parked.size &&
@@ -73,5 +108,5 @@ export function settleEdits(
   const edits = [...prior.edits.keys()].every(open)
     ? prior.edits
     : new Map([...prior.edits].filter(([key]) => open(key)));
-  return { chain, parked: sameParked ? prior.parked : parked, edits };
+  return { chain, parked: sameParked ? prior.parked : parked, edits, suspended };
 }
