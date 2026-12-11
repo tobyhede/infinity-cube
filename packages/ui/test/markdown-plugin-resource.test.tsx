@@ -1,13 +1,16 @@
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_ASSET, type Answer } from '@project/resource-api/domain';
 import type { ClaimOptions } from '@project/resource-api/view';
 import { markdownPlugin } from '@project/plugin-markdown/domain';
 import {
+  createSourceEditorDrawerStore,
+  DrawerSourceEditor,
   PluginResource,
   PresentedPluginResource,
+  SourceEditorDrawerProvider,
   type PluginHostClaim,
   type PluginResourceProps,
 } from '../src';
@@ -88,7 +91,20 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(commitMap).toHaveBeenCalledWith({ open: true });
   });
 
-  it('takes an edit Claim and reveals its source editor', async () => {
+  it('takes an edit Claim and reveals its source editor in the Editor Drawer', async () => {
+    /** The application's Editor Drawer, reduced to the editor of each edit it is handed. */
+    function WithDrawer({ children }: { readonly children: ReactNode }) {
+      const [store] = useState(createSourceEditorDrawerStore);
+      const edits = useSyncExternalStore(store.subscribe, store.edits);
+      return (
+        <SourceEditorDrawerProvider store={store}>
+          {children}
+          {edits.map((edit) => (
+            <DrawerSourceEditor key={edit.id} {...edit.editor} />
+          ))}
+        </SourceEditorDrawerProvider>
+      );
+    }
     const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => ({
       release: () => undefined,
       exclusively: () => Promise.resolve('busy'),
@@ -96,19 +112,21 @@ describe('a Markdown Resource drawn by the application', () => {
     }));
     render(
       <WithTexts>
-        <PluginResource
-          {...onTheMap({
-            state: 'selected',
-            content: { url: textAsset('# Notes\n\n![Chart](https://example.com/chart.png)') },
-            mapContent: { open: true },
-            operations: {
-              kind: 'markdown',
-              commitContent: () => Promise.resolve<Answer>('completed'),
-              commitStore: () => Promise.resolve(textAsset('stored')),
-              claim,
-            },
-          })}
-        />
+        <WithDrawer>
+          <PluginResource
+            {...onTheMap({
+              state: 'selected',
+              content: { url: textAsset('# Notes\n\n![Chart](https://example.com/chart.png)') },
+              mapContent: { open: true },
+              operations: {
+                kind: 'markdown',
+                commitContent: () => Promise.resolve<Answer>('completed'),
+                commitStore: () => Promise.resolve(textAsset('stored')),
+                claim,
+              },
+            })}
+          />
+        </WithDrawer>
       </WithTexts>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));

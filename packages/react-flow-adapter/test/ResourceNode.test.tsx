@@ -14,7 +14,12 @@ import {
   type ResourceTitleEditor,
 } from '../src/projection';
 import type { ResourceContent } from '@project/core';
-import { graphPaint, type PluginOperations } from '@project/ui';
+import {
+  createSourceEditorDrawerStore,
+  graphPaint,
+  SourceEditorDrawerProvider,
+  type PluginOperations,
+} from '@project/ui';
 import { textAsset, WithTexts } from './markdown-texts';
 import { uuid } from './uuid';
 import { type PluginKind } from '@project/plugins/testing';
@@ -804,21 +809,27 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
   };
 
   it('keeps the exits of a running edit, and returns focus to the Resource when it ends, although the Resource is no longer selected', async () => {
+    const drawer = createSourceEditorDrawerStore();
+    const WithDrawer = ({ children }: { readonly children?: ReactNode }) => (
+      <WithTexts>
+        <SourceEditorDrawerProvider store={drawer}>{children}</SourceEditorDrawerProvider>
+      </WithTexts>
+    );
     const inNode = (node: NodeProps<ResourceFlowNode>) => (
       <div className="react-flow__node" tabIndex={-1}>
         <ResourceNode {...node} />
       </div>
     );
-    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithTexts });
+    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithDrawer });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
 
     // The plugin holds a Claim, so its rail stays up while the edit runs.
     rerender(inNode(editable(false)));
     expect(toolbar()).not.toBeNull();
-    // With no Editor Drawer around it, the host draws the editor in place, where Escape is its Cancel.
-    fireEvent.keyDown(await screen.findByRole('textbox', { name: 'Markdown source of A' }), {
-      key: 'Escape',
-    });
+    // The edit is drawn in the Editor Drawer, whose tab ends it with the edit's Cancel.
+    const [edit] = drawer.edits();
+    if (edit === undefined) throw new Error('The edit was not handed to the Editor Drawer.');
+    act(() => edit.editor.onCancel?.());
 
     expect(toolbar()).toBeNull();
     expect(container.querySelector('.react-flow__node')).toHaveFocus();

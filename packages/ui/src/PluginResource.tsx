@@ -61,7 +61,7 @@ import {
   useSourceEditorDrawer,
   type DrawnResource,
 } from './source-editor-drawer';
-import { HostRenderedMarkdown, HostSourceEditor } from './ResourceTextHost';
+import { HostRenderedMarkdown } from './ResourceTextHost';
 import {
   ResourceRailAction,
   ResourceRailActions,
@@ -314,13 +314,10 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
   // The source editor is drawn in the application's Editor Drawer where one is
-  // mounted around this surface, and in place where none is (ADR 0192):
+  // mounted around this surface, and nowhere where none is (ADR 0192):
   // `packages/app/test/resource-authoring.test.tsx`, "editing source in the Editor Drawer".
   const drawer = useSourceEditorDrawer();
-  const editor = useMemo(
-    () => createSourceEditorStore(outletEditorFor(drawer, HostSourceEditor)),
-    [drawer],
-  );
+  const editor = useMemo(() => createSourceEditorStore(outletEditorFor(drawer)), [drawer]);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;

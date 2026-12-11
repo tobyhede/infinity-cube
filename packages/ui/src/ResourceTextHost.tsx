@@ -1,8 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import type { RenderedMarkdownProps, SourceEditorProps } from '@project/resource-api/view';
 import { Button } from './Button';
-import { Alert, AlertDescription } from './components/alert';
-import { Kbd, KbdGroup } from './components/kbd';
 import { RenderedMarkdown } from './RenderedMarkdown';
 import { MarkdownSourceEditor } from './markdown-source-editor-lazy';
 import type { MarkdownSourceEditorHandle } from './MarkdownSourceEditor';
@@ -56,48 +54,24 @@ export function HostRenderedMarkdown({
 }
 
 /**
- * The source editor as a Resource surface draws it in place, handing the two
- * keys it withholds from CodeMirror to the edit that draws it, and saying a
- * refused Save under the text, which keeps the draft.
- *
- * **The keys are the two the editor withholds from CodeMirror** (ADR 0063,
- * `PANE_OWNED_KEYS`): `Escape` runs `onCancel` and `Mod-Enter` runs `onSave`,
- * and neither goes further, so no element around this sees them (the case in
- * `packages/ui/test/ResourceTextHost.test.tsx`). A focus that leaves ends nothing
+ * The source editor as the Editor Drawer draws it (ADR 0192), the one place a
+ * source edit is drawn. It handles the two keys the editor withholds from
+ * CodeMirror (ADR 0063, `PANE_OWNED_KEYS`): `Mod-Enter` runs `onSave`, and
+ * `Escape` discards nothing (ADR 0193). Neither goes further, so no element
+ * around the editor acts on it (the case in
+ * `packages/ui/test/ResourceTextHost.test.tsx`). The drawer draws Save, the
+ * edit's Cancel and a refused Save itself. A focus that leaves ends nothing
  * (ADR 0064). `nodrag` stops a text selection dragging the Resource and `nopan`
- * stops a click-drag panning the canvas; the wheel stays the canvas's.
+ * stops a click-drag panning the canvas.
  */
-export function HostSourceEditor(props: SourceEditorProps) {
-  return <SourceEditorFrame {...props} escapeCancels hint saysRefusal />;
-}
-
-/**
- * The source editor as the Editor Drawer draws it: `Mod-Enter` runs `onSave`,
- * and `Escape` discards nothing (ADR 0193), going no further so nothing around
- * it acts on it either. The drawer draws Save, the edit's Cancel and a refused
- * Save itself, so there is no hint line and no refusal here.
- */
-export function DrawerSourceEditor(props: SourceEditorProps) {
-  return <SourceEditorFrame {...props} escapeCancels={false} hint={false} saysRefusal={false} />;
-}
-
-function SourceEditorFrame({
+export function DrawerSourceEditor({
   value,
   onValueChange,
   ariaLabel,
   autoFocus = false,
   onSave,
-  onCancel,
   className,
-  refusal,
-  escapeCancels,
-  hint,
-  saysRefusal,
-}: SourceEditorProps & {
-  readonly escapeCancels: boolean;
-  readonly hint: boolean;
-  readonly saysRefusal: boolean;
-}) {
+}: SourceEditorProps) {
   const handle = useRef<MarkdownSourceEditorHandle | null>(null);
   /**
    * Whether the caret is still to be placed. The editor may arrive behind
@@ -123,7 +97,7 @@ function SourceEditorFrame({
         'markdown-resource-body markdown-resource-body--editing nodrag nopan',
         className,
       )}
-      onKeyDown={(event) => answerSourceEditorKey(event, { escapeCancels, onSave, onCancel })}
+      onKeyDown={(event) => answerSourceEditorKey(event, onSave)}
     >
       <Suspense fallback={<div className="markdown-resource-body__pending" aria-hidden="true" />}>
         <MarkdownSourceEditor
@@ -134,27 +108,6 @@ function SourceEditorFrame({
           onValueChange={onValueChange}
         />
       </Suspense>
-      {saysRefusal && refusal !== undefined && refusal !== null && (
-        <Alert variant="destructive" className="shrink-0 rounded-none border-x-0 border-b-0">
-          <AlertDescription>{refusal}</AlertDescription>
-        </Alert>
-      )}
-      {hint && (
-        <div className="markdown-resource-body__shortcut-hint" aria-hidden="true">
-          <span className="markdown-resource-body__shortcut">
-            <KbdGroup className="markdown-resource-body__shortcut-keys">
-              <Kbd keyName="modifier" />+<Kbd>&#8629;</Kbd>
-            </KbdGroup>
-            Save
-          </span>
-          <span className="markdown-resource-body__shortcut">
-            <KbdGroup className="markdown-resource-body__shortcut-keys">
-              <Kbd>Esc</Kbd>
-            </KbdGroup>
-            Cancel
-          </span>
-        </div>
-      )}
     </div>
   );
 }

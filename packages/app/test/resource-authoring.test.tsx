@@ -387,6 +387,25 @@ describe('authoring a Resource title on the graph', () => {
     await settled(session);
   });
 
+  /**
+   * Escape in the Title field restores the stored Title and closes the field
+   * (UI-48). The Title field answers Escape itself (`InlineTitleEditor`), apart
+   * from the source editor, where Escape discards nothing (ADR 0193), so a
+   * change to one leaves the other alone.
+   */
+  it('restores the stored Title and closes the field on Escape', async () => {
+    const session = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
+    const input = screen.getByRole('textbox', { name: 'Resource title' });
+
+    fireEvent.change(input, { target: { value: 'A draft nobody keeps' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(screen.queryByRole('textbox', { name: 'Resource title' })).toBeNull();
+    expect(resourceTitleOf(session, RESOURCE_ID)).toBe('A');
+    await settled(session);
+  });
+
   it('stores a Title normalized the way the schema normalizes it', async () => {
     const session = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));

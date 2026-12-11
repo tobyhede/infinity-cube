@@ -12,8 +12,9 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 /**
  * Where the Map surface draws source editors when the application mounts an
  * Editor Drawer (ADR 0192): a store each surface's editor outlet publishes its
- * running edit to, and the drawer reads back. A surface drawn with no store
- * around it draws its editor in place, as the Stage's and a story's do.
+ * running edit to, and the drawer reads back. The drawer is the only place a
+ * source edit is drawn: a surface with no store around it draws no editor
+ * (`NoSourceEditor`), since ADR 0192 offers no editing in place.
  */
 
 /** The Resource a surface draws, as an edit drawn elsewhere names it. */
@@ -115,7 +116,7 @@ export function SourceEditorDrawerProvider({
   );
 }
 
-/** The drawer store the surfaces inside publish to, or `null` where they draw editors in place. */
+/** The drawer store the surfaces inside publish to, or `null` where they draw no source editor. */
 export const useSourceEditorDrawer = (): SourceEditorDrawerStore | null =>
   useContext(SourceEditorDrawerContext);
 
@@ -156,10 +157,16 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
 }
 
 /**
+ * The editor outlet of a surface that draws no source editor: one with no
+ * Editor Drawer around it, and the Stage's and the Notes window's, which never
+ * begin an edit. It draws nothing.
+ */
+export const NoSourceEditor: ComponentType<SourceEditorProps> = () => null;
+
+/**
  * The editor a surface's outlet draws: published to the drawer where a store
- * is provided, and `inPlace` where none is.
+ * is provided, and nothing where none is.
  */
 export const outletEditorFor = (
   store: SourceEditorDrawerStore | null,
-  inPlace: ComponentType<SourceEditorProps>,
-): ComponentType<SourceEditorProps> => (store === null ? inPlace : DrawerOutletEditor);
+): ComponentType<SourceEditorProps> => (store === null ? NoSourceEditor : DrawerOutletEditor);

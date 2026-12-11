@@ -12,7 +12,8 @@ import { usePluginEntry, type PluginEntry } from './plugin-catalog';
 import { readingAssets, usePluginAssets } from './plugin-assets';
 import { EmbeddingProvider, HostEmbed, type Embedding } from './ResourceEmbedding';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
-import { HostRenderedMarkdown, HostSourceEditor } from './ResourceTextHost';
+import { HostRenderedMarkdown } from './ResourceTextHost';
+import { NoSourceEditor } from './source-editor-drawer';
 
 /**
  * The Stage's host for a Resource a plugin draws (ADR 0142): the frame is the
@@ -79,7 +80,8 @@ export function PresentedPluginSurface(
     Own: StageOwn,
     rail: createRailStore(),
     RenderedMarkdown: HostRenderedMarkdown,
-    editor: createSourceEditorStore(HostSourceEditor),
+    // The Stage never begins an edit, so it draws no source editor.
+    editor: createSourceEditorStore(NoSourceEditor),
     // The Stage draws no rail.
     railBand: 0,
   }));
@@ -174,7 +176,8 @@ export function PresentedPluginContent({ kind, title, content }: PresentedPlugin
     Own: StageOwn,
     rail: createRailStore(),
     RenderedMarkdown: HostRenderedMarkdown,
-    editor: createSourceEditorStore(HostSourceEditor),
+    // The Notes window never begins an edit, so it draws no source editor.
+    editor: createSourceEditorStore(NoSourceEditor),
     // `PresentedResource` draws no rail around this content.
     railBand: 0,
   }));

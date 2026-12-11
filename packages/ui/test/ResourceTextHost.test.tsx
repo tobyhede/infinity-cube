@@ -1,10 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
-import {
-  DrawerSourceEditor,
-  HostRenderedMarkdown,
-  HostSourceEditor,
-} from '../src/ResourceTextHost';
+import { DrawerSourceEditor, HostRenderedMarkdown } from '../src/ResourceTextHost';
+import { NoSourceEditor, outletEditorFor } from '../src/source-editor-drawer';
 
 describe('the text components a host gives a plugin (ADR 0142)', () => {
   it('draws a press target over rendered text only where the plugin offers an edit', () => {
@@ -24,13 +21,13 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     expect(begin).toHaveBeenCalledTimes(1);
   });
 
-  it('hands Escape and Mod-Enter in the source editor to the edit’s Cancel and Save, and nothing further', () => {
+  it('hands Mod-Enter in the source editor to the edit’s Save, discards nothing on Escape, and lets neither further', () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     const outside = vi.fn();
     const { container } = render(
       <div onKeyDown={outside}>
-        <HostSourceEditor
+        <DrawerSourceEditor
           value="Body"
           onValueChange={() => undefined}
           ariaLabel="Markdown source of Notes"
@@ -44,25 +41,36 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     fireEvent.keyDown(editor, { key: 'Escape' });
     fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(editor, { key: 'Enter', metaKey: true });
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
     expect(onSave).toHaveBeenCalledTimes(2);
     expect(outside).not.toHaveBeenCalled();
     fireEvent.keyDown(editor, { key: 'Enter' });
     expect(outside).toHaveBeenCalledTimes(1);
   });
 
-  it('says a refused Save in place, and leaves it to the Editor Drawer there', () => {
-    const editor = {
-      value: 'A draft',
-      onValueChange: () => undefined,
-      ariaLabel: 'Markdown source of Notes',
-      refusal: 'Notes changed elsewhere.',
-    };
-    const { rerender } = render(<HostSourceEditor {...editor} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
-    rerender(<HostSourceEditor {...editor} refusal={null} />);
+  it('leaves a refused Save to the Editor Drawer around it', () => {
+    render(
+      <DrawerSourceEditor
+        value="A draft"
+        onValueChange={() => undefined}
+        ariaLabel="Markdown source of Notes"
+        refusal="Notes changed elsewhere."
+      />,
+    );
     expect(screen.queryByRole('alert')).toBeNull();
-    rerender(<DrawerSourceEditor {...editor} />);
-    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a surface with no Editor Drawer around it (ADR 0192)', () => {
+  it('draws no source editor, since no edit is drawn in place', () => {
+    expect(outletEditorFor(null)).toBe(NoSourceEditor);
+    const { container } = render(
+      <NoSourceEditor
+        value="A draft"
+        onValueChange={() => undefined}
+        ariaLabel="Markdown source of Notes"
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 });

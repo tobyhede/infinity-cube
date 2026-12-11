@@ -347,10 +347,8 @@ export interface RenderedMarkdownProps {
 }
 
 /**
- * What the host draws a source editor with, through its editor outlet. Drawn
- * in a rect, the host's source editor fills its nearest positioned ancestor,
- * so it can take a box taller than its text: `defineSourceEditedView` draws it
- * inside a positioned box that is exactly the area it should fill.
+ * What the host draws a source editor with, through its editor outlet. The
+ * host draws it in its Editor Drawer, never in the Resource's rect (ADR 0192).
  */
 export interface SourceEditorProps {
   readonly value: string;
