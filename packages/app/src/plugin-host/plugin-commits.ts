@@ -87,6 +87,11 @@ export interface PluginHost {
    * asks the gate itself when it is called.
    */
   readonly claims: ClaimChain;
+  /**
+   * The gate's parked source edits as last published, read with `claims`:
+   * what a surface is offered is built from both. Absent, the gate's own.
+   */
+  readonly parked?: readonly ClaimChain[] | undefined;
   /** The Replacement epoch now, which a commit compares with the one it was built in. */
   readonly replacementEpoch: () => number;
   /** Complete an Edit where this canvas lands its Edits, told when a queued one settles. */
@@ -224,13 +229,12 @@ export function pluginSurfaceOperations(
   // draft (ADR 0193), whether that edit is selected or parked. Read again when
   // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
   // Space Resource no Close while a source edit runs in the Map it draws").
-  const drawsSourceEdit = (): boolean =>
-    [host.gate.getState(), ...host.gate.parked()].some((held) =>
-      embedsEditor(held, host.gate.sourceEdits(), resourceId),
-    );
+  const drawsSourceEdit = (
+    chains: readonly ClaimChain[] = [host.gate.getState(), ...host.gate.parked()],
+  ): boolean => chains.some((held) => embedsEditor(held, host.gate.sourceEdits(), resourceId));
   const plainMap = plain.map;
   const commitMap =
-    plainMap === undefined || drawsSourceEdit()
+    plainMap === undefined || drawsSourceEdit([host.claims, ...(host.parked ?? host.gate.parked())])
       ? undefined
       : (content: JsonValue): Promise<Answer> =>
           drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);

@@ -499,17 +499,37 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     // Another edit in the same Map nests under the same Claim.
     gate.claim([space, B], () => null, true);
     expect(gate.getState().holders).toEqual([[space], [space, B]]);
-    // An edit elsewhere holds the Claim alone.
-    gate.claim([C], () => null, true);
-    expect(gate.getState().holders).toEqual([[C]]);
     gate.select(A.key);
     expect(gate.getState().holders).toEqual([[space], [space, A]]);
     // Done on the Space Resource waits for the edits inside it.
     outer?.release();
     expect(holds(gate.getState(), space.key)).toBe(true);
     gate.unmount(A.key);
+    expect(gate.getState().holders).toEqual([[space], [space, B]]);
     gate.unmount(B.key);
-    expect(gate.getState().holders).toEqual([[C]]);
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+  });
+
+  it('grants no edit outside an Open Space Resource in Edit, so its Claim is never dropped', () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    gate.claim([space], () => null);
+    const inside = gate.claim([space, A], () => null, true);
+    expect(gate.claim([C], () => null, true)).toBeUndefined();
+    expect(gate.getState().holders).toEqual([[space], [space, A]]);
+    inside?.release();
+    expect(gate.getState().holders).toEqual([[space]]);
+  });
+
+  it('tells its listeners nothing for a release or unmount that changes nothing', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    gate.claim([B], () => null, true);
+    const listener = vi.fn();
+    gate.subscribe(listener);
+    gate.unmount(C.key);
+    gate.claim([C], () => null)?.release();
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('refuses another edit of a Resource whose edit is open, and every Claim but an edit beside one', () => {
@@ -539,7 +559,7 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     const space = drawingOf('space');
     gate.claim([space], () => null);
     gate.claim([space, A], () => null, true);
-    gate.claim([B], () => null, true);
+    gate.claim([space, B], () => null, true);
     expect(gate.parked().some((held) => embedsEditor(held, gate.sourceEdits(), 'space'))).toBe(
       true,
     );

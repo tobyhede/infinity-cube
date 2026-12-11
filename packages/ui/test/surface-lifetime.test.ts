@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginHostClaim } from '../src/plugin-catalog';
-import { createSurfaceLifetime } from '../src/surface-lifetime';
+import { createSurfaceLifetime, selectWhileDrawn } from '../src/surface-lifetime';
 
 /**
  * The lifetime every Map and embedded surface mints: a drawing of its own, and
@@ -46,5 +46,18 @@ describe('a surface lifetime', () => {
 
   it('mints a drawing of its own for each surface', () => {
     expect(createSurfaceLifetime().drawing).not.toBe(createSurfaceLifetime().drawing);
+  });
+});
+
+describe('selecting a parked edit through a surface (ADR 0193)', () => {
+  it('selects only while the surface is drawn', () => {
+    const lifetime = createSurfaceLifetime();
+    const selectEdit = vi.fn(() => true);
+    const select = selectWhileDrawn(lifetime, selectEdit);
+    expect(select?.(lifetime.drawing)).toBe(true);
+    lifetime.end();
+    expect(select?.(lifetime.drawing)).toBe(false);
+    expect(selectEdit).toHaveBeenCalledTimes(1);
+    expect(selectWhileDrawn(lifetime, undefined)).toBeUndefined();
   });
 });

@@ -74,3 +74,13 @@ export const drawnHoldsClaim = (
   claimHolder: ((drawing: symbol) => ClaimHolder) | undefined,
   holder: ClaimHolder,
 ): boolean | undefined => (claimHolder === undefined ? undefined : holder === 'this-drawing');
+
+/**
+ * The host's way back to a parked source edit, granted only while the
+ * surface is drawn: a tab kept past its surface selects nothing (ADR 0193).
+ */
+export const selectWhileDrawn = (
+  lifetime: SurfaceLifetime,
+  selectEdit: ((drawing: symbol) => boolean) | undefined,
+): ((drawing: symbol) => boolean) | undefined =>
+  selectEdit === undefined ? undefined : (drawing) => lifetime.drawn() && selectEdit(drawing);

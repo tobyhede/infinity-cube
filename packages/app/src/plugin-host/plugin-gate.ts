@@ -191,7 +191,7 @@ export function createPluginGate(): PluginGate {
       if (deepestNow === undefined || !editing.has(deepestNow) || !holds(installed, deepestNow)) {
         const beside = besideIn(order, wasSelected, (key) => parked.has(key));
         const chosen = beside === undefined ? undefined : parked.get(beside);
-        if (beside !== undefined && chosen !== undefined) {
+        if (beside !== undefined && chosen !== undefined && keepsOuter(installed, chosen)) {
           installed = replace(installed, chosen) ?? installed;
           parked = new Map([...parked].filter(([key]) => key !== beside));
         }
@@ -210,15 +210,30 @@ export function createPluginGate(): PluginGate {
       editing = new Map([...editing].filter(([drawing]) => open(drawing)));
     for (const listener of [...listeners]) listener();
   };
+  /** Every parked chain changed by `change`: the same map where none changed. */
   const everywhere = (
     change: (held: ClaimChain) => ClaimChain,
-  ): ReadonlyMap<DrawingKey, ClaimChain> =>
-    new Map([...parkedChains].map(([key, held]) => [key, change(held)]));
+  ): ReadonlyMap<DrawingKey, ClaimChain> => {
+    const changed = [...parkedChains].map(([key, held]) => [key, change(held)] as const);
+    return changed.every(([key, held]) => parkedChains.get(key) === held)
+      ? parkedChains
+      : new Map(changed);
+  };
   const releaseEverywhere = (drawing: DrawingKey): void =>
     install(
       releaseIn(chain, drawing),
       everywhere((held) => releaseIn(held, drawing)),
     );
+  /**
+   * Whether `next` holds every Claim of `held` that no source edit took, as
+   * an Open Space Resource's Edit around an edit: replacing `held` with it
+   * then drops no such Claim, which nothing would park or release (ADR 0193).
+   */
+  const keepsOuter = (held: ClaimChain, next: ClaimChain): boolean =>
+    held.holders.every((embedding) => {
+      const key = embedding.at(-1)?.key;
+      return key === undefined || editing.has(key) || holds(next, key);
+    });
   /** Whether a drawing of `resource` other than `key` has a source edit open. */
   const editOpenOn = (resource: string, key: DrawingKey): boolean =>
     [chain, ...parkedChains.values()].some((held) =>
@@ -249,6 +264,7 @@ export function createPluginGate(): PluginGate {
       if (
         fresh === undefined ||
         selected === undefined ||
+        !keepsOuter(chain, fresh) ||
         parkedChains.has(drawing) ||
         editOpenOn(drawn.resource, drawing)
       )
@@ -279,6 +295,7 @@ export function createPluginGate(): PluginGate {
     const next = replace(chain, chosen);
     if (next === undefined) return false;
     const selected = selectedIn(chain);
+    if (!keepsOuter(chain, chosen)) return false;
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
     install(next, parked);

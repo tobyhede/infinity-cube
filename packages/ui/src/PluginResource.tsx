@@ -58,6 +58,7 @@ import {
   createSurfaceLifetime,
   drawnHoldsClaim,
   selectingIn,
+  selectWhileDrawn,
   type SurfaceLifetime,
 } from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
@@ -249,7 +250,7 @@ function guarded(
     operations;
   return {
     kind: operations.kind,
-    selectEdit: operations.selectEdit,
+    selectEdit: selectWhileDrawn(lifetime, operations.selectEdit),
     commitTitle: commitTitle === undefined ? undefined : whileMounted(commitTitle),
     commitContent: commitContent === undefined ? undefined : whileMounted(commitContent),
     commitMap: commitMap === undefined ? undefined : whileMounted(commitMap),
@@ -368,7 +369,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       graphColor,
       returnFocus,
       holdsClaim: drawnHoldsClaim(props.operations.claimHolder, holder),
-      select: selectingIn(selectEdit, lifetime.drawing),
+      select: selectingIn(selectWhileDrawn(lifetime, selectEdit), lifetime.drawing),
     }),
     [
       name,
