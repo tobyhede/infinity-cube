@@ -841,6 +841,60 @@ for (const open of [true, false]) {
   });
 }
 
+for (const side of ['left', 'right'] as const) {
+  test(`Editing pans the Resource just clear of the Editor Drawer on the ${side}`, async ({
+    page,
+  }) => {
+    const seeded = await seedPositionedMap(page, 'Camera clearance', () => ({
+      [SUBJECT.id]: { x: side === 'left' ? 0 : 650, y: 0 },
+      [NEIGHBOUR.id]: { x: side === 'left' ? 650 : 0, y: 0 },
+    }));
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    const resource = seededNode(page, SUBJECT);
+    const edit = (await controls(resource)).getByRole('button', { name: 'Edit Resource A' });
+    await settled(page);
+    if (side === 'left') {
+      // The Editor Drawer opens on the right until it is docked on the left, and remembers it.
+      await edit.click();
+      await editorDrawer(page, 'A')
+        .getByRole('button', { name: 'Dock editor on the left' })
+        .click();
+      await closeEdit(page, 'A', false);
+      await settled(page);
+    }
+    const rail = await resourceToolbar(page, resource);
+    const edge = async () => {
+      const boxes = await Promise.all([boxOf(resource, 'Resource'), boxOf(rail, 'toolbar')]);
+      return side === 'left'
+        ? Math.min(...boxes.map((box) => box.x))
+        : Math.max(...boxes.map((box) => box.x + box.width));
+    };
+    const before = await edge();
+    const zoom = await canvasZoom(page);
+    const revision = await persistedRevision(page);
+    await edit.click();
+    const drawer = editorDrawer(page, 'A');
+    await expect(drawer).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await boxOf(drawer, 'Editor Drawer');
+        return Math.abs((await edge()) - (side === 'left' ? box.x + box.width : box.x));
+      })
+      .toBeLessThan(2);
+    expect(Math.abs((await edge()) - before)).toBeGreaterThan(2);
+    expect(await canvasZoom(page)).toBe(zoom);
+    const cleared = await viewportTransform(page);
+    await closeEdit(page, 'A', false);
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    await edit.click();
+    await expect(drawer).toBeVisible();
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    expect(await persistedRevision(page)).toBe(revision);
+  });
+}
+
 /**
  * While a Resource is edited its rect is the stored one, so an Edit size
  * stored before the Editor Drawer is not drawn, and no neighbour or Edge
