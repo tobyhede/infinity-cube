@@ -116,7 +116,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       // canvas's tab order.
       render={({ children }) => <>{children}</>}
       value={selected?.id ?? null}
-      onValueChange={(id) => selectTab(store.edits(), id)}
+      onValueChange={(id) => selectTab(store.edits(), String(id))}
     >
       <EditorDrawer
         open={selected !== undefined}

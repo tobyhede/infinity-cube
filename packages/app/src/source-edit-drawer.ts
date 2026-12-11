@@ -24,7 +24,7 @@ export const selectedEdit = (edits: readonly DrawerSourceEdit[]): DrawerSourceEd
   edits.find(({ selected }) => selected) ?? edits.at(-1);
 
 /** Select the edit a tab names, where it is not already selected. */
-export const selectTab = (edits: readonly DrawerSourceEdit[], id: unknown): void => {
+export const selectTab = (edits: readonly DrawerSourceEdit[], id: string): void => {
   const chosen = edits.find((edit) => edit.id === id);
   if (chosen !== undefined && !chosen.selected) chosen.select();
 };

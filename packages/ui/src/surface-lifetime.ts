@@ -1,5 +1,5 @@
 import type { Claim } from '@project/resource-api/view';
-import type { PluginHostClaim } from './plugin-catalog';
+import type { ClaimHolder, PluginHostClaim } from './plugin-catalog';
 
 /**
  * One mounted surface's lifetime: the key its drawing is known by, whether it
@@ -71,6 +71,6 @@ export const editClaimOf = (
  * selected (ADR 0193).
  */
 export const drawnHoldsClaim = (
-  claimHolder: ((drawing: symbol) => unknown) | undefined,
-  holder: string,
+  claimHolder: ((drawing: symbol) => ClaimHolder) | undefined,
+  holder: ClaimHolder,
 ): boolean | undefined => (claimHolder === undefined ? undefined : holder === 'this-drawing');
