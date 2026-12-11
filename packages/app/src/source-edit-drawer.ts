@@ -29,6 +29,18 @@ export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: st
   return { name, region: name ? `Editing ${name}` : 'Editing' };
 };
 
+/**
+ * A name as the edit's tab reads it: under the Space Resource whose Map draws
+ * the Resource, where one does (#719), so it reads apart from a Resource of the
+ * same name on the outer Map.
+ */
+export const namedWithin = (edit: Pick<DrawerSourceEdit, 'within'>, name: string): string =>
+  edit.within === undefined ? name : `${edit.within} / ${name}`;
+
+/** The question asked before a changed draft is discarded, naming its Resource as its tab does. */
+export const discardQuestion = (asking: DrawerSourceEdit | null): string =>
+  `Discard your changes to ${asking === null ? '' : namedWithin(asking, asking.shortTitle)}?`;
+
 /** The edit a discard question still names after its dialog opens or closes. */
 export const askedWhile = (id: string | null, open: boolean): string | null => (open ? id : null);
 

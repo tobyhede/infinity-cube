@@ -1321,10 +1321,12 @@ describe('the Map an Open Space Resource draws', () => {
     expect(screen.getByRole('region', { name: 'Editing Intake' })).toBeInTheDocument();
     expect(source).toHaveTextContent('A drawn draft');
 
-    fireEvent.click(within(drawer).getByLabelText('Close Intake'));
+    fireEvent.click(within(drawer).getByLabelText('Close Elsewhere / Intake'));
     fireEvent.click(
       within(
-        await screen.findByRole('alertdialog', { name: 'Discard your changes to Intake?' }),
+        await screen.findByRole('alertdialog', {
+          name: 'Discard your changes to Elsewhere / Intake?',
+        }),
       ).getByRole('button', { name: 'Discard' }),
     );
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());

@@ -27,7 +27,7 @@ const editor = (overrides: Partial<SourceEditorProps> = {}): SourceEditorProps =
 });
 
 /** The drawer over a canvas, with one edit published as a surface publishes it. */
-function inDrawer(props: SourceEditorProps, shortTitle = 'Notes') {
+function inDrawer(props: SourceEditorProps, shortTitle = 'Notes', within?: string) {
   const store = createSourceEditorDrawerStore();
   const canvas = document.createElement('div');
   document.body.append(canvas);
@@ -35,7 +35,7 @@ function inDrawer(props: SourceEditorProps, shortTitle = 'Notes') {
   const returnFocus = vi.fn();
   const publish = (next: SourceEditorProps) =>
     act(() => {
-      store.publish(source, { name: 'Notes', shortTitle, returnFocus, editor: next });
+      store.publish(source, { name: 'Notes', shortTitle, within, returnFocus, editor: next });
     });
   const withdraw = () =>
     act(() => {
@@ -105,6 +105,15 @@ describe('the application’s Editor Drawer', () => {
     pressDelete();
     expect(
       screen.getByRole('alertdialog', { name: 'Discard your changes to Notes…?' }),
+    ).toBeVisible();
+  });
+
+  it('names the Space Resource a drawn Resource is under on its close control and in the discard question', () => {
+    inDrawer(editor(), 'Notes', 'Elsewhere');
+    const close = screen.getByLabelText('Close Elsewhere / Notes');
+    fireEvent.click(close);
+    expect(
+      screen.getByRole('alertdialog', { name: 'Discard your changes to Elsewhere / Notes?' }),
     ).toBeVisible();
   });
 

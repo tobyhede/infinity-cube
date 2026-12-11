@@ -32,12 +32,14 @@ import {
   SAVE_EDIT,
   closeEdit,
   discardAsked,
+  discardQuestion,
   endDrawerEdit,
   focusReturns,
   keepDrawerFocus,
   paintedIn,
   askedWhile,
   drawerNames,
+  namedWithin,
   saveCommand,
   selectedEdit,
 } from '../source-edit-drawer';
@@ -162,7 +164,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Close ${edit.name}`}
+                  aria-label={`Close ${namedWithin(edit, edit.name)}`}
                   aria-hidden="true"
                   tabIndex={-1}
                   className="mr-0.5 shrink-0"
@@ -223,7 +225,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes to {asking?.shortTitle}?</AlertDialogTitle>
+            <AlertDialogTitle>{discardQuestion(asking)}</AlertDialogTitle>
             <AlertDialogDescription>
               Its draft has changes that are not saved. Closing the edit discards them.
             </AlertDialogDescription>
