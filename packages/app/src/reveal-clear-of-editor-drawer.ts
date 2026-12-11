@@ -42,7 +42,7 @@ function ownElement(canvas: HTMLElement, selector: string): Element | undefined 
   return undefined;
 }
 
-export type DrawerRevealInputs = {
+export type EditorDrawerRevealInputs = {
   /** This canvas's React Flow element. */
   readonly canvas: { readonly current: HTMLElement | null };
   /** The Editor Drawer's popup while an edit is open, else null. */
@@ -57,8 +57,8 @@ export type DrawerRevealInputs = {
 
 type Reveal = { editId: string; resource: string };
 
-export function scheduleDrawerReveal(
-  { canvas, popup, editId, moving, getViewport, setViewport }: DrawerRevealInputs,
+export function scheduleEditorDrawerReveal(
+  { canvas, popup, editId, moving, getViewport, setViewport }: EditorDrawerRevealInputs,
   resource: string | undefined,
   revealed: { current: Reveal | undefined },
 ): (() => void) | undefined {

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { PluginGate } from './plugin-host/plugin-gate';
-import { scheduleDrawerReveal, type DrawerRevealInputs } from './reveal-clear-of-editor-drawer';
+import {
+  scheduleEditorDrawerReveal,
+  type EditorDrawerRevealInputs,
+} from './reveal-clear-of-editor-drawer';
 
 /**
  * When a source edit begins, pans the canvas just clear of the Editor Drawer
@@ -22,13 +25,13 @@ export function useRevealClearOfEditorDrawer({
   moving,
   getViewport,
   setViewport,
-}: DrawerRevealInputs & { readonly gate: Pick<PluginGate, 'getState' | 'subscribe'> }): void {
+}: EditorDrawerRevealInputs & { readonly gate: Pick<PluginGate, 'getState' | 'subscribe'> }): void {
   const holder = useSyncExternalStore(gate.subscribe, () => gate.getState().holders.at(-1));
   const resource = holder?.[0]?.resource;
   const revealed = useRef<{ editId: string; resource: string } | undefined>(undefined);
   useEffect(
     () =>
-      scheduleDrawerReveal(
+      scheduleEditorDrawerReveal(
         { canvas, popup, editId, moving, getViewport, setViewport },
         resource,
         revealed,
