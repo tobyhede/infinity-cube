@@ -45,6 +45,12 @@ export const test = base.extend<E2eFixtures>({
   // satisfies both.
   e2eServer: async ({ browserName: _browserName }, run, testInfo) => {
     const server = await createE2eViteServer(testInfo.project.name, testInfo.workerIndex);
+    // Node closes an idle keep-alive socket after 5 seconds. A test that sends
+    // `page.request` calls more than 5 seconds apart can reuse a socket at the
+    // moment the server closes it, and the call fails with ECONNRESET. Setting
+    // the timeout to 0 keeps idle sockets open; `server.close()` destroys them.
+    const { httpServer } = server;
+    if (httpServer && 'keepAliveTimeout' in httpServer) httpServer.keepAliveTimeout = 0;
     try {
       await server.listen();
       await run(server);
