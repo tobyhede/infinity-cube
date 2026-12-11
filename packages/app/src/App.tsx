@@ -20,6 +20,7 @@ import {
   SourceEditorDrawerProvider,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
+import { selectedEdit } from './source-edit-drawer';
 import type { BrowserLocation } from './browser-location';
 import type { OpenSpace } from './open-spaces';
 import { resourceSizeVars } from './resource';
@@ -282,9 +283,18 @@ export const createApp = (
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
-    const [drawerPopup, setDrawerPopup] = useState<HTMLDivElement | null>(null);
-    const sourceEditOpen =
-      useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits).length > 0;
+    const [editorDrawerPopup, setEditorDrawerPopup] = useState<HTMLDivElement | null>(null);
+    const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
+    const sourceEditOpen = openEdits.length > 0;
+    const editId = selectedEdit(openEdits)?.id;
+    // The popup stays mounted while it slides out, so it counts only while an edit is open.
+    const editorDrawer = useMemo(
+      () =>
+        editorDrawerPopup === null || editId === undefined
+          ? undefined
+          : { popup: editorDrawerPopup, editId },
+      [editorDrawerPopup, editId],
+    );
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application
     // runs on does not know `inert`.
@@ -437,7 +447,7 @@ export const createApp = (
                     // a Space that is gone, and its raised invalid guard would go on
                     // swallowing clicks in the one that replaced it.
                     key={replacementEpoch}
-                    drawerPopup={drawerPopup}
+                    editorDrawer={editorDrawer}
                     surface={composition.surface}
                     reading={reading}
                     placement={placement}
@@ -491,7 +501,7 @@ export const createApp = (
             <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
           </div>
           <SourceEditDrawer
-            onPopup={setDrawerPopup}
+            onPopup={setEditorDrawerPopup}
             store={sourceEdits}
             container={graphAreaElement}
             inset={dockInset}

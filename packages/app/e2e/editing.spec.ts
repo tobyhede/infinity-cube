@@ -841,17 +841,10 @@ for (const open of [true, false]) {
   });
 }
 
-/**
- * While a Resource is edited its rect is the stored one, so an Edit size
- * stored before the Editor Drawer is not drawn, and no neighbour or Edge
- * moves; Save commits the text and still moves nobody (ADR 0193).
- */
 for (const side of ['left', 'right'] as const) {
-  test(`Editing pans just clear of the ${side} drawer`, async ({ page }) => {
-    await page.addInitScript(
-      (value) => localStorage.setItem('infinity-cube.editor-drawer.side', value),
-      side,
-    );
+  test(`Editing pans the Resource just clear of the Editor Drawer on the ${side}`, async ({
+    page,
+  }) => {
     const seeded = await seedPositionedMap(page, 'Camera clearance', () => ({
       [SUBJECT.id]: { x: side === 'left' ? 0 : 650, y: 0 },
       [NEIGHBOUR.id]: { x: side === 'left' ? 650 : 0, y: 0 },
@@ -860,6 +853,15 @@ for (const side of ['left', 'right'] as const) {
     const resource = seededNode(page, SUBJECT);
     const edit = (await controls(resource)).getByRole('button', { name: 'Edit Resource A' });
     await settled(page);
+    if (side === 'left') {
+      // The Editor Drawer opens on the right until it is docked on the left, and remembers it.
+      await edit.click();
+      await editorDrawer(page, 'A')
+        .getByRole('button', { name: 'Dock editor on the left' })
+        .click();
+      await closeEdit(page, 'A', false);
+      await settled(page);
+    }
     const rail = await resourceToolbar(page, resource);
     const edge = async () => {
       const boxes = await Promise.all([boxOf(resource, 'Resource'), boxOf(rail, 'toolbar')]);
@@ -893,6 +895,11 @@ for (const side of ['left', 'right'] as const) {
   });
 }
 
+/**
+ * While a Resource is edited its rect is the stored one, so an Edit size
+ * stored before the Editor Drawer is not drawn, and no neighbour or Edge
+ * moves; Save commits the text and still moves nobody (ADR 0193).
+ */
 test('An edit moves no neighbour and draws no stored Edit size', async ({ page }) => {
   const SIZE = { width: 300, height: 200 };
   const EDIT_SIZE = { width: 640, height: 360 };

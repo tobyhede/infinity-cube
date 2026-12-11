@@ -1,5 +1,7 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Viewport } from '@xyflow/react';
-import type { Embedding } from './plugin-host/claim-chain';
+import type { EditorDrawerSide } from '@project/ui';
+import type { PluginGate } from './plugin-host/plugin-gate';
 
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 
@@ -10,59 +12,97 @@ function shift(start: number, end: number, near: number, far: number): number {
   return Math.max(Math.min(a, b), Math.min(0, Math.max(a, b)));
 }
 
-export function panBesideDrawer(
+/**
+ * How far across the screen the camera pans so a Resource and its toolbar sit
+ * clear of the Editor Drawer docked to `side`: the least distance, and none
+ * for a Resource already clear (RD-87). Nothing when the Editor Drawer leaves
+ * no canvas beside it.
+ */
+export function panClearOfEditorDrawer(
   canvas: Bounds,
-  drawer: Bounds,
-  side: string | undefined,
+  editorDrawer: Bounds,
+  side: EditorDrawerSide,
   resource: Bounds,
   toolbar: Bounds,
-) {
-  const left = side === 'left' ? drawer.right : canvas.left;
-  const right = side === 'right' ? drawer.left : canvas.right;
-  if (right <= left || drawer.right <= drawer.left) return { x: 0, y: 0 };
-  return {
-    x: shift(
-      Math.min(resource.left, toolbar.left),
-      Math.max(resource.right, toolbar.right),
-      left,
-      right,
-    ),
-    y: shift(
-      Math.min(resource.top, toolbar.top),
-      Math.max(resource.bottom, toolbar.bottom),
-      canvas.top,
-      canvas.bottom,
-    ),
-  };
+): number {
+  const left = side === 'left' ? editorDrawer.right : canvas.left;
+  const right = side === 'right' ? editorDrawer.left : canvas.right;
+  if (right <= left || editorDrawer.right <= editorDrawer.left) return 0;
+  return shift(
+    Math.min(resource.left, toolbar.left),
+    Math.max(resource.right, toolbar.right),
+    left,
+    right,
+  );
 }
 
-export function revealBesideDrawer(
-  canvas: HTMLElement | null,
-  drawerPopup: HTMLElement | null | undefined,
-  holder: Embedding | undefined,
-  getViewport: () => Viewport,
-  setViewport: (viewport: Viewport) => Promise<boolean>,
-) {
-  if (!drawerPopup || !canvas || holder?.length !== 1) return;
-  const id = holder[0]?.resource;
-  if (!id) return;
-  const frame = requestAnimationFrame(() => {
-    const key = CSS.escape(id);
-    const resource = canvas.querySelector(`.react-flow__node[data-id="${key}"]`);
-    const rail = canvas.querySelector(`[data-resource-rail-for="${key}"]`);
-    // The panel is stationary while its popup slides into place.
-    const panel = drawerPopup.parentElement;
-    if (!resource || !rail || !panel) return;
-    const pan = panBesideDrawer(
-      canvas.getBoundingClientRect(),
-      panel.getBoundingClientRect(),
-      drawerPopup.dataset['side'],
-      resource.getBoundingClientRect(),
-      rail.getBoundingClientRect(),
-    );
-    if (pan.x === 0 && pan.y === 0) return;
-    const view = getViewport();
-    void setViewport({ ...view, x: view.x + pan.x, y: view.y + pan.y });
-  });
-  return () => cancelAnimationFrame(frame);
+/** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
+function ownElement(canvas: HTMLElement, selector: string): Element | undefined {
+  for (const element of canvas.querySelectorAll(selector)) {
+    if (element.closest('.react-flow') === canvas) return element;
+  }
+  return undefined;
+}
+
+/**
+ * When a source edit begins, pans the canvas just clear of the Editor Drawer
+ * (RD-87), once for each edit and the drawing that holds its Claim.
+ *
+ * It pans the drawing on this canvas that embeds the edit, the outermost of
+ * the deepest Claim's embedding, and waits for a moving camera to come to rest
+ * first, since setting the viewport stops a move part-way (`useKeepEditorInView`).
+ * It measures a frame after the Editor Drawer's popup is given, against the
+ * popup's parent, which holds its final place while the popup slides in
+ * (`reveal-clear-of-editor-drawer.test.tsx`; `editing.spec.ts` › "Editing
+ * pans the Resource just clear of the Editor Drawer on the left").
+ */
+export function useRevealClearOfEditorDrawer({
+  canvas,
+  popup,
+  editId,
+  gate,
+  moving,
+  getViewport,
+  setViewport,
+}: {
+  /** This canvas's React Flow element. */
+  readonly canvas: { readonly current: HTMLElement | null };
+  /** The Editor Drawer's popup while an edit is open, else null. */
+  readonly popup: HTMLElement | null;
+  /** The selected edit's id: a new one begins a new reveal. */
+  readonly editId: string | undefined;
+  readonly gate: Pick<PluginGate, 'getState' | 'subscribe'>;
+  /** That the camera is part-way through a move (`useCameraMoving`). */
+  readonly moving: boolean;
+  readonly getViewport: () => Viewport;
+  readonly setViewport: (viewport: Viewport) => Promise<boolean>;
+}): void {
+  const holder = useSyncExternalStore(gate.subscribe, () => gate.getState().holders.at(-1));
+  const resource = holder?.[0]?.resource;
+  const revealed = useRef<{ editId: string; resource: string } | undefined>(undefined);
+  useEffect(() => {
+    const element = canvas.current;
+    const docked = popup?.parentElement;
+    if (!element || !docked || editId === undefined || resource === undefined || moving) return;
+    if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
+    const frame = requestAnimationFrame(() => {
+      const key = CSS.escape(resource);
+      const drawn = ownElement(element, `.react-flow__node[data-id="${key}"]`);
+      const toolbar = ownElement(element, `[data-resource-rail-for="${key}"]`);
+      if (!drawn || !toolbar) return;
+      revealed.current = { editId, resource };
+      const side: EditorDrawerSide = popup.dataset['side'] === 'left' ? 'left' : 'right';
+      const x = panClearOfEditorDrawer(
+        element.getBoundingClientRect(),
+        docked.getBoundingClientRect(),
+        side,
+        drawn.getBoundingClientRect(),
+        toolbar.getBoundingClientRect(),
+      );
+      if (x === 0) return;
+      const view = getViewport();
+      void setViewport({ ...view, x: view.x + x });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [canvas, popup, editId, resource, moving, getViewport, setViewport]);
 }

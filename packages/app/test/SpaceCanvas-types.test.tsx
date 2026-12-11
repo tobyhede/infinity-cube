@@ -43,7 +43,7 @@ it('takes exactly its surface, reading, placement and Space-level collaborators'
   expectTypeOf<keyof SpaceCanvasProps>().toEqualTypeOf<
     | 'surface'
     | 'reading'
-    | 'drawerPopup'
+    | 'editorDrawer'
     | 'placement'
     | 'onDrawnClipboardFailuresChange'
     | 'onDrawnSpacesChange'

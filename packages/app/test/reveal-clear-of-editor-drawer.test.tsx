@@ -1,16 +1,227 @@
-import { expect, it } from 'vitest';
-import { panBesideDrawer } from '../src/pan-beside-drawer';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Viewport } from '@xyflow/react';
+import type { ClaimChain, Embedding } from '../src/plugin-host/claim-chain';
+import { NO_CLAIMS } from '../src/plugin-host/claim-chain';
+import {
+  panClearOfEditorDrawer,
+  useRevealClearOfEditorDrawer,
+} from '../src/reveal-clear-of-editor-drawer';
 
-const canvas = { left: 0, top: 0, right: 500, bottom: 400 };
-const resource = { left: 20, top: 10, right: 140, bottom: 160 };
-const toolbar = { left: 0, top: -25, right: 140, bottom: 5 };
+type Box = { left: number; right: number; top: number; bottom: number };
 
-it('brings the toolbar below the canvas edge when the Resource is already visible', () => {
-  const drawer = { ...canvas, left: 200 };
-  expect(panBesideDrawer(canvas, drawer, 'right', resource, toolbar)).toEqual({ x: 0, y: 25 });
+const canvasBox = { left: 0, top: 0, right: 1000, bottom: 600 };
+
+describe('panClearOfEditorDrawer', () => {
+  const rightDrawer = { ...canvasBox, left: 600 };
+  const leftDrawer = { ...canvasBox, right: 400 };
+  const toolbarOf = (resource: Box) => ({
+    ...resource,
+    top: resource.top - 30,
+    bottom: resource.top - 4,
+  });
+
+  it.each([
+    {
+      name: 'moves a Resource under a right Editor Drawer flush with its edge',
+      drawer: rightDrawer,
+      side: 'right' as const,
+      resource: { left: 500, right: 700, top: 10, bottom: 200 },
+      x: -100,
+    },
+    {
+      name: 'moves a Resource under a left Editor Drawer flush with its edge',
+      drawer: leftDrawer,
+      side: 'left' as const,
+      resource: { left: 300, right: 500, top: 10, bottom: 200 },
+      x: 100,
+    },
+    {
+      name: 'leaves a Resource already clear of the Editor Drawer where it is',
+      drawer: rightDrawer,
+      side: 'right' as const,
+      resource: { left: 100, right: 300, top: 10, bottom: 200 },
+      x: 0,
+    },
+    {
+      name: 'leaves a Resource whose toolbar is above the canvas where it is',
+      drawer: rightDrawer,
+      side: 'right' as const,
+      resource: { left: 100, right: 300, top: -100, bottom: 200 },
+      x: 0,
+    },
+    {
+      name: 'shows the start of a Resource wider than the canvas beside the Editor Drawer',
+      drawer: rightDrawer,
+      side: 'right' as const,
+      resource: { left: 200, right: 1200, top: 10, bottom: 200 },
+      x: -200,
+    },
+    {
+      name: 'leaves the camera alone when the Editor Drawer fills the canvas',
+      drawer: canvasBox,
+      side: 'left' as const,
+      resource: { left: 300, right: 500, top: 10, bottom: 200 },
+      x: 0,
+    },
+  ])('$name', ({ drawer, side, resource, x }) => {
+    expect(panClearOfEditorDrawer(canvasBox, drawer, side, resource, toolbarOf(resource))).toBe(x);
+  });
 });
 
-it('leaves the camera alone when the drawer fills the canvas', () => {
-  expect(panBesideDrawer(canvas, canvas, 'left', resource, toolbar)).toEqual({ x: 0, y: 0 });
-  expect(panBesideDrawer(canvas, canvas, 'right', resource, toolbar)).toEqual({ x: 0, y: 0 });
+const boxed = <T extends HTMLElement>(element: T, box: Box): T => {
+  element.getBoundingClientRect = () =>
+    new DOMRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+  return element;
+};
+
+const node = (id: string, box: Box) => {
+  const element = boxed(document.createElement('div'), box);
+  element.className = 'react-flow__node';
+  element.dataset['id'] = id;
+  return element;
+};
+
+const rail = (id: string, box: Box) => {
+  const element = boxed(document.createElement('div'), box);
+  element.setAttribute('data-resource-rail-for', id);
+  return element;
+};
+
+const drawing = (resource: string): Embedding[number] => ({ resource, key: Symbol(resource) });
+
+function fakeGate(holders: readonly Embedding[] = []) {
+  let state: ClaimChain = { ...NO_CLAIMS, holders };
+  const listeners = new Set<() => void>();
+  return {
+    getState: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    hold: (next: readonly Embedding[]) => {
+      state = { ...NO_CLAIMS, holders: next };
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+describe('useRevealClearOfEditorDrawer', () => {
+  let view: Viewport;
+  let canvas: HTMLDivElement;
+  let popup: HTMLDivElement;
+  const setViewport = vi.fn((next: Viewport) => {
+    view = next;
+    return Promise.resolve(true);
+  });
+  const getViewport = () => view;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    view = { x: 0, y: 0, zoom: 2 };
+    setViewport.mockClear();
+    canvas = boxed(document.createElement('div'), canvasBox);
+    canvas.className = 'react-flow';
+    const panel = boxed(document.createElement('div'), { ...canvasBox, left: 600 });
+    popup = document.createElement('div');
+    popup.dataset['side'] = 'right';
+    panel.append(popup);
+    document.body.append(canvas, panel);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  const draw = (id: string, box: Box, into: HTMLElement = canvas) => {
+    into.append(node(id, box), rail(id, { ...box, top: box.top - 30, bottom: box.top - 4 }));
+  };
+
+  const reveal = (initial: {
+    editId?: string;
+    moving?: boolean;
+    gate: ReturnType<typeof fakeGate>;
+  }) =>
+    renderHook(
+      (props: { editId: string | undefined; moving: boolean | undefined }) =>
+        useRevealClearOfEditorDrawer({
+          canvas: { current: canvas },
+          popup,
+          editId: props.editId,
+          gate: initial.gate,
+          moving: props.moving ?? false,
+          getViewport,
+          setViewport,
+        }),
+      { initialProps: { editId: initial.editId, moving: initial.moving } },
+    );
+
+  it('pans the edited Resource just clear of the Editor Drawer, across only, keeping the zoom', () => {
+    draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+  });
+
+  it('pans for a second edit begun while the Editor Drawer is already open', () => {
+    draw('A', { left: 100, right: 300, top: 10, bottom: 200 });
+    draw('B', { left: 650, right: 850, top: 10, bottom: 200 });
+    const gate = fakeGate([[drawing('A')]]);
+    const { rerender } = reveal({ editId: 'edit-1', gate });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
+    act(() => gate.hold([[drawing('B')]]));
+    rerender({ editId: 'edit-2', moving: false });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -250, y: 0, zoom: 2 }]]);
+  });
+
+  it('waits for a moving camera to come to rest, then pans once from where it rests', () => {
+    draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
+    const { rerender } = reveal({
+      editId: 'edit-1',
+      moving: true,
+      gate: fakeGate([[drawing('A')]]),
+    });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
+    view = { x: 40, y: 7, zoom: 2 };
+    rerender({ editId: 'edit-1', moving: false });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -60, y: 7, zoom: 2 }]]);
+    rerender({ editId: 'edit-1', moving: true });
+    rerender({ editId: 'edit-1', moving: false });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).toHaveBeenCalledTimes(1);
+  });
+
+  it('pans the drawing on this canvas that embeds the edit', () => {
+    draw('S', { left: 500, right: 800, top: 10, bottom: 300 });
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('S'), drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -200, y: 0, zoom: 2 }]]);
+  });
+
+  it('pans once the Claim is held, when it lands after the Editor Drawer opens', () => {
+    draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
+    const gate = fakeGate();
+    reveal({ editId: 'edit-1', gate });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
+    act(() => gate.hold([[drawing('A')]]));
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+  });
+
+  it('measures this canvas’s own drawing, not a copy in a drawn Map', () => {
+    const nested = document.createElement('div');
+    nested.className = 'react-flow';
+    canvas.append(nested);
+    draw('A', { left: 900, right: 990, top: 10, bottom: 100 }, nested);
+    draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+  });
 });

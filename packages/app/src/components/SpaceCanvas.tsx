@@ -115,7 +115,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
-import { revealBesideDrawer } from '../pan-beside-drawer';
+import { useRevealClearOfEditorDrawer } from '../reveal-clear-of-editor-drawer';
 import { useKeepEditorInView } from '../keep-editor-in-view';
 import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
@@ -187,7 +187,12 @@ const fileDropAt = (
 };
 
 export interface SpaceCanvasProps {
-  readonly drawerPopup?: HTMLElement | null;
+  /**
+   * The open Editor Drawer: its popup and the selected edit's id, so the
+   * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
+   * is open.
+   */
+  readonly editorDrawer?: { readonly popup: HTMLElement; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**
@@ -340,7 +345,7 @@ interface EmbeddedConnectionStart {
 }
 
 export function SpaceCanvas({
-  drawerPopup,
+  editorDrawer,
   surface,
   reading,
   placement,
@@ -1189,17 +1194,15 @@ export function SpaceCanvas({
     [changeNodes, liveEmbeddings],
   );
   const canvasRef = useRef<HTMLDivElement>(null);
-  useEffect(
-    () =>
-      revealBesideDrawer(
-        canvasRef.current,
-        drawerPopup,
-        gate.getState().holders.at(-1),
-        getViewport,
-        setViewport,
-      ),
-    [drawerPopup, gate, getViewport, setViewport],
-  );
+  useRevealClearOfEditorDrawer({
+    canvas: canvasRef,
+    popup: editorDrawer?.popup ?? null,
+    editId: editorDrawer?.editId,
+    gate,
+    moving: cameraMotion.moving,
+    getViewport,
+    setViewport,
+  });
   const embedGestureSnapshot = useRef({
     embeds,
     editingEmbeds,

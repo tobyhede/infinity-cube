@@ -43,6 +43,7 @@ import {
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
+  /** Told the Editor Drawer's popup element as it mounts and unmounts, for the canvas to pan clear of it. */
   readonly onPopup?: (element: HTMLDivElement | null) => void;
   /** The edits the Space's surfaces publish. */
   readonly store: SourceEditorDrawerStore;
