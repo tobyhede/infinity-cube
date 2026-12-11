@@ -2,11 +2,14 @@ import { useRef, useState } from 'react';
 import type { Story } from '@ladle/react';
 import { titleName, type JsonValue } from '@project/core';
 import {
+  createSourceEditorDrawerStore,
   PluginResource,
+  SourceEditorDrawerProvider,
   type PluginCommits,
   type PluginHostClaim,
   type PluginOperations,
 } from '@project/ui';
+import { SourceEditDrawer } from '#components/SourceEditDrawer';
 import { resourceSizeVars } from '#src/resource';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
 import { storeStoryText, storyText } from '../support/story-assets';
@@ -203,41 +206,51 @@ function useStoryHost(initialText: string) {
   return { content, mapContent, operations };
 }
 
+/** The drawer has no Command Dock beside it here, so nothing insets it. */
+const NO_INSET = {};
+
 /**
  * An Open Markdown Resource drawn by its plugin through the Map surface's host
- * (ADR 0142): it begins an edit from its rendered body or rail, keeps blur
- * inert, and ends through Save, Cancel, Escape or Mod-Enter, storing its text
+ * (ADR 0142), with the application's Editor Drawer rendered after the area it
+ * lies over, as the Space draws it (ADR 0193). It begins an edit from its
+ * rendered body or rail, draws the source in the drawer, keeps blur and Escape
+ * inert, and ends through Save, Mod-Enter or its tab's close, storing its text
  * in the catalogue's asset store.
  */
 export const Markdown: Story = () => {
   const { content, mapContent, operations } = useStoryHost(markdown);
   const group = useRef<HTMLDivElement>(null);
+  const [edits] = useState(createSourceEditorDrawerStore);
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
   return (
-    <div className="flex flex-col items-start gap-3 p-8">
-      <div
-        role="group"
-        aria-label="Strategies on the canvas"
-        tabIndex={-1}
-        ref={group}
-        style={openFrame}
-      >
-        <PluginResource
-          resourceId="story-markdown"
-          kind="markdown"
-          title={{
-            title: 'Strategies',
-            readOnly: true,
-            onReturnFocus: () => group.current?.focus(),
-          }}
-          content={content}
-          mapContent={mapContent}
-          outline="rectangle"
-          state="selected"
-          graphColor="#ffc53d"
-          readOnly={false}
-          operations={operations}
-        />
+    <SourceEditorDrawerProvider store={edits}>
+      <div ref={setArea} className="relative flex h-dvh flex-col items-start gap-3 p-8">
+        <div
+          role="group"
+          aria-label="Strategies on the canvas"
+          tabIndex={-1}
+          ref={group}
+          style={openFrame}
+        >
+          <PluginResource
+            resourceId="story-markdown"
+            kind="markdown"
+            title={{
+              title: 'Strategies',
+              readOnly: true,
+              onReturnFocus: () => group.current?.focus(),
+            }}
+            content={content}
+            mapContent={mapContent}
+            outline="rectangle"
+            state="selected"
+            graphColor="#ffc53d"
+            readOnly={false}
+            operations={operations}
+          />
+        </div>
       </div>
-    </div>
+      <SourceEditDrawer store={edits} container={area} inset={NO_INSET} />
+    </SourceEditorDrawerProvider>
   );
 };

@@ -21,6 +21,7 @@ import {
 } from './space-resource-context-menu';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
+import { closeEdit, editorDrawerSave, editorDrawer } from './editor-drawer';
 import { seedPositionedMap } from './seed';
 import { expect, test, type Locator, type Page } from './fixtures';
 import { expectEmbeddedResourceToFollowDrag } from './support/embedded-drag';
@@ -844,14 +845,10 @@ test(
     )
       .getByRole('button', { name: 'Edit Resource Resource 1' })
       .click();
-    const editor = embedded.locator('[contenteditable="true"]');
+    const editor = page.getByRole('textbox', { name: 'Markdown source of Resource 1' });
     await expect(editor).toBeVisible();
     await editor.fill('Written inside the Space Resource');
-    await (
-      await resourceToolbar(page, embedded)
-    )
-      .getByRole('button', { name: 'Save Resource Resource 1' })
-      .click();
+    await editorDrawerSave(page, 'Resource 1').click();
     await expect(embedded).toContainText('Written inside the Space Resource');
     await enterThrough(page, nodeByTitle(page, 'Architecture'), 'Space 1');
     await expect(
@@ -1079,10 +1076,13 @@ const DEEP_DIVE_FIRST_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000007
 const DEEP_DIVE_SECOND_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000074');
 const SECOND_DRAWING_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000d1');
 
-test('an embedded editor fits its window and restores the authored framing', async ({ page }) => {
+test('an embedded edit is drawn in the Editor Drawer and keeps the authored framing', async ({
+  page,
+}) => {
   const response = await page.request.get(`/api/spaces/${DEEP_DIVE_SPACE_ID}`);
   expect(response.ok()).toBe(true);
   const loaded = decodeLoadedSpace(await response.json());
+  // An Edit size stored before the Editor Drawer is no longer drawn.
   const editSize = { width: 2000, height: 1500 };
   const updated = await page.request.post('/api/spaces', {
     data: {
@@ -1157,22 +1157,16 @@ test('an embedded editor fits its window and restores the authored framing', asy
   await edit.press('Enter');
   const source = page.getByRole('textbox', { name: 'Markdown source of Opening in place' });
   await expect(source).toBeVisible();
-  const outer = await boxOf(parent, 'Space Resource');
-  const scale = outer.width / 640;
-  const margin = 48;
-  // Space Resource windows have a 16-unit inset on the top, left and right.
-  // The editor is wider than the window, so exactly one horizontal position fits.
-  const left = outer.x + 16 * scale + margin;
-  const top = outer.y + 16 * scale + margin;
-  await expect
-    .poll(async () => Math.round((await boxOf(child, 'embedded editor')).x - left))
-    .toBe(0);
-  const drawn = await boxOf(child, 'embedded editor');
-  expect(drawn.y).toBeCloseTo(top, 0);
-  expect(drawn.x + drawn.width).toBeCloseTo(outer.x + outer.width - 16 * scale - margin, 0);
-  const footer = await boxOf(parent.getByTestId('space-resource-footer'), 'Space Resource footer');
-  expect(Math.abs(drawn.y + drawn.height - (footer.y - margin))).toBeLessThan(5 * scale);
-  await source.press('Escape');
+  // The edit is drawn in the Editor Drawer, so the Resource keeps its place
+  // and size in the window, and nothing pans to fit an editor (ADR 0193).
+  await expect(editorDrawer(page, 'Opening in place')).toBeVisible();
+  const editing = await boxOf(child, 'embedded Resource while editing');
+  const parentEditing = await boxOf(parent, 'Space Resource while editing');
+  expect(editing.x - parentEditing.x).toBeCloseTo(before.x - parentBefore.x, 0);
+  expect(editing.y - parentEditing.y).toBeCloseTo(before.y - parentBefore.y, 0);
+  expect(editing.width).toBeCloseTo(before.width, 0);
+  expect(editing.height).toBeCloseTo(before.height, 0);
+  await closeEdit(page, 'Opening in place', false);
   await expect(source).toHaveCount(0);
   const restored = await boxOf(child, 'Markdown Resource after editing');
   const parentAfter = await boxOf(parent, 'Space Resource after editing');

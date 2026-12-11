@@ -1,21 +1,13 @@
-import { canvasEditors, editingPluginBody } from './canvas-editors';
+import { editingPluginBody } from './canvas-editors';
 import {
   canvasTitleState,
   setCanvasTitleResource,
   type CanvasTitleState,
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
-import type { Size } from '@project/resource-api/domain';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { usePluginAssets, type EntityActionGroup } from '@project/ui';
@@ -115,11 +107,6 @@ export interface CanvasResourceAuthoringInput {
    * one the canvas around it provides.
    */
   readonly mapEmbedding?: MapEmbedding | undefined;
-  /**
-   * The visible canvas an editor on this canvas is drawn within
-   * (`visibleCanvas`). A canvas awaiting measurement omits it.
-   */
-  readonly visibleCanvas?: Size | undefined;
 }
 
 export interface CanvasResourceAuthoring {
@@ -150,7 +137,6 @@ export function useCanvasResourceAuthoring({
   spaceResourceTargets = NO_SPACE_RESOURCE_TARGETS,
   resourceEntityActions,
   plugins,
-  visibleCanvas,
   mapEmbedding: ownMapEmbedding,
 }: CanvasResourceAuthoringInput): CanvasResourceAuthoring {
   const spaces = useOpenSpaces();
@@ -189,23 +175,9 @@ export function useCanvasResourceAuthoring({
   if (nextTitle !== lastTitle) setLastTitle(nextTitle);
   const editingTitleResourceId = nextTitle.editingResource;
 
-  // A plugin that took its Claim to edit is drawn at its Edit size,
-  // and resized as an editor, until the Claim ends (ADR 0178). The render
-  // adapter is told in a layout effect. The canvas then lays the new placement
-  // out through `usePlacementRendering`, an effect and a microtask later, so a
-  // frame may still show the Resource at its size before it is drawn at its
-  // Edit size.
-  const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.sourceEdits);
-  const embeddedIn = plugins?.embeddedIn;
-  const editors = useMemo(
-    () => canvasEditors(claimChain, editingDrawings, embeddedIn, nodes),
-    [claimChain, editingDrawings, embeddedIn, nodes],
-  );
-  const drawEditors = resourceResize.drawEditors;
-  useLayoutEffect(() => {
-    drawEditors(editors, visibleCanvas);
-  }, [drawEditors, editors, visibleCanvas]);
-  useLayoutEffect(() => () => drawEditors(new Map()), [drawEditors]);
+  // A source edit is drawn in the Editor Drawer, and its Resource as the Map
+  // stores it, so the canvas draws no editor (ADR 0192): the Edit size code
+  // that remains is removed with it (#721).
   // The Map embedding of the canvas this draws on, which a Space Resource's
   // host chooser writes a choice through (ADR 0142), and which keeps what the
   // canvas says about each embedding, and its rail editing, while it stands.

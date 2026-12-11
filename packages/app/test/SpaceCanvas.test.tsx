@@ -7,7 +7,7 @@ import {
   within,
   type RenderResult,
 } from '@testing-library/react';
-import { useSyncExternalStore, type ReactElement } from 'react';
+import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { z } from 'zod';
 import { ReactFlowProvider } from '@xyflow/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,11 @@ import { canvasReading, holdCanvasPolicy, IDLE_PLACEMENT } from './map-surfaces'
 import type { MapSurfacePolicy } from '../src/map-surface-policy';
 import { textAsset } from './markdown-texts';
 import { type PluginKind } from '@project/plugins/testing';
+import {
+  createSourceEditorDrawerStore,
+  DrawerSourceEditor,
+  SourceEditorDrawerProvider,
+} from '@project/ui';
 
 const RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
 const OTHER_RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
@@ -177,6 +182,23 @@ interface Harness {
   readonly fullViewOf: () => string | null;
 }
 
+/**
+ * The application's Editor Drawer, reduced to the editor of each source edit
+ * the canvas hands it, drawn beside the canvas as `App` draws the drawer.
+ */
+function WithEditorDrawer({ children }: { readonly children: ReactNode }) {
+  const [store] = useState(createSourceEditorDrawerStore);
+  const edits = useSyncExternalStore(store.subscribe, store.edits);
+  return (
+    <SourceEditorDrawerProvider store={store}>
+      {children}
+      {edits.map((edit) => (
+        <DrawerSourceEditor key={edit.id} {...edit.editor} />
+      ))}
+    </SourceEditorDrawerProvider>
+  );
+}
+
 /** A SpaceCanvas whose title Edit always refuses, so a draft can be left unsettled. */
 async function mountGraph(
   initialNodes: ResourceFlowNode[] = [resourceNode('A')],
@@ -235,36 +257,38 @@ async function mountGraph(
     dropSpace: placeSpace,
   };
   const graph = () => (
-    <ReactFlowProvider>
-      <FullViewOf>
-        {(fullViewResourceId) => (
-          <SpaceCanvas
-            surface={surface}
-            reading={canvasReading(surface, {
-              // What the render adapter holds, and whether the Map's placement has
-              // resolved into a projection: `replacing` holds the drawn Resources
-              // while a replacement placement resolves, and `nothing` holds none.
-              projection: held === 'nothing' ? null : { nodes, edges: [] },
-              projected: held === 'placed' ? { nodes, edges: [] } : null,
-              // `titleEditing` is the chrome rename `App` reports — the fact that
-              // withdraws canvas authoring.
-              facts: { editingChromeTitle: !titleEditing, editingSource: sourceEditing },
-              changeNodes: nodesChanged,
-              selectResource: onSelectResource,
-              resourceResize,
-              setEditingResourceTitle: titleEditingChanged,
-            })}
-            placement={placement}
-            commandOutcomes={commandOutcomes}
-            deleteConfirmation={deleteConfirmation}
-            nameOnCreation={null}
-            spaceSession={spaceSession}
-            presentFrom={presentable}
-            fullView={{ resourceId: fullViewResourceId, show }}
-          />
-        )}
-      </FullViewOf>
-    </ReactFlowProvider>
+    <WithEditorDrawer>
+      <ReactFlowProvider>
+        <FullViewOf>
+          {(fullViewResourceId) => (
+            <SpaceCanvas
+              surface={surface}
+              reading={canvasReading(surface, {
+                // What the render adapter holds, and whether the Map's placement has
+                // resolved into a projection: `replacing` holds the drawn Resources
+                // while a replacement placement resolves, and `nothing` holds none.
+                projection: held === 'nothing' ? null : { nodes, edges: [] },
+                projected: held === 'placed' ? { nodes, edges: [] } : null,
+                // `titleEditing` is the chrome rename `App` reports — the fact that
+                // withdraws canvas authoring.
+                facts: { editingChromeTitle: !titleEditing, editingSource: sourceEditing },
+                changeNodes: nodesChanged,
+                selectResource: onSelectResource,
+                resourceResize,
+                setEditingResourceTitle: titleEditingChanged,
+              })}
+              placement={placement}
+              commandOutcomes={commandOutcomes}
+              deleteConfirmation={deleteConfirmation}
+              nameOnCreation={null}
+              spaceSession={spaceSession}
+              presentFrom={presentable}
+              fullView={{ resourceId: fullViewResourceId, show }}
+            />
+          )}
+        </FullViewOf>
+      </ReactFlowProvider>
+    </WithEditorDrawer>
   );
   const view = await mountSettled(graph());
   return {
@@ -586,7 +610,7 @@ describe('withdrawing canvas authoring from an Open Resource', () => {
   });
 
   it.each(['Enter', ' '])(
-    'does not Open a Resource with %s while its body is being edited',
+    'does not Open a Resource with %s pressed in its source editor',
     async (key) => {
       const drawn = resourceNode('A', RESOURCE_ID, true);
       drawn.data.mapContent = { open: true };

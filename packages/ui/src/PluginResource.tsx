@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   COLLAPSED_RESOURCE_SIZE,
+  shortTitle,
   titleName,
   type JsonValue,
   type ResourceKind,
@@ -55,7 +56,13 @@ import {
 } from './ResourceEmbedding';
 import { createSurfaceLifetime, type SurfaceLifetime } from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
-import { HostRenderedMarkdown, HostSourceEditor } from './ResourceTextHost';
+import {
+  DrawnResourceProvider,
+  outletEditorFor,
+  useSourceEditorDrawer,
+  type DrawnResource,
+} from './source-editor-drawer';
+import { HostRenderedMarkdown } from './ResourceTextHost';
 import {
   ResourceRailAction,
   ResourceRailActions,
@@ -307,9 +314,11 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const size = props.size ?? COLLAPSED_RESOURCE_SIZE;
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
-  // Keep the editor in the Resource until #717 moves the outlet to the Editor Drawer.
-  // The view uses this outlet (source-edited.test.tsx, 'draws its source editor through the outlet').
-  const editor = useMemo(() => createSourceEditorStore(HostSourceEditor), []);
+  // The source editor is drawn in the application's Editor Drawer where one is
+  // mounted around this surface, and nowhere where none is (ADR 0192):
+  // `packages/app/test/resource-authoring.test.tsx`, "editing source in the Editor Drawer".
+  const drawer = useSourceEditorDrawer();
+  const editor = useMemo(() => createSourceEditorStore(outletEditorFor(drawer)), [drawer]);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;
@@ -335,6 +344,11 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const surfaceElement = useRef<HTMLDivElement | null>(null);
   const heldWas = useRef(false);
   const returnFocus = title.onReturnFocus;
+  const graphColor = props.graphColor;
+  const drawnResource = useMemo(
+    (): DrawnResource => ({ name, shortTitle: shortTitle(title.title), graphColor, returnFocus }),
+    [name, title.title, graphColor, returnFocus],
+  );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;
     if (
@@ -501,7 +515,9 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           <MapTitleContext.Provider value={drawnTitle}>
             <MapEmbedSlotProvider slot={mapSlot}>
               <EmbeddingProvider embedding={embedding}>
-                <ResourceHostProvider host={host}>{plugin}</ResourceHostProvider>
+                <DrawnResourceProvider resource={drawnResource}>
+                  <ResourceHostProvider host={host}>{plugin}</ResourceHostProvider>
+                </DrawnResourceProvider>
               </EmbeddingProvider>
             </MapEmbedSlotProvider>
             {/* A plugin that draws no Title is renamed in the host's editor, drawn over it. */}

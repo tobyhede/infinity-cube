@@ -35,8 +35,10 @@ export interface RunningEdit {
  */
 export interface SourceEditorOutlet {
   /**
-   * The host's source editor, drawn where the host draws editors. `Escape`
-   * and `Mod-Enter` run the view's `onCancel` and `onSave`, and go no further.
+   * The host's source editor, drawn where the host draws editors: the
+   * Editor Drawer, or nowhere on a surface that has none. `Mod-Enter` runs the
+   * view's `onSave`, and `Escape` discards nothing (ADR 0193); neither goes
+   * further.
    */
   readonly Editor: ComponentType<SourceEditorProps>;
   readonly register: (source: symbol, edit: RunningEdit) => void;

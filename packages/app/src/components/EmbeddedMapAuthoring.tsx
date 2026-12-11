@@ -31,13 +31,7 @@ import { useSpaceResourceTargets } from '../space-resource-targets';
 import { removeFromMapReportedBy } from '../canvas-commands';
 import type { EmbeddedPublication } from '../map-embedding/embedded-publication';
 import { authoredFromDrawn, type SpaceResourceFraming } from '../space-resource-framing';
-import {
-  EMBEDDED_AT_AUTHORED,
-  editorToShow,
-  embeddedEditorInView,
-  embeddedWindowSize,
-  visibleCanvas,
-} from '../editor-in-view';
+import { EMBEDDED_AT_AUTHORED, editorToShow, embeddedEditorInView } from '../editor-in-view';
 import { useKeepEditorInView } from '../keep-editor-in-view';
 import { spaceResourceEmbedCamera } from '../camera';
 import { CanvasContinuation } from './CanvasContinuation';
@@ -220,11 +214,6 @@ export function EmbeddedMapAuthoring({
     () => ({ width: flowWidth, height: flowHeight }),
     [flowWidth, flowHeight],
   );
-  const windowVisible = useMemo(
-    () =>
-      visibleCanvas(flowArea, flowZoom, embeddedWindowSize({ left, top, right, bottom }, flowZoom)),
-    [flowArea, flowZoom, left, top, right, bottom],
-  );
   const embeddedWindow = useMemo(
     () => ({
       bounds: { left, top, right, bottom },
@@ -273,7 +262,6 @@ export function EmbeddedMapAuthoring({
     authoring: composition.authoring,
     spaceSession: entry.session,
     resourceResize: state.resourceResize,
-    visibleCanvas: windowVisible,
     onSelectResource: state.selectResource,
     onBodyEditingChange: setEditingResourceBody,
     onTitleEditingChange: setEditingResourceTitle,

@@ -139,15 +139,16 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     behaviour: 'withhold the Resource surface commit chord from CodeMirror',
   },
   {
-    module: 'packages/ui/src/ResourceTextHost.tsx',
+    module: 'packages/ui/src/source-editor-keys.ts',
     sourceKey: 'Escape',
     occurrence: 1,
     key: 'Escape',
     surface: 'source editor a host gives a plugin',
-    behaviour: "run the plugin's Cancel, as the Markdown plugin's edit does",
+    behaviour:
+      "run the plugin's Cancel where the host draws the editor in place, and discard nothing in the Editor Drawer",
   },
   {
-    module: 'packages/ui/src/ResourceTextHost.tsx',
+    module: 'packages/ui/src/source-editor-keys.ts',
     sourceKey: 'Enter',
     occurrence: 1,
     key: 'Mod-Enter',

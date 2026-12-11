@@ -1,0 +1,181 @@
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { ComponentType } from 'react';
+import type { SourceEditorProps } from '@project/resource-api/view';
+
+/**
+ * Where the Map surface draws source editors when the application mounts an
+ * Editor Drawer (ADR 0192): a store each surface's editor outlet publishes its
+ * running edit to, and the drawer reads back. The drawer is the only place a
+ * source edit is drawn: a surface with no store around it draws no editor
+ * (`NoSourceEditor`), since ADR 0192 offers no editing in place.
+ */
+
+/** The Resource a surface draws, as an edit drawn elsewhere names it. */
+export interface DrawnResource {
+  /** The Resource's Title as a name. */
+  readonly name: string;
+  /** The Resource's Title shortened to one line. */
+  readonly shortTitle: string;
+  /** The colour of the Graph the surface draws the Resource in, if any. */
+  readonly graphColor?: string | undefined;
+  /** Put the focus back on the Resource on the canvas. */
+  readonly returnFocus: () => void;
+}
+
+/** One running source edit, as the drawer draws it. */
+export interface DrawerSourceEdit extends DrawnResource {
+  /** Stable for the edit's life, to key what is drawn for it. */
+  readonly id: string;
+  /** What the edit hands its host's editor. */
+  readonly editor: SourceEditorProps;
+}
+
+export interface SourceEditorDrawerStore {
+  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
+  readonly withdraw: (source: symbol) => void;
+  /** The running edits, in the order they were first published; the same value until one changes. */
+  readonly edits: () => readonly DrawerSourceEdit[];
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+/** Every field of what an edit hands its editor, so a publish that changes none is no change. */
+const EDITOR_FIELDS = {
+  value: true,
+  onValueChange: true,
+  ariaLabel: true,
+  autoFocus: true,
+  onSave: true,
+  onCancel: true,
+  name: true,
+  changed: true,
+  saving: true,
+  refusal: true,
+  className: true,
+} satisfies Record<keyof SourceEditorProps, true>;
+
+function sameEditor(a: SourceEditorProps, b: SourceEditorProps): boolean {
+  let field: keyof SourceEditorProps;
+  for (field in EDITOR_FIELDS) {
+    if (a[field] !== b[field]) return false;
+  }
+  return true;
+}
+
+/** A store for the source edits a Space's surfaces draw in its Editor Drawer. */
+export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
+  const published = new Map<symbol, DrawerSourceEdit>();
+  const listeners = new Set<() => void>();
+  let snapshot: readonly DrawerSourceEdit[] = [];
+  let minted = 0;
+  const changed = () => {
+    snapshot = [...published.values()];
+    for (const listener of [...listeners]) listener();
+  };
+  return {
+    publish: (source, edit) => {
+      const was = published.get(source);
+      if (
+        was?.name === edit.name &&
+        was.shortTitle === edit.shortTitle &&
+        was.graphColor === edit.graphColor &&
+        was.returnFocus === edit.returnFocus &&
+        sameEditor(was.editor, edit.editor)
+      )
+        return;
+      published.set(source, { ...edit, id: was?.id ?? `source-edit-${String((minted += 1))}` });
+      changed();
+    },
+    withdraw: (source) => {
+      if (!published.delete(source)) return;
+      changed();
+    },
+    edits: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const SourceEditorDrawerContext = createContext<SourceEditorDrawerStore | null>(null);
+const DrawnResourceContext = createContext<DrawnResource | null>(null);
+
+/** Draw the source editors of every surface inside this in the drawer that reads `store`. */
+export function SourceEditorDrawerProvider({
+  store,
+  children,
+}: {
+  readonly store: SourceEditorDrawerStore;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <SourceEditorDrawerContext.Provider value={store}>
+      {children}
+    </SourceEditorDrawerContext.Provider>
+  );
+}
+
+/** The drawer store the surfaces inside publish to, or `null` where they draw no source editor. */
+export const useSourceEditorDrawer = (): SourceEditorDrawerStore | null =>
+  useContext(SourceEditorDrawerContext);
+
+/** Name the Resource a surface draws, for an edit its outlet publishes. */
+export function DrawnResourceProvider({
+  resource,
+  children,
+}: {
+  readonly resource: DrawnResource;
+  readonly children?: ReactNode;
+}) {
+  return <DrawnResourceContext.Provider value={resource}>{children}</DrawnResourceContext.Provider>;
+}
+
+/**
+ * The editor outlet's editor where a drawer store is provided: it draws
+ * nothing in the Resource, and publishes the edit, with the Resource it
+ * edits, for as long as it is drawn.
+ */
+export function DrawerOutletEditor(props: SourceEditorProps) {
+  const store = useSourceEditorDrawer();
+  const resource = useContext(DrawnResourceContext);
+  const [source] = useState(() => Symbol('drawer source edit'));
+  // The surface's focus return may change every render; the drawer calls the latest.
+  const latestReturn = useRef(resource?.returnFocus);
+  const [returnFocus] = useState(() => () => latestReturn.current?.());
+  useLayoutEffect(() => {
+    latestReturn.current = resource?.returnFocus;
+    store?.publish(source, {
+      name: resource?.name ?? props.name ?? '',
+      shortTitle: resource?.shortTitle ?? props.name ?? '',
+      graphColor: resource?.graphColor,
+      returnFocus,
+      editor: props,
+    });
+  });
+  useLayoutEffect(() => () => store?.withdraw(source), [store, source]);
+  return null;
+}
+
+/**
+ * The editor outlet of a surface that draws no source editor: one with no
+ * Editor Drawer around it, and the Stage's and the Notes window's, which never
+ * begin an edit. It draws nothing.
+ */
+export const NoSourceEditor: ComponentType<SourceEditorProps> = () => null;
+
+/**
+ * The editor a surface's outlet draws: published to the drawer where a store
+ * is provided, and nothing where none is.
+ */
+export const outletEditorFor = (
+  store: SourceEditorDrawerStore | null,
+): ComponentType<SourceEditorProps> => (store === null ? NoSourceEditor : DrawerOutletEditor);

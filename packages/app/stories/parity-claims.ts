@@ -216,7 +216,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'Markdown',
     claim:
-      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, keeps blur inert, and ends through Save, Cancel, Escape or Mod-Enter while Close remains disabled.',
+      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Drawer, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
   },
   {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',

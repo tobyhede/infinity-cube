@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
 import { expect, test } from './fixtures';
+import { closeEdit, editorDrawer } from './editor-drawer';
 import { PRIMARY_MODIFIER } from './markdown-source';
 import {
   boxOf,
@@ -177,7 +178,7 @@ test('a Mermaid source that cannot be drawn is refused in Mermaid’s words, nam
   });
 });
 
-test('an edit draws a Mermaid Resource at its Edit size, which a resize writes and the next edit keeps', async ({
+test('an edit draws a Mermaid Resource at its size, with its source in the Editor Drawer', async ({
   page,
 }) => {
   await page.goto('/');
@@ -206,18 +207,20 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
       .click();
     await expect(source).toBeVisible();
   };
-  const cancel = async () => {
-    await (
-      await resourceControls(page, sized)
-    )
-      .getByRole('button', { name: 'Cancel editing Resource Sized' })
-      .click();
-    await expect(source).toHaveCount(0);
-  };
+  await (
+    await resourceControls(page, sized)
+  )
+    .getByRole('button', { name: 'Close Resource Sized' })
+    .click();
+  await expect(
+    (await resourceControls(page, sized)).getByRole('button', { name: 'Open Resource Sized' }),
+  ).toBeVisible();
   const size = await rect();
 
-  // With no Edit size stored, the editor uses Display size regardless of the source.
+  // The source is edited in the Editor Drawer, so the Resource keeps its size
+  // whatever the source (ADR 0193).
   await edit();
+  await expect(editorDrawer(page, 'Sized')).toBeVisible();
   await expect.poll(rect).toEqual(size);
   await source.fill(
     [
@@ -232,37 +235,13 @@ test('an edit draws a Mermaid Resource at its Edit size, which a resize writes a
     ].join('\n'),
   );
   expect(await rect()).toEqual(size);
-  await source.press(`${PRIMARY_MODIFIER}+Enter`);
+  await save(sized, 'Sized');
+  await edit();
+  await expect.poll(rect).toEqual(size);
+
+  await closeEdit(page, 'Sized', false);
   await expect(source).toHaveCount(0);
-  await edit();
   await expect.poll(rect).toEqual(size);
-
-  // A resize while editing writes the Edit size, and leaves the size alone.
-  await selectResource(sized);
-  const handle = await boxOf(
-    sized.locator('.react-flow__resize-control.handle.bottom.right'),
-    'resize control',
-  );
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 120, handle.y + handle.height / 2 + 90, {
-    steps: 5,
-  });
-  await page.mouse.up();
-  await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
-  await sized.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-  });
-  const edited = await rect();
-  expect(edited.width).toBeGreaterThan(size.width);
-  expect(edited.height).toBeGreaterThan(size.height);
-  await expect(source).toBeVisible();
-
-  // Cancel draws it at its size again; the next edit draws it at the Edit size.
-  await cancel();
-  await expect.poll(rect).toEqual(size);
-  await edit();
-  await expect.poll(rect).toEqual(edited);
 });
 
 /**

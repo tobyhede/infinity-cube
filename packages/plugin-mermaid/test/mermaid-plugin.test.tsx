@@ -201,7 +201,7 @@ describe('the Mermaid plugin’s view', () => {
     expect(rendered.commits.map).toEqual([]);
   });
 
-  it('is left Closed by Cancel and by Escape, begun from Closed (ADR 0178)', async () => {
+  it('is left Closed by Cancel, begun from Closed, and Escape discards nothing (ADR 0178, ADR 0193)', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
       editSize: STORED_EDIT_SIZE,
       content,
@@ -222,9 +222,11 @@ describe('the Mermaid plugin’s view', () => {
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
     await edit();
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('graph LR');
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
     expect(screen.getByRole('img', { name: 'Mermaid Resource' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(rendered.commits.content).toEqual([]);
     expect(rendered.commits.map).toEqual([]);
     expect(drawn).toEqual([]);

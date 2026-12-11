@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { editorDrawer } from './editor-drawer';
 import {
   boxOf,
   closedResources,
@@ -8,6 +9,7 @@ import {
   nodeByTitle,
   openResources,
   resourceToolbar,
+  resourceControls,
   selectResource,
   settled,
   beginRename,
@@ -248,7 +250,7 @@ test("hovering a Resource handle keeps its handles revealed and a selected Resou
  * away again. Sharing the setup is what stops the second one being written
  * against a Dock that never overlapped, which would pass while proving nothing.
  */
-async function reportOverAnOverlappingDock(page: Page): Promise<Locator> {
+async function clipboardFailureNotice(page: Page, slot: 'Right' | 'Middle'): Promise<Locator> {
   await page.addInitScript(() => {
     Object.defineProperty(navigator.clipboard, 'writeText', {
       value: () => Promise.reject(new Error('Clipboard unavailable')),
@@ -259,7 +261,8 @@ async function reportOverAnOverlappingDock(page: Page): Promise<Locator> {
   await dock(page)
     .getByRole('button', { name: /^Move Command Dock/ })
     .click();
-  await page.getByRole('menuitemradio', { name: 'Right', exact: true }).first().click();
+  await page.getByRole('menuitemradio', { name: slot, exact: true }).first().click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await dock(page)
     .getByRole('button', { name: /^Map: / })
     .click({ delay: 120 });
@@ -273,12 +276,12 @@ async function reportOverAnOverlappingDock(page: Page): Promise<Locator> {
 
 /** The box the report and the bar share, which both tests aim their hit test at. */
 async function sharedCorner(
-  page: Page,
+  surface: Locator,
   notice: Locator,
 ): Promise<{ readonly x: number; readonly y: number }> {
-  const frame = await dock(page).boundingBox();
+  const frame = await surface.boundingBox();
   const report = await notice.boundingBox();
-  if (frame === null || report === null) throw new Error('Dock or notice has no visible box');
+  if (frame === null || report === null) throw new Error('Surface or notice has no visible box');
   const overlap = {
     left: Math.max(frame.x, report.x),
     right: Math.min(frame.x + frame.width, report.x + report.width),
@@ -291,13 +294,38 @@ async function sharedCorner(
 }
 
 test('a failed clipboard command reports above an overlapping Dock', async ({ page }) => {
-  const notice = await reportOverAnOverlappingDock(page);
-  const corner = await sharedCorner(page, notice);
+  const notice = await clipboardFailureNotice(page, 'Right');
+  const corner = await sharedCorner(dock(page), notice);
   const onTop = await page.evaluate((at) => {
     const hit = document.elementFromPoint(at.x, at.y);
     return hit !== null && hit.closest('.shell__notice') !== null;
   }, corner);
   expect(onTop).toBe(true);
+});
+
+test('the right Dock stays clear of the drawer and a notice receives presses above it', async ({
+  page,
+}) => {
+  const notice = await clipboardFailureNotice(page, 'Middle');
+  await expect(dock(page)).toHaveAttribute('data-orientation', 'vertical');
+  const resource = nodeByTitle(page, 'A').first();
+  await (
+    await resourceControls(page, resource)
+  )
+    .getByRole('button', { name: 'Edit Resource A' })
+    .click();
+  const drawer = editorDrawer(page, 'A');
+  await expect(drawer.getByRole('textbox')).toBeFocused();
+  const bar = await boxOf(dock(page), 'the right Dock');
+  const editor = await boxOf(drawer, 'the Editor Drawer');
+  expect(editor.x + editor.width).toBeLessThanOrEqual(bar.x);
+  const overlap = await sharedCorner(drawer, notice);
+  expect(
+    await notice.evaluate(
+      (element, at) => element.contains(document.elementFromPoint(at.x, at.y)),
+      overlap,
+    ),
+  ).toBe(true);
 });
 
 /**
@@ -309,8 +337,8 @@ test('a failed clipboard command reports above an overlapping Dock', async ({ pa
  * dismissal, and what it owes after that is the corner back.
  */
 test('a reported failure is dismissed off the Dock it covers', async ({ page }) => {
-  const notice = await reportOverAnOverlappingDock(page);
-  const corner = await sharedCorner(page, notice);
+  const notice = await clipboardFailureNotice(page, 'Right');
+  const corner = await sharedCorner(dock(page), notice);
 
   await notice.getByRole('button', { name: 'Dismiss: Link not copied' }).click();
 
@@ -321,6 +349,7 @@ test('a reported failure is dismissed off the Dock it covers', async ({ page }) 
   }, corner);
   expect(covered).toBe(false);
   // And the bar takes the next press where the report was standing.
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await dock(page)
     .getByRole('button', { name: /^Map: / })
     .click({ delay: 120 });

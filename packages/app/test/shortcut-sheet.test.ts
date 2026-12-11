@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CANVAS_KEYS,
+  EDITOR_DRAWER_KEYS,
   FULL_VIEW_KEYS,
   HELP_KEYS,
   PRESENTING_KEYS,
@@ -24,6 +25,28 @@ describe('shortcutSections', () => {
       ...descriptionsOf(CANVAS_KEYS).slice(1),
       ...descriptionsOf(HELP_KEYS),
       ...descriptionsOf(FULL_VIEW_KEYS),
+    ]);
+  });
+
+  it('adds the Editor Drawer’s keys while a source edit is open in it, after the authoring keys', () => {
+    const authoring = shortcutSections('authoring');
+    const sections = shortcutSections('editing');
+
+    expect(sections.map(({ title }) => title)).toEqual([
+      'On the canvas',
+      'In Full View',
+      'In the Editor Drawer',
+    ]);
+    expect(sections.slice(0, 2)).toEqual(authoring);
+    expect(sections[2]?.shortcuts).toEqual([
+      {
+        description: EDITOR_DRAWER_KEYS.save.description,
+        shortcut: shortcutOf(EDITOR_DRAWER_KEYS.save),
+      },
+      {
+        description: EDITOR_DRAWER_KEYS.closeEdit.description,
+        shortcut: shortcutOf(EDITOR_DRAWER_KEYS.closeEdit),
+      },
     ]);
   });
 
@@ -62,6 +85,16 @@ describe('shortcutOf', () => {
   it('names the arrows and page keys as a reader reads them, each press its own', () => {
     expect(shortcutOf(PRESENTING_KEYS.advance).presses).toEqual([['→'], ['PgDn']]);
     expect(shortcutOf(FULL_VIEW_KEYS.leave).presses).toEqual([['Space'], ['Esc']]);
+  });
+
+  it('names Command and Control as a reader reads them, each press its own', () => {
+    expect(shortcutOf(EDITOR_DRAWER_KEYS.save)).toEqual({
+      aria: 'Meta+Enter Control+Enter',
+      presses: [
+        ['⌘', 'Enter'],
+        ['Ctrl', 'Enter'],
+      ],
+    });
   });
 
   it('shows presses holding the same modifiers once, with their keys together', () => {

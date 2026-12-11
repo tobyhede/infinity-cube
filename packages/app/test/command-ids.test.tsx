@@ -36,14 +36,18 @@ const commands = [
 ];
 
 describe('command ids', () => {
-  /** `?` is the sheet's own key, answered by the sheet rather than a command module. */
-  it('names each command once, and every command with a key is one of them or `?`', () => {
+  /**
+   * `?` is the sheet's own key, answered by the sheet rather than a command
+   * module, and Delete on an edit's tab is answered by the Editor Drawer's tab.
+   */
+  it('names each command once, and every command with a key is one of them, `?` or the drawer’s Delete', () => {
     const ids = commands.map(({ id }) => id);
 
     expect(new Set(ids).size).toBe(ids.length);
     expect(commandIdsWithKeys()).toEqual(expect.arrayContaining(ids));
     expect(commandIdsWithKeys().filter((id) => !new Set<string>(ids).has(id))).toEqual([
       'help.showShortcuts',
+      'editorDrawer.closeEdit',
     ]);
   });
 

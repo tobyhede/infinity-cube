@@ -1,6 +1,7 @@
 // `test` comes from ./fixtures, not @playwright/test — it carries the auto-use
 // gate that fails a test if React Flow logged a warning while it ran.
 import { expect, test, type Locator, type Page } from './fixtures';
+import { closeEdit, editorDrawer } from './editor-drawer';
 import {
   activateGraph,
   activeGraph,
@@ -97,13 +98,16 @@ test(
     await expect(markdown.getByRole('heading', { name: 'A', exact: true })).toBeVisible();
     await expect(markdown.getByText('entry point')).toBeVisible();
     await controls.getByRole('button', { name: 'Edit Resource A' }).click();
-    const source = markdown.getByRole('textbox', { name: 'Markdown source of A' });
+    const source = editorDrawer(page, 'A').getByRole('textbox', { name: 'Markdown source of A' });
     await expect(source).toBeFocused();
     await markdown.getByRole('heading', { name: 'A', exact: true }).click();
     await expect(source).toBeVisible();
     await expect(controls.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
+    // Escape discards nothing; Delete on the edit's tab ends it, and a
+    // keyboard exit returns focus to the Resource (ADR 0193).
     await source.press('Escape');
-    // An ended edit returns focus to the Resource (resource-plugins issue 05).
+    await expect(source).toBeVisible();
+    await closeEdit(page, 'A', false);
     await expect(markdown).toBeFocused();
     await expect(controls.getByRole('button', { name: 'Edit Resource A' })).toBeVisible();
   },

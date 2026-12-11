@@ -34,9 +34,6 @@
      are this content's own facts, not part of the Resource's own frame. */
   --markdown-resource-heading-weight: 700;
   --markdown-resource-blockquote-border-width: 3px;
-  --markdown-resource-shortcut-weight: 500;
-  --markdown-resource-kbd-weight: 600;
-  --markdown-resource-kbd-radius: 3px;
 
   position: relative;
   display: flex;
@@ -140,8 +137,7 @@
   cursor: text;
   /* The editor fills the Resource's content area, as a code editor fills its
      pane: the gutter runs to the bottom, a press below the last line reaches the
-     editor, and the shortcut hint stays on the Resource's bottom edge however
-     much text there is. The host's editing region is positioned and clips, but
+     editor, however much text there is. The host's editing region is positioned and clips, but
      the plugin's own region between them is a plain block, so the body takes
      the region's box directly rather than growing to its text.
      `--sizing`, after this rule, still measures the text's own size. */
@@ -149,7 +145,6 @@
   inset: 0;
   --markdown-source-content-inset: var(--markdown-resource-content-gap);
   --markdown-source-content-padding-top: var(--markdown-resource-content-top);
-  --markdown-source-focus-outline: none;
   /* The gutter's ink and its rule come from the **Resource's** muted tone, not the
      chrome's. Both are drawn on the Resource's face, and `--canvas-resource-muted-color` is the
      one role held to AA against both Resource faces
@@ -173,78 +168,6 @@
     var(--canvas-resource-muted-color, currentcolor) 25%,
     transparent
   );
-}
-
-/* The keys this surface spends, named where the author is typing.
-
-   Drawn the way every application that names an inline shortcut draws one: the
-   key as a **cap** — filled, bordered, its own small box — and the word beside
-   it in plain muted text. A cap is recognised as an object without being read;
-   glyphs set into running text at low contrast have to be parsed. `Kbd`'s default variant is that cap and
-   the design system already ships it; the only rule added here is the Resource's
-   own palette, because `bg-muted` is the application's paper and this sits on
-   the Resource's.
-
-   No panel behind it: the Resource's face is a shade darker than the editor's own
-   surface, so a filled backing reads as a grey box floated over the document.
-   It is a row of its own under the editor instead, so it never sits on the
-   author's text, however small the Resource is drawn, and since the editor
-   fills the Resource the row is the Resource's bottom edge.
-
-   Grouping is the second rule: one gap holds a cap to its word, a wider one
-   separates the pairs, so the eye takes `⌘+↵ Save` and `Esc Cancel` as two
-   resources rather than one run. */
-.markdown-resource-body__shortcut-hint {
-  flex: none;
-  align-self: flex-end;
-  height: 22px;
-  padding-inline-end: 10px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--canvas-resource-muted-color, currentcolor);
-  font-size: 10px;
-  font-weight: var(--markdown-resource-shortcut-weight);
-  line-height: 1;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.markdown-resource-body__shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.markdown-resource-body__shortcut-keys {
-  gap: 3px;
-}
-
-/* The Resource's palette over `Kbd`'s theme tokens, and a cap sized for a 10px line
-   rather than the 14px one the default variant assumes.
-
-   Outlined rather than filled: the rule is drawn on the Resource's own paper, and a
-   second grey fill inside it adds a value the Resource's palette does not have. The
-   border alone is what makes a cap read as a key, and it does that at any
-   size. */
-.markdown-resource-body__shortcut-hint [data-slot='kbd'] {
-  height: 14px;
-  min-width: 14px;
-  padding: 0 3px;
-  border: 1px solid color-mix(in srgb, currentcolor 42%, transparent);
-  border-radius: var(--markdown-resource-kbd-radius);
-  background: transparent;
-  /* One ink for the whole line. A cap set in the Resource's full-strength ink beside
-     a muted word reads as two different kinds of text; the cap is already told
-     apart by its outline, and nothing is gained by also making it darker. */
-  color: inherit;
-  font-size: 9px;
-  font-weight: var(--markdown-resource-kbd-weight);
-  line-height: 1;
-}
-
-.markdown-resource-body--editing:focus-within .markdown-resource-body__shortcut-hint {
-  opacity: 1;
 }
 
 .markdown-resource-body__source.markdown-source-editor {

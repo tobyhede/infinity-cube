@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type RenderResult,
+} from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,7 +17,11 @@ import {
 } from '@project/core';
 import { isOfKind } from '@project/plugins/testing';
 import { loadSpaceSnapshot } from '@project/graph';
-import { MemorySpaceBackend, type SpaceSession } from '@project/persistence';
+import {
+  MemorySpaceBackend,
+  MemorySpaceBackendTestControl,
+  type SpaceSession,
+} from '@project/persistence';
 import type { HistoryApi } from '../src/browser-location';
 import { recordingHistory } from './browser-history';
 import { mountSpace } from './space-mounting';
@@ -173,10 +185,14 @@ const runtime = (value: SpaceSnapshot) => {
   return loaded.space;
 };
 
-function mount(value: SpaceSnapshot = snapshot, history?: HistoryApi): SpaceSession {
+function mount(
+  value: SpaceSnapshot = snapshot,
+  history?: HistoryApi,
+  control?: MemorySpaceBackendTestControl,
+): SpaceSession {
   const stored = { snapshot: value, revision: 0n, exportedRevision: null };
   const { spaceSession: session, spaceResources } = openTestSpace(
-    MemorySpaceBackend.asMeta(stored),
+    MemorySpaceBackend.asMeta(stored, control),
     stored,
   );
   let view: RenderResult | undefined;
@@ -380,6 +396,25 @@ describe('authoring a Resource title on the graph', () => {
     await settled(session);
   });
 
+  /**
+   * Escape in the Title field restores the stored Title and closes the field
+   * (UI-48). The Title field answers Escape itself (`InlineTitleEditor`), apart
+   * from the source editor, where Escape discards nothing (ADR 0193), so a
+   * change to one leaves the other alone.
+   */
+  it('restores the stored Title and closes the field on Escape', async () => {
+    const session = mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
+    const input = screen.getByRole('textbox', { name: 'Resource title' });
+
+    fireEvent.change(input, { target: { value: 'A draft nobody keeps' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(screen.queryByRole('textbox', { name: 'Resource title' })).toBeNull();
+    expect(resourceTitleOf(session, RESOURCE_ID)).toBe('A');
+    await settled(session);
+  });
+
   it('stores a Title normalized the way the schema normalizes it', async () => {
     const session = mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
@@ -498,7 +533,14 @@ describe('the browser location, from the surface', () => {
   });
 });
 
-/** Select Resource A, open it in place, then put its Markdown body under the caret. */
+/** The Editor Drawer, while an edit of `name` runs. */
+const editorDrawerOf = (name: string): HTMLElement =>
+  screen.getByRole('region', { name: `Editing ${name}` });
+
+/** The close control on an edit's tab: a pointer target hidden from assistive technology. */
+const closeControl = (name: string): HTMLElement => screen.getByLabelText(`Close ${name}`);
+
+/** Select Resource A, open it, then begin an edit of its Markdown in the Editor Drawer. */
 async function openEditor(): Promise<void> {
   await selectResource('A');
   fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A' }));
@@ -591,22 +633,6 @@ describe('authoring an opened Resource', () => {
   });
 
   /**
-   * Escape cancels the body draft and returns the open Resource to rendered Markdown.
-   */
-  it('cancels the edit on Escape without committing the draft', async () => {
-    const session = mount();
-    await openEditor();
-    const source = replaceMarkdownSource('Draft nobody asked to lose');
-
-    fireEvent.keyDown(source, { key: 'Escape' });
-
-    expect(screen.queryByRole('textbox', { name: 'Markdown source of A' })).not.toBeInTheDocument();
-    expect(screen.getByText('A source')).toBeVisible();
-    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
-    await settled(session);
-  });
-
-  /**
    * Presenting draws the active Resource's content *in place of* the Resource
    * (`showActiveResourceContent`), so a live editor cannot survive it and its draft
    * would go with none of ADR 0064's four exits spent. Rather than let a mode
@@ -631,9 +657,7 @@ describe('authoring an opened Resource', () => {
   it('presents once the author has settled the edit', async () => {
     const session = mount();
     await openEditor();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Markdown source of A' }), {
-      key: 'Escape',
-    });
+    fireEvent.click(closeControl('A'));
 
     fireEvent.click(presentControl('Graph'));
 
@@ -698,9 +722,7 @@ describe('authoring an opened Resource', () => {
   it('adds a Resource again once the author has settled the edit', async () => {
     const session = mount();
     await openEditor();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Markdown source of A' }), {
-      key: 'Escape',
-    });
+    fireEvent.click(closeControl('A'));
 
     createResource('Markdown Resource');
 
@@ -760,22 +782,250 @@ describe('authoring an opened Resource', () => {
   });
 
   /**
-   * A click outside the editor ends nothing; Escape still cancels from the source.
+   * A click outside the editor ends nothing; the tab's close control ends the
+   * edit, asking first about the changed draft.
    */
-  it('closes without committing when Escape is pressed outside the fields', async () => {
+  it('closes without committing from the tab after a press outside the fields', async () => {
     const session = mount();
     await openEditor();
     replaceMarkdownSource('A rewritten');
 
     fireEvent.click(screen.getByTestId(`rf__node-${OTHER_RESOURCE_ID}`));
     expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toBeVisible();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Markdown source of A' }), {
-      key: 'Escape',
-    });
+    fireEvent.click(closeControl('A'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
 
-    expect(screen.queryByRole('textbox', { name: 'Markdown source of A' })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('textbox', { name: 'Markdown source of A' }),
+      ).not.toBeInTheDocument(),
+    );
     expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
     await settled(session);
+  });
+});
+
+/** Begin an edit of Resource A from its rail, Open or Closed as the Map stores it. */
+async function editA(): Promise<HTMLElement> {
+  await selectResource('A');
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
+  return screen.findByRole('textbox', { name: 'Markdown source of A' });
+}
+
+describe('editing source in the Editor Drawer', () => {
+  it('opens the drawer on Edit of a Closed Resource, with its tab and the caret, and leaves the Resource Closed', async () => {
+    const session = mount();
+    const source = await editA();
+
+    const drawer = editorDrawerOf('A');
+    expect(drawer).toContainElement(source);
+    await waitFor(() => expect(source).toHaveFocus());
+    const tab = within(drawer).getByRole('tab', { name: 'A' });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
+    // The Resource is drawn as the Map stores it: Closed, its Open unavailable.
+    const article = screen.getByRole('article', { name: 'A' });
+    expect(article).not.toContainElement(source);
+    expect(screen.getByRole('button', { name: 'Open Resource A' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(within(article).queryByText('A source')).not.toBeInTheDocument();
+    await settled(session);
+  });
+
+  it('begins the edit in the drawer from a press on a selected Open Resource’s body', async () => {
+    const session = mount();
+    await selectResource('A');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Markdown source of A' }));
+
+    const source = await screen.findByRole('textbox', { name: 'Markdown source of A' });
+    expect(editorDrawerOf('A')).toContainElement(source);
+    // The Open Resource still draws its stored text, not the draft.
+    replaceMarkdownSource('A draft');
+    expect(within(screen.getByRole('article', { name: 'A' })).getByText('A source')).toBeVisible();
+    await settled(session);
+  });
+
+  it('lists the Editor Drawer’s keys in the shortcut sheet only while an edit is open', async () => {
+    const session = mount();
+    const sheet = () => screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    const showSheet = async () => {
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: '?' });
+        await Promise.resolve();
+      });
+      return sheet();
+    };
+    const closeSheet = async () => {
+      await act(async () => {
+        fireEvent.keyDown(sheet(), { key: 'Escape' });
+        await Promise.resolve();
+      });
+    };
+    await editA();
+    // Save announces the key the sheet lists, from the one declaration (UI-7).
+    expect(
+      within(editorDrawerOf('A')).getByRole('button', { name: 'Save Resource A' }),
+    ).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
+
+    expect(within(await showSheet()).getByText('In the Editor Drawer')).toBeVisible();
+    expect(within(sheet()).getByText('Save the edit in the drawer')).toBeVisible();
+    await closeSheet();
+
+    fireEvent.keyDown(within(editorDrawerOf('A')).getByRole('tab', { name: 'A' }), {
+      key: 'Delete',
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
+    );
+    expect(within(await showSheet()).queryByText('In the Editor Drawer')).toBeNull();
+    await closeSheet();
+    await settled(session);
+  });
+
+  it('closes the drawer and discard question when the stored Space replaces the draft', async () => {
+    const backend = new MemorySpaceBackendTestControl();
+    const session = mount(snapshot, undefined, backend);
+    await editA();
+    replaceMarkdownSource('Uncommitted local draft');
+    fireEvent.click(closeControl('A'));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Discard your changes to A?' }),
+    ).toBeVisible();
+    backend.queueResult({
+      kind: 'conflict',
+      conflicts: [
+        { spaceId: SPACE_ID, current: { snapshot, revision: 1n, exportedRevision: null } },
+      ],
+    });
+    await act(async () => {
+      session.submit({ ...snapshot, document: { ...snapshot.document, title: 'Local title' } });
+      await Promise.resolve();
+    });
+    const conflict = await screen.findByRole('alertdialog', { name: 'Changes conflict' });
+    fireEvent.click(within(conflict).getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument();
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('commits the draft with Save and closes the drawer', async () => {
+    const session = mount();
+    await editA();
+    replaceMarkdownSource('Saved from the drawer');
+
+    fireEvent.click(within(editorDrawerOf('A')).getByRole('button', { name: 'Save Resource A' }));
+
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved from the drawer'));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
+    );
+    await settled(session);
+  });
+
+  it('commits the draft with Mod-Enter and returns focus to the Resource', async () => {
+    const session = mount();
+    await editA();
+    const source = replaceMarkdownSource('Saved by key');
+
+    fireEvent.keyDown(source, { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved by key'));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.getByTestId(`rf__node-${RESOURCE_ID}`)).toHaveFocus());
+    await settled(session);
+  });
+
+  it('ends an unchanged edit at once from its tab’s close control', async () => {
+    const session = mount();
+    await editA();
+
+    fireEvent.click(closeControl('A'));
+
+    expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('asks before discarding a changed draft, and keeps it until that answer', async () => {
+    const session = mount();
+    await editA();
+    replaceMarkdownSource('A changed draft');
+    expect(within(editorDrawerOf('A')).getByRole('img', { name: 'unsaved' })).toBeInTheDocument();
+
+    fireEvent.click(closeControl('A'));
+    const asking = await screen.findByRole('alertdialog', {
+      name: 'Discard your changes to A?',
+    });
+    fireEvent.click(within(asking).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
+      'A changed draft',
+    );
+
+    fireEvent.click(closeControl('A'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
+    );
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('ends the edit with Delete on its focused tab and returns focus to the Resource', async () => {
+    const session = mount();
+    await editA();
+    const tab = within(editorDrawerOf('A')).getByRole('tab', { name: 'A' });
+    tab.focus();
+
+    fireEvent.keyDown(tab, { key: 'Delete' });
+
+    expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId(`rf__node-${RESOURCE_ID}`)).toHaveFocus());
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('discards nothing on Escape, and keeps the draft and drawer through a press on the canvas', async () => {
+    const session = mount();
+    await editA();
+    const source = replaceMarkdownSource('Kept draft');
+
+    fireEvent.keyDown(source, { key: 'Escape' });
+    fireEvent.click(screen.getByTestId(`rf__node-${OTHER_RESOURCE_ID}`));
+    fireEvent.blur(source);
+
+    expect(editorDrawerOf('A')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
+      'Kept draft',
+    );
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('draws the Resource at its stored size and leaves its neighbours where they are', async () => {
+    const session = mount();
+    const node = (id: string) => screen.getByTestId(`rf__node-${id}`);
+    await selectResource('A');
+    const before = [node(RESOURCE_ID).style.cssText, node(OTHER_RESOURCE_ID).style.cssText];
+
+    await editA();
+    await settled(session);
+
+    expect([node(RESOURCE_ID).style.cssText, node(OTHER_RESOURCE_ID).style.cssText]).toEqual(
+      before,
+    );
+    expect(screen.getByTestId('canvas-resource-actions')).toBeInTheDocument();
   });
 });
 

@@ -6,9 +6,10 @@
  * these entries and the controls that perform a command announce its entry, so a
  * key cannot be answered under one name and advertised under another.
  *
- * The Open Markdown Resource's Save and Cancel stay with its plugin's view
- * (`@project/plugin-markdown`, ADR 0142), which this package's bindings cannot
- * reach into.
+ * A source edit's Save stays with the source editor the host gives a plugin
+ * (ADR 0142), which this package's bindings cannot reach into; its Cancel is
+ * the close control on its tab in the Editor Drawer, with Delete on the
+ * focused tab (`EDITOR_DRAWER_KEYS`).
  */
 
 /**
@@ -30,7 +31,11 @@
  * with them the key is the browser's or the system's — Alt+Left is Back, and
  * Ctrl+Arrow and Cmd+Arrow move by word or line.
  */
-export type KeyPress = 'plain' | 'shift' | 'any';
+/**
+ * How a binding's key is pressed: alone, with Shift, however it is held, or
+ * with Command or Control held (`mod`), whatever else is held with it.
+ */
+export type KeyPress = 'plain' | 'shift' | 'any' | 'mod';
 
 export interface KeyBinding {
   /** The `KeyboardEvent.key` values that press it. A letter matches either case. */
@@ -133,6 +138,29 @@ export const FULL_VIEW_KEYS = {
   },
 } as const satisfies Record<string, KeyBinding>;
 
+/**
+ * The Editor Drawer's own keys (ADR 0193). Delete is answered on a focused
+ * edit's tab. `Mod-Enter`, the selected edit's Save, is answered by the source
+ * editor the host gives a plugin (`@project/ui`'s `answerSourceEditorKey`),
+ * which `packages/app/test/key-bindings.test.tsx` holds to this binding; it is
+ * declared here so Save and the shortcut sheet announce it (UI-7). Escape
+ * discards nothing there.
+ */
+export const EDITOR_DRAWER_KEYS = {
+  save: {
+    keys: ['Enter'],
+    press: 'mod',
+    ariaKeyShortcuts: 'Meta+Enter Control+Enter',
+    description: 'Save the edit in the drawer',
+  },
+  closeEdit: {
+    keys: ['Delete'],
+    press: 'plain',
+    ariaKeyShortcuts: 'Delete',
+    description: 'Close the edit on the focused tab, asking first where its draft has changed',
+  },
+} as const satisfies Record<string, KeyBinding>;
+
 /** The Traversal keys, answered while presenting. */
 export const PRESENTING_KEYS = {
   // A presentation clicker sends Page Down and Page Up, so they move through
@@ -227,6 +255,7 @@ const DEFAULT_KEYMAP = {
   'presenting.openNotes': PRESENTING_KEYS.openNotes,
   'presenting.toggleNotes': PRESENTING_KEYS.toggleNotes,
   'help.showShortcuts': HELP_KEYS.showShortcuts,
+  'editorDrawer.closeEdit': EDITOR_DRAWER_KEYS.closeEdit,
 } satisfies Readonly<Record<string, KeyBinding>>;
 
 /** The stable name of a command a key performs (ADR 0138). */
@@ -248,6 +277,7 @@ function sameKey(bound: string, pressed: string): boolean {
 /** Whether this press is one the binding answers. */
 export function pressesBinding(binding: KeyBinding, event: KeyboardEvent): boolean {
   if (!binding.keys.some((key) => sameKey(key, event.key))) return false;
+  if (binding.press === 'mod') return event.metaKey || event.ctrlKey;
   // AltGr types a character, as Shift does, and a browser reports it as Ctrl
   // and Alt held together: `?` is AltGr and a key on some layouts.
   const altGraph = event.getModifierState('AltGraph');
