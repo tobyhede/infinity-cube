@@ -1,3 +1,4 @@
+import { ResumeEditContext } from '@project/resource-api/view/host';
 import {
   createContext,
   useContext,
@@ -20,6 +21,7 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 
 /** The Resource an edit drawn elsewhere names. */
 export interface NamedResource {
+  readonly resourceId?: string | undefined;
   /** The Resource's Title as a name. */
   readonly name: string;
   /** The Resource's Title shortened to one line. */
@@ -110,6 +112,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       const was = published.get(source);
       if (
         was?.name === edit.name &&
+        was.resourceId === edit.resourceId &&
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
         was.kind === edit.kind &&
@@ -143,14 +146,16 @@ const DrawnResourceContext = createContext<DrawnResource | null>(null);
 /** Draw the source editors of every surface inside this in the drawer that reads `store`. */
 export function SourceEditorDrawerProvider({
   store,
+  resume,
   children,
 }: {
   readonly store: SourceEditorDrawerStore;
+  readonly resume?: ReadonlyMap<string, () => void> | undefined;
   readonly children?: ReactNode;
 }) {
   return (
     <SourceEditorDrawerContext.Provider value={store}>
-      {children}
+      <ResumeEditContext.Provider value={resume}>{children}</ResumeEditContext.Provider>
     </SourceEditorDrawerContext.Provider>
   );
 }
@@ -190,6 +195,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
     latestSelect.current = resource?.select;
     store?.publish(source, {
       name: resource?.name ?? props.name ?? '',
+      resourceId: resource?.resourceId,
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
       kind: resource?.kind,

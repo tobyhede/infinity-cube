@@ -20,6 +20,7 @@ import {
   SourceEditorDrawerProvider,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
+import { resumeEditCommands } from './source-edit-drawer';
 import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
 import { useSelectedSourceEdit } from './use-selected-source-edit';
 import type { BrowserLocation } from './browser-location';
@@ -286,6 +287,17 @@ export const createApp = (
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
     const [editorDrawerPopup, setEditorDrawerPopup] = useState<HTMLDivElement | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
+    const resumeEdits = useMemo(
+      () =>
+        resumeEditCommands(
+          openEdits,
+          sourceEdits.edits,
+          composition.pluginGate.exclusiveRunning,
+          editorDrawerPopup,
+          replacingImage,
+        ),
+      [openEdits, sourceEdits, editorDrawerPopup, replacingImage],
+    );
     const sourceEditOpen = openEdits.length > 0;
     const editId = useSelectedSourceEdit(openEdits)?.id;
     // The popup stays mounted while it slides out, so it counts only while an edit is open.
@@ -387,7 +399,7 @@ export const createApp = (
         {/* One child, not a row: the Resources list portals over this rather than
             sitting beside it, so a toggle that says nothing about the Map no
             longer re-flows the canvas and re-measures every Resource on it. */}
-        <SourceEditorDrawerProvider store={sourceEdits}>
+        <SourceEditorDrawerProvider store={sourceEdits} resume={resumeEdits}>
           <div
             ref={holdGraphArea}
             className="graph-area size-full min-w-0"

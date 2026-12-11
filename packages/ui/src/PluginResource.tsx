@@ -368,6 +368,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const drawnResource = useMemo(
     (): DrawnResource => ({
       name,
+      resourceId: props.resourceId,
       shortTitle: shortTitle(title.title),
       graphColor,
       kind,
@@ -378,6 +379,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     }),
     [
       name,
+      props.resourceId,
       title.title,
       graphColor,
       kind,

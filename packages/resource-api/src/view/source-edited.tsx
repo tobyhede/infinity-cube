@@ -1,5 +1,5 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
-import { useResourceHost } from './host';
+import { useResourceHost, useResumeEdit } from './host';
 import { createSourceEdit, mayBegin, type SourceEditOffer } from './source-edit';
 import {
   READING,
@@ -463,19 +463,21 @@ function sourceEditedView<
     // Open content is drawn while it is Open, an edit or none: the editor is
     // the host's to draw, so the Resource stays as the Map stores it (ADR 0192).
     const drawing = useDrawing(open ? readable : null, scheme, drawer, scratch);
-    const mayEdit = readable !== null && mayAuthor;
+    const { editor } = useResourceHost('SourceEditedView');
+    const resumeEdit = useResumeEdit(resourceId);
+    const mayEdit = resumeEdit !== undefined || (readable !== null && mayAuthor);
     const mayEditClosed = !open && mayAuthor;
     const beginEdit = useCallback(() => {
-      if (readable !== null) edit.begin(readable);
+      if (resumeEdit !== undefined) resumeEdit();
+      else if (readable !== null) edit.begin(readable);
       else {
         setRefusal(null);
         setEditRead({ resourceId, url });
       }
-    }, [readable, edit, resourceId, url]);
+    }, [resumeEdit, readable, edit, resourceId, url]);
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
-    const { editor } = useResourceHost('SourceEditedView');
     const [registration] = useState(() => Symbol('source edit'));
     const runs = editing !== null;
     const holdsClaim = editing?.claimed === true;
@@ -497,16 +499,8 @@ function sourceEditedView<
           label: `${opens ? 'Open' : 'Close'} Resource ${name}`,
           icon: opens ? <OpenIcon /> : <CloseIcon />,
         }) as const;
-      if (runs) {
-        // Save and Cancel go to the host's editor outlet, which draws them
-        // with the editor (ADR 0193); the current Open or Close control keeps
-        // its place, unavailable.
-        return mapCommit === undefined
-          ? []
-          : [{ ...openClose(!open), run: () => undefined, disabled: true }];
-      }
       const offerEdit: RailCommand[] =
-        mayEdit || mayEditClosed
+        resumeEdit !== undefined || (!runs && (mayEdit || mayEditClosed))
           ? [
               {
                 kind: 'action',
@@ -517,9 +511,17 @@ function sourceEditedView<
               },
             ]
           : [];
+      if (runs) {
+        // Save and Cancel go to the host's editor outlet, which draws them
+        // with the editor (ADR 0193); the current Open or Close control keeps
+        // its place, unavailable.
+        return mapCommit === undefined
+          ? offerEdit
+          : [...offerEdit, { ...openClose(!open), run: () => undefined, disabled: true }];
+      }
       if (mapCommit === undefined) return offerEdit;
       return [...offerEdit, { ...openClose(!open), run: () => edit.setOpen(!open) }];
-    }, [runs, name, edit, mapCommit, mayEdit, mayEditClosed, beginEdit, open]);
+    }, [runs, resumeEdit, name, edit, mapCommit, mayEdit, mayEditClosed, beginEdit, open]);
 
     const drawnOpen = open;
     const maySave = contentCommit !== undefined && store !== undefined && holdsClaim;

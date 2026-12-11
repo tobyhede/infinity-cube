@@ -76,6 +76,28 @@ export const selectTab = (edits: readonly DrawerSourceEdit[], id: string | null)
   if (chosen !== undefined && !chosen.selected) chosen.select();
 };
 
+/** Edit from another drawing uses the tab that owns the Resource's draft (ED-84). */
+export function resumeEditCommands(
+  edits: readonly DrawerSourceEdit[],
+  currentEdits: () => readonly DrawerSourceEdit[],
+  exclusiveRunning: () => boolean,
+  popup: HTMLElement | null,
+  exclusive: boolean,
+): ReadonlyMap<string, () => void> {
+  const commands = new Map<string, () => void>();
+  if (exclusive) return commands;
+  for (const { resourceId, id } of edits) {
+    if (resourceId === undefined) continue;
+    commands.set(resourceId, () => {
+      if (exclusiveRunning()) return;
+      const current = currentEdits().find((edit) => edit.id === id);
+      if (current?.selected) selectedEditorIn(popup)?.focus();
+      else current?.select();
+    });
+  }
+  return commands;
+}
+
 /** The region and Save retain the selected Resource's name through the closing transition. */
 export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: string) => {
   const name = selected?.name ?? lastName;

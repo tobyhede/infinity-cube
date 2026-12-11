@@ -64,6 +64,11 @@ export interface ResourceHost {
   readonly railBand: number;
 }
 
+export const ResumeEditContext = createContext<ReadonlyMap<string, () => void> | undefined>(
+  undefined,
+);
+export const useResumeEdit = (resourceId: string) => useContext(ResumeEditContext)?.get(resourceId);
+
 const ResourceHostContext = createContext<ResourceHost | null>(null);
 
 /** Provide a host for the plugin view rendered inside it. */
