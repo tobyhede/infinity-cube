@@ -282,6 +282,7 @@ export const createApp = (
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
+    const [drawerPopup, setDrawerPopup] = useState<HTMLDivElement | null>(null);
     const sourceEditOpen =
       useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits).length > 0;
     const canvasLayer = useRef<HTMLDivElement | null>(null);
@@ -436,6 +437,7 @@ export const createApp = (
                     // a Space that is gone, and its raised invalid guard would go on
                     // swallowing clicks in the one that replaced it.
                     key={replacementEpoch}
+                    drawerPopup={sourceEditOpen ? drawerPopup : null}
                     surface={composition.surface}
                     reading={reading}
                     placement={placement}
@@ -488,7 +490,12 @@ export const createApp = (
             )}
             <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
           </div>
-          <SourceEditDrawer store={sourceEdits} container={graphAreaElement} inset={dockInset} />
+          <SourceEditDrawer
+            onPopup={setDrawerPopup}
+            store={sourceEdits}
+            container={graphAreaElement}
+            inset={dockInset}
+          />
         </SourceEditorDrawerProvider>
       </AppShell>
     );

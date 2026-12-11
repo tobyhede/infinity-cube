@@ -846,6 +846,53 @@ for (const open of [true, false]) {
  * stored before the Editor Drawer is not drawn, and no neighbour or Edge
  * moves; Save commits the text and still moves nobody (ADR 0193).
  */
+for (const side of ['left', 'right'] as const) {
+  test(`Editing pans just clear of the ${side} drawer`, async ({ page }) => {
+    await page.addInitScript(
+      (value) => localStorage.setItem('infinity-cube.editor-drawer.side', value),
+      side,
+    );
+    const seeded = await seedPositionedMap(page, 'Camera clearance', () => ({
+      [SUBJECT.id]: { x: side === 'left' ? 0 : 650, y: 0 },
+      [NEIGHBOUR.id]: { x: side === 'left' ? 650 : 0, y: 0 },
+    }));
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    const resource = seededNode(page, SUBJECT);
+    const edit = (await controls(resource)).getByRole('button', { name: 'Edit Resource A' });
+    await settled(page);
+    const rail = await resourceToolbar(page, resource);
+    const edge = async () => {
+      const boxes = await Promise.all([boxOf(resource, 'Resource'), boxOf(rail, 'toolbar')]);
+      return side === 'left'
+        ? Math.min(...boxes.map((box) => box.x))
+        : Math.max(...boxes.map((box) => box.x + box.width));
+    };
+    const before = await edge();
+    const zoom = await canvasZoom(page);
+    const revision = await persistedRevision(page);
+    await edit.click();
+    const drawer = editorDrawer(page, 'A');
+    await expect(drawer).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await boxOf(drawer, 'Editor Drawer');
+        return Math.abs((await edge()) - (side === 'left' ? box.x + box.width : box.x));
+      })
+      .toBeLessThan(2);
+    expect(Math.abs((await edge()) - before)).toBeGreaterThan(2);
+    expect(await canvasZoom(page)).toBe(zoom);
+    const cleared = await viewportTransform(page);
+    await closeEdit(page, 'A', false);
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    await edit.click();
+    await expect(drawer).toBeVisible();
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    expect(await persistedRevision(page)).toBe(revision);
+  });
+}
+
 test('An edit moves no neighbour and draws no stored Edit size', async ({ page }) => {
   const SIZE = { width: 300, height: 200 };
   const EDIT_SIZE = { width: 640, height: 360 };
