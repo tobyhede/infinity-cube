@@ -40,6 +40,7 @@ import {
   GraphIcon,
   graphPaint,
   HostMapProvider,
+  type EditorDrawerFrame,
   type EntityActionGroup,
   type MapEmbedRequest,
 } from '@project/ui';
@@ -188,11 +189,12 @@ const fileDropAt = (
 
 export interface SpaceCanvasProps {
   /**
-   * The open Editor Drawer: its popup and the selected edit's id, so the
+   * The open Editor Drawer: where it is docked and the selected edit's id, so the
    * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
    * is open.
    */
-  readonly editorDrawer?: { readonly popup: HTMLElement; readonly editId: string } | undefined;
+  readonly editorDrawer?:
+    { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**
@@ -1196,7 +1198,7 @@ export function SpaceCanvas({
   const canvasRef = useRef<HTMLDivElement>(null);
   useRevealClearOfEditorDrawer({
     canvas: canvasRef,
-    popup: editorDrawer?.popup ?? null,
+    editorDrawer: editorDrawer?.frame ?? null,
     editId: editorDrawer?.editId,
     gate,
     moving: cameraMotion.moving,

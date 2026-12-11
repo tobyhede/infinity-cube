@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import type { ViteDevServer } from 'vite';
-import { createE2eViteServer } from './vite-server';
+import { createE2eViteServer, keepIdleSocketsOpen } from './vite-server';
 
 /**
  * The Playwright `test` every spec in this directory imports, extended with a
@@ -46,6 +46,7 @@ export const test = base.extend<E2eFixtures>({
   e2eServer: async ({ browserName: _browserName }, run, testInfo) => {
     const server = await createE2eViteServer(testInfo.project.name, testInfo.workerIndex);
     try {
+      keepIdleSocketsOpen(server);
       await server.listen();
       await run(server);
     } finally {
