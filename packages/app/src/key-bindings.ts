@@ -31,7 +31,11 @@
  * with them the key is the browser's or the system's — Alt+Left is Back, and
  * Ctrl+Arrow and Cmd+Arrow move by word or line.
  */
-export type KeyPress = 'plain' | 'shift' | 'any';
+/**
+ * How a binding's key is pressed: alone, with Shift, however it is held, or
+ * with Command or Control held (`mod`), whatever else is held with it.
+ */
+export type KeyPress = 'plain' | 'shift' | 'any' | 'mod';
 
 export interface KeyBinding {
   /** The `KeyboardEvent.key` values that press it. A letter matches either case. */
@@ -135,12 +139,20 @@ export const FULL_VIEW_KEYS = {
 } as const satisfies Record<string, KeyBinding>;
 
 /**
- * The Editor Drawer's own keys, answered on a focused edit's tab (ADR 0193).
- * `Mod-Enter`, the selected edit's Save, stays with the source editor the host
- * gives a plugin (`@project/ui`'s `ResourceTextHost`), and Escape discards
- * nothing there.
+ * The Editor Drawer's own keys (ADR 0193). Delete is answered on a focused
+ * edit's tab. `Mod-Enter`, the selected edit's Save, is answered by the source
+ * editor the host gives a plugin (`@project/ui`'s `answerSourceEditorKey`),
+ * which `packages/app/test/key-bindings.test.tsx` holds to this binding; it is
+ * declared here so Save and the shortcut sheet announce it (UI-7). Escape
+ * discards nothing there.
  */
 export const EDITOR_DRAWER_KEYS = {
+  save: {
+    keys: ['Enter'],
+    press: 'mod',
+    ariaKeyShortcuts: 'Meta+Enter Control+Enter',
+    description: 'Save the edit in the drawer',
+  },
   closeEdit: {
     keys: ['Delete'],
     press: 'plain',
@@ -265,6 +277,7 @@ function sameKey(bound: string, pressed: string): boolean {
 /** Whether this press is one the binding answers. */
 export function pressesBinding(binding: KeyBinding, event: KeyboardEvent): boolean {
   if (!binding.keys.some((key) => sameKey(key, event.key))) return false;
+  if (binding.press === 'mod') return event.metaKey || event.ctrlKey;
   // AltGr types a character, as Shift does, and a browser reports it as Ctrl
   // and Alt held together: `?` is AltGr and a key on some layouts.
   const altGraph = event.getModifierState('AltGraph');

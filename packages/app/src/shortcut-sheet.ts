@@ -1,6 +1,12 @@
 import { resourceKindName, type KeyboardShortcutSection, type KeyShortcut } from '@project/ui';
 import { ADD_KIND } from './add-kind';
-import { bindingOf, CANVAS_KEYS, FULL_VIEW_KEYS, type KeyBinding } from './key-bindings';
+import {
+  bindingOf,
+  CANVAS_KEYS,
+  EDITOR_DRAWER_KEYS,
+  FULL_VIEW_KEYS,
+  type KeyBinding,
+} from './key-bindings';
 
 /** How a reader is shown each key `aria-keyshortcuts` names that is not shown as itself. */
 const KEY_NAMES: ReadonlyMap<string, string> = new Map([
@@ -11,6 +17,8 @@ const KEY_NAMES: ReadonlyMap<string, string> = new Map([
   ['PageDown', 'PgDn'],
   ['PageUp', 'PgUp'],
   ['Escape', 'Esc'],
+  ['Meta', '⌘'],
+  ['Control', 'Ctrl'],
 ]);
 
 /**
@@ -81,6 +89,13 @@ const CANVAS_ROWS: readonly KeyBinding[] = [
   bindingOf('help.showShortcuts'),
 ];
 
+// The Editor Drawer's keys: its Save, answered in the source editor, and its
+// close, answered on a focused tab (ADR 0193).
+const EDITOR_DRAWER_ROWS: readonly KeyBinding[] = [
+  EDITOR_DRAWER_KEYS.save,
+  bindingOf('editorDrawer.closeEdit'),
+];
+
 const PRESENTING_ROWS: readonly KeyBinding[] = [
   bindingOf('presenting.advance'),
   bindingOf('presenting.retreat'),
@@ -96,21 +111,26 @@ const PRESENTING_ROWS: readonly KeyBinding[] = [
 /** What the sheet says it lists, in each mode. */
 export const SHORTCUT_SHEET_DESCRIPTIONS = {
   authoring: 'The keys the canvas and Full View answer.',
+  editing: 'The keys the canvas, Full View and the Editor Drawer answer.',
   presenting: 'The keys answered while presenting.',
 } as const;
+
+/** The mode the reader is in: authoring, authoring with a source edit open, or presenting. */
+export type ShortcutSheetMode = keyof typeof SHORTCUT_SHEET_DESCRIPTIONS;
 
 /**
  * The sheet's sections for the mode the reader is in. A command's key is read
  * by its id, so the sheet shows the key the dispatcher answers; the tests hold
- * each section to every binding of its tables, in their order.
+ * each section to every binding of its tables, in their order. The Editor
+ * Drawer's keys are listed only while an edit is open in it.
  */
-export function shortcutSections(
-  mode: 'authoring' | 'presenting',
-): readonly KeyboardShortcutSection[] {
-  return mode === 'presenting'
-    ? [sectionOf('While presenting', PRESENTING_ROWS)]
-    : [
-        sectionOf('On the canvas', CANVAS_ROWS),
-        sectionOf('In Full View', Object.values(FULL_VIEW_KEYS)),
-      ];
+export function shortcutSections(mode: ShortcutSheetMode): readonly KeyboardShortcutSection[] {
+  if (mode === 'presenting') return [sectionOf('While presenting', PRESENTING_ROWS)];
+  const authoring = [
+    sectionOf('On the canvas', CANVAS_ROWS),
+    sectionOf('In Full View', Object.values(FULL_VIEW_KEYS)),
+  ];
+  return mode === 'editing'
+    ? [...authoring, sectionOf('In the Editor Drawer', EDITOR_DRAWER_ROWS)]
+    : authoring;
 }

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { graphPaint, type DrawnSourceEdit } from '@project/ui';
-import { bindingOf, pressesBinding } from './key-bindings';
+import { bindingOf, EDITOR_DRAWER_KEYS, pressesBinding } from './key-bindings';
 
 /**
  * What the application's Editor Drawer decides about the source edits it
@@ -11,6 +11,9 @@ import { bindingOf, pressesBinding } from './key-bindings';
 
 /** The key that closes the edit on a focused tab (ADR 0193, UI-7). */
 export const CLOSE_EDIT = bindingOf('editorDrawer.closeEdit');
+
+/** The key that Saves the selected edit, answered in its source editor (UI-7). */
+export const SAVE_EDIT = EDITOR_DRAWER_KEYS.save;
 
 /**
  * The edit the drawer shows: the one that holds the Claim. One edit runs at a

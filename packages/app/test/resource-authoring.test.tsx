@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -838,6 +839,42 @@ describe('editing source in the Editor Drawer', () => {
     // The Open Resource still draws its stored text, not the draft.
     replaceMarkdownSource('A draft');
     expect(within(screen.getByRole('article', { name: 'A' })).getByText('A source')).toBeVisible();
+    await settled(session);
+  });
+
+  it('lists the Editor Drawer’s keys in the shortcut sheet only while an edit is open', async () => {
+    const session = mount();
+    const sheet = () => screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    const showSheet = async () => {
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: '?' });
+        await Promise.resolve();
+      });
+      return sheet();
+    };
+    const closeSheet = async () => {
+      await act(async () => {
+        fireEvent.keyDown(sheet(), { key: 'Escape' });
+        await Promise.resolve();
+      });
+    };
+    await editA();
+    // Save announces the key the sheet lists, from the one declaration (UI-7).
+    expect(within(drawerOf('A')).getByRole('button', { name: 'Save Resource A' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Meta+Enter Control+Enter',
+    );
+
+    expect(within(await showSheet()).getByText('In the Editor Drawer')).toBeVisible();
+    expect(within(sheet()).getByText('Save the edit in the drawer')).toBeVisible();
+    await closeSheet();
+
+    fireEvent.keyDown(within(drawerOf('A')).getByRole('tab', { name: 'A' }), { key: 'Delete' });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
+    );
+    expect(within(await showSheet()).queryByText('In the Editor Drawer')).toBeNull();
+    await closeSheet();
     await settled(session);
   });
 

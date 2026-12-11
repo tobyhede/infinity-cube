@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { KeyboardShortcutsDialog } from '@project/ui';
 import { keyBelongsElsewhere } from '../key-bindings';
 import { useKeyAnswers } from '../key-dispatcher';
-import { SHORTCUT_SHEET_DESCRIPTIONS, shortcutSections } from '../shortcut-sheet';
+import {
+  SHORTCUT_SHEET_DESCRIPTIONS,
+  shortcutSections,
+  type ShortcutSheetMode,
+} from '../shortcut-sheet';
 
 /**
  * The keyboard shortcuts sheet, opened by `?` wherever the Space takes keys and
@@ -10,7 +14,14 @@ import { SHORTCUT_SHEET_DESCRIPTIONS, shortcutSections } from '../shortcut-sheet
  * the Space; the Dialog owns its focus and Escape, and every key pressed inside
  * it is the Dialog's (`keyBelongsElsewhere`).
  */
-export function ShortcutSheet({ presenting }: { readonly presenting: boolean }) {
+export function ShortcutSheet({
+  presenting,
+  editing,
+}: {
+  readonly presenting: boolean;
+  /** Whether a source edit is open in the Editor Drawer. */
+  readonly editing: boolean;
+}) {
   const [open, setOpen] = useState(false);
   // In the capture phase, because Full View stops every key pressed in it from
   // going further, and the sheet lists Full View's keys too.
@@ -28,7 +39,7 @@ export function ShortcutSheet({ presenting }: { readonly presenting: boolean }) 
     'on-screen',
     'capture',
   );
-  const mode = presenting ? 'presenting' : 'authoring';
+  const mode: ShortcutSheetMode = presenting ? 'presenting' : editing ? 'editing' : 'authoring';
   return (
     <KeyboardShortcutsDialog
       open={open}

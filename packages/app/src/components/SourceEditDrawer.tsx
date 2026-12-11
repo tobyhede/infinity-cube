@@ -30,6 +30,7 @@ import {
   answerTabKey,
   askedWhile,
   CLOSE_EDIT,
+  SAVE_EDIT,
   closeEdit,
   discardAsked,
   endDrawn,
@@ -155,7 +156,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
             variant="default"
             size="compact"
             aria-label={save.label}
-            aria-keyshortcuts="Meta+Enter Control+Enter"
+            aria-keyshortcuts={SAVE_EDIT.ariaKeyShortcuts}
             disabled={save.disabled}
             onClick={save.run}
           >

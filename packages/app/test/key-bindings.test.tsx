@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { DrawerSourceEditor } from '@project/ui';
 import {
   CANVAS_KEYS,
   EDITOR_DRAWER_KEYS,
@@ -40,8 +42,9 @@ const mounted = (html: string): Element => {
 describe('the binding table', () => {
   it.each(ALL_BINDINGS)('answers a single press of each key for %s', (_name, binding) => {
     const shiftKey = binding.press === 'shift';
+    const metaKey = binding.press === 'mod';
     for (const key of binding.keys) {
-      expect(pressesBinding(binding, press(key, { shiftKey }))).toBe(true);
+      expect(pressesBinding(binding, press(key, { shiftKey, metaKey }))).toBe(true);
     }
   });
 
@@ -79,13 +82,41 @@ describe('the binding table', () => {
   });
 
   it.each(['ctrlKey', 'metaKey', 'altKey'] as const)(
-    'leaves every binding alone under %s, so Alt+Left stays Back',
+    'leaves every binding but a Command or Control one alone under %s, so Alt+Left stays Back',
     (flag) => {
-      for (const [, binding] of ALL_BINDINGS) {
+      for (const [, binding] of ALL_BINDINGS.filter(([, each]) => each.press !== 'mod')) {
         expect(pressesBinding(binding, press(binding.keys[0] ?? '', { [flag]: true }))).toBe(false);
       }
     },
   );
+
+  it('saves from the source editor on exactly the presses the Save binding declares', () => {
+    const onSave = vi.fn();
+    const { container } = render(
+      <DrawerSourceEditor
+        value="Body"
+        onValueChange={() => undefined}
+        ariaLabel="Markdown source of Notes"
+        onSave={onSave}
+      />,
+    );
+    const editor = container.querySelector('.markdown-resource-body--editing');
+    if (editor === null) throw new Error('The source editor was not drawn.');
+    const presses: readonly KeyboardEventInit[] = [
+      { key: 'Enter', metaKey: true },
+      { key: 'Enter', ctrlKey: true },
+      { key: 'Enter', metaKey: true, shiftKey: true },
+      { key: 'Enter' },
+      { key: 'Enter', shiftKey: true },
+      { key: 'Delete', metaKey: true },
+    ];
+    for (const init of presses) {
+      onSave.mockClear();
+      fireEvent.keyDown(editor, init);
+      const declared = pressesBinding(EDITOR_DRAWER_KEYS.save, new KeyboardEvent('keydown', init));
+      expect([init, onSave.mock.calls.length]).toEqual([init, declared ? 1 : 0]);
+    }
+  });
 
   it('takes a character typed with AltGr, which a browser reports as Ctrl and Alt', () => {
     const altGraph = { ctrlKey: true, altKey: true, modifierAltGraph: true };

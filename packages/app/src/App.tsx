@@ -282,6 +282,8 @@ export const createApp = (
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
+    const sourceEditOpen =
+      useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits).length > 0;
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application
     // runs on does not know `inert`.
@@ -484,7 +486,7 @@ export const createApp = (
                 }}
               />
             )}
-            <ShortcutSheet presenting={presenting} />
+            <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
           </div>
           {/* After the canvas in the document, not inside it, so Tab from the
             drawer's last control goes forwards rather than back into its
