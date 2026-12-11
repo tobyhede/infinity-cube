@@ -1216,6 +1216,8 @@ describe('the Map an Open Space Resource draws', () => {
     await beginEmbeddedEdit();
     const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
     fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+    // Away from either end of the draft, so the second paste shows where the caret is.
+    for (const _ of ' draft') fireEvent.keyDown(intake, { key: 'ArrowLeft', keyCode: 37 });
     fireEvent.click(await controls(storage).findByRole('button', { name: /Edit Resource/ }));
     await screen.findByRole('textbox', { name: 'Markdown source of Storage' });
     fireEvent.click(await controls(outside).findByRole('button', { name: /Edit Resource/ }));
@@ -1226,9 +1228,9 @@ describe('the Map an Open Space Resource draws', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
     await waitFor(() => expect(intake).toHaveFocus());
     fireEvent.paste(intake, { clipboardData: { getData: () => ' restored' } });
-    expect(intake).toHaveTextContent('nested draft restored');
+    expect(intake).toHaveTextContent('nested restored draft');
     fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
-    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested draft restored'));
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested restored draft'));
     expect(
       await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
     ).toBeVisible();
