@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { titleName } from '@project/core';
 import {
   Alert,
@@ -26,6 +26,7 @@ import {
   TabsList,
   TabsTrigger,
   type DrawerSourceEdit,
+  type EditorDrawerFrame,
   type EditorDrawerInset,
   type SourceEditorDrawerStore,
 } from '@project/ui';
@@ -53,8 +54,8 @@ import { useSelectedSourceEdit } from '../use-selected-source-edit';
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
-  /** Told the Editor Drawer's popup element as it mounts and unmounts, for the canvas to pan clear of it. */
-  readonly onPopup?: (element: HTMLDivElement | null) => void;
+  /** Told where the Editor Drawer is docked as it mounts, moves and unmounts, for the canvas to pan clear of it. */
+  readonly onFrame?: (frame: EditorDrawerFrame | null) => void;
   /** The edits the Space's surfaces publish. */
   readonly store: SourceEditorDrawerStore;
   /** The canvas the drawer floats over. Render the drawer after it in the document. */
@@ -76,7 +77,7 @@ export interface SourceEditDrawerProps {
  * so it is hidden from assistive technology and out of the Tab order, and the
  * tab declares Delete in its place.
  */
-export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEditDrawerProps) {
+export function SourceEditDrawer({ store, container, inset, onFrame }: SourceEditDrawerProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
   const selected = useSelectedSourceEdit(edits);
   // The region keeps the last edit's name while it slides out.
@@ -86,13 +87,6 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
   const [askedId, setAskedId] = useState<string | null>(null);
   const asking = edits.find((edit) => edit.id === askedId) ?? null;
   const popup = useRef<HTMLDivElement | null>(null);
-  const holdPopup = useCallback(
-    (element: HTMLDivElement | null) => {
-      popup.current = element;
-      onPopup?.(element);
-    },
-    [onPopup],
-  );
   const tabList = useRef<HTMLDivElement>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
@@ -139,7 +133,8 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
         container={container}
         inset={inset}
         label={region}
-        popupRef={holdPopup}
+        popupRef={popup}
+        onFrame={onFrame}
         className="z-18"
         heading={
           <TabsList

@@ -816,6 +816,46 @@ test(
 );
 
 test(
+  'the camera reveals the edited Resource and toolbar inside an Open Space Resource',
+  { tag: '@parity:embedded-source-edit-camera-reveal' },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('infinity-cube.editor-drawer.width', String(window.innerWidth - 420));
+    });
+    const parent = await openSpaceResourceOnItsMap(page);
+    await beginPortalEdit(page, parent);
+    const child = embeddedNodes(page);
+    const edit = (await resourceControls(page, child)).getByRole('button', {
+      name: 'Edit Resource Resource 1',
+    });
+    const toolbar = await resourceToolbar(page, child);
+    const rightEdge = async () => {
+      const boxes = await Promise.all([
+        boxOf(child, 'embedded Resource'),
+        boxOf(toolbar, 'toolbar'),
+      ]);
+      return Math.max(...boxes.map(({ x, width }) => x + width));
+    };
+    const before = await rightEdge();
+    const childBefore = await boxOf(child, 'embedded Resource');
+    const parentBefore = await boxOf(parent, 'Space Resource');
+    await edit.click();
+    const region = editorDrawer(page, 'Resource 1');
+    await expect(region.getByRole('textbox')).toBeFocused();
+    await expect
+      .poll(async () => (await boxOf(region, 'Editor Drawer')).x)
+      .toBeLessThan(before - 1);
+    await expect
+      .poll(async () => (await rightEdge()) - (await boxOf(region, 'Editor Drawer')).x)
+      .toBeLessThanOrEqual(1);
+    const childAfter = await boxOf(child, 'embedded Resource');
+    const parentAfter = await boxOf(parent, 'Space Resource');
+    expect(childAfter.x - parentAfter.x).toBeCloseTo(childBefore.x - parentBefore.x, 0);
+    expect(childAfter.width).toBeCloseTo(childBefore.width, 0);
+  },
+);
+
+test(
   'editing inside an Open Space Resource saves the target and refuses cross-Space connections',
   { tag: '@parity:embedded-map-resources-author-target' },
   async ({ page }) => {

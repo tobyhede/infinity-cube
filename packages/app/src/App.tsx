@@ -18,6 +18,7 @@ import {
   AppShell,
   createSourceEditorDrawerStore,
   SourceEditorDrawerProvider,
+  type EditorDrawerFrame,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
 import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
@@ -284,14 +285,14 @@ export const createApp = (
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
     const [sourceEdits] = useState(createSourceEditorDrawerStore);
-    const [editorDrawerPopup, setEditorDrawerPopup] = useState<HTMLDivElement | null>(null);
+    const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const sourceEditOpen = openEdits.length > 0;
     const editId = useSelectedSourceEdit(openEdits)?.id;
-    // The popup stays mounted while it slides out, so it counts only while an edit is open.
+    // The Editor Drawer stays mounted while it slides out, so it counts only while an edit is open.
     const editorDrawer = useMemo(
-      () => openEditorDrawer(editorDrawerPopup, editId),
-      [editorDrawerPopup, editId],
+      () => openEditorDrawer(editorDrawerFrame, editId),
+      [editorDrawerFrame, editId],
     );
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application
@@ -499,7 +500,7 @@ export const createApp = (
             <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
           </div>
           <SourceEditDrawer
-            onPopup={setEditorDrawerPopup}
+            onFrame={setEditorDrawerFrame}
             store={sourceEdits}
             container={graphAreaElement}
             inset={dockInset}

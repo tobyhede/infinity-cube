@@ -1,69 +1,137 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewport } from '@xyflow/react';
+import type { EditorDrawerSide } from '@project/ui';
 import type { ClaimChain, Embedding } from '../src/plugin-host/claim-chain';
 import { NO_CLAIMS } from '../src/plugin-host/claim-chain';
-import { panClearOfEditorDrawer } from '../src/reveal-clear-of-editor-drawer';
+import {
+  panClearOfEditorDrawer,
+  revealClearOfEditorDrawer,
+} from '../src/reveal-clear-of-editor-drawer';
 import { useRevealClearOfEditorDrawer } from '../src/use-reveal-clear-of-editor-drawer';
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
 const canvasBox = { left: 0, top: 0, right: 1000, bottom: 600 };
 
-describe('panClearOfEditorDrawer', () => {
-  const rightDrawer = { ...canvasBox, left: 600 };
-  const leftDrawer = { ...canvasBox, right: 400 };
-  const toolbarOf = (resource: Box) => ({
-    ...resource,
-    top: resource.top - 30,
-    bottom: resource.top - 4,
-  });
+const rightEditorDrawer = { ...canvasBox, left: 600 };
+const leftEditorDrawer = { ...canvasBox, right: 400 };
+const toolbarOf = (resource: Box) => ({
+  ...resource,
+  top: resource.top - 30,
+  bottom: resource.top - 4,
+});
 
+describe('panClearOfEditorDrawer', () => {
   it.each([
     {
-      name: 'moves a Resource under a right Editor Drawer flush with its edge',
-      drawer: rightDrawer,
+      name: 'leaves 24px beside an Editor Drawer docked on the right',
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 500, right: 700, top: 10, bottom: 200 },
-      x: -100,
+      x: -124,
     },
     {
-      name: 'moves a Resource under a left Editor Drawer flush with its edge',
-      drawer: leftDrawer,
+      name: 'leaves 24px beside an Editor Drawer docked on the left',
+      editorDrawer: leftEditorDrawer,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 10, bottom: 200 },
-      x: 100,
+      x: 124,
     },
     {
       name: 'leaves a Resource already clear of the Editor Drawer where it is',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: 10, bottom: 200 },
       x: 0,
     },
     {
       name: 'leaves a Resource whose toolbar is above the canvas where it is',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: -100, bottom: 200 },
       x: 0,
     },
     {
+      name: 'keeps the full Resource visible with only 8px available beside the Editor Drawer',
+      editorDrawer: rightEditorDrawer,
+      side: 'right' as const,
+      resource: { left: 20, right: 612, top: 10, bottom: 200 },
+      x: -20,
+    },
+    {
       name: 'shows the start of a Resource wider than the canvas beside the Editor Drawer',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 200, right: 1200, top: 10, bottom: 200 },
       x: -200,
     },
     {
       name: 'leaves the camera alone when the Editor Drawer fills the canvas',
-      drawer: canvasBox,
+      editorDrawer: canvasBox,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 10, bottom: 200 },
       x: 0,
     },
-  ])('$name', ({ drawer, side, resource, x }) => {
-    expect(panClearOfEditorDrawer(canvasBox, drawer, side, resource, toolbarOf(resource))).toBe(x);
+  ])('$name', ({ editorDrawer, side, resource, x }) => {
+    expect(
+      panClearOfEditorDrawer(canvasBox, editorDrawer, side, resource, toolbarOf(resource)),
+    ).toBe(x);
+  });
+  it('measures available clearance from the toolbar when it extends past the Resource', () => {
+    const resource = { left: 300, right: 500, top: 10, bottom: 200 };
+    const toolbar = { ...toolbarOf(resource), left: 285 };
+    expect(panClearOfEditorDrawer(canvasBox, leftEditorDrawer, 'left', resource, toolbar)).toBe(
+      139,
+    );
+  });
+});
+
+describe('revealClearOfEditorDrawer', () => {
+  const under = { left: 500, right: 700, top: 10, bottom: 200 };
+  const clear = { left: 100, right: 300, top: 10, bottom: 200 };
+  const measured = (resource: Box) => ({
+    canvas: canvasBox,
+    editorDrawer: rightEditorDrawer,
+    resource,
+    toolbar: toolbarOf(resource),
+  });
+  const request = { editId: 'edit-1', resource: 'A', side: 'right' as const };
+
+  it('pans a Resource under the Editor Drawer clear of it, and remembers the reveal', () => {
+    expect(revealClearOfEditorDrawer(undefined, request, measured(under))).toEqual({
+      revealed: { editId: 'edit-1', resource: 'A' },
+      pan: -124,
+    });
+  });
+
+  it('remembers the reveal without a pan for a Resource already clear', () => {
+    expect(revealClearOfEditorDrawer(undefined, request, measured(clear))).toEqual({
+      revealed: { editId: 'edit-1', resource: 'A' },
+    });
+  });
+
+  it('pans no more for an edit and Resource already revealed', () => {
+    const revealed = { editId: 'edit-1', resource: 'A' };
+    expect(revealClearOfEditorDrawer(revealed, request, measured(under))).toEqual({ revealed });
+  });
+
+  it('reveals again for a new edit, or a new Resource in the same edit', () => {
+    const revealed = { editId: 'edit-1', resource: 'A' };
+    expect(
+      revealClearOfEditorDrawer(revealed, { ...request, editId: 'edit-2' }, measured(under)),
+    ).toEqual({ revealed: { editId: 'edit-2', resource: 'A' }, pan: -124 });
+    expect(
+      revealClearOfEditorDrawer(revealed, { ...request, resource: 'B' }, measured(under)),
+    ).toEqual({ revealed: { editId: 'edit-1', resource: 'B' }, pan: -124 });
+  });
+
+  it('waits, revealing nothing, while the Resource is not yet drawn', () => {
+    const revealed = { editId: 'edit-0', resource: 'A' };
+    expect(revealClearOfEditorDrawer(revealed, request, undefined)).toEqual({ revealed });
+    expect(revealClearOfEditorDrawer(undefined, request, undefined)).toEqual({
+      revealed: undefined,
+    });
   });
 });
 
@@ -107,7 +175,7 @@ function fakeGate(holders: readonly Embedding[] = []) {
 describe('useRevealClearOfEditorDrawer', () => {
   let view: Viewport;
   let canvas: HTMLDivElement;
-  let popup: HTMLDivElement;
+  let docked: HTMLDivElement;
   const setViewport = vi.fn((next: Viewport) => {
     view = next;
     return Promise.resolve(true);
@@ -120,11 +188,8 @@ describe('useRevealClearOfEditorDrawer', () => {
     setViewport.mockClear();
     canvas = boxed(document.createElement('div'), canvasBox);
     canvas.className = 'react-flow';
-    const panel = boxed(document.createElement('div'), { ...canvasBox, left: 600 });
-    popup = document.createElement('div');
-    popup.dataset['side'] = 'right';
-    panel.append(popup);
-    document.body.append(canvas, panel);
+    docked = boxed(document.createElement('div'), { ...canvasBox, left: 600 });
+    document.body.append(canvas, docked);
   });
 
   afterEach(() => {
@@ -139,13 +204,14 @@ describe('useRevealClearOfEditorDrawer', () => {
   const reveal = (initial: {
     editId?: string;
     moving?: boolean;
+    side?: EditorDrawerSide;
     gate: ReturnType<typeof fakeGate>;
   }) =>
     renderHook(
       (props: { editId: string | undefined; moving: boolean | undefined }) =>
         useRevealClearOfEditorDrawer({
           canvas: { current: canvas },
-          popup,
+          editorDrawer: { element: docked, side: initial.side ?? 'right' },
           editId: props.editId,
           gate: initial.gate,
           moving: props.moving ?? false,
@@ -159,7 +225,15 @@ describe('useRevealClearOfEditorDrawer', () => {
     draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -124, y: 0, zoom: 2 }]]);
+  });
+
+  it('pans clear of the Editor Drawer on the side it reports', () => {
+    docked = boxed(docked, { ...canvasBox, right: 400 });
+    draw('A', { left: 300, right: 500, top: 10, bottom: 200 });
+    reveal({ editId: 'edit-1', side: 'left', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: 124, y: 0, zoom: 2 }]]);
   });
 
   it('pans for a second edit begun while the Editor Drawer is already open', () => {
@@ -172,7 +246,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     act(() => gate.hold([[drawing('B')]]));
     rerender({ editId: 'edit-2', moving: false });
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -250, y: 0, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -274, y: 0, zoom: 2 }]]);
   });
 
   it('waits for a moving camera to come to rest, then pans once from where it rests', () => {
@@ -187,18 +261,69 @@ describe('useRevealClearOfEditorDrawer', () => {
     view = { x: 40, y: 7, zoom: 2 };
     rerender({ editId: 'edit-1', moving: false });
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -60, y: 7, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -84, y: 7, zoom: 2 }]]);
     rerender({ editId: 'edit-1', moving: true });
     rerender({ editId: 'edit-1', moving: false });
     vi.advanceTimersToNextFrame();
     expect(setViewport).toHaveBeenCalledTimes(1);
   });
 
-  it('pans the drawing on this canvas that embeds the edit', () => {
-    draw('S', { left: 500, right: 800, top: 10, bottom: 300 });
+  it('pans the edited placement inside its Open Space Resource', () => {
+    draw('S', canvasBox);
+    draw('embedded:S:A', { left: 700, right: 900, top: 10, bottom: 200 });
+    draw('embedded:T:A', { left: 100, right: 300, top: 10, bottom: 200 });
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('S'), drawing('A')]]) });
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -200, y: 0, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -324, y: 0, zoom: 2 }]]);
+  });
+
+  it('reveals once when a missing toolbar returns after the edit begins', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
+    canvas.append(rail('A', box));
+    await Promise.resolve();
+    vi.advanceTimersToNextFrame();
+    canvas.append(document.createElement('div'));
+    await Promise.resolve();
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual([[{ x: -224, y: 0, zoom: 2 }]]);
+  });
+
+  it('waits for the edited placement or its toolbar without scheduling frames for other drawings', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    try {
+      draw('B', box);
+      await Promise.resolve();
+      expect(frames).not.toHaveBeenCalled();
+
+      const portal = document.createElement('div');
+      portal.append(rail('A', box));
+      canvas.append(portal);
+      await Promise.resolve();
+      vi.advanceTimersToNextFrame();
+      expect(setViewport.mock.calls).toEqual([[{ x: -224, y: 0, zoom: 2 }]]);
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
+  it('cancels a pending reveal when the edit ends before its toolbar returns', async () => {
+    const box = { left: 500, right: 800, top: 10, bottom: 200 };
+    canvas.append(node('A', box));
+    const { rerender } = reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    canvas.append(rail('A', box));
+    await Promise.resolve();
+    rerender({ editId: undefined, moving: false });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport).not.toHaveBeenCalled();
   });
 
   it('pans once the Claim is held, when it lands after the Editor Drawer opens', () => {
@@ -209,7 +334,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport).not.toHaveBeenCalled();
     act(() => gate.hold([[drawing('A')]]));
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -124, y: 0, zoom: 2 }]]);
   });
 
   it('measures this canvas’s own drawing, not a copy in a drawn Map', () => {
@@ -220,6 +345,6 @@ describe('useRevealClearOfEditorDrawer', () => {
     draw('A', { left: 500, right: 700, top: 10, bottom: 200 });
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
     vi.advanceTimersToNextFrame();
-    expect(setViewport.mock.calls).toEqual([[{ x: -100, y: 0, zoom: 2 }]]);
+    expect(setViewport.mock.calls).toEqual([[{ x: -124, y: 0, zoom: 2 }]]);
   });
 });

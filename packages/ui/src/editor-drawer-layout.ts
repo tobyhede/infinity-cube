@@ -8,6 +8,27 @@
 /** The edge of its container the Editor Drawer is docked to. */
 export type EditorDrawerSide = 'left' | 'right';
 
+/** The Editor Drawer's resizable panel element and the edge it is docked to. */
+export interface EditorDrawerFrame {
+  readonly element: HTMLElement;
+  readonly side: EditorDrawerSide;
+}
+
+/** Report the mounted editor panel and its docked side. */
+export const reportDrawerFrame = (
+  element: HTMLElement | null,
+  side: EditorDrawerSide,
+  report?: (frame: EditorDrawerFrame | null) => void,
+): void => {
+  if (element !== null) report?.({ element, side });
+};
+
+/** A mounted panel clears its last report when it leaves or its owner stops listening. */
+export const clearDrawerFrameOnUnmount = (
+  element: HTMLElement | null,
+  clear: () => void,
+): (() => void) | undefined => (element === null ? undefined : clear);
+
 /**
  * Where the Editor Drawer remembers its side and width: the browser's storage,
  * never the Space, because looking is not authoring (ADR 0028, ADR 0192).

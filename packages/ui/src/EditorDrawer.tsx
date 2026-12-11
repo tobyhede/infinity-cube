@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button } from './Button';
 import {
   Drawer,
@@ -15,6 +15,7 @@ import {
 } from './components/resizable';
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
+  clearDrawerFrameOnUnmount,
   inOrder,
   insetBorders,
   movedFrom,
@@ -23,14 +24,17 @@ import {
   rememberedSide,
   rememberedWidth,
   rememberWidth,
+  reportDrawerFrame,
   storeFor,
   watchNarrow,
+  type EditorDrawerFrame,
   type EditorDrawerInset,
   type EditorDrawerStorage,
 } from './editor-drawer-layout';
 import { cn } from './lib/utils';
 
 export type {
+  EditorDrawerFrame,
   EditorDrawerInset,
   EditorDrawerSide,
   EditorDrawerStorage,
@@ -63,6 +67,11 @@ export interface EditorDrawerProps {
    * drawer mounts: a different store given later is not used.
    */
   readonly storage?: EditorDrawerStorage | null;
+  /**
+   * Told where the drawer is docked as it mounts and moves sides, and `null`
+   * once it unmounts, after it has slid out.
+   */
+  readonly onFrame?: ((frame: EditorDrawerFrame | null) => void) | undefined;
   readonly popupRef?: Ref<HTMLDivElement>;
   readonly className?: string;
 }
@@ -101,6 +110,7 @@ export function EditorDrawer({
   inset,
   storage,
   className,
+  onFrame,
   popupRef,
 }: EditorDrawerProps) {
   const { top = 0, right = 0, bottom = 0, left = 0 } = inset ?? {};
@@ -111,6 +121,19 @@ export function EditorDrawer({
   /** Whether the container is too narrow to share: the drawer then takes all of it. */
   const [narrow, setNarrow] = useState(false);
   const panel = useRef<PanelImperativeHandle | null>(null);
+  const [panelElement, setPanelElement] = useState<HTMLDivElement | null>(null);
+  const listener = useRef(onFrame);
+  const reportsFrame = onFrame !== undefined;
+  useLayoutEffect(() => {
+    listener.current = onFrame;
+  }, [onFrame]);
+  useLayoutEffect(() => {
+    reportDrawerFrame(panelElement, side, listener.current);
+  }, [panelElement, side, reportsFrame]);
+  useLayoutEffect(
+    () => clearDrawerFrameOnUnmount(panelElement, () => listener.current?.(null)),
+    [panelElement, reportsFrame],
+  );
 
   useEffect(
     () => watchNarrow(open, container, { left, right }, setNarrow),
@@ -141,6 +164,7 @@ export function EditorDrawer({
       key="editor"
       id="editor"
       panelRef={panel}
+      elementRef={setPanelElement}
       defaultSize={width}
       minSize={sizes.editorMin}
       groupResizeBehavior="preserve-pixel-size"
