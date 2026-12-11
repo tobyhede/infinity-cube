@@ -36,15 +36,20 @@ import {
   discardAsked,
   discardQuestion,
   endDrawerEdit,
+  focusLost,
   focusReturns,
+  focusSelectedEditor,
+  selectedEditorIn,
   keepDrawerFocus,
   paintedIn,
   askedWhile,
   drawerNames,
   namedWithin,
   saveCommand,
-  selectedEdit,
+  selectTab,
+  tabValue,
 } from '../source-edit-drawer';
+import { useSelectedSourceEdit } from '../use-selected-source-edit';
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
@@ -73,7 +78,7 @@ export interface SourceEditDrawerProps {
  */
 export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEditDrawerProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
-  const selected = selectedEdit(edits);
+  const selected = useSelectedSourceEdit(edits);
   // The region keeps the last edit's name while it slides out.
   const [lastName, setLastName] = useState('');
   const { name, region } = drawerNames(selected, lastName);
@@ -103,9 +108,11 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
       focused,
       popup.current,
     );
+    const lost = focusLost(drawerEdits.current, edits, focused);
     drawerEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
+    focusSelectedEditor(lost, popup.current);
   }, [edits, container]);
 
   // Ends the edit as it is drawn now, not as it was when a question about it
@@ -125,6 +132,7 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
       // canvas's tab order.
       render={({ children }) => <>{children}</>}
       value={selected?.id ?? null}
+      onValueChange={(id) => selectTab(store.edits(), tabValue.parse(id))}
     >
       <EditorDrawer
         open={selected !== undefined}
@@ -222,6 +230,9 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
           <TabsContent
             key={edit.id}
             value={edit.id}
+            // A parked edit's editor stays mounted, hidden, so it keeps its
+            // caret for when its tab is selected again (ADR 0193).
+            keepMounted
             className="flex min-h-0 flex-1 flex-col"
             style={paintedIn(edit.graphColor)}
           >
@@ -245,7 +256,7 @@ export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEdi
         open={asking !== null}
         onOpenChange={(open) => setAskedId((id) => askedWhile(id, open))}
       >
-        <AlertDialogContent>
+        <AlertDialogContent finalFocus={() => selectedEditorIn(popup.current)}>
           <AlertDialogHeader>
             <AlertDialogTitle>{discardQuestion(asking)}</AlertDialogTitle>
             <AlertDialogDescription>

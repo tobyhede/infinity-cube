@@ -1,15 +1,19 @@
 import {
   beginExclusive,
+  chainFor,
   claim as claimIn,
+  editOpenOn,
   endExclusive,
   holds,
   NO_CLAIMS,
   release as releaseIn,
+  replace,
   unmount as unmountIn,
   type ClaimChain,
   type DrawingKey,
   type Embedding,
 } from './claim-chain';
+import { keepsOuter, selectedIn, settleEdits } from './source-edits';
 
 /**
  * The application's one Claim chain and exclusive gate (ADR 0142, ADR 0126),
@@ -41,8 +45,10 @@ export interface PluginGate {
   readonly admit: <T>(edit: () => T) => T;
   /**
    * Claim for the drawing at the end of `embedding`, or `undefined` when the
-   * chain refuses. `own` builds the commits exclusive work may use, live while
-   * `live()` is.
+   * chain refuses. A Claim taken to edit while a source edit holds the deepest
+   * Claim parks that edit and takes the Claim in its place (ADR 0193), unless
+   * another drawing of the Resource has an edit open. `own` builds the
+   * commits exclusive work may use, live while `live()` is.
    */
   readonly claim: <Own>(
     embedding: Embedding,
@@ -50,15 +56,16 @@ export interface PluginGate {
     editor?: true,
   ) => HostClaim<Own> | undefined;
   /**
-   * The source edits running: each drawing whose Claim was taken to edit,
-   * until its Claim is released or unmounted, however long release waits.
-   * The same value while they are unchanged.
+   * The source edits open, selected or parked, in the order they began: each
+   * drawing whose Claim was taken to edit, until its Claim is released or
+   * unmounted, however long release waits. The same value while they are
+   * unchanged.
    */
   readonly sourceEdits: () => ReadonlyMap<DrawingKey, true>;
   /**
-   * Whether a source edit's Claim is held anywhere: some drawing took its
-   * Claim to edit (ADR 0192). The open set and the browser location hold
-   * leaving the Map on it (`packages/app/test/open-spaces.test.tsx`, `holds
+   * Whether a source edit is open anywhere, selected or parked: some drawing
+   * took its Claim to edit (ADR 0192, ADR 0193). The open set and the browser
+   * location hold leaving the Map on it (`packages/app/test/open-spaces.test.tsx`, `holds
    * Entering, switching and Exit during a source edit`;
    * `packages/app/test/browser-location.test.ts`, `holds leaving the Map
    * during a source edit and keeps Graphs live`), and Availability withdraws
@@ -66,6 +73,14 @@ export interface PluginGate {
    * what a source edit whose Claim is held takes away`).
    */
   readonly editingSource: () => boolean;
+  /**
+   * Select a parked source edit (ADR 0193): park the selected one and give
+   * the drawing's whole chain back its Claims, in one step. False where the
+   * drawing holds no parked edit, or exclusive work runs.
+   */
+  readonly select: (drawing: DrawingKey) => boolean;
+  /** The chains of the parked source edits, which hold no Claim until selected. */
+  readonly parked: () => readonly ClaimChain[];
   /** The drawing is gone: its Claim and every Claim inside it are released. */
   readonly unmount: (drawing: DrawingKey) => void;
   /**
@@ -125,6 +140,9 @@ export function embedsEditor(
 
 export function createPluginGate(): PluginGate {
   let chain: ClaimChain = NO_CLAIMS;
+  /** Each parked source edit's chain, by its drawing, which holds no Claim (ADR 0193). */
+  let parkedChains: ReadonlyMap<DrawingKey, ClaimChain> = new Map();
+  let parkedList: readonly ClaimChain[] = [];
   /**
    * The one exclusive run whose commits are live. It ends whichever way the
    * chain's exclusive work ends — the work settling, or its surface unmounting
@@ -147,29 +165,71 @@ export function createPluginGate(): PluginGate {
     lentDrawings = next;
     for (const listener of [...listeners]) listener();
   };
-  const install = (next: ClaimChain): void => {
-    if (next === chain) return;
-    chain = next;
+  /**
+   * Install the next chain and parked chains, as `settleEdits` settles them
+   * (`source-edits.ts`), and tell every listener.
+   */
+  const install = (
+    next: ClaimChain,
+    nextParked: ReadonlyMap<DrawingKey, ClaimChain> = parkedChains,
+  ): void => {
+    if (next === chain && nextParked === parkedChains) return;
+    const settled = settleEdits({ chain, parked: parkedChains, edits: editing }, next, nextParked);
+    chain = settled.chain;
+    if (settled.parked !== parkedChains) {
+      parkedChains = settled.parked;
+      parkedList = [...settled.parked.values()];
+    }
+    editing = settled.edits;
     if (chain.exclusive === null) liveRun = null;
-    if ([...editing.keys()].some((drawing) => !holds(chain, drawing)))
-      editing = new Map([...editing].filter(([drawing]) => holds(chain, drawing)));
     for (const listener of [...listeners]) listener();
   };
+  /** Every parked chain changed by `change`: the same map where none changed. */
+  const everywhere = (
+    change: (held: ClaimChain) => ClaimChain,
+  ): ReadonlyMap<DrawingKey, ClaimChain> => {
+    const changed = [...parkedChains].map(([key, held]) => [key, change(held)] as const);
+    return changed.every(([key, held]) => parkedChains.get(key) === held)
+      ? parkedChains
+      : new Map(changed);
+  };
+  const releaseEverywhere = (drawing: DrawingKey): void =>
+    install(
+      releaseIn(chain, drawing),
+      everywhere((held) => releaseIn(held, drawing)),
+    );
 
   const claim = <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
     editor?: true,
   ): HostClaim<Own> | undefined => {
-    const drawing = embedding.at(-1)?.key;
-    const next = claimIn(chain, embedding);
-    if (drawing === undefined || next === undefined) return undefined;
-    // Asked again by the drawing that holds, the chain answers the Claim it
-    // holds: the opt-in it was taken with stands.
-    if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
-    install(next);
+    const drawn = embedding.at(-1);
+    const drawing = drawn?.key;
+    if (drawn === undefined || drawing === undefined) return undefined;
+    const granted = claimIn(chain, embedding);
+    const selected = selectedIn(chain, editing);
+    if (granted !== undefined) {
+      // Asked again by the drawing that holds, the chain answers the Claim it
+      // holds: the opt-in it was taken with stands.
+      if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
+      install(granted);
+    } else {
+      // Beside an open edit, only another edit is granted, which parks it.
+      const fresh = editor && selected !== undefined ? chainFor(chain, embedding) : undefined;
+      if (
+        fresh === undefined ||
+        selected === undefined ||
+        !keepsOuter(chain, fresh, editing) ||
+        parkedChains.has(drawing) ||
+        editOpenOn([chain, ...parkedChains.values()], editing, drawn)
+      )
+        return undefined;
+      editing = new Map([...editing, [drawing, true]]);
+      install(fresh, new Map([...parkedChains, [selected, chain]]));
+    }
     return {
-      release: () => install(releaseIn(chain, drawing)),
+      release: () => releaseEverywhere(drawing),
       exclusively: async <T>(work: (own: Own) => Promise<T>): Promise<T | 'busy'> => {
         const begun = beginExclusive(chain, drawing);
         if (begun === 'busy' || begun === 'not-held') return 'busy';
@@ -183,6 +243,19 @@ export function createPluginGate(): PluginGate {
         }
       },
     };
+  };
+
+  const select = (drawing: DrawingKey): boolean => {
+    const chosen = parkedChains.get(drawing);
+    if (chosen === undefined) return false;
+    const next = replace(chain, chosen);
+    if (next === undefined) return false;
+    const selected = selectedIn(chain, editing);
+    if (!keepsOuter(chain, chosen, editing)) return false;
+    const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
+    if (selected !== undefined) parked.set(selected, chain);
+    install(next, parked);
+    return true;
   };
 
   return {
@@ -204,9 +277,15 @@ export function createPluginGate(): PluginGate {
       }
     },
     claim,
+    select,
+    parked: () => parkedList,
     sourceEdits: () => editing,
     editingSource: () => editing.size > 0,
-    unmount: (drawing) => install(unmountIn(chain, drawing)),
+    unmount: (drawing) =>
+      install(
+        unmountIn(chain, drawing),
+        everywhere((held) => unmountIn(held, drawing)),
+      ),
     lent: () => lentDrawings,
     lend: (drawing) => {
       changeLent(drawing, 1);

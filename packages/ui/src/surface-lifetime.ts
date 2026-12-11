@@ -1,4 +1,6 @@
-import type { PluginHostClaim } from './plugin-catalog';
+import type { Claim } from '@project/resource-api/view';
+import type { ClaimHolder, PluginHostClaim } from './plugin-catalog';
+import type { DrawnClaim } from './source-editor-drawer';
 
 /**
  * One mounted surface's lifetime: the key its drawing is known by, whether it
@@ -36,3 +38,49 @@ export function createSurfaceLifetime(): SurfaceLifetime {
     },
   };
 }
+
+/**
+ * Select the parked source edit of the drawing keyed `drawing`, where the
+ * surface offers a way back to the Claim (ADR 0193).
+ */
+export const selectingIn =
+  (selectEdit: ((drawing: symbol) => boolean) | undefined, drawing: symbol) => (): void => {
+    selectEdit?.(drawing);
+  };
+
+/**
+ * The Claim to edit source a surface hands its plugin, from the host's: each
+ * one granted is told to `onClaim`, so unmounting releases it (ADR 0193).
+ */
+export const editClaimOf = (
+  hostEditClaim: ((drawing: symbol) => PluginHostClaim | undefined) | undefined,
+  drawing: symbol,
+  onClaim: (claim: PluginHostClaim) => void,
+): (() => Claim | undefined) | undefined =>
+  hostEditClaim === undefined
+    ? undefined
+    : () => {
+        const held = hostEditClaim(drawing);
+        if (held === undefined) return undefined;
+        onClaim(held);
+        return { release: () => held.release() };
+      };
+
+/** Whether a surface's drawing holds the Claim, as the drawer reads it (ADR 0193). */
+export const drawnClaim = (
+  claimHolder: ((drawing: symbol) => ClaimHolder) | undefined,
+  holder: ClaimHolder,
+): DrawnClaim => {
+  if (claimHolder === undefined) return 'unsaid';
+  return holder === 'this-drawing' ? 'selected' : 'parked';
+};
+
+/**
+ * The host's way back to a parked source edit, granted only while the
+ * surface is drawn: a tab kept past its surface selects nothing (ADR 0193).
+ */
+export const selectWhileDrawn = (
+  lifetime: SurfaceLifetime,
+  selectEdit: ((drawing: symbol) => boolean) | undefined,
+): ((drawing: symbol) => boolean) | undefined =>
+  selectEdit === undefined ? undefined : (drawing) => lifetime.drawn() && selectEdit(drawing);

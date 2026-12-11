@@ -179,3 +179,46 @@ export function beginExclusive(
 export function endExclusive(chain: ClaimChain, key: DrawingKey): ClaimChain {
   return chain.exclusive === key ? settle({ ...chain, exclusive: null }) : chain;
 }
+
+/**
+ * The chain with every held Claim replaced by `next`, as selecting a parked
+ * source edit takes back its whole chain in one step (ADR 0193), or
+ * `undefined` while exclusive work runs (ADR 0126).
+ */
+export function replace(chain: ClaimChain, next: ClaimChain): ClaimChain | undefined {
+  if (chain.exclusive !== null) return undefined;
+  return { holders: next.holders, exclusive: null, releasing: next.releasing };
+}
+
+/**
+ * The chain a drawing's Claim would head if it took the Claim from the
+ * deepest holder: the holders its embedding is drawn inside, which it nests
+ * under, then its own (ADR 0193). Exclusive work refuses it.
+ */
+export function chainFor(chain: ClaimChain, embedding: Embedding): ClaimChain | undefined {
+  if (chain.exclusive !== null || drawingOf(embedding) === undefined) return undefined;
+  const holders = [...chain.holders.filter((held) => isStrictPrefix(held, embedding)), embedding];
+  const left = new Set(holders.map((held) => drawingOf(held)?.key));
+  return {
+    holders,
+    exclusive: null,
+    releasing: chain.releasing.filter((key) => left.has(key)),
+  };
+}
+
+/**
+ * Whether a drawing of `drawing`'s Resource, other than `drawing`, holds a
+ * Claim in any of `chains` that it took to edit (`edits`): two drawings of
+ * one Resource never both have a source edit open (ADR 0193).
+ */
+export const editOpenOn = (
+  chains: readonly ClaimChain[],
+  edits: ReadonlyMap<DrawingKey, true>,
+  drawing: Drawing,
+): boolean =>
+  chains.some((chain) =>
+    chain.holders.some((embedding) => {
+      const held = drawingOf(embedding);
+      return held?.resource === drawing.resource && held.key !== drawing.key && edits.has(held.key);
+    }),
+  );

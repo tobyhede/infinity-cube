@@ -159,6 +159,9 @@ export function useCanvasResourceAuthoring({
   // Read so every plugin surface is decorated again when a Claim is taken or
   // exclusive work begins or ends, and offers only what is not withdrawn.
   const claimChain = useSyncExternalStore(pluginGate.subscribe, pluginGate.getState);
+  // And again when a parked source edit ends, which may give an Open Space
+  // Resource back its Close while the selected edit stays (ADR 0193).
+  const parkedEdits = useSyncExternalStore(pluginGate.subscribe, pluginGate.parked);
   // The application's asset store, which a surface stores and picks through
   // only where it offers commits, and only while they are not withdrawn.
   const pluginAssets = usePluginAssets();
@@ -222,6 +225,7 @@ export function useCanvasResourceAuthoring({
     (): PluginHost => ({
       gate: pluginGate,
       claims: claimChain,
+      parked: parkedEdits,
       replacementEpoch: () => authoring.getState().replacementEpoch,
       complete: (completion, settle) => authoring.complete(completion, settle),
       report: reportPluginFailure,
@@ -235,6 +239,7 @@ export function useCanvasResourceAuthoring({
       pluginGate,
       reportPluginFailure,
       claimChain,
+      parkedEdits,
       spaceSession,
       pluginAssets,
       plugins?.embeddedIn,

@@ -425,6 +425,7 @@ function sourceEditedView<
       commitMap: mapCommit,
       store,
       claim: takeClaim,
+      claimSourceEdit: surface.claimSourceEdit,
     };
     const [edit] = useState(() =>
       createSourceEdit<C, M>(

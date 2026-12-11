@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { z } from 'zod';
 import { shortTitle, titleName } from '@project/core';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
@@ -16,13 +17,64 @@ export const CLOSE_EDIT = bindingOf('editorDrawer.closeEdit');
 /** The key that Saves the selected edit, answered in its source editor (UI-7). */
 export const SAVE_EDIT = EDITOR_DRAWER_KEYS.save;
 
+/** The edits the drawer drew last, and the id of the one it drew selected. */
+export interface DrawnSelection {
+  readonly edits: readonly DrawerSourceEdit[];
+  readonly id: string | null;
+}
+
 /**
- * The edit the drawer shows: the one that holds the Claim. One edit runs at a
- * time until ADR 0193's parked edits are built (#723), so it is the last one
- * published.
+ * The edit the drawer shows: the one that holds the Claim (ADR 0193). Each
+ * surface says whether its edit holds it in its own layout effect, so for a
+ * render the edits can disagree. An edit newly saying it is selected, which
+ * did not say so when last drawn, wins over the one drawn selected before,
+ * which has not yet said it parked; with none
+ * saying so, the one drawn selected stays, and where it ended, the edit
+ * beside it as the gate chooses it (ED-84): the next one, or else the one
+ * before. The cases are held by `packages/app/test/source-edit-drawer.test.tsx`,
+ * "is the edit the gate chose where %s".
  */
-export const selectedEdit = (edits: readonly DrawerSourceEdit[]): DrawerSourceEdit | undefined =>
-  edits.at(-1);
+export const selectedEdit = (
+  edits: readonly DrawerSourceEdit[],
+  was: DrawnSelection,
+): DrawerSourceEdit | undefined => {
+  const saidBefore = (edit: DrawerSourceEdit): boolean =>
+    was.edits.some(({ id, selected }) => id === edit.id && selected);
+  const newly = edits.find((edit) => edit.selected && edit.id !== was.id && !saidBefore(edit));
+  if (newly !== undefined) return newly;
+  const still = edits.find(({ id }) => id === was.id);
+  if (still !== undefined) return still;
+  const at = was.edits.findIndex(({ id }) => id === was.id);
+  const open = (edit: DrawerSourceEdit): DrawerSourceEdit | undefined =>
+    edits.find(({ id }) => id === edit.id);
+  const beside =
+    at < 0
+      ? undefined
+      : (was.edits.slice(at + 1).find(open) ?? was.edits.slice(0, at).reverse().find(open));
+  return (beside === undefined ? undefined : open(beside)) ?? edits.at(-1);
+};
+
+/** What the drawer drew this render: `was` itself where nothing it holds changed. */
+export const drawnSelection = (
+  was: DrawnSelection,
+  edits: readonly DrawerSourceEdit[],
+  selected: DrawerSourceEdit | undefined,
+): DrawnSelection => {
+  const id = selected?.id ?? null;
+  return was.edits === edits && was.id === id ? was : { edits, id };
+};
+
+/**
+ * The value Base UI hands back for the tab chosen, parsed at the boundary:
+ * the edit's id, or `null` where it is not one, which names no edit.
+ */
+export const tabValue = z.string().nullable().catch(null);
+
+/** Select the edit a tab names, where it is not already selected. */
+export const selectTab = (edits: readonly DrawerSourceEdit[], id: string | null): void => {
+  const chosen = edits.find((edit) => edit.id === id);
+  if (chosen !== undefined && !chosen.selected) chosen.select();
+};
 
 /** The region and Save retain the selected Resource's name through the closing transition. */
 export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: string) => {
@@ -119,9 +171,11 @@ export const discardAsked = (
 
 /**
  * The edits drawn before and no longer drawn whose Resource takes the focus
- * back: every one where the drawer ended it from a tab, or the focus was in
- * the drawer or nowhere when it ended, as after Save or `Mod-Enter` (ADR
- * 0192); none where the author has put the focus somewhere else.
+ * back: once the last edit ends, every one where the drawer ended it from a
+ * tab, or the focus was in the drawer or nowhere when it ended, as after Save
+ * or `Mod-Enter` (ADR 0192); none where the author has put the focus somewhere
+ * else, and none while an edit stays open, which keeps the focus in the
+ * drawer (ADR 0193).
  */
 export const focusReturns = (
   before: readonly DrawerSourceEdit[],
@@ -130,14 +184,13 @@ export const focusReturns = (
   focused: Element | null,
   popup: HTMLElement | null,
 ): readonly DrawerSourceEdit[] => {
-  const remaining = new Set(now.map(({ id }) => id));
-  const ended = before.filter(({ id }) => !remaining.has(id));
+  if (now.length > 0) return [];
   const back =
     endedFromTab ||
     focused === null ||
     focused === focused.ownerDocument.body ||
     popup?.contains(focused) === true;
-  return back ? ended : [];
+  return back ? before : [];
 };
 
 /** Keep the caret when Save is pressed from inside the drawer. From elsewhere the button takes focus. */
@@ -175,4 +228,37 @@ export function closeFocusedTab(
   if (!endsOnClose(edit)) return false;
   close(edit);
   return true;
+}
+
+/**
+ * Whether the focus is lost to the drawer when an edit ends and others stay
+ * open: the focus is nowhere, as when the focused tab or editor went, so the
+ * selected edit's editor takes it (ADR 0193).
+ */
+export const focusLost = (
+  before: readonly DrawerSourceEdit[],
+  now: readonly DrawerSourceEdit[],
+  focused: Element | null,
+): boolean =>
+  now.length > 0 &&
+  before.some(({ id }) => !now.some((edit) => edit.id === id)) &&
+  (focused === null || focused === focused.ownerDocument.body);
+
+/**
+ * Put the caret back in the selected edit's editor in `popup`, where the
+ * focus was lost: it keeps the caret it had (ADR 0193).
+ */
+export function focusSelectedEditor(lost: boolean, popup: HTMLElement | null): void {
+  if (lost)
+    popup?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="textbox"]')?.focus();
+}
+
+/**
+ * Where the focus goes as the discard question closes: the selected edit's
+ * editor, since the control that asked may have gone with its edit.
+ */
+export function selectedEditorIn(popup: HTMLElement | null): HTMLElement | null {
+  return (
+    popup?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="textbox"]') ?? null
+  );
 }

@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import type { Story } from '@ladle/react';
-import { titleName, type JsonValue } from '@project/core';
+import { titleName, uuidSchema, type JsonValue } from '@project/core';
 import { PluginResource } from '@project/ui';
 import { resourceSizeVars } from '#src/resource';
+import { pluginSurfaceOperations, type PluginHost } from '#src/plugin-host/plugin-commits';
+import { createPluginGate } from '#src/plugin-host/plugin-gate';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
 import { EditorDrawerScene } from '../support/EditorDrawerScene';
 import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
-import { storyText } from '../support/story-assets';
+import { storeStoryText, storyText } from '../support/story-assets';
 
 export default { title: 'Components/Resource/Editing' };
 
@@ -184,3 +186,99 @@ export const Markdown: Story = () => (
     />
   </EditorDrawerScene>
 );
+
+const SEVERAL = [
+  {
+    id: uuidSchema.parse('00000000-0000-4000-8000-00000000e001'),
+    title: 'Field notes',
+    color: '#1f77b4',
+  },
+  {
+    id: uuidSchema.parse('00000000-0000-4000-8000-00000000e002'),
+    title: 'Reading list',
+    color: '#2ca02c',
+  },
+  {
+    id: uuidSchema.parse('00000000-0000-4000-8000-00000000e003'),
+    title: 'Request flow',
+    color: '#9467bd',
+  },
+] as const;
+
+const closedFrame: ResourceFrameStyle = {
+  '--resource-width': '240px',
+  '--resource-height': '120px',
+  width: '240px',
+  height: '120px',
+};
+
+/** Every surface on this story may author its Resource. */
+const AUTHORING = { authorOnCanvas: true, editable: true };
+
+/**
+ * Three Closed Markdown Resources over the application's one Claim chain
+ * (`plugin-gate.ts`), each offered what the canvas offers it, with the Editor
+ * Drawer after them: Edit on one while another's edit is open opens a second
+ * tab, and selecting a tab moves the Claim (ADR 0193). Each Save lands in the
+ * story's own state.
+ */
+export const SeveralEdits: Story = () => {
+  const [gate] = useState(createPluginGate);
+  const chain = useSyncExternalStore(gate.subscribe, gate.getState, gate.getState);
+  useSyncExternalStore(gate.subscribe, gate.parked, gate.parked);
+  const [texts, setTexts] = useState<Readonly<Record<string, JsonValue>>>(() =>
+    Object.fromEntries(
+      SEVERAL.map(({ id, title }) => [id, { url: storyText(`# ${title}\n\nNotes on ${title}.`) }]),
+    ),
+  );
+  const host: PluginHost = {
+    gate,
+    claims: chain,
+    replacementEpoch: () => 0,
+    complete: (completion) => {
+      if (completion.kind !== 'changed-content') return { kind: 'unchanged' };
+      setTexts((before) => ({ ...before, [completion.resourceId]: completion.content }));
+      return { kind: 'completed' };
+    },
+    report: (error) => {
+      console.error(error);
+    },
+    assets: { store: storeStoryText },
+    document: () => undefined,
+  };
+  const groups = useRef(new Map<string, HTMLDivElement>());
+  return (
+    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+      {SEVERAL.map(({ id, title, color }) => (
+        <div
+          key={id}
+          role="group"
+          aria-label={`${title} on the canvas`}
+          tabIndex={-1}
+          ref={(element) => {
+            if (element !== null) groups.current.set(id, element);
+          }}
+          style={closedFrame}
+        >
+          <PluginResource
+            resourceId={id}
+            kind="markdown"
+            title={{
+              title,
+              readOnly: true,
+              onReturnFocus: () => groups.current.get(id)?.focus(),
+            }}
+            content={texts[id]}
+            mapContent={{ open: false }}
+            outline="rectangle"
+            state="selected"
+            graphColor={color}
+            borderColor={color}
+            readOnly={false}
+            operations={pluginSurfaceOperations('markdown', id, AUTHORING, host)}
+          />
+        </div>
+      ))}
+    </EditorDrawerScene>
+  );
+};

@@ -54,7 +54,13 @@ import {
   type MapEmbedRequest,
   type MapEmbedSlot,
 } from './ResourceEmbedding';
-import { createSurfaceLifetime, type SurfaceLifetime } from './surface-lifetime';
+import {
+  createSurfaceLifetime,
+  drawnClaim,
+  selectingIn,
+  selectWhileDrawn,
+  type SurfaceLifetime,
+} from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
 import {
   DrawnResourceProvider,
@@ -242,9 +248,11 @@ function guarded(
       const refusal = withheld();
       return refusal === null ? commit(...args) : Promise.resolve(refusal);
     };
-  const { commitTitle, commitContent, commitMap, commitStore, pick, claim } = operations;
+  const { commitTitle, commitContent, commitMap, commitStore, pick, claim, claimSourceEdit } =
+    operations;
   return {
     kind: operations.kind,
+    selectEdit: selectWhileDrawn(lifetime, operations.selectEdit),
     commitTitle: commitTitle === undefined ? undefined : whileMounted(commitTitle),
     commitContent: commitContent === undefined ? undefined : whileMounted(commitContent),
     commitMap: commitMap === undefined ? undefined : whileMounted(commitMap),
@@ -259,11 +267,18 @@ function guarded(
       pick === undefined
         ? undefined
         : (accept) => (withheld() === null ? pick(accept) : Promise.resolve([])),
-    claim:
-      claim === undefined
-        ? undefined
-        : (drawing, options) => counted(lifetime.drawn() ? claim(drawing, options) : undefined),
+    claim: whileDrawn(claim),
+    claimSourceEdit: whileDrawn(claimSourceEdit),
   };
+
+  /** A way to take a Claim that grants one only while the surface is drawn, counted. */
+  function whileDrawn<A extends readonly unknown[]>(
+    take: ((...args: A) => PluginHostClaim | undefined) | undefined,
+  ): ((...args: A) => PluginHostClaim | undefined) | undefined {
+    return take === undefined
+      ? undefined
+      : (...args) => counted(lifetime.drawn() ? take(...args) : undefined);
+  }
 
   /** A Claim whose release, however it comes, is counted once. */
   function counted(taken: PluginHostClaim | undefined): PluginHostClaim | undefined {
@@ -347,6 +362,8 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const heldWas = useRef(false);
   const returnFocus = title.onReturnFocus;
   const graphColor = props.graphColor;
+  const holdsClaim = holder === 'this-drawing';
+  const selectEdit = props.operations.selectEdit;
   const within = props.within;
   const drawnResource = useMemo(
     (): DrawnResource => ({
@@ -356,8 +373,21 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       kind,
       within,
       returnFocus,
+      claim: drawnClaim(props.operations.claimHolder, holder),
+      select: selectingIn(selectWhileDrawn(lifetime, selectEdit), lifetime.drawing),
     }),
-    [name, title.title, graphColor, kind, within, returnFocus],
+    [
+      name,
+      title.title,
+      graphColor,
+      kind,
+      within,
+      returnFocus,
+      holder,
+      props.operations.claimHolder,
+      selectEdit,
+      lifetime,
+    ],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;
@@ -492,7 +522,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       data-state={state}
       // A surface holding a Claim is being worked in, which keeps its active
       // face as an edit does (`canvas-resource.css`).
-      data-content-editing={holder === 'this-drawing'}
+      data-content-editing={holdsClaim}
       // The outline the plugin declared, which `canvas-resource.css` strokes
       // the border and ring on (ADR 0142).
       data-resource-shape={outline}
@@ -508,9 +538,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           // A Claim gives the plugin the whole rect to point in: the canvas
           // neither drags nor pans from inside it while one is held. The wheel
           // stays the canvas's, so it still zooms over the Resource (ADR 0064).
-          holder === 'this-drawing'
-            ? 'canvas-resource__plugin nodrag nopan'
-            : 'canvas-resource__plugin'
+          holdsClaim ? 'canvas-resource__plugin nodrag nopan' : 'canvas-resource__plugin'
         }
       >
         <ResourceFailureBoundary

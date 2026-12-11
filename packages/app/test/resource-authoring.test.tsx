@@ -1029,6 +1029,139 @@ describe('editing source in the Editor Drawer', () => {
   });
 });
 
+/** The Editor Drawer, whichever edit is selected. */
+const editorDrawer = (): HTMLElement => screen.getByRole('region', { name: /^Editing / });
+
+/** An edit's tab in the drawer. */
+const tabOf = (name: string): HTMLElement =>
+  within(editorDrawer()).getByRole('tab', { name: new RegExp(`^${name}`, 'u') });
+
+/** Replace the text in `name`'s source editor with `value`, as a paste over a select-all does. */
+const replaceSourceOf = (name: string, value: string): HTMLElement => {
+  const source = screen.getByRole('textbox', { name: `Markdown source of ${name}`, hidden: true });
+  fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
+  fireEvent.paste(source, { clipboardData: { getData: () => value } });
+  return source;
+};
+
+/** Begin an edit of B while A's edit is open, with A's draft changed. */
+async function editAThenB(): Promise<HTMLElement> {
+  await editA();
+  replaceMarkdownSource('A draft');
+  await selectResource('B');
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource B' }));
+  return screen.findByRole('textbox', { name: 'Markdown source of B' });
+}
+
+describe('several source edits in the Editor Drawer (ADR 0193)', () => {
+  it('opens a second tab, selected, with the caret, on Edit of another Resource while an edit is open', async () => {
+    const session = mount();
+    const source = await editAThenB();
+
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
+    expect(tabOf('A')).toHaveAttribute('aria-selected', 'false');
+    // A is parked: its draft is kept, and its Resource drawn as the Map stores it.
+    expect(
+      screen.getByRole('textbox', { name: 'Markdown source of A', hidden: true }),
+    ).toHaveTextContent('A draft');
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('gives the Claim to the chosen tab, and Saves the selected edit alone', async () => {
+    const session = mount();
+    await editAThenB();
+    replaceSourceOf('B', 'B draft');
+
+    fireEvent.click(tabOf('A'));
+
+    const sourceA = screen.getByRole('textbox', { name: 'Markdown source of A' });
+    await waitFor(() => expect(sourceA).toHaveFocus());
+    expect(tabOf('A')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(sourceA, { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('A draft'));
+    expect(bodyOf(session, OTHER_RESOURCE_ID)).toBe('B source');
+    // Ending the selected edit selects the one beside it, keeping its draft.
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /^A/u })).toBeNull());
+    expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('textbox', { name: 'Markdown source of B' })).toHaveTextContent(
+      'B draft',
+    );
+    await settled(session);
+  });
+
+  it('asks before closing a changed parked edit, and leaves the selection where it is', async () => {
+    const session = mount();
+    await editAThenB();
+
+    fireEvent.click(closeControl('A'));
+    const asking = await screen.findByRole('alertdialog', { name: 'Discard your changes to A?' });
+    fireEvent.click(within(asking).getByRole('button', { name: 'Discard' }));
+
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /^A/u })).toBeNull());
+    expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
+    expect(editorDrawerOf('B')).toBeInTheDocument();
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await settled(session);
+  });
+
+  it('closes the drawer once the last edit ends and returns focus to its Resource', async () => {
+    const session = mount();
+    await editAThenB();
+    fireEvent.click(closeControl('B'));
+    await waitFor(() => expect(tabOf('A')).toHaveAttribute('aria-selected', 'true'));
+
+    fireEvent.click(closeControl('A'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /^Editing / })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.getByTestId(`rf__node-${RESOURCE_ID}`)).toHaveFocus());
+    await settled(session);
+  });
+
+  it('ends every edit and discards every draft when the stored Space replaces it', async () => {
+    const backend = new MemorySpaceBackendTestControl();
+    const session = mount(snapshot, undefined, backend);
+    await editAThenB();
+    backend.queueResult({
+      kind: 'conflict',
+      conflicts: [
+        { spaceId: SPACE_ID, current: { snapshot, revision: 1n, exportedRevision: null } },
+      ],
+    });
+    await act(async () => {
+      session.submit({ ...snapshot, document: { ...snapshot.document, title: 'Local title' } });
+      await Promise.resolve();
+    });
+    const conflict = await screen.findByRole('alertdialog', { name: 'Changes conflict' });
+    fireEvent.click(within(conflict).getByRole('button', { name: 'Reload' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /^Editing / })).not.toBeInTheDocument(),
+    );
+    expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    await selectResource('A');
+    expect(await screen.findByRole('button', { name: 'Edit Resource A' })).toBeEnabled();
+    await settled(session);
+  });
+
+  it('offers no other command on the canvas while an edit is parked', async () => {
+    const session = mount();
+    await editAThenB();
+    await selectResource('A');
+    // A's parked edit keeps it from being edited again or Opened.
+    expect(screen.queryByRole('button', { name: 'Edit Resource A' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Resource A' })).toBeNull();
+    await settled(session);
+  });
+});
+
 /*
  * Opening a Space Resource is deliberately not covered here.
  *
