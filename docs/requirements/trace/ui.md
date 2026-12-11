@@ -356,6 +356,7 @@ Rules no source states, kept under drafting rule 5 (code plus a test, contradict
 - UI-4: the bar on Base UI, cmdk and Lucide outside `@project/ui` (only the editor half is 0067's).
 - UI-10's `C`, arrows, Shift+arrows, `P` and Escape bindings come from the binding table (G12 states the table, not each key).
 - UI-112: the Resource and Edge toolbars' tooltips, opened on hover and on keyboard focus and contained in each command's name, and the Edge Title toggle's icon drawing its action (issue 653; no ADR).
+- UI-55's name for the tab of a Resource drawn inside an Open Space Resource's Map: the Space glyph and the Space Resource's name, a slash and the Resource's kind glyph as marks, then the Resource's name; the close control and discard question carrying the slash; no prefix for an empty Space Resource name (the Editor Drawer design story › Nested, PR 722, and the maintainer's comment on issue 719, 11 December 2026; no ADR, as `docs/agents/workflow.md` keeps UI treatment out of ADRs).
 
 ## 6. Code notes (not requirements)
 
