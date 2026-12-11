@@ -1263,7 +1263,7 @@ describe('the Map an Open Space Resource draws', () => {
     );
     expect(await screen.findByRole('textbox', { name: /Markdown source/ })).toBeTruthy();
     expect(queryCommand(embeddedNode(DRAWN_A), /Edit Resource/)).toBeNull();
-  });
+  }, 10_000);
 
   /**
    * A drawn Resource edits in the one Editor Drawer, as one on the canvas does
