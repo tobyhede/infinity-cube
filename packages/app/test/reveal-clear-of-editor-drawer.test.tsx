@@ -11,8 +11,8 @@ type Box = { left: number; right: number; top: number; bottom: number };
 const canvasBox = { left: 0, top: 0, right: 1000, bottom: 600 };
 
 describe('panClearOfEditorDrawer', () => {
-  const rightDrawer = { ...canvasBox, left: 600 };
-  const leftDrawer = { ...canvasBox, right: 400 };
+  const rightEditorDrawer = { ...canvasBox, left: 600 };
+  const leftEditorDrawer = { ...canvasBox, right: 400 };
   const toolbarOf = (resource: Box) => ({
     ...resource,
     top: resource.top - 30,
@@ -22,48 +22,50 @@ describe('panClearOfEditorDrawer', () => {
   it.each([
     {
       name: 'moves a Resource under a right Editor Drawer flush with its edge',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 500, right: 700, top: 10, bottom: 200 },
       x: -100,
     },
     {
       name: 'moves a Resource under a left Editor Drawer flush with its edge',
-      drawer: leftDrawer,
+      editorDrawer: leftEditorDrawer,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 10, bottom: 200 },
       x: 100,
     },
     {
       name: 'leaves a Resource already clear of the Editor Drawer where it is',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: 10, bottom: 200 },
       x: 0,
     },
     {
       name: 'leaves a Resource whose toolbar is above the canvas where it is',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: -100, bottom: 200 },
       x: 0,
     },
     {
       name: 'shows the start of a Resource wider than the canvas beside the Editor Drawer',
-      drawer: rightDrawer,
+      editorDrawer: rightEditorDrawer,
       side: 'right' as const,
       resource: { left: 200, right: 1200, top: 10, bottom: 200 },
       x: -200,
     },
     {
       name: 'leaves the camera alone when the Editor Drawer fills the canvas',
-      drawer: canvasBox,
+      editorDrawer: canvasBox,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 10, bottom: 200 },
       x: 0,
     },
-  ])('$name', ({ drawer, side, resource, x }) => {
-    expect(panClearOfEditorDrawer(canvasBox, drawer, side, resource, toolbarOf(resource))).toBe(x);
+  ])('$name', ({ editorDrawer, side, resource, x }) => {
+    expect(
+      panClearOfEditorDrawer(canvasBox, editorDrawer, side, resource, toolbarOf(resource)),
+    ).toBe(x);
   });
 });
 
@@ -120,11 +122,11 @@ describe('useRevealClearOfEditorDrawer', () => {
     setViewport.mockClear();
     canvas = boxed(document.createElement('div'), canvasBox);
     canvas.className = 'react-flow';
-    const panel = boxed(document.createElement('div'), { ...canvasBox, left: 600 });
+    const docked = boxed(document.createElement('div'), { ...canvasBox, left: 600 });
     popup = document.createElement('div');
     popup.dataset['side'] = 'right';
-    panel.append(popup);
-    document.body.append(canvas, panel);
+    docked.append(popup);
+    document.body.append(canvas, docked);
   });
 
   afterEach(() => {
