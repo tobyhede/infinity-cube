@@ -1,37 +1,22 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * The Editor Drawer's review story (ADR 0192, issue #714): the behaviour that
- * needs a browser's layout, pointer and storage. It is staged in
- * `stories/review`, so nothing here is a parity claim. Its tabs, drafts and
- * discard question are the real edits', proved in `editor-drawer-edits.spec.ts`.
+ * The Editor Drawer's stable story (ADR 0192, ADR 0193): the behaviour that
+ * needs a browser's layout, pointer and storage, on the production
+ * `SourceEditDrawer` over a Markdown Resource drawn by its plugin.
  */
 
-const story = (name: string): string => `/?story=review--editor-drawer--${name}&mode=preview`;
+const story = (name: string): string => `/?story=components--editor-drawer--${name}&mode=preview`;
 
 const drawer = (page: Page): Locator => page.getByRole('region', { name: 'Editing Field notes' });
-const canvas = (page: Page): Locator => page.getByTestId('canvas');
+const container = (page: Page): Locator => page.getByTestId('editor-drawer-container');
 const edge = (page: Page): Locator => page.getByRole('separator', { name: 'Resize editor' });
 const source = (page: Page): Locator =>
-  page.getByRole('textbox', { name: 'Source of Field notes' });
+  page.getByRole('textbox', { name: 'Markdown source of Field notes' });
 
-/**
- * A tab's close control: a pointer target alone, hidden from assistive
- * technology, so it is found with hidden elements included.
- */
-const closeControl = (page: Page, name: string): Locator =>
-  page.getByRole('button', { name: `Close ${name}`, includeHidden: true });
-
-/**
- * Put the notice away. It floats over the canvas and the drawer alike, so a
- * control under it is reached as an author reaches it: by dismissing it first.
- */
-const dismissNotice = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: /^Dismiss/ }).click();
-};
-
-/** The canvas's own border, which the drawer is drawn inside. */
-const BORDER = 1;
+/** A tab's close control: a pointer target alone, hidden from assistive technology. */
+const closeControl = (page: Page): Locator =>
+  drawer(page).locator('button[aria-label="Close Field notes"]');
 
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
@@ -39,105 +24,120 @@ const box = async (locator: Locator) => {
   return found;
 };
 
-/** The drawer once it has stopped sliding in or moving sides. */
+/** Open the story and begin the edit from the Resource's rail, as an author does. */
+const beginEdit = async (page: Page, name: string): Promise<void> => {
+  await page.goto(story(name));
+  await page.getByRole('button', { name: 'Edit Resource Field notes' }).click({ timeout: 20_000 });
+  await expect(source(page)).toBeFocused();
+};
+
+/** Drag the Editor Drawer's inner edge `by` pixels across, as an author resizes it. */
+const dragEdge = async (page: Page, by: number): Promise<void> => {
+  const grip = await box(edge(page));
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + by, grip.y + grip.height / 2, { steps: 6 });
+  await page.mouse.up();
+};
+
+/** The Editor Drawer once it has stopped sliding in, moving sides or resizing. */
 const settled = async (page: Page) => {
-  let previous = Number.NaN;
+  let previous = { x: Number.NaN, width: Number.NaN };
   await expect
     .poll(async () => {
-      const { x } = await box(drawer(page));
-      const still = x === previous;
-      previous = x;
+      const { x, width } = await box(drawer(page));
+      const still = x === previous.x && width === previous.width;
+      previous = { x, width };
       return still;
     })
     .toBe(true);
   return box(drawer(page));
 };
 
-test('floats over the canvas on the right, with the caret in the editor and the canvas still usable', async ({
+test(
+  'floats over the right of its container, traps no focus, and Escape or a press outside leave it standing',
+  { tag: '@parity:editor-drawer-floats-without-trapping-or-dismissing' },
+  async ({ page }) => {
+    await beginEdit(page, 'desktop');
+    const [drawn, over] = [await settled(page), await box(container(page))];
+    expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(over.x + over.width));
+    expect(drawn.width).toBeLessThan(over.width);
+
+    // The Resource behind it takes a press, and the Editor Drawer stays.
+    const heading = page.getByRole('heading', { name: 'Field notes', exact: true }).first();
+    await heading.click();
+    await expect(drawer(page)).toBeVisible();
+
+    // Escape in the editor discards nothing and leaves the Editor Drawer standing.
+    await source(page).focus();
+    await page.keyboard.type('Kept. ');
+    await source(page).press('Escape');
+    await expect(drawer(page)).toBeVisible();
+    await expect(source(page)).toContainText('Kept.');
+
+    // Non-modal: Shift+Tab walks from the editor out of the Editor Drawer,
+    // back to the Resource it is rendered after. Nothing follows the Editor
+    // Drawer here, so forwards there is nowhere in the page to go. The Editor
+    // Drawer is placed inside its container, so arriving on the Resource is
+    // the proof, not arriving in the container.
+    const resource = page.getByRole('group', { name: 'Field notes on the canvas' });
+    const onResource = () =>
+      resource.evaluate((element) => element.contains(document.activeElement));
+    for (let press = 0; press < 8 && !(await onResource()); press += 1)
+      await page.keyboard.press('Shift+Tab');
+    expect(await onResource()).toBe(true);
+    await expect(drawer(page)).toBeVisible();
+  },
+);
+
+test(
+  'moves to the left edge and resizes by its edge, and opens there at that width after a reload',
+  { tag: '@parity:editor-drawer-moves-resizes-and-remembers' },
+  async ({ page }) => {
+    await beginEdit(page, 'desktop');
+    const before = await settled(page);
+
+    await page.getByRole('button', { name: 'Dock editor on the left' }).click();
+    const over = await box(container(page));
+    const moved = await settled(page);
+    expect(Math.round(moved.x)).toBe(Math.round(over.x));
+
+    await dragEdge(page, 140);
+    const resized = await settled(page);
+    expect(resized.width).toBeGreaterThan(before.width + 100);
+    // Dragging the edge resizes it and nothing else: it does not swipe away.
+    expect(Math.round(resized.x)).toBe(Math.round(over.x));
+
+    await beginEdit(page, 'desktop');
+    const again = await settled(page);
+    expect(Math.round(again.x)).toBe(Math.round(over.x));
+    expect(Math.round(again.width)).toBe(Math.round(resized.width));
+    await expect(page.getByRole('button', { name: 'Dock editor on the right' })).toBeVisible();
+  },
+);
+
+test('opens at the width it was resized to after its edit closes and another starts', async ({
   page,
 }) => {
-  await page.goto(story('desktop'));
-  await expect(source(page)).toBeFocused();
-
-  const [drawn, over] = [await settled(page), await box(canvas(page))];
-  expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(over.x + over.width) - BORDER);
-  expect(drawn.width).toBeLessThan(over.width);
-
-  await page.getByRole('button', { name: 'Reading list' }).click();
-  await expect(page.getByRole('status', { name: 'Last pressed' })).toHaveText('Reading list');
-  await expect(drawer(page)).toBeVisible();
-});
-
-test('traps no focus: Tab walks out of the drawer', async ({ page }) => {
-  await page.goto(story('desktop'));
-  await expect(source(page)).toBeFocused();
-
-  await page.getByRole('button', { name: 'Save' }).focus();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await expect(drawer(page).locator(':focus')).toHaveCount(0);
-  await expect(drawer(page)).toBeVisible();
-});
-
-test('moves to the left edge, and opens there after a reload', async ({ page }) => {
-  await page.goto(story('desktop'));
+  await beginEdit(page, 'desktop');
   await settled(page);
-  await dismissNotice(page);
-
-  await page.getByRole('button', { name: 'Dock editor on the left' }).click();
-  const [moved, over] = [await settled(page), await box(canvas(page))];
-  expect(Math.round(moved.x)).toBe(Math.round(over.x) + BORDER);
-
-  await page.reload();
-  const again = await settled(page);
-  expect(Math.round(again.x)).toBe(Math.round(over.x) + BORDER);
-  await expect(page.getByRole('button', { name: 'Dock editor on the right' })).toBeVisible();
-});
-
-test('resizes by its edge, and opens at that width after a reload', async ({ page }) => {
-  await page.goto(story('desktop'));
-  const before = await settled(page);
-
-  const grip = await box(edge(page));
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(grip.x - 140, grip.y + grip.height / 2, { steps: 6 });
-  await page.mouse.up();
-
-  const after = await settled(page);
-  expect(after.width).toBeGreaterThan(before.width + 100);
-  // Dragging the edge resizes it and nothing else: it does not swipe away.
-  const over = await box(canvas(page));
-  expect(Math.round(after.x + after.width)).toBe(Math.round(over.x + over.width) - BORDER);
-
-  await page.reload();
-  expect(Math.round((await settled(page)).width)).toBe(Math.round(after.width));
-});
-
-test('opens at the width it was resized to after its last edit closes and another starts', async ({
-  page,
-}) => {
-  await page.goto(story('desktop'));
-  await settled(page);
-
-  const grip = await box(edge(page));
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(grip.x - 140, grip.y + grip.height / 2, { steps: 6 });
-  await page.mouse.up();
+  // A width is remembered when the author drags the edge.
+  await dragEdge(page, -140);
   const resized = await settled(page);
 
-  await closeControl(page, 'Field notes').click();
+  await closeControl(page).click();
   await expect(drawer(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit Resource Field notes' }).click();
 
   expect(Math.round((await settled(page)).width)).toBe(Math.round(resized.width));
 });
 
-test('keeps its width between a floor and a strip of canvas it always leaves', async ({ page }) => {
-  await page.goto(story('desktop'));
+test('keeps its width between a floor and a strip of its container it always leaves', async ({
+  page,
+}) => {
+  await beginEdit(page, 'desktop');
   await settled(page);
-  const over = await box(canvas(page));
+  const over = await box(container(page));
 
   await edge(page).focus();
   await page.keyboard.press('End');
@@ -147,15 +147,15 @@ test('keeps its width between a floor and a strip of canvas it always leaves', a
   await page.keyboard.press('Home');
   for (let press = 0; press < 60; press += 1) await page.keyboard.press('ArrowLeft');
   // The strip is 64px wide, give or take the edge's own pixel.
-  const clear = (await settled(page)).x - over.x - BORDER;
+  const clear = (await settled(page)).x - over.x;
   expect(clear).toBeGreaterThanOrEqual(63);
   expect(clear).toBeLessThanOrEqual(65);
 });
 
-test('a drag across the editor selects text and leaves the drawer where it is', async ({
+test('a drag across the editor selects text and leaves the Editor Drawer where it is', async ({
   page,
 }) => {
-  await page.goto(story('desktop'));
+  await beginEdit(page, 'desktop');
   const before = await settled(page);
 
   const text = await box(source(page));
@@ -167,55 +167,19 @@ test('a drag across the editor selects text and leaves the drawer where it is', 
   expect(await settled(page)).toEqual(before);
 });
 
-test('the notice stays above the drawer, and the drawer stays out of the Command Dock’s band', async ({
-  page,
-}) => {
-  await page.goto(story('desktop'));
-  await settled(page);
+test(
+  'in a narrow container it takes the whole width, with no edge to resize and no side to choose',
+  { tag: '@parity:editor-drawer-takes-the-whole-width-when-narrow' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await beginEdit(page, 'phone');
 
-  // Widen the drawer until it reaches past the Dock as well as under the notice.
-  await edge(page).focus();
-  for (let press = 0; press < 20; press += 1) await page.keyboard.press('ArrowLeft');
-  const [drawn, dock] = [
-    await settled(page),
-    await box(page.getByRole('toolbar', { name: 'Command Dock' })),
-  ];
-  expect(drawn.x).toBeLessThan(dock.x);
-  expect(drawn.y + drawn.height).toBeLessThanOrEqual(dock.y);
-
-  // A click reaches only what is on top, so each of these is the proof.
-  await page.getByRole('button', { name: 'Maps' }).click();
-  await page.getByRole('button', { name: 'Save' }).click({ trial: true });
-  await page.getByRole('button', { name: /^Dismiss/ }).click();
-  await expect(page.getByText('Edits kept in this page only')).toHaveCount(0);
-});
-
-test('at phone width it takes the whole canvas, with no edge to resize and no side to choose', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(story('phone'));
-
-  const [drawn, over] = [await settled(page), await box(canvas(page))];
-  expect(Math.round(drawn.width)).toBe(Math.round(over.width) - 2 * BORDER);
-  await expect(edge(page)).toBeHidden();
-  await expect(page.getByRole('button', { name: /^Dock editor/ })).toBeHidden();
-  await expect(source(page)).toBeFocused();
-
-  // The Dock does not cover Save, and stays usable itself.
-  const dock = await box(page.getByRole('toolbar', { name: 'Command Dock' }));
-  expect(drawn.y + drawn.height).toBeLessThanOrEqual(dock.y);
-  await page.getByRole('button', { name: 'Save' }).click({ trial: true });
-  await page.getByRole('button', { name: 'Maps' }).click();
-});
-
-test('in the application it starts below a top Command Dock, with its heading in view', async ({
-  page,
-}) => {
-  await page.goto(story('in-the-application'));
-
-  const drawn = await settled(page);
-  const dock = await box(page.locator('.command-dock:visible'));
-  expect(drawn.y).toBeGreaterThanOrEqual(dock.y + dock.height);
-  await page.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
-});
+    // The container's own border, which the Editor Drawer is drawn inside.
+    const BORDER = 1;
+    const [drawn, over] = [await settled(page), await box(container(page))];
+    expect(Math.round(drawn.x)).toBe(Math.round(over.x) + BORDER);
+    expect(Math.round(drawn.width)).toBe(Math.round(over.width) - 2 * BORDER);
+    await expect(edge(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
+  },
+);

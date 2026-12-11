@@ -226,6 +226,27 @@ export const parityClaims: readonly ParityClaim[] = [
       'Edit on another Markdown Resource while an edit is open opens a second tab in the Editor Drawer, selected, with the caret in its editor; the first edit is parked with its draft and caret, and selecting its tab gives it the Claim again.',
   },
   {
+    id: 'editor-drawer-floats-without-trapping-or-dismissing',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Drawer floats over the right of the container it is rendered after, with the caret in the editor and what lies behind it still usable. Unlike the shadcn Drawer it is non-modal and its own dismissals are off (ADR 0192): the keyboard walks focus out of it, and Escape and a press outside it leave it standing.',
+  },
+  {
+    id: 'editor-drawer-moves-resizes-and-remembers',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Drawer moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
+  },
+  {
+    id: 'editor-drawer-takes-the-whole-width-when-narrow',
+    storyFile: 'components/editor-drawer.stories.tsx',
+    storyExport: 'Phone',
+    claim:
+      'Where its container is narrower than 36rem the Editor Drawer takes its whole width, with no edge to resize and no side to choose.',
+  },
+  {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'Actions',

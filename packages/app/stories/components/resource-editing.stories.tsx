@@ -1,19 +1,13 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { Story } from '@ladle/react';
 import { titleName, uuidSchema, type JsonValue } from '@project/core';
-import {
-  createSourceEditorDrawerStore,
-  PluginResource,
-  SourceEditorDrawerProvider,
-  type PluginCommits,
-  type PluginHostClaim,
-  type PluginOperations,
-} from '@project/ui';
-import { SourceEditDrawer } from '#components/SourceEditDrawer';
+import { PluginResource } from '@project/ui';
 import { resourceSizeVars } from '#src/resource';
 import { pluginSurfaceOperations, type PluginHost } from '#src/plugin-host/plugin-commits';
 import { createPluginGate } from '#src/plugin-host/plugin-gate';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
+import { EditorDrawerScene } from '../support/EditorDrawerScene';
+import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 import { storeStoryText, storyText } from '../support/story-assets';
 
 export default { title: 'Components/Resource/Editing' };
@@ -174,44 +168,6 @@ const markdown = `## Placement is authored
 A **Map** owns explicit Resource rects. A strategy only computes placement.`;
 
 /**
- * The story's own host for one Markdown Resource: its content and Map content
- * in state, every commit answered `completed`, and a Claim that hands the
- * plugin those same commits while it is held.
- */
-function useStoryHost(initialText: string) {
-  const [content, setContent] = useState<JsonValue>({ url: storyText(initialText) });
-  const [mapContent, setMapContent] = useState<JsonValue>({ open: true });
-  const commits: PluginCommits = {
-    content: (next) => {
-      setContent(next);
-      return Promise.resolve('completed');
-    },
-    map: (next) => {
-      setMapContent(next);
-      return Promise.resolve('completed');
-    },
-  };
-  const claim = (): PluginHostClaim => ({
-    release: () => true,
-    exclusively: (work) => work(commits),
-    unmount: () => undefined,
-  });
-  const operations: PluginOperations = {
-    kind: 'markdown',
-    commitContent: commits.content,
-    commitMap: commits.map,
-    // The host offers a store only where it says so: Save stores its text in
-    // the catalogue's asset store.
-    commitStore: storeStoryText,
-    claim,
-  };
-  return { content, mapContent, operations };
-}
-
-/** The drawer has no Command Dock beside it here, so nothing insets it. */
-const NO_INSET = {};
-
-/**
  * An Open Markdown Resource drawn by its plugin through the Map surface's host
  * (ADR 0142), with the application's Editor Drawer rendered after the area it
  * lies over, as the Space draws it (ADR 0193). It begins an edit from its
@@ -219,43 +175,17 @@ const NO_INSET = {};
  * inert, and ends through Save, Mod-Enter or its tab's close, storing its text
  * in the catalogue's asset store.
  */
-export const Markdown: Story = () => {
-  const { content, mapContent, operations } = useStoryHost(markdown);
-  const group = useRef<HTMLDivElement>(null);
-  const [edits] = useState(createSourceEditorDrawerStore);
-  const [area, setArea] = useState<HTMLDivElement | null>(null);
-  return (
-    <SourceEditorDrawerProvider store={edits}>
-      <div ref={setArea} className="relative flex h-dvh flex-col items-start gap-3 p-8">
-        <div
-          role="group"
-          aria-label="Strategies on the canvas"
-          tabIndex={-1}
-          ref={group}
-          style={openFrame}
-        >
-          <PluginResource
-            resourceId="story-markdown"
-            kind="markdown"
-            title={{
-              title: 'Strategies',
-              readOnly: true,
-              onReturnFocus: () => group.current?.focus(),
-            }}
-            content={content}
-            mapContent={mapContent}
-            outline="rectangle"
-            state="selected"
-            graphColor="#ffc53d"
-            readOnly={false}
-            operations={operations}
-          />
-        </div>
-      </div>
-      <SourceEditDrawer store={edits} container={area} inset={NO_INSET} />
-    </SourceEditorDrawerProvider>
-  );
-};
+export const Markdown: Story = () => (
+  <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+    <EditedMarkdownResource
+      resourceId="story-markdown"
+      title="Strategies"
+      text={markdown}
+      graphColor="#ffc53d"
+      frame={openFrame}
+    />
+  </EditorDrawerScene>
+);
 
 const SEVERAL = [
   {
@@ -316,44 +246,39 @@ export const SeveralEdits: Story = () => {
     assets: { store: storeStoryText },
     document: () => undefined,
   };
-  const [edits] = useState(createSourceEditorDrawerStore);
-  const [area, setArea] = useState<HTMLDivElement | null>(null);
   const groups = useRef(new Map<string, HTMLDivElement>());
   return (
-    <SourceEditorDrawerProvider store={edits}>
-      <div ref={setArea} className="relative flex h-dvh flex-col items-start gap-3 p-8">
-        {SEVERAL.map(({ id, title, color }) => (
-          <div
-            key={id}
-            role="group"
-            aria-label={`${title} on the canvas`}
-            tabIndex={-1}
-            ref={(element) => {
-              if (element !== null) groups.current.set(id, element);
+    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+      {SEVERAL.map(({ id, title, color }) => (
+        <div
+          key={id}
+          role="group"
+          aria-label={`${title} on the canvas`}
+          tabIndex={-1}
+          ref={(element) => {
+            if (element !== null) groups.current.set(id, element);
+          }}
+          style={closedFrame}
+        >
+          <PluginResource
+            resourceId={id}
+            kind="markdown"
+            title={{
+              title,
+              readOnly: true,
+              onReturnFocus: () => groups.current.get(id)?.focus(),
             }}
-            style={closedFrame}
-          >
-            <PluginResource
-              resourceId={id}
-              kind="markdown"
-              title={{
-                title,
-                readOnly: true,
-                onReturnFocus: () => groups.current.get(id)?.focus(),
-              }}
-              content={texts[id]}
-              mapContent={{ open: false }}
-              outline="rectangle"
-              state="selected"
-              graphColor={color}
-              borderColor={color}
-              readOnly={false}
-              operations={pluginSurfaceOperations('markdown', id, AUTHORING, host)}
-            />
-          </div>
-        ))}
-      </div>
-      <SourceEditDrawer store={edits} container={area} inset={NO_INSET} />
-    </SourceEditorDrawerProvider>
+            content={texts[id]}
+            mapContent={{ open: false }}
+            outline="rectangle"
+            state="selected"
+            graphColor={color}
+            borderColor={color}
+            readOnly={false}
+            operations={pluginSurfaceOperations('markdown', id, AUTHORING, host)}
+          />
+        </div>
+      ))}
+    </EditorDrawerScene>
   );
 };

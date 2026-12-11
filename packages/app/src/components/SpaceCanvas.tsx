@@ -115,6 +115,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
+import { useRevealClearOfEditorDrawer } from '../use-reveal-clear-of-editor-drawer';
 import { useKeepEditorInView } from '../keep-editor-in-view';
 import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
@@ -186,6 +187,12 @@ const fileDropAt = (
 };
 
 export interface SpaceCanvasProps {
+  /**
+   * The open Editor Drawer: its popup and the selected edit's id, so the
+   * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
+   * is open.
+   */
+  readonly editorDrawer?: { readonly popup: HTMLElement; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**
@@ -338,6 +345,7 @@ interface EmbeddedConnectionStart {
 }
 
 export function SpaceCanvas({
+  editorDrawer,
   surface,
   reading,
   placement,
@@ -1186,6 +1194,15 @@ export function SpaceCanvas({
     [changeNodes, liveEmbeddings],
   );
   const canvasRef = useRef<HTMLDivElement>(null);
+  useRevealClearOfEditorDrawer({
+    canvas: canvasRef,
+    popup: editorDrawer?.popup ?? null,
+    editId: editorDrawer?.editId,
+    gate,
+    moving: cameraMotion.moving,
+    getViewport,
+    setViewport,
+  });
   const embedGestureSnapshot = useRef({
     embeds,
     editingEmbeds,
@@ -1886,7 +1903,6 @@ export function SpaceCanvas({
               drawnAbsolute={request.drawnAbsolute}
               tiltCenter={request.tiltCenter}
               publish={publishEmbedded}
-              cameraMoving={cameraMotion.moving}
             />
           ),
         )}

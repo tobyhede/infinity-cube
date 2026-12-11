@@ -203,6 +203,8 @@ export interface PluginResourceProps {
   readonly graphColor: string;
   /** The colour of the Graph this Resource is drawn in, which its border takes (ADR 0135). */
   readonly borderColor?: string | undefined;
+  /** The Title of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
+  readonly within?: string | undefined;
   readonly readOnly: boolean;
   readonly operations: PluginOperations;
   readonly entityActions?: readonly EntityActionGroup[] | undefined;
@@ -362,11 +364,14 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const graphColor = props.graphColor;
   const holdsClaim = holder === 'this-drawing';
   const selectEdit = props.operations.selectEdit;
+  const within = props.within;
   const drawnResource = useMemo(
     (): DrawnResource => ({
       name,
       shortTitle: shortTitle(title.title),
       graphColor,
+      kind,
+      within,
       returnFocus,
       claim: drawnClaim(props.operations.claimHolder, holder),
       select: selectingIn(selectWhileDrawn(lifetime, selectEdit), lifetime.drawing),
@@ -375,6 +380,8 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       name,
       title.title,
       graphColor,
+      kind,
+      within,
       returnFocus,
       holder,
       props.operations.claimHolder,

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
+import { shortTitle, titleName } from '@project/core';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
 
@@ -79,6 +80,27 @@ export const selectTab = (edits: readonly DrawerSourceEdit[], id: string | null)
 export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: string) => {
   const name = selected?.name ?? lastName;
   return { name, region: name ? `Editing ${name}` : 'Editing' };
+};
+
+/**
+ * A name as the edit's tab reads it: under the Space Resource whose Map draws
+ * the Resource, where one does (UI-55), so it reads apart from a Resource of the
+ * same name on the outer Map. A control names both by their first line (UI-99).
+ */
+export const namedWithin = (edit: Pick<DrawerSourceEdit, 'within'>, name: string): string =>
+  edit.within === undefined ? name : `${titleName(edit.within)} / ${name}`;
+
+/**
+ * The question asked before a changed draft is discarded, naming its Resource
+ * as its tab does, each Title by its short Title, as a sentence quotes one (UI-99).
+ */
+export const discardQuestion = (asking: DrawerSourceEdit | null): string => {
+  if (asking === null) return 'Discard your changes to ?';
+  const named =
+    asking.within === undefined
+      ? asking.shortTitle
+      : `${shortTitle(asking.within)} / ${asking.shortTitle}`;
+  return `Discard your changes to ${named}?`;
 };
 
 /** The edit a discard question still names after its dialog opens or closes. */

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { titleName } from '@project/core';
 import {
   Alert,
   AlertDescription,
@@ -18,6 +19,8 @@ import {
   EditorDrawer,
   Kbd,
   KbdGroup,
+  ResourceKindIcon,
+  SpaceIcon,
   Tabs,
   TabsContent,
   TabsList,
@@ -31,6 +34,7 @@ import {
   SAVE_EDIT,
   closeEdit,
   discardAsked,
+  discardQuestion,
   endDrawerEdit,
   focusLost,
   focusReturns,
@@ -40,16 +44,17 @@ import {
   paintedIn,
   askedWhile,
   drawerNames,
+  namedWithin,
   saveCommand,
-  drawnSelection,
-  selectedEdit,
   selectTab,
   tabValue,
-  type DrawnSelection,
 } from '../source-edit-drawer';
+import { useSelectedSourceEdit } from '../use-selected-source-edit';
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
+  /** Told the Editor Drawer's popup element as it mounts and unmounts, for the canvas to pan clear of it. */
+  readonly onPopup?: (element: HTMLDivElement | null) => void;
   /** The edits the Space's surfaces publish. */
   readonly store: SourceEditorDrawerStore;
   /** The canvas the drawer floats over. Render the drawer after it in the document. */
@@ -60,8 +65,8 @@ export interface SourceEditDrawerProps {
 
 /**
  * The application's Editor Drawer (ADR 0192, ADR 0193): drawn exactly as long
- * as a source edit runs, with a tab naming each edit's Resource in its Graph's
- * colour, the selected edit's editor, a refused Save above Save, and Save
+ * as a source edit runs, with a tab naming each edit's Resource, after its
+ * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
  * is that edit's Cancel, asking first where its draft has changed. Escape in
  * the editor discards nothing. When an edit ends from the drawer, from Save,
@@ -71,21 +76,23 @@ export interface SourceEditDrawerProps {
  * so it is hidden from assistive technology and out of the Tab order, and the
  * tab declares Delete in its place.
  */
-export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerProps) {
+export function SourceEditDrawer({ store, container, inset, onPopup }: SourceEditDrawerProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
-  // What the drawer drew selected last, so a render in which the surfaces
-  // disagree draws the edit the gate chose.
-  const [drawn, setDrawn] = useState<DrawnSelection>({ edits: [], id: null });
-  const selected = selectedEdit(edits, drawn);
-  const nowDrawn = drawnSelection(drawn, edits, selected);
-  if (nowDrawn !== drawn) setDrawn(nowDrawn);
+  const selected = useSelectedSourceEdit(edits);
   // The region keeps the last edit's name while it slides out.
   const [lastName, setLastName] = useState('');
   const { name, region } = drawerNames(selected, lastName);
   if (lastName !== name) setLastName(name);
   const [askedId, setAskedId] = useState<string | null>(null);
   const asking = edits.find((edit) => edit.id === askedId) ?? null;
-  const popup = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement | null>(null);
+  const holdPopup = useCallback(
+    (element: HTMLDivElement | null) => {
+      popup.current = element;
+      onPopup?.(element);
+    },
+    [onPopup],
+  );
   const tabList = useRef<HTMLDivElement>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
@@ -132,7 +139,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
         container={container}
         inset={inset}
         label={region}
-        popupRef={popup}
+        popupRef={holdPopup}
         className="z-18"
         heading={
           <TabsList
@@ -154,6 +161,27 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                   data-edit-id={edit.id}
                   className="h-full min-w-0 shrink border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
                 >
+                  {edit.within !== undefined && (
+                    // Where the Resource is drawn: inside an Open Space
+                    // Resource's Map (UI-55). The slash is a mark, so the tab
+                    // is named by the two names alone.
+                    <>
+                      <SpaceIcon />
+                      <span className="truncate text-muted-foreground">
+                        {titleName(edit.within)}
+                      </span>{' '}
+                      <span aria-hidden="true" className="text-muted-foreground">
+                        /
+                      </span>
+                    </>
+                  )}
+                  {edit.kind !== undefined && (
+                    // The kind's glyph in the Graph's colour, as a mark: the
+                    // tab is named by its words alone.
+                    <span className="inline-flex *:text-(--tab-mark)">
+                      <ResourceKindIcon kind={edit.kind} decorative />
+                    </span>
+                  )}
                   <span className="truncate">{edit.name}</span>
                   {edit.editor.changed === true && (
                     <span
@@ -166,7 +194,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Close ${edit.name}`}
+                  aria-label={`Close ${namedWithin(edit, edit.name)}`}
                   aria-hidden="true"
                   tabIndex={-1}
                   className="mr-0.5 shrink-0"
@@ -230,7 +258,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       >
         <AlertDialogContent finalFocus={() => selectedEditorIn(popup.current)}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard your changes to {asking?.shortTitle}?</AlertDialogTitle>
+            <AlertDialogTitle>{discardQuestion(asking)}</AlertDialogTitle>
             <AlertDialogDescription>
               Its draft has changes that are not saved. Closing the edit discards them.
             </AlertDialogDescription>
