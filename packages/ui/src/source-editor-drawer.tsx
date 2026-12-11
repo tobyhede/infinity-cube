@@ -28,7 +28,7 @@ export interface DrawnResource {
 }
 
 /** One running source edit, as the drawer draws it. */
-export interface DrawnSourceEdit extends DrawnResource {
+export interface DrawerSourceEdit extends DrawnResource {
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */
@@ -36,10 +36,10 @@ export interface DrawnSourceEdit extends DrawnResource {
 }
 
 export interface SourceEditorDrawerStore {
-  readonly publish: (source: symbol, edit: Omit<DrawnSourceEdit, 'id'>) => void;
+  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
-  readonly edits: () => readonly DrawnSourceEdit[];
+  readonly edits: () => readonly DrawerSourceEdit[];
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -63,9 +63,9 @@ const sameEditor = (a: SourceEditorProps, b: SourceEditorProps): boolean =>
 
 /** A store for the source edits a Space's surfaces draw in its Editor Drawer. */
 export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
-  const published = new Map<symbol, DrawnSourceEdit>();
+  const published = new Map<symbol, DrawerSourceEdit>();
   const listeners = new Set<() => void>();
-  let snapshot: readonly DrawnSourceEdit[] = [];
+  let snapshot: readonly DrawerSourceEdit[] = [];
   let minted = 0;
   const changed = () => {
     snapshot = [...published.values()];
@@ -139,7 +139,7 @@ export function DrawnResourceProvider({
 export function DrawerOutletEditor(props: SourceEditorProps) {
   const store = useSourceEditorDrawer();
   const resource = useContext(DrawnResourceContext);
-  const [source] = useState(() => Symbol('drawn source edit'));
+  const [source] = useState(() => Symbol('drawer source edit'));
   // The surface's focus return may change every render; the drawer calls the latest.
   const latestReturn = useRef(resource?.returnFocus);
   const [returnFocus] = useState(() => () => latestReturn.current?.());

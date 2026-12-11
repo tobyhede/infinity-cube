@@ -22,7 +22,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  type DrawnSourceEdit,
+  type DrawerSourceEdit,
   type EditorDrawerInset,
   type SourceEditorDrawerStore,
 } from '@project/ui';
@@ -33,7 +33,7 @@ import {
   SAVE_EDIT,
   closeEdit,
   discardAsked,
-  endDrawn,
+  endDrawerEdit,
   focusReturns,
   paintedIn,
   regionName,
@@ -70,16 +70,16 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
   const [named, setNamed] = useState('Editing');
   const name = regionName(selected, named);
   if (name !== named) setNamed(name);
-  const [asking, setAsking] = useState<DrawnSourceEdit | null>(null);
+  const [asking, setAsking] = useState<DrawerSourceEdit | null>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
   // from here or the focus was in the drawer or nowhere.
-  const drawn = useRef(edits);
+  const drawerEdits = useRef(edits);
   const endedFromTab = useRef(false);
   useLayoutEffect(() => {
     const focused = container?.ownerDocument.activeElement ?? null;
-    const returning = focusReturns(drawn.current, edits, endedFromTab.current, focused);
-    drawn.current = edits;
+    const returning = focusReturns(drawerEdits.current, edits, endedFromTab.current, focused);
+    drawerEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
   }, [edits, container]);
@@ -87,11 +87,11 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
   // Ends the edit as it is drawn now, not as it was when a question about it
   // opened, so a Save that started meanwhile leaves it running and marks
   // nothing as ended from here.
-  const end = (edit: DrawnSourceEdit): void =>
-    endDrawn(store.edits(), edit, () => {
+  const end = (edit: DrawerSourceEdit): void =>
+    endDrawerEdit(store.edits(), edit, () => {
       endedFromTab.current = true;
     });
-  const close = (edit: DrawnSourceEdit): void => closeEdit(edit, setAsking, end);
+  const close = (edit: DrawerSourceEdit): void => closeEdit(edit, setAsking, end);
   const save = saveCommand(selected, named);
   return (
     <Tabs

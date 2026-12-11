@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { createSourceEditorDrawerStore, type DrawnSourceEdit } from '@project/ui';
+import { createSourceEditorDrawerStore, type DrawerSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
 import { SourceEditDrawer } from '../src/components/SourceEditDrawer';
-import { endDrawn } from '../src/source-edit-drawer';
+import { endDrawerEdit } from '../src/source-edit-drawer';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -26,7 +26,7 @@ const editor = (overrides: Partial<SourceEditorProps> = {}): SourceEditorProps =
 });
 
 /** The drawer over a canvas, with one edit published as a surface publishes it. */
-function drawn(props: SourceEditorProps) {
+function inDrawer(props: SourceEditorProps) {
   const store = createSourceEditorDrawerStore();
   const canvas = document.createElement('div');
   document.body.append(canvas);
@@ -55,7 +55,7 @@ const pressDelete = () => {
 
 describe('the application’s Editor Drawer', () => {
   it('shows a refused Save above Save, keeping the draft', async () => {
-    drawn(editor({ refusal: 'Notes changed elsewhere.' }));
+    inDrawer(editor({ refusal: 'Notes changed elsewhere.' }));
 
     const drawer = screen.getByRole('region', { name: 'Editing Notes' });
     expect(within(drawer).getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
@@ -66,7 +66,7 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('draws Save unavailable while a Save runs, or where the surface offers none', () => {
-    const { publish } = drawn(editor({ saving: true }));
+    const { publish } = inDrawer(editor({ saving: true }));
     const save = () => screen.getByRole('button', { name: 'Save Resource Notes' });
     expect(save()).toBeDisabled();
     expect(save()).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
@@ -78,7 +78,7 @@ describe('the application’s Editor Drawer', () => {
 
   it('closes nothing on Delete while a Save runs', () => {
     const onCancel = vi.fn();
-    drawn(editor({ saving: true, onCancel }));
+    inDrawer(editor({ saving: true, onCancel }));
 
     pressDelete();
 
@@ -88,7 +88,7 @@ describe('the application’s Editor Drawer', () => {
 
   it('leaves the focus where the author put it once a Discard a Save outran has passed', () => {
     const onCancel = vi.fn();
-    const { publish, withdraw, returnFocus } = drawn(editor({ onCancel }));
+    const { publish, withdraw, returnFocus } = inDrawer(editor({ onCancel }));
     pressDelete();
     const ask = screen.getByRole('alertdialog', { name: 'Discard your changes to Notes?' });
     // A Save starts while the question is open, so Cancel waits for it.
@@ -109,7 +109,7 @@ describe('the application’s Editor Drawer', () => {
 });
 
 describe('ending an edit as it is drawn now', () => {
-  const edit = (id: string, props: SourceEditorProps = editor()): DrawnSourceEdit => ({
+  const edit = (id: string, props: SourceEditorProps = editor()): DrawerSourceEdit => ({
     id,
     name: 'Notes',
     returnFocus: () => undefined,
@@ -129,7 +129,7 @@ describe('ending an edit as it is drawn now', () => {
     const props = editor({ saving, onCancel });
     const current = edit(drawnId, offersCancel ? props : withoutCancel(props));
 
-    endDrawn([current], edit('a'), ending);
+    endDrawerEdit([current], edit('a'), ending);
 
     expect(ending).toHaveBeenCalledTimes(calls);
     expect(onCancel).toHaveBeenCalledTimes(calls);

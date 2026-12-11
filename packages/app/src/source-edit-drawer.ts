@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { graphPaint, type DrawnSourceEdit } from '@project/ui';
+import { graphPaint, type DrawerSourceEdit } from '@project/ui';
 import { bindingOf, EDITOR_DRAWER_KEYS, pressesBinding } from './key-bindings';
 
 /**
@@ -20,14 +20,14 @@ export const SAVE_EDIT = EDITOR_DRAWER_KEYS.save;
  * time until ADR 0193's parked edits are built (#723), so it is the last one
  * published.
  */
-export const selectedEdit = (edits: readonly DrawnSourceEdit[]): DrawnSourceEdit | undefined =>
+export const selectedEdit = (edits: readonly DrawerSourceEdit[]): DrawerSourceEdit | undefined =>
   edits.at(-1);
 
 /**
  * The name the drawer's region carries: the selected edit's Resource, and,
  * while the last edit ends and the drawer goes, the name it last carried.
  */
-export const regionName = (selected: DrawnSourceEdit | undefined, last: string): string =>
+export const regionName = (selected: DrawerSourceEdit | undefined, last: string): string =>
   selected === undefined ? last : `Editing ${selected.name}`;
 
 /** What an edit's tab and editor frame are painted with: its Graph's colour, read as `--tab-mark`. */
@@ -52,20 +52,20 @@ export const paintedIn = (color: string | undefined): EditPaint =>
  * Whether closing `edit` ends it now: not while its Save runs, when its
  * Cancel waits for the Save (UI-55), nor where it offers no Cancel.
  */
-export const endsOnClose = (edit: DrawnSourceEdit | undefined): edit is DrawnSourceEdit =>
+export const endsOnClose = (edit: DrawerSourceEdit | undefined): edit is DrawerSourceEdit =>
   edit !== undefined && edit.editor.saving !== true && edit.editor.onCancel !== undefined;
 
 /**
- * End `edit` as `drawn` holds it now, not as it was when a question about it
+ * End `edit` as `drawerEdits` holds it now, not as it was when a question about it
  * opened: where closing ends it, call `ending` and then its Cancel; where a
  * Save started meanwhile, or it has gone, do nothing.
  */
-export const endDrawn = (
-  drawn: readonly DrawnSourceEdit[],
-  edit: DrawnSourceEdit,
+export const endDrawerEdit = (
+  drawerEdits: readonly DrawerSourceEdit[],
+  edit: DrawerSourceEdit,
   ending: () => void,
 ): void => {
-  const now = drawn.find(({ id }) => id === edit.id);
+  const now = drawerEdits.find(({ id }) => id === edit.id);
   if (!endsOnClose(now)) return;
   ending();
   now.editor.onCancel?.();
@@ -76,9 +76,9 @@ export const endDrawn = (
  * where its draft is unchanged, and `ask` first where it has changed (ADR 0193).
  */
 export const closeEdit = (
-  edit: DrawnSourceEdit,
-  ask: (edit: DrawnSourceEdit) => void,
-  end: (edit: DrawnSourceEdit) => void,
+  edit: DrawerSourceEdit,
+  ask: (edit: DrawerSourceEdit) => void,
+  end: (edit: DrawerSourceEdit) => void,
 ): void => {
   if (edit.editor.saving === true) return;
   if (edit.editor.changed === true) ask(edit);
@@ -94,17 +94,17 @@ export const answerTabKey = (event: KeyboardEvent, close: () => void): void => {
 
 /** End the edit an open question asked about, where one did. */
 export const discardAsked = (
-  asking: DrawnSourceEdit | null,
-  end: (edit: DrawnSourceEdit) => void,
+  asking: DrawerSourceEdit | null,
+  end: (edit: DrawerSourceEdit) => void,
 ): void => {
   if (asking !== null) end(asking);
 };
 
 /** The edit still asked about once the question's dialog opens or closes. */
 export const askedWhile = (
-  asking: DrawnSourceEdit | null,
+  asking: DrawerSourceEdit | null,
   open: boolean,
-): DrawnSourceEdit | null => (open ? asking : null);
+): DrawerSourceEdit | null => (open ? asking : null);
 
 /**
  * The edits drawn before and no longer drawn whose Resource takes the focus
@@ -113,13 +113,13 @@ export const askedWhile = (
  * 0192); none where the author has put the focus somewhere else.
  */
 export const focusReturns = (
-  before: readonly DrawnSourceEdit[],
-  now: readonly DrawnSourceEdit[],
+  before: readonly DrawerSourceEdit[],
+  now: readonly DrawerSourceEdit[],
   endedFromTab: boolean,
   focused: Element | null,
-): readonly DrawnSourceEdit[] => {
-  const drawn = new Set(now.map(({ id }) => id));
-  const ended = before.filter(({ id }) => !drawn.has(id));
+): readonly DrawerSourceEdit[] => {
+  const remaining = new Set(now.map(({ id }) => id));
+  const ended = before.filter(({ id }) => !remaining.has(id));
   const back =
     endedFromTab ||
     focused === null ||
@@ -138,7 +138,10 @@ export interface SaveCommand {
 const NOTHING = (): void => undefined;
 
 /** The selected edit's Save, as the drawer's foot draws it; named for the last edit while it goes. */
-export const saveCommand = (selected: DrawnSourceEdit | undefined, region: string): SaveCommand => {
+export const saveCommand = (
+  selected: DrawerSourceEdit | undefined,
+  region: string,
+): SaveCommand => {
   const save = selected?.editor.onSave;
   return {
     label: `Save Resource ${selected?.name ?? region.replace(/^Editing /u, '')}`,

@@ -162,7 +162,7 @@ export {
   SourceEditorDrawerProvider,
   useSourceEditorDrawer,
 } from './source-editor-drawer';
-export type { DrawnSourceEdit, SourceEditorDrawerStore } from './source-editor-drawer';
+export type { DrawerSourceEdit, SourceEditorDrawerStore } from './source-editor-drawer';
 export {
   AbandonEditIcon,
   AlertIcon,
