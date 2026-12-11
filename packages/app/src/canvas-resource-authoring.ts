@@ -321,18 +321,25 @@ export function useCanvasResourceAuthoring({
       ),
     [nodes, sharedContext],
   );
+  const besideNestedEdit =
+    availability.authorInEmbeddedMap &&
+    !pluginHost.embeddedIn?.length &&
+    pluginGate.editingSource();
   const surfaceContext = useMemo(
     (): PluginSurfaceDecorationContext => ({
       authorOnCanvas: availability.authorOnCanvas,
       embeddedMapEdit: availability.embeddedMapEdit,
-      besideNestedEdit:
-        availability.authorInEmbeddedMap &&
-        !pluginHost.embeddedIn?.length &&
-        pluginGate.editingSource(),
+      besideNestedEdit,
       editableResourceIds,
       pluginHost,
     }),
-    [availability, editableResourceIds, pluginGate, pluginHost],
+    [
+      availability.authorOnCanvas,
+      availability.embeddedMapEdit,
+      besideNestedEdit,
+      editableResourceIds,
+      pluginHost,
+    ],
   );
   const kindDecorated = useMemo(
     () => withShared.map((node) => decoratePluginSurface(node, surfaceContext)),
