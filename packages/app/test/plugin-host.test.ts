@@ -510,15 +510,19 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     expect(gate.getState()).toEqual(NO_CLAIMS);
   });
 
-  it('grants no edit outside an Open Space Resource in Edit, so its Claim is never dropped', () => {
+  it('parks and restores the whole nested chain when a containing edit takes the Claim', () => {
     const gate = createPluginGate();
     const space = drawingOf('space');
     gate.claim([space], () => null);
-    const inside = gate.claim([space, A], () => null, true);
-    expect(gate.claim([C], () => null, true)).toBeUndefined();
-    expect(gate.getState().holders).toEqual([[space], [space, A]]);
-    inside?.release();
-    expect(gate.getState().holders).toEqual([[space]]);
+    gate.claim([space, A], () => null, true);
+    const seen: (readonly unknown[])[] = [];
+    gate.subscribe(() => seen.push(gate.getState().holders));
+    gate.claim([C], () => null, true);
+    gate.select(A.key);
+    gate.select(C.key);
+    expect(seen).toEqual([[[C]], [[space], [space, A]], [[C]]]);
+    gate.claim([space, B], () => null, true);
+    expect(gate.getState().holders).toEqual([[space], [space, B]]);
   });
 
   it('tells its listeners nothing for a release or unmount that changes nothing', () => {

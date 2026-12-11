@@ -26,22 +26,6 @@ export function selectedIn(
 }
 
 /**
- * Whether `next` holds every Claim of `held` that no source edit took, as an
- * Open Space Resource's Edit around an edit: replacing `held` with it then
- * drops no such Claim, which nothing would park or release (ADR 0193).
- */
-export function keepsOuter(
-  held: ClaimChain,
-  next: ClaimChain,
-  edits: ReadonlyMap<DrawingKey, true>,
-): boolean {
-  return held.holders.every((embedding) => {
-    const key = embedding.at(-1)?.key;
-    return key === undefined || edits.has(key) || holds(next, key);
-  });
-}
-
-/**
  * The key beside `ended` in `order` that `open` answers for: the next one
  * after it, or else the nearest before it (ADR 0193).
  */
@@ -78,7 +62,7 @@ export function settleEdits(
   ) {
     const beside = besideIn([...prior.edits.keys()], wasSelected, (key) => parked.has(key));
     const chosen = beside === undefined ? undefined : parked.get(beside);
-    if (chosen !== undefined && keepsOuter(chain, chosen, prior.edits)) {
+    if (chosen !== undefined) {
       chain = replace(chain, chosen) ?? chain;
       parked = new Map([...parked].filter(([key]) => key !== beside));
     }

@@ -1183,7 +1183,7 @@ describe('the Map an Open Space Resource draws', () => {
     );
     const sibling = document.querySelector(`.react-flow__node[data-id="${HOME_RESOURCE_ID}"]`);
     if (!(sibling instanceof HTMLElement)) throw new Error('Containing Markdown Resource missing');
-    expect(queryCommand(sibling, /Edit Resource/)).toBeNull();
+    expect(queryCommand(sibling, /Edit Resource/)).toBeInTheDocument();
     expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
     expect(unavailable(anyPresentControl())).toBe(true);
     // The unchanged edit ends at once from its tab's close control (ADR 0193).
@@ -1196,6 +1196,47 @@ describe('the Map an Open Space Resource draws', () => {
       ).toBeTruthy(),
     );
   }, 10_000);
+
+  it('parks edits in the same drawn Map and restores a nested draft from the containing canvas', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    const controls = (node: HTMLElement) => within(controlsOf(node));
+    const outside = containingNode(HOME_RESOURCE_ID);
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    const storage = embeddedNode(DRAWN_B);
+    await beginEmbeddedEdit();
+    const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
+    fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+    fireEvent.click(await controls(storage).findByRole('button', { name: /Edit Resource/ }));
+    await screen.findByRole('textbox', { name: 'Markdown source of Storage' });
+    fireEvent.click(await controls(outside).findByRole('button', { name: /Edit Resource/ }));
+    const outerSource = await screen.findByRole('textbox', {
+      name: 'Markdown source of Start here',
+    });
+    fireEvent.paste(outerSource, { clipboardData: { getData: () => 'outside draft' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
+    await waitFor(() => expect(intake).toHaveFocus());
+    fireEvent.paste(intake, { clipboardData: { getData: () => ' restored' } });
+    expect(intake).toHaveTextContent('nested draft restored');
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested draft restored'));
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: /Start here/ }));
+    await waitFor(() => expect(outerSource).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Start here/ })).toBeNull());
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+  }, 15_000);
 
   it('allows only one content editor across two embeddings of the same target', async () => {
     const document: ResourceDocument = {

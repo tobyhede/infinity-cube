@@ -325,10 +325,14 @@ export function useCanvasResourceAuthoring({
     (): PluginSurfaceDecorationContext => ({
       authorOnCanvas: availability.authorOnCanvas,
       embeddedMapEdit: availability.embeddedMapEdit,
+      besideNestedEdit:
+        availability.authorInEmbeddedMap &&
+        !pluginHost.embeddedIn?.length &&
+        pluginGate.editingSource(),
       editableResourceIds,
       pluginHost,
     }),
-    [availability.authorOnCanvas, availability.embeddedMapEdit, editableResourceIds, pluginHost],
+    [availability, editableResourceIds, pluginGate, pluginHost],
   );
   const kindDecorated = useMemo(
     () => withShared.map((node) => decoratePluginSurface(node, surfaceContext)),

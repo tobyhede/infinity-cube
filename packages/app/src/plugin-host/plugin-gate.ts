@@ -13,7 +13,7 @@ import {
   type DrawingKey,
   type Embedding,
 } from './claim-chain';
-import { keepsOuter, selectedIn, settleEdits } from './source-edits';
+import { selectedIn, settleEdits } from './source-edits';
 
 /**
  * The application's one Claim chain and exclusive gate (ADR 0142, ADR 0126),
@@ -216,11 +216,11 @@ export function createPluginGate(): PluginGate {
       install(granted);
     } else {
       // Beside an open edit, only another edit is granted, which parks it.
-      const fresh = editor && selected !== undefined ? chainFor(chain, embedding) : undefined;
+      const fresh =
+        editor && selected !== undefined ? chainFor(chain, embedding, parkedList) : undefined;
       if (
         fresh === undefined ||
         selected === undefined ||
-        !keepsOuter(chain, fresh, editing) ||
         parkedChains.has(drawing) ||
         editOpenOn([chain, ...parkedChains.values()], editing, drawn)
       )
@@ -251,7 +251,6 @@ export function createPluginGate(): PluginGate {
     const next = replace(chain, chosen);
     if (next === undefined) return false;
     const selected = selectedIn(chain, editing);
-    if (!keepsOuter(chain, chosen, editing)) return false;
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
     install(next, parked);

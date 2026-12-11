@@ -51,6 +51,7 @@ export type PluginSurfaceDecorationContext = Pick<
    * `mapSurfacePolicy` allows.
    */
   readonly embeddedMapEdit: boolean;
+  readonly besideNestedEdit?: boolean;
   /**
    * Where the plugin's commits go and the gate that withdraws them (ADR 0142).
    * Absent where this canvas offers a plugin no commit.
@@ -79,6 +80,7 @@ export function pluginOperationsFor(
     {
       authorOnCanvas: context.authorOnCanvas,
       editable: context.editableResourceIds.has(resourceId),
+      besideNestedEdit: context.besideNestedEdit,
     },
     context.pluginHost,
   );

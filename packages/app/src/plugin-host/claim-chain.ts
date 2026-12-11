@@ -195,14 +195,27 @@ export function replace(chain: ClaimChain, next: ClaimChain): ClaimChain | undef
  * deepest holder: the holders its embedding is drawn inside, which it nests
  * under, then its own (ADR 0193). Exclusive work refuses it.
  */
-export function chainFor(chain: ClaimChain, embedding: Embedding): ClaimChain | undefined {
+export function chainFor(
+  chain: ClaimChain,
+  embedding: Embedding,
+  parked: readonly ClaimChain[],
+): ClaimChain | undefined {
   if (chain.exclusive !== null || drawingOf(embedding) === undefined) return undefined;
-  const holders = [...chain.holders.filter((held) => isStrictPrefix(held, embedding)), embedding];
+  // A sibling edit can start in a Map whose outer Claim is parked.
+  const ancestry = [chain, ...parked].flatMap((candidate) =>
+    candidate.holders.filter((held) => isStrictPrefix(held, embedding)),
+  );
+  const holders = embedding
+    .map((drawing) => ancestry.find((held) => drawingOf(held)?.key === drawing.key))
+    .filter((held) => held !== undefined);
+  holders.push(embedding);
   const left = new Set(holders.map((held) => drawingOf(held)?.key));
   return {
     holders,
     exclusive: null,
-    releasing: chain.releasing.filter((key) => left.has(key)),
+    releasing: [...new Set([chain, ...parked].flatMap((held) => held.releasing))].filter((key) =>
+      left.has(key),
+    ),
   };
 }
 
