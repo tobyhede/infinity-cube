@@ -115,7 +115,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
-import { panBesideDrawer } from '../pan-beside-drawer';
+import { revealBesideDrawer } from '../pan-beside-drawer';
 import { useKeepEditorInView } from '../keep-editor-in-view';
 import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
@@ -1189,32 +1189,17 @@ export function SpaceCanvas({
     [changeNodes, liveEmbeddings],
   );
   const canvasRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const holder = gate.getState().holders.at(-1);
-    if (!drawerPopup || !canvas || holder?.length !== 1) return;
-    const id = holder[0]?.resource;
-    if (!id) return;
-    const frame = requestAnimationFrame(() => {
-      const key = CSS.escape(id);
-      const resource = canvas.querySelector(`.react-flow__node[data-id="${key}"]`);
-      const rail = canvas.querySelector(`[data-resource-rail-for="${key}"]`);
-      // The panel is stationary while its popup slides into place.
-      const panel = drawerPopup.parentElement;
-      if (!resource || !rail || !panel) return;
-      const pan = panBesideDrawer(
-        canvas.getBoundingClientRect(),
-        panel.getBoundingClientRect(),
-        drawerPopup.dataset['side'],
-        resource.getBoundingClientRect(),
-        rail.getBoundingClientRect(),
-      );
-      if (pan.x === 0 && pan.y === 0) return;
-      const view = getViewport();
-      void setViewport({ ...view, x: view.x + pan.x, y: view.y + pan.y });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [drawerPopup, gate, getViewport, setViewport]);
+  useEffect(
+    () =>
+      revealBesideDrawer(
+        canvasRef.current,
+        drawerPopup,
+        gate.getState().holders.at(-1),
+        getViewport,
+        setViewport,
+      ),
+    [drawerPopup, gate, getViewport, setViewport],
+  );
   const embedGestureSnapshot = useRef({
     embeds,
     editingEmbeds,

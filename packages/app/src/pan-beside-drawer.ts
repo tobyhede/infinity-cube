@@ -1,3 +1,6 @@
+import type { Viewport } from '@xyflow/react';
+import type { Embedding } from './plugin-host/claim-chain';
+
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 
 /** Closest translation that fits the drawing, or shows as much of it as fits. */
@@ -31,4 +34,35 @@ export function panBesideDrawer(
       canvas.bottom,
     ),
   };
+}
+
+export function revealBesideDrawer(
+  canvas: HTMLElement | null,
+  drawerPopup: HTMLElement | null | undefined,
+  holder: Embedding | undefined,
+  getViewport: () => Viewport,
+  setViewport: (viewport: Viewport) => Promise<boolean>,
+) {
+  if (!drawerPopup || !canvas || holder?.length !== 1) return;
+  const id = holder[0]?.resource;
+  if (!id) return;
+  const frame = requestAnimationFrame(() => {
+    const key = CSS.escape(id);
+    const resource = canvas.querySelector(`.react-flow__node[data-id="${key}"]`);
+    const rail = canvas.querySelector(`[data-resource-rail-for="${key}"]`);
+    // The panel is stationary while its popup slides into place.
+    const panel = drawerPopup.parentElement;
+    if (!resource || !rail || !panel) return;
+    const pan = panBesideDrawer(
+      canvas.getBoundingClientRect(),
+      panel.getBoundingClientRect(),
+      drawerPopup.dataset['side'],
+      resource.getBoundingClientRect(),
+      rail.getBoundingClientRect(),
+    );
+    if (pan.x === 0 && pan.y === 0) return;
+    const view = getViewport();
+    void setViewport({ ...view, x: view.x + pan.x, y: view.y + pan.y });
+  });
+  return () => cancelAnimationFrame(frame);
 }

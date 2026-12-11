@@ -437,7 +437,7 @@ export const createApp = (
                     // a Space that is gone, and its raised invalid guard would go on
                     // swallowing clicks in the one that replaced it.
                     key={replacementEpoch}
-                    drawerPopup={sourceEditOpen ? drawerPopup : null}
+                    drawerPopup={drawerPopup}
                     surface={composition.surface}
                     reading={reading}
                     placement={placement}
