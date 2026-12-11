@@ -135,3 +135,55 @@ test('Save stores the selected edit alone and selects the tab beside it', async 
   await expect(source(page, 'Reading list')).toBeFocused();
   await expect(source(page, 'Reading list')).toContainText('Saved');
 });
+
+test('closing the first of three selected edits selects the next, whose editor takes the caret', async ({
+  page,
+}) => {
+  await editTwo(page);
+  await edit(page, 'Request flow');
+  await tab(page, 'Field notes').click();
+  await expect(source(page, 'Field notes')).toBeFocused();
+
+  await closeControl(page, 'Field notes').click();
+  await expect(tab(page, 'Reading list')).toHaveAttribute('aria-selected', 'true');
+  await expect(source(page, 'Reading list')).toBeFocused();
+});
+
+test('Delete on a parked tab leaves the caret in the selected edit', async ({ page }) => {
+  await editTwo(page);
+
+  await tab(page, 'Field notes').focus();
+  await page.keyboard.press('Delete');
+  await expect(tab(page, 'Field notes')).toHaveCount(0);
+  await expect(source(page, 'Reading list')).toBeFocused();
+});
+
+test('discarding a changed selected edit gives the caret to the edit beside it', async ({
+  page,
+}) => {
+  await editTwo(page);
+  await page.keyboard.type('Changed ');
+
+  await closeControl(page, 'Reading list').click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard your changes to Reading list?' })
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(tab(page, 'Reading list')).toHaveCount(0);
+  await expect(source(page, 'Field notes')).toBeFocused();
+});
+
+test('discarding a changed parked edit leaves the caret in the selected edit', async ({ page }) => {
+  await page.goto(story);
+  await edit(page, 'Field notes');
+  await page.keyboard.type('Changed ');
+  await edit(page, 'Reading list');
+
+  await closeControl(page, 'Field notes').click();
+  await page
+    .getByRole('alertdialog', { name: 'Discard your changes to Field notes?' })
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(tab(page, 'Field notes')).toHaveCount(0);
+  await expect(source(page, 'Reading list')).toBeFocused();
+});

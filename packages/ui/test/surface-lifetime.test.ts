@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginHostClaim } from '../src/plugin-catalog';
-import { createSurfaceLifetime, selectWhileDrawn } from '../src/surface-lifetime';
+import { createSurfaceLifetime, drawnClaim, selectWhileDrawn } from '../src/surface-lifetime';
 
 /**
  * The lifetime every Map and embedded surface mints: a drawing of its own, and
@@ -59,5 +59,26 @@ describe('selecting a parked edit through a surface (ADR 0193)', () => {
     expect(select?.(lifetime.drawing)).toBe(false);
     expect(selectEdit).toHaveBeenCalledTimes(1);
     expect(selectWhileDrawn(lifetime, undefined)).toBeUndefined();
+  });
+});
+
+describe('where a drawing stands as the Editor Drawer reads it (ADR 0193)', () => {
+  const says = () => 'this-drawing' as const;
+  it.each([
+    { case: 'it holds the Claim', claimHolder: says, holder: 'this-drawing', claim: 'selected' },
+    {
+      case: 'another drawing holds it',
+      claimHolder: says,
+      holder: 'another-drawing',
+      claim: 'parked',
+    },
+    {
+      case: 'the host says nothing of the Claim',
+      claimHolder: undefined,
+      holder: 'none',
+      claim: 'unsaid',
+    },
+  ] as const)('is $claim where $case', ({ claimHolder, holder, claim }) => {
+    expect(drawnClaim(claimHolder, holder)).toBe(claim);
   });
 });

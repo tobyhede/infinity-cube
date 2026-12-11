@@ -56,7 +56,7 @@ import {
 } from './ResourceEmbedding';
 import {
   createSurfaceLifetime,
-  drawnHoldsClaim,
+  drawnClaim,
   selectingIn,
   selectWhileDrawn,
   type SurfaceLifetime,
@@ -368,7 +368,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       shortTitle: shortTitle(title.title),
       graphColor,
       returnFocus,
-      holdsClaim: drawnHoldsClaim(props.operations.claimHolder, holder),
+      claim: drawnClaim(props.operations.claimHolder, holder),
       select: selectingIn(selectWhileDrawn(lifetime, selectEdit), lifetime.drawing),
     }),
     [

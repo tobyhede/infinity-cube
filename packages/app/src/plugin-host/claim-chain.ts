@@ -205,3 +205,20 @@ export function chainFor(chain: ClaimChain, embedding: Embedding): ClaimChain | 
     releasing: chain.releasing.filter((key) => left.has(key)),
   };
 }
+
+/**
+ * Whether a drawing of `drawing`'s Resource, other than `drawing`, holds a
+ * Claim in any of `chains` that it took to edit (`edits`): two drawings of
+ * one Resource never both have a source edit open (ADR 0193).
+ */
+export const editOpenOn = (
+  chains: readonly ClaimChain[],
+  edits: ReadonlyMap<DrawingKey, true>,
+  drawing: Drawing,
+): boolean =>
+  chains.some((chain) =>
+    chain.holders.some((embedding) => {
+      const held = drawingOf(embedding);
+      return held?.resource === drawing.resource && held.key !== drawing.key && edits.has(held.key);
+    }),
+  );

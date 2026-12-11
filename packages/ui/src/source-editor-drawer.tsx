@@ -17,8 +17,8 @@ import type { SourceEditorProps } from '@project/resource-api/view';
  * (`NoSourceEditor`), since ADR 0192 offers no editing in place.
  */
 
-/** The Resource a surface draws, as an edit drawn elsewhere names it. */
-export interface DrawnResource {
+/** The Resource an edit drawn elsewhere names. */
+export interface NamedResource {
   /** The Resource's Title as a name. */
   readonly name: string;
   /** The Resource's Title shortened to one line. */
@@ -27,14 +27,24 @@ export interface DrawnResource {
   readonly graphColor?: string | undefined;
   /** Put the focus back on the Resource on the canvas. */
   readonly returnFocus: () => void;
-  /** Whether the surface's drawing holds the Claim: its edit is selected, not parked (ADR 0193). */
-  readonly holdsClaim?: boolean | undefined;
+}
+
+/**
+ * Whether a surface's drawing holds the Claim (ADR 0193): `selected` where it
+ * does, `parked` where its edit waits behind its tab, and `unsaid` where the
+ * host says nothing of who holds a Claim, so its one edit is drawn selected.
+ */
+export type DrawnClaim = 'selected' | 'parked' | 'unsaid';
+
+/** The Resource a surface draws, and where its edit stands. */
+export interface DrawnResource extends NamedResource {
+  readonly claim: DrawnClaim;
   /** Select the surface's parked edit, parking the selected one (ADR 0193). */
   readonly select?: (() => void) | undefined;
 }
 
 /** One running source edit, as the drawer draws it. */
-export interface DrawerSourceEdit extends DrawnResource {
+export interface DrawerSourceEdit extends NamedResource {
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */
@@ -46,7 +56,7 @@ export interface DrawerSourceEdit extends DrawnResource {
 }
 
 export interface SourceEditorDrawerStore {
-  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id' | 'holdsClaim'>) => void;
+  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
   readonly edits: () => readonly DrawerSourceEdit[];
@@ -163,8 +173,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
   const [returnFocus] = useState(() => () => latestReturn.current?.());
   const latestSelect = useRef(resource?.select);
   const [select] = useState(() => () => latestSelect.current?.());
-  // A surface that says nothing of the Claim draws its one edit as selected.
-  const selected = resource?.holdsClaim !== false;
+  const selected = resource?.claim !== 'parked';
   useLayoutEffect(() => {
     latestReturn.current = resource?.returnFocus;
     latestSelect.current = resource?.select;

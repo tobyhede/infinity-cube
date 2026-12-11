@@ -4,7 +4,14 @@ import { createSourceEditorDrawerStore, type DrawerSourceEdit } from '@project/u
 import type { SourceEditorProps } from '@project/resource-api/view';
 import { SourceEditDrawer } from '../src/components/SourceEditDrawer';
 import { createKeyDispatcher, KeyDispatcherContext } from '../src/key-dispatcher';
-import { endDrawerEdit, saveCommand } from '../src/source-edit-drawer';
+import {
+  drawnSelection,
+  endDrawerEdit,
+  saveCommand,
+  selectedEdit,
+  selectTab,
+  tabValue,
+} from '../src/source-edit-drawer';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -194,5 +201,60 @@ describe('ending an edit as it is drawn now', () => {
 
     expect(ending).toHaveBeenCalledTimes(calls);
     expect(onCancel).toHaveBeenCalledTimes(calls);
+  });
+});
+
+describe('the selected tab while surfaces say who holds the Claim (ADR 0193)', () => {
+  const edit = (id: string, selected: boolean): DrawerSourceEdit => ({
+    id,
+    name: id,
+    shortTitle: id,
+    returnFocus: () => undefined,
+    selected,
+    select: () => undefined,
+    editor: editor(),
+  });
+  const [a, b, c] = [edit('a', false), edit('b', false), edit('c', false)];
+  const selectedA = edit('a', true);
+  const selectedB = edit('b', true);
+
+  it.each([
+    { case: 'one edit says it holds the Claim', edits: [a, selectedB, c], was: 'a', id: 'b' },
+    {
+      case: 'the newly selected edit has said so before the parked one has',
+      edits: [selectedA, selectedB, c],
+      was: 'a',
+      id: 'b',
+    },
+    { case: 'the selected edit has not yet said it parked', edits: [a, b, c], was: 'b', id: 'b' },
+    { case: 'the first of three ended and none has said so', edits: [b, c], was: 'a', id: 'b' },
+    { case: 'the last of three ended and none has said so', edits: [a, b], was: 'c', id: 'b' },
+    { case: 'nothing was selected before', edits: [a, b], was: null, id: 'b' },
+  ])('is the edit the gate chose where $case', ({ edits, was, id }) => {
+    const before = [a, b, c];
+    expect(selectedEdit(edits, { edits: before, id: was })?.id).toBe(id);
+  });
+
+  it.each([
+    { case: "a parked edit's id", value: 'b', selects: 1 },
+    { case: "the selected edit's id", value: 'a', selects: 0 },
+    { case: 'no tab', value: null, selects: 0 },
+    { case: 'a value that is not an id', value: 7, selects: 0 },
+  ])('selects an edit only for $case', ({ value, selects }) => {
+    const select = vi.fn();
+    selectTab(
+      [
+        { ...selectedA, select },
+        { ...b, select },
+      ],
+      tabValue.parse(value),
+    );
+    expect(select).toHaveBeenCalledTimes(selects);
+  });
+
+  it('keeps the edit it drew while two edits both say they hold the Claim', () => {
+    const edits = [selectedA, selectedB, c];
+    const first = drawnSelection({ edits: [a, b, c], id: 'a' }, edits, selectedB);
+    expect(selectedEdit(edits, first)?.id).toBe('b');
   });
 });

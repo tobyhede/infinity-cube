@@ -2,7 +2,7 @@ import {
   beginExclusive,
   chainFor,
   claim as claimIn,
-  deepest,
+  editOpenOn,
   endExclusive,
   holds,
   NO_CLAIMS,
@@ -13,6 +13,7 @@ import {
   type DrawingKey,
   type Embedding,
 } from './claim-chain';
+import { keepsOuter, selectedIn, settleEdits } from './source-edits';
 
 /**
  * The application's one Claim chain and exclusive gate (ADR 0142, ADR 0126),
@@ -164,50 +165,23 @@ export function createPluginGate(): PluginGate {
     lentDrawings = next;
     for (const listener of [...listeners]) listener();
   };
-  /** The source edit that holds the Claim: the deepest holder, where it took its Claim to edit. */
-  const selectedIn = (held: ClaimChain): DrawingKey | undefined => {
-    const key = deepest(held);
-    return key !== undefined && editing.has(key) ? key : undefined;
-  };
   /**
-   * Install the next chain and parked chains. A parked chain that no longer
-   * holds its edit is dropped, and an edit held nowhere has ended. Where the
-   * selected edit ended, the edit beside it in the order they began is
-   * selected and takes the Claim, so the Claim stays held while an edit is
-   * open (ADR 0193).
+   * Install the next chain and parked chains, as `settleEdits` settles them
+   * (`source-edits.ts`), and tell every listener.
    */
   const install = (
     next: ClaimChain,
     nextParked: ReadonlyMap<DrawingKey, ClaimChain> = parkedChains,
   ): void => {
     if (next === chain && nextParked === parkedChains) return;
-    const order = [...editing.keys()];
-    const wasSelected = selectedIn(chain);
-    let installed = next;
-    let parked = new Map([...nextParked].filter(([key, held]) => holds(held, key)));
-    const open = (key: DrawingKey): boolean => holds(installed, key) || parked.has(key);
-    if (wasSelected !== undefined && !open(wasSelected) && installed.exclusive === null) {
-      const deepestNow = deepest(installed);
-      if (deepestNow === undefined || !editing.has(deepestNow) || !holds(installed, deepestNow)) {
-        const beside = besideIn(order, wasSelected, (key) => parked.has(key));
-        const chosen = beside === undefined ? undefined : parked.get(beside);
-        if (beside !== undefined && chosen !== undefined && keepsOuter(installed, chosen)) {
-          installed = replace(installed, chosen) ?? installed;
-          parked = new Map([...parked].filter(([key]) => key !== beside));
-        }
-      }
+    const settled = settleEdits({ chain, parked: parkedChains, edits: editing }, next, nextParked);
+    chain = settled.chain;
+    if (settled.parked !== parkedChains) {
+      parkedChains = settled.parked;
+      parkedList = [...settled.parked.values()];
     }
-    chain = installed;
-    if (
-      parked.size !== parkedChains.size ||
-      [...parked].some(([key, held]) => parkedChains.get(key) !== held)
-    ) {
-      parkedChains = parked;
-      parkedList = [...parked.values()];
-    }
+    editing = settled.edits;
     if (chain.exclusive === null) liveRun = null;
-    if ([...editing.keys()].some((drawing) => !open(drawing)))
-      editing = new Map([...editing].filter(([drawing]) => open(drawing)));
     for (const listener of [...listeners]) listener();
   };
   /** Every parked chain changed by `change`: the same map where none changed. */
@@ -224,24 +198,6 @@ export function createPluginGate(): PluginGate {
       releaseIn(chain, drawing),
       everywhere((held) => releaseIn(held, drawing)),
     );
-  /**
-   * Whether `next` holds every Claim of `held` that no source edit took, as
-   * an Open Space Resource's Edit around an edit: replacing `held` with it
-   * then drops no such Claim, which nothing would park or release (ADR 0193).
-   */
-  const keepsOuter = (held: ClaimChain, next: ClaimChain): boolean =>
-    held.holders.every((embedding) => {
-      const key = embedding.at(-1)?.key;
-      return key === undefined || editing.has(key) || holds(next, key);
-    });
-  /** Whether a drawing of `resource` other than `key` has a source edit open. */
-  const editOpenOn = (resource: string, key: DrawingKey): boolean =>
-    [chain, ...parkedChains.values()].some((held) =>
-      held.holders.some((embedding) => {
-        const drawing = embedding.at(-1);
-        return drawing?.resource === resource && drawing.key !== key && editing.has(drawing.key);
-      }),
-    );
 
   const claim = <Own>(
     embedding: Embedding,
@@ -252,7 +208,7 @@ export function createPluginGate(): PluginGate {
     const drawing = drawn?.key;
     if (drawn === undefined || drawing === undefined) return undefined;
     const granted = claimIn(chain, embedding);
-    const selected = selectedIn(chain);
+    const selected = selectedIn(chain, editing);
     if (granted !== undefined) {
       // Asked again by the drawing that holds, the chain answers the Claim it
       // holds: the opt-in it was taken with stands.
@@ -264,9 +220,9 @@ export function createPluginGate(): PluginGate {
       if (
         fresh === undefined ||
         selected === undefined ||
-        !keepsOuter(chain, fresh) ||
+        !keepsOuter(chain, fresh, editing) ||
         parkedChains.has(drawing) ||
-        editOpenOn(drawn.resource, drawing)
+        editOpenOn([chain, ...parkedChains.values()], editing, drawn)
       )
         return undefined;
       editing = new Map([...editing, [drawing, true]]);
@@ -294,8 +250,8 @@ export function createPluginGate(): PluginGate {
     if (chosen === undefined) return false;
     const next = replace(chain, chosen);
     if (next === undefined) return false;
-    const selected = selectedIn(chain);
-    if (!keepsOuter(chain, chosen)) return false;
+    const selected = selectedIn(chain, editing);
+    if (!keepsOuter(chain, chosen, editing)) return false;
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
     install(next, parked);
@@ -341,17 +297,4 @@ export function createPluginGate(): PluginGate {
       };
     },
   };
-}
-
-/**
- * The key beside `ended` in `order` that `open` answers for: the next one
- * after it, or else the nearest before it (ADR 0193).
- */
-function besideIn(
-  order: readonly DrawingKey[],
-  ended: DrawingKey,
-  open: (key: DrawingKey) => boolean,
-): DrawingKey | undefined {
-  const at = order.indexOf(ended);
-  return order.slice(at + 1).find(open) ?? order.slice(0, Math.max(at, 0)).reverse().find(open);
 }

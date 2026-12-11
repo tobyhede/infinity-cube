@@ -9,7 +9,7 @@ import { cn } from '#lib/utils';
  * asks for a package named `cn` (issue #714). It draws the Editor Drawer's
  * tabs, one for each edit (ADR 0193), in the application's source edits.
  *
- * It differs from that source in three ways, each recorded here so a refresh can
+ * It differs from that source in four ways, each recorded here so a refresh can
  * re-apply it:
  *
  * - **Square corners.** The list and its tabs drop their radius, as the rest
@@ -21,6 +21,9 @@ import { cn } from '#lib/utils';
  *   `data-horizontal` and `data-vertical` are variants its own stylesheet
  *   declares and this repository's does not, so each is written against the
  *   attribute Base UI sets.
+ * - **A hidden panel is not drawn.** A panel kept mounted while its tab is not
+ *   selected (`keepMounted`) carries `hidden`, which a `flex` class given to
+ *   the panel would otherwise override, so `hidden` wins here.
  */
 
 function Tabs({ className, orientation = 'horizontal', ...props }: TabsPrimitive.Root.Props) {
@@ -85,7 +88,7 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn('flex-1 text-sm outline-none', className)}
+      className={cn('flex-1 text-sm outline-none', className, '[&[hidden]]:hidden')}
       {...props}
     />
   );
