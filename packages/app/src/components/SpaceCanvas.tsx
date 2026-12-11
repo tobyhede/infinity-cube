@@ -115,7 +115,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
-import { useRevealClearOfEditorDrawer } from '../reveal-clear-of-editor-drawer';
+import { useRevealClearOfEditorDrawer } from '../use-reveal-clear-of-editor-drawer';
 import { useKeepEditorInView } from '../keep-editor-in-view';
 import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';

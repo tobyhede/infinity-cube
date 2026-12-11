@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewport } from '@xyflow/react';
 import type { ClaimChain, Embedding } from '../src/plugin-host/claim-chain';
 import { NO_CLAIMS } from '../src/plugin-host/claim-chain';
-import {
-  panClearOfEditorDrawer,
-  useRevealClearOfEditorDrawer,
-} from '../src/reveal-clear-of-editor-drawer';
+import { panClearOfEditorDrawer } from '../src/reveal-clear-of-editor-drawer';
+import { useRevealClearOfEditorDrawer } from '../src/use-reveal-clear-of-editor-drawer';
 
 type Box = { left: number; right: number; top: number; bottom: number };
 

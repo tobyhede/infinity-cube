@@ -1,7 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Viewport } from '@xyflow/react';
 import type { EditorDrawerSide } from '@project/ui';
-import type { PluginGate } from './plugin-host/plugin-gate';
 
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 
@@ -44,65 +42,51 @@ function ownElement(canvas: HTMLElement, selector: string): Element | undefined 
   return undefined;
 }
 
-/**
- * When a source edit begins, pans the canvas just clear of the Editor Drawer
- * (RD-87), once for each edit and the drawing that holds its Claim.
- *
- * It pans the drawing on this canvas that embeds the edit, the outermost of
- * the deepest Claim's embedding, and waits for a moving camera to come to rest
- * first, since setting the viewport stops a move part-way (`useKeepEditorInView`).
- * It measures a frame after the Editor Drawer's popup is given, against the
- * popup's parent, which holds its final place while the popup slides in
- * (`reveal-clear-of-editor-drawer.test.tsx`; `editing.spec.ts` › "Editing
- * pans the Resource just clear of the Editor Drawer on the left").
- */
-export function useRevealClearOfEditorDrawer({
-  canvas,
-  popup,
-  editId,
-  gate,
-  moving,
-  getViewport,
-  setViewport,
-}: {
+export type DrawerRevealInputs = {
   /** This canvas's React Flow element. */
   readonly canvas: { readonly current: HTMLElement | null };
   /** The Editor Drawer's popup while an edit is open, else null. */
   readonly popup: HTMLElement | null;
   /** The selected edit's id: a new one begins a new reveal. */
   readonly editId: string | undefined;
-  readonly gate: Pick<PluginGate, 'getState' | 'subscribe'>;
   /** That the camera is part-way through a move (`useCameraMoving`). */
   readonly moving: boolean;
   readonly getViewport: () => Viewport;
   readonly setViewport: (viewport: Viewport) => Promise<boolean>;
-}): void {
-  const holder = useSyncExternalStore(gate.subscribe, () => gate.getState().holders.at(-1));
-  const resource = holder?.[0]?.resource;
-  const revealed = useRef<{ editId: string; resource: string } | undefined>(undefined);
-  useEffect(() => {
-    const element = canvas.current;
-    const docked = popup?.parentElement;
-    if (!element || !docked || editId === undefined || resource === undefined || moving) return;
-    if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
-    const frame = requestAnimationFrame(() => {
-      const key = CSS.escape(resource);
-      const drawn = ownElement(element, `.react-flow__node[data-id="${key}"]`);
-      const toolbar = ownElement(element, `[data-resource-rail-for="${key}"]`);
-      if (!drawn || !toolbar) return;
-      revealed.current = { editId, resource };
-      const side: EditorDrawerSide = popup.dataset['side'] === 'left' ? 'left' : 'right';
-      const x = panClearOfEditorDrawer(
-        element.getBoundingClientRect(),
-        docked.getBoundingClientRect(),
-        side,
-        drawn.getBoundingClientRect(),
-        toolbar.getBoundingClientRect(),
-      );
-      if (x === 0) return;
-      const view = getViewport();
-      void setViewport({ ...view, x: view.x + x });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [canvas, popup, editId, resource, moving, getViewport, setViewport]);
+};
+
+type Reveal = { editId: string; resource: string };
+
+export function scheduleDrawerReveal(
+  { canvas, popup, editId, moving, getViewport, setViewport }: DrawerRevealInputs,
+  resource: string | undefined,
+  revealed: { current: Reveal | undefined },
+): (() => void) | undefined {
+  const element = canvas.current;
+  const docked = popup?.parentElement;
+  if (!element || !docked || editId === undefined || resource === undefined || moving) return;
+  if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
+  const frame = requestAnimationFrame(() => {
+    const key = CSS.escape(resource);
+    const drawn = ownElement(element, `.react-flow__node[data-id="${key}"]`);
+    const toolbar = ownElement(element, `[data-resource-rail-for="${key}"]`);
+    if (!drawn || !toolbar) return;
+    revealed.current = { editId, resource };
+    const side: EditorDrawerSide = popup.dataset['side'] === 'left' ? 'left' : 'right';
+    const x = panClearOfEditorDrawer(
+      element.getBoundingClientRect(),
+      docked.getBoundingClientRect(),
+      side,
+      drawn.getBoundingClientRect(),
+      toolbar.getBoundingClientRect(),
+    );
+    if (x === 0) return;
+    const view = getViewport();
+    void setViewport({ ...view, x: view.x + x });
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
+export function openEditorDrawer(popup: HTMLElement | null, editId: string | undefined) {
+  return popup === null || editId === undefined ? undefined : { popup, editId };
 }
