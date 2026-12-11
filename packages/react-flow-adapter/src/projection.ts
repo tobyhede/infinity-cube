@@ -100,7 +100,7 @@ type ResourceNodeCommonData = {
   resourceId: ResourceId;
   title: string;
   /**
-   * The name of the Open Space Resource whose Map draws this Resource, where
+   * The Title of the Open Space Resource whose Map draws this Resource, where
    * one does (ADR 0112): its source edit's tab names it (ADR 0193).
    */
   drawnWithin?: string | undefined;

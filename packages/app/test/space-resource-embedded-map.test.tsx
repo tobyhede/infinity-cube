@@ -1273,7 +1273,8 @@ describe('the Map an Open Space Resource draws', () => {
     expect(screen.getAllByRole('region', { name: /^Editing / })).toHaveLength(1);
     const drawer = screen.getByRole('region', { name: 'Editing Intake' });
     const tab = within(drawer).getByRole('tab', { name: 'Elsewhere Intake' });
-    // The tab draws the Resource's kind glyph, as the Locked design does.
+    // The tab draws the Resource's kind glyph, as the Editor Drawer design
+    // story › Nested (PR 722) does.
     expect(tab.querySelector('[data-resource-kind="markdown"]')).not.toBeNull();
     const source = await within(drawer).findByRole('textbox', {
       name: 'Markdown source of Intake',
@@ -1296,6 +1297,42 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveFocus());
     expect(
       within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Edit Resource/ }),
+    ).toBeTruthy();
+  }, 10_000);
+
+  it('edits a drawn Mermaid Resource in the one Editor Drawer, named under its Space Resource', async () => {
+    const mermaidTarget = spaceSnapshotSchema.parse({
+      ...target,
+      resources: target.resources.map((resource) =>
+        resource.id === DRAWN_A
+          ? { ...resource, document: { ...resource.document, kind: 'mermaid' } }
+          : resource,
+      ),
+    });
+    await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+      mermaidTarget,
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+
+    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
+    const tab = within(drawer).getByRole('tab', { name: 'Elsewhere Intake' });
+    expect(tab.querySelector('[data-resource-kind="mermaid"]')).not.toBeNull();
+    await within(drawer).findByRole('textbox', { name: 'Mermaid source of Intake' });
+    expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    expect(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
     ).toBeTruthy();
   }, 10_000);
 

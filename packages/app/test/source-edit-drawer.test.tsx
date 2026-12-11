@@ -119,9 +119,18 @@ describe('the application’s Editor Drawer', () => {
     inDrawer(editor({ changed: false }), 'Notes', 'Elsewhere');
     // The slash is a mark too, so the tab is named by the two names alone.
     const tab = screen.getByRole('tab', { name: 'Elsewhere Notes' });
-    // The glyph names nothing: the Locked design draws it as a mark.
+    // The glyph names nothing: the Editor Drawer design story › Nested (PR 722) draws it as a mark.
     const glyph = tab.querySelector('[data-resource-kind="markdown"]');
     expect(glyph).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shortens both names alike in the discard question, and names both by their first line on the tab and its close control', () => {
+    inDrawer(editor(), 'Notes…', 'Architecture\nv2');
+    expect(screen.getByRole('tab', { name: 'Architecture Notes unsaved' })).toBeVisible();
+    fireEvent.click(screen.getByLabelText('Close Architecture / Notes'));
+    expect(
+      screen.getByRole('alertdialog', { name: 'Discard your changes to Architecture… / Notes…?' }),
+    ).toBeVisible();
   });
 
   it('names the Space Resource a drawn Resource is under on its close control and in the discard question', () => {

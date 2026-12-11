@@ -197,7 +197,7 @@ export interface PluginResourceProps {
   readonly graphColor: string;
   /** The colour of the Graph this Resource is drawn in, which its border takes (ADR 0135). */
   readonly borderColor?: string | undefined;
-  /** The name of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
+  /** The Title of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
   readonly within?: string | undefined;
   readonly readOnly: boolean;
   readonly operations: PluginOperations;

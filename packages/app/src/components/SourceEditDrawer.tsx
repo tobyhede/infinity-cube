@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { titleName } from '@project/core';
 import {
   Alert,
   AlertDescription,
@@ -149,7 +150,9 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                     // is named by the two names alone.
                     <>
                       <SpaceIcon />
-                      <span className="truncate text-muted-foreground">{edit.within}</span>{' '}
+                      <span className="truncate text-muted-foreground">
+                        {titleName(edit.within)}
+                      </span>{' '}
                       <span aria-hidden="true" className="text-muted-foreground">
                         /
                       </span>

@@ -29,7 +29,7 @@ export interface DrawnResource {
   /** The Resource's kind, whose glyph its edit's tab draws. */
   readonly kind?: ResourceKind | undefined;
   /**
-   * The name of the Open Space Resource whose Map draws the Resource, where one
+   * The Title of the Open Space Resource whose Map draws the Resource, where one
    * does (ADR 0112), so its edit reads apart from one of a Resource of the
    * same name on the outer Map.
    */
