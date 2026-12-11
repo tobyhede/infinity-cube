@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { ComponentType } from 'react';
+import type { ResourceKind } from '@project/core';
 import type { SourceEditorProps } from '@project/resource-api/view';
 
 /**
@@ -25,6 +26,8 @@ export interface DrawnResource {
   readonly shortTitle: string;
   /** The colour of the Graph the surface draws the Resource in, if any. */
   readonly graphColor?: string | undefined;
+  /** The Resource's kind, whose glyph its edit's tab draws. */
+  readonly kind?: ResourceKind | undefined;
   /**
    * The name of the Open Space Resource whose Map draws the Resource, where one
    * does (ADR 0112), so its edit reads apart from one of a Resource of the
@@ -91,6 +94,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
         was?.name === edit.name &&
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
+        was.kind === edit.kind &&
         was.within === edit.within &&
         was.returnFocus === edit.returnFocus &&
         sameEditor(was.editor, edit.editor)
@@ -164,6 +168,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
       name: resource?.name ?? props.name ?? '',
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
+      kind: resource?.kind,
       within: resource?.within,
       returnFocus,
       editor: props,

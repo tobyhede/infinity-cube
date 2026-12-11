@@ -18,6 +18,7 @@ import {
   EditorDrawer,
   Kbd,
   KbdGroup,
+  ResourceKindIcon,
   SpaceIcon,
   Tabs,
   TabsContent,
@@ -56,8 +57,8 @@ export interface SourceEditDrawerProps {
 
 /**
  * The application's Editor Drawer (ADR 0192, ADR 0193): drawn exactly as long
- * as a source edit runs, with a tab naming each edit's Resource in its Graph's
- * colour, the selected edit's editor, a refused Save above Save, and Save
+ * as a source edit runs, with a tab naming each edit's Resource, after its
+ * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
  * is that edit's Cancel, asking first where its draft has changed. Escape in
  * the editor discards nothing. When an edit ends from the drawer, from Save,
@@ -151,6 +152,13 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                       <span className="truncate text-muted-foreground">{edit.within}</span>
                       <span className="text-muted-foreground"> / </span>
                     </>
+                  )}
+                  {edit.kind !== undefined && (
+                    // The kind's glyph in the Graph's colour, as a mark: the
+                    // tab is named by its words alone.
+                    <span className="inline-flex *:text-(--tab-mark)">
+                      <ResourceKindIcon kind={edit.kind} decorative />
+                    </span>
                   )}
                   <span className="truncate">{edit.name}</span>
                   {edit.editor.changed === true && (

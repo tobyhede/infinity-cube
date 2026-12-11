@@ -35,7 +35,14 @@ function inDrawer(props: SourceEditorProps, shortTitle = 'Notes', within?: strin
   const returnFocus = vi.fn();
   const publish = (next: SourceEditorProps) =>
     act(() => {
-      store.publish(source, { name: 'Notes', shortTitle, within, returnFocus, editor: next });
+      store.publish(source, {
+        name: 'Notes',
+        shortTitle,
+        kind: 'markdown',
+        within,
+        returnFocus,
+        editor: next,
+      });
     });
   const withdraw = () =>
     act(() => {
@@ -106,6 +113,14 @@ describe('the application’s Editor Drawer', () => {
     expect(
       screen.getByRole('alertdialog', { name: 'Discard your changes to Notes…?' }),
     ).toBeVisible();
+  });
+
+  it('draws the Resource’s kind glyph on its tab, beside its name and out of the tab’s name', () => {
+    inDrawer(editor({ changed: false }), 'Notes', 'Elsewhere');
+    const tab = screen.getByRole('tab', { name: 'Elsewhere / Notes' });
+    // The glyph names nothing: the Locked design draws it as a mark (#719).
+    const glyph = tab.querySelector('[data-resource-kind="markdown"]');
+    expect(glyph).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('names the Space Resource a drawn Resource is under on its close control and in the discard question', () => {

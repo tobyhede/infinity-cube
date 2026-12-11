@@ -1272,7 +1272,9 @@ describe('the Map an Open Space Resource draws', () => {
 
     expect(screen.getAllByRole('region', { name: /^Editing / })).toHaveLength(1);
     const drawer = screen.getByRole('region', { name: 'Editing Intake' });
-    expect(within(drawer).getByRole('tab', { name: 'Elsewhere / Intake' })).toBeInTheDocument();
+    const tab = within(drawer).getByRole('tab', { name: 'Elsewhere / Intake' });
+    // The tab draws the Resource's kind glyph, as the Locked design does.
+    expect(tab.querySelector('[data-resource-kind="markdown"]')).not.toBeNull();
     const source = await within(drawer).findByRole('textbox', {
       name: 'Markdown source of Intake',
     });

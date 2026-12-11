@@ -353,10 +353,11 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       name,
       shortTitle: shortTitle(title.title),
       graphColor,
+      kind,
       within,
       returnFocus,
     }),
-    [name, title.title, graphColor, within, returnFocus],
+    [name, title.title, graphColor, kind, within, returnFocus],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;
