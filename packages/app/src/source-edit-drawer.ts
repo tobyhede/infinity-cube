@@ -31,7 +31,7 @@ export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: st
 
 /**
  * A name as the edit's tab reads it: under the Space Resource whose Map draws
- * the Resource, where one does (#719), so it reads apart from a Resource of the
+ * the Resource, where one does (UI-55), so it reads apart from a Resource of the
  * same name on the outer Map.
  */
 export const namedWithin = (edit: Pick<DrawerSourceEdit, 'within'>, name: string): string =>

@@ -117,8 +117,9 @@ describe('the application’s Editor Drawer', () => {
 
   it('draws the Resource’s kind glyph on its tab, beside its name and out of the tab’s name', () => {
     inDrawer(editor({ changed: false }), 'Notes', 'Elsewhere');
-    const tab = screen.getByRole('tab', { name: 'Elsewhere / Notes' });
-    // The glyph names nothing: the Locked design draws it as a mark (#719).
+    // The slash is a mark too, so the tab is named by the two names alone.
+    const tab = screen.getByRole('tab', { name: 'Elsewhere Notes' });
+    // The glyph names nothing: the Locked design draws it as a mark.
     const glyph = tab.querySelector('[data-resource-kind="markdown"]');
     expect(glyph).toHaveAttribute('aria-hidden', 'true');
   });

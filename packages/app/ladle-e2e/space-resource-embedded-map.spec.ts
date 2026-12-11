@@ -262,10 +262,10 @@ test(
       .getByRole('button', { name: 'Edit Resource Intake' })
       .click();
     // The source is edited in the one Editor Drawer (ADR 0193), its tab named
-    // under the Space Resource whose Map draws the Resource (#719).
+    // under the Space Resource whose Map draws the Resource (UI-55).
     await expect(page.getByRole('region', { name: /^Editing / })).toHaveCount(1);
     await expect(
-      editorDrawer(page, 'Intake').getByRole('tab', { name: 'Elsewhere / Intake' }),
+      editorDrawer(page, 'Intake').getByRole('tab', { name: 'Elsewhere Intake', exact: true }),
     ).toBeVisible();
     const source = editorDrawer(page, 'Intake').getByRole('textbox', {
       name: 'Markdown source of Intake',

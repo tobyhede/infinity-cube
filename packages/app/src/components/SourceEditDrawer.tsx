@@ -145,12 +145,14 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                 >
                   {edit.within !== undefined && (
                     // Where the Resource is drawn: inside an Open Space
-                    // Resource's Map (#719). The slash is read, so the tab is
-                    // named "Space Resource / Resource".
+                    // Resource's Map (UI-55). The slash is a mark, so the tab
+                    // is named by the two names alone.
                     <>
                       <SpaceIcon />
-                      <span className="truncate text-muted-foreground">{edit.within}</span>
-                      <span className="text-muted-foreground"> / </span>
+                      <span className="truncate text-muted-foreground">{edit.within}</span>{' '}
+                      <span aria-hidden="true" className="text-muted-foreground">
+                        /
+                      </span>
                     </>
                   )}
                   {edit.kind !== undefined && (
