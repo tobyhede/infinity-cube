@@ -1,9 +1,7 @@
-import { useRef } from 'react';
 import type { Story } from '@ladle/react';
-import { PluginResource } from '@project/ui';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
 import { DrawerScene } from '../support/DrawerScene';
-import { useMarkdownStoryHost } from '../support/markdown-story-host';
+import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 
 /**
  * The Editor Drawer (ADR 0192, ADR 0193) as the application mounts it: the
@@ -31,28 +29,16 @@ const frameOf = (width: number, height: number): ResourceFrameStyle => ({
   height: `${String(height)}px`,
 });
 
-/** The selected, Open Markdown Resource Field notes with its own host, its Edit on the rail. */
-function EditedResource({ frame }: { readonly frame: ResourceFrameStyle }) {
-  const title = 'Field notes';
-  const { content, mapContent, operations } = useMarkdownStoryHost(FIELD_NOTES);
-  const group = useRef<HTMLDivElement>(null);
-  return (
-    <div role="group" aria-label={`${title} on the canvas`} tabIndex={-1} ref={group} style={frame}>
-      <PluginResource
-        resourceId="story-field-notes"
-        kind="markdown"
-        title={{ title, readOnly: true, onReturnFocus: () => group.current?.focus() }}
-        content={content}
-        mapContent={mapContent}
-        outline="rectangle"
-        state="selected"
-        graphColor="#1f77b4"
-        readOnly={false}
-        operations={operations}
-      />
-    </div>
-  );
-}
+/** Field notes, the Resource whose edit each story opens. */
+const FieldNotes = ({ frame }: { readonly frame: ResourceFrameStyle }) => (
+  <EditedMarkdownResource
+    resourceId="story-field-notes"
+    title="Field notes"
+    text={FIELD_NOTES}
+    graphColor="#1f77b4"
+    frame={frame}
+  />
+);
 
 /**
  * A Resource in a full-height container. Edit on its rail opens the Editor Drawer on the
@@ -61,7 +47,7 @@ function EditedResource({ frame }: { readonly frame: ResourceFrameStyle }) {
  */
 export const Desktop: Story = () => (
   <DrawerScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden p-8">
-    <EditedResource frame={frameOf(420, 280)} />
+    <FieldNotes frame={frameOf(420, 280)} />
   </DrawerScene>
 );
 Desktop.meta = { iframed: true };
@@ -72,7 +58,7 @@ Desktop.meta = { iframed: true };
  */
 export const Phone: Story = () => (
   <DrawerScene className="flex h-[844px] w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border p-8">
-    <EditedResource frame={frameOf(300, 200)} />
+    <FieldNotes frame={frameOf(300, 200)} />
   </DrawerScene>
 );
 Phone.meta = { iframed: true };

@@ -177,6 +177,7 @@ test(
     // The container's own border, which the Editor Drawer is drawn inside.
     const BORDER = 1;
     const [drawn, over] = [await settled(page), await box(container(page))];
+    expect(Math.round(drawn.x)).toBe(Math.round(over.x) + BORDER);
     expect(Math.round(drawn.width)).toBe(Math.round(over.width) - 2 * BORDER);
     await expect(edge(page)).toBeHidden();
     await expect(page.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);

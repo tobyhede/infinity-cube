@@ -5,7 +5,7 @@ import { PluginResource } from '@project/ui';
 import { resourceSizeVars } from '#src/resource';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
 import { DrawerScene } from '../support/DrawerScene';
-import { useMarkdownStoryHost } from '../support/markdown-story-host';
+import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 import { storyText } from '../support/story-assets';
 
 export default { title: 'Components/Resource/Editing' };
@@ -173,35 +173,14 @@ A **Map** owns explicit Resource rects. A strategy only computes placement.`;
  * inert, and ends through Save, Mod-Enter or its tab's close, storing its text
  * in the catalogue's asset store.
  */
-export const Markdown: Story = () => {
-  const { content, mapContent, operations } = useMarkdownStoryHost(markdown);
-  const group = useRef<HTMLDivElement>(null);
-  return (
-    <DrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
-      <div
-        role="group"
-        aria-label="Strategies on the canvas"
-        tabIndex={-1}
-        ref={group}
-        style={openFrame}
-      >
-        <PluginResource
-          resourceId="story-markdown"
-          kind="markdown"
-          title={{
-            title: 'Strategies',
-            readOnly: true,
-            onReturnFocus: () => group.current?.focus(),
-          }}
-          content={content}
-          mapContent={mapContent}
-          outline="rectangle"
-          state="selected"
-          graphColor="#ffc53d"
-          readOnly={false}
-          operations={operations}
-        />
-      </div>
-    </DrawerScene>
-  );
-};
+export const Markdown: Story = () => (
+  <DrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+    <EditedMarkdownResource
+      resourceId="story-markdown"
+      title="Strategies"
+      text={markdown}
+      graphColor="#ffc53d"
+      frame={openFrame}
+    />
+  </DrawerScene>
+);

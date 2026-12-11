@@ -76,8 +76,8 @@ test(
     expect(await onCanvas()).toBe(true);
     await expect(drawer).toBeVisible();
 
-    // A press on the canvas behind it reaches the canvas and leaves it standing,
-    // and Escape in the editor leaves it standing and discards nothing.
+    // A press on the canvas beside it leaves it standing, and Escape in the
+    // editor leaves it standing and discards nothing.
     await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
     await expect(drawer).toBeVisible();
     await source.focus();
@@ -95,12 +95,13 @@ test(
     await page.goto('/');
     const drawer = await beginEdit(page);
     const before = await stillBox(page);
-    const viewport = page.viewportSize();
-    if (viewport === null) throw new Error('The page has no viewport.');
+    // The default Dock lies along the top edge, so it insets neither side.
+    await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
+    const canvas = await boxOf(graphArea(page), 'the canvas');
 
     await drawer.getByRole('button', { name: 'Dock editor on the left' }).click();
     const moved = await stillBox(page);
-    expect(moved.x + moved.width / 2).toBeLessThan(viewport.width / 2);
+    expect(Math.round(moved.x)).toBe(Math.round(canvas.x));
 
     // A width is remembered when the author drags the edge.
     const grip = await boxOf(resize(page), 'the Editor Drawer’s edge');
@@ -158,7 +159,8 @@ test(
     await expect(drawer.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
 
     // A trial click succeeds only where nothing covers the control: the Dock
-    // covers neither Save nor the Editor Drawer its own controls.
+    // covers no part of Save, and the Editor Drawer covers no part of the
+    // Dock's own controls.
     await editorDrawerSave(page, 'A').click({ trial: true });
     // The Active Graph stays live through an edit (NV-92), unlike leaving the Map.
     await dock(page)
