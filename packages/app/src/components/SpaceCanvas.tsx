@@ -1886,7 +1886,6 @@ export function SpaceCanvas({
               drawnAbsolute={request.drawnAbsolute}
               tiltCenter={request.tiltCenter}
               publish={publishEmbedded}
-              cameraMoving={cameraMotion.moving}
             />
           ),
         )}
