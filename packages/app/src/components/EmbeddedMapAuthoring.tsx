@@ -6,7 +6,13 @@ import { ResourceConnect, type Connecting } from './ResourceConnect';
 import { useEdgeAuthoring, type EdgeDrawing } from '../edge-authoring-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReactFlow, useStore, type NodeChange } from '@xyflow/react';
-import { type ResourceId, type GraphId, type MapId, type MapPosition } from '@project/core';
+import {
+  titleName,
+  type ResourceId,
+  type GraphId,
+  type MapId,
+  type MapPosition,
+} from '@project/core';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { connectionAppearance } from '../colors';
 import { useCanvasResourceAuthoring } from '../canvas-resource-authoring';
@@ -284,14 +290,16 @@ export function EmbeddedMapAuthoring({
   const parentWidth = parent.width;
   const parentHeight = parent.height;
   const parentZIndex = parent.zIndex;
+  const parentName = titleName(parent.data.title);
   const projectionParent = useMemo(
     (): EmbeddedParentProjection => ({
       id: parentId,
+      name: parentName,
       width: parentWidth,
       height: parentHeight,
       zIndex: parentZIndex,
     }),
-    [parentId, parentWidth, parentHeight, parentZIndex],
+    [parentId, parentName, parentWidth, parentHeight, parentZIndex],
   );
   const offsetX = drawnFraming.offset.x;
   const offsetY = drawnFraming.offset.y;

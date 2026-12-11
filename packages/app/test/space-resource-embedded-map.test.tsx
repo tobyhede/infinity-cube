@@ -1252,6 +1252,93 @@ describe('the Map an Open Space Resource draws', () => {
   });
 
   /**
+   * A drawn Resource edits in the one Editor Drawer, as one on the canvas does
+   * (ADR 0192, ADR 0193), and its tab names the Space Resource whose Map draws
+   * it, so it reads apart from a Resource of the same name on the outer Map.
+   * Its edit nests under the Space Resource's Claim, so Save hands the Map back
+   * to the Space Resource's Edit (ADR 0112).
+   */
+  it('edits a drawn Resource in the one Editor Drawer, named under its Space Resource, and Save returns to the Space Resource’s Edit', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+
+    expect(screen.getAllByRole('region', { name: /^Editing / })).toHaveLength(1);
+    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
+    expect(within(drawer).getByRole('tab', { name: 'Elsewhere / Intake' })).toBeInTheDocument();
+    const source = await within(drawer).findByRole('textbox', {
+      name: 'Markdown source of Intake',
+    });
+    expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
+
+    source.focus();
+    fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
+    fireEvent.paste(source, { clipboardData: { getData: () => 'Edited in the drawn Map' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Save Resource/ }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    await waitFor(() =>
+      expect(embeddedNode(DRAWN_A)).toHaveTextContent('Edited in the drawn Map'),
+    );
+    // The Space Resource's Edit still runs: its Done is drawn and the drawn
+    // Map still authors, and the focus is back on the drawn Resource.
+    const parent = containingNode(SPACE_RESOURCE_ID);
+    expect(
+      within(controlsOf(parent)).getByRole('button', { name: /^Done editing Resource/ }),
+    ).toBeTruthy();
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveFocus());
+    expect(
+      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Edit Resource/ }),
+    ).toBeTruthy();
+  }, 10_000);
+
+  it('keeps a drawn Resource’s draft through Escape, and asks before its tab discards it', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
+    const source = await within(drawer).findByRole('textbox', {
+      name: 'Markdown source of Intake',
+    });
+    source.focus();
+    fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
+    fireEvent.paste(source, { clipboardData: { getData: () => 'A drawn draft' } });
+
+    // Escape discards nothing in the Editor Drawer (ADR 0193).
+    fireEvent.keyDown(source, { key: 'Escape' });
+    expect(screen.getByRole('region', { name: 'Editing Intake' })).toBeInTheDocument();
+    expect(source).toHaveTextContent('A drawn draft');
+
+    fireEvent.click(within(drawer).getByLabelText('Close Intake'));
+    fireEvent.click(
+      within(
+        await screen.findByRole('alertdialog', { name: 'Discard your changes to Intake?' }),
+      ).getByRole('button', { name: 'Discard' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    expect(embeddedNode(DRAWN_A)).not.toHaveTextContent('A drawn draft');
+    expect(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    ).toBeTruthy();
+  }, 10_000);
+
+  /**
    * The two questions the containing canvas asks of one live embedded edit,
    * pinned together because they are read from one Set by different halves of
    * it. *Is any* embedding editing withdraws this canvas's own Resource controls

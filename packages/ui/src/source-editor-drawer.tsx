@@ -25,6 +25,12 @@ export interface DrawnResource {
   readonly shortTitle: string;
   /** The colour of the Graph the surface draws the Resource in, if any. */
   readonly graphColor?: string | undefined;
+  /**
+   * The name of the Open Space Resource whose Map draws the Resource, where one
+   * does (ADR 0112), so its edit reads apart from one of a Resource of the
+   * same name on the outer Map.
+   */
+  readonly within?: string | undefined;
   /** Put the focus back on the Resource on the canvas. */
   readonly returnFocus: () => void;
 }
@@ -85,6 +91,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
         was?.name === edit.name &&
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
+        was.within === edit.within &&
         was.returnFocus === edit.returnFocus &&
         sameEditor(was.editor, edit.editor)
       )
@@ -157,6 +164,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
       name: resource?.name ?? props.name ?? '',
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
+      within: resource?.within,
       returnFocus,
       editor: props,
     });

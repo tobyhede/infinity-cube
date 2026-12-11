@@ -99,6 +99,11 @@ type ResourceNodeCommonData = {
   ) => void;
   resourceId: ResourceId;
   title: string;
+  /**
+   * The name of the Open Space Resource whose Map draws this Resource, where
+   * one does (ADR 0112): its source edit's tab names it (ADR 0193).
+   */
+  drawnWithin?: string | undefined;
   /** Whether the Resource's reusable component must withhold authoring affordances. */
   readOnly: boolean;
   /** False withholds hover-reveal; omitted or true offers the host-canvas handles. */

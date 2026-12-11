@@ -18,6 +18,7 @@ import {
   EditorDrawer,
   Kbd,
   KbdGroup,
+  SpaceIcon,
   Tabs,
   TabsContent,
   TabsList,
@@ -139,6 +140,16 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
                   data-edit-id={edit.id}
                   className="h-full min-w-0 shrink border-0 bg-transparent! pr-1.5 pl-3 text-chrome-sm after:hidden"
                 >
+                  {edit.within !== undefined && (
+                    // Where the Resource is drawn: inside an Open Space
+                    // Resource's Map (#719). The slash is read, so the tab is
+                    // named "Space Resource / Resource".
+                    <>
+                      <SpaceIcon />
+                      <span className="truncate text-muted-foreground">{edit.within}</span>
+                      <span className="text-muted-foreground"> / </span>
+                    </>
+                  )}
                   <span className="truncate">{edit.name}</span>
                   {edit.editor.changed === true && (
                     <span

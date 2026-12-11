@@ -197,6 +197,8 @@ export interface PluginResourceProps {
   readonly graphColor: string;
   /** The colour of the Graph this Resource is drawn in, which its border takes (ADR 0135). */
   readonly borderColor?: string | undefined;
+  /** The name of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
+  readonly within?: string | undefined;
   readonly readOnly: boolean;
   readonly operations: PluginOperations;
   readonly entityActions?: readonly EntityActionGroup[] | undefined;
@@ -345,9 +347,16 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const heldWas = useRef(false);
   const returnFocus = title.onReturnFocus;
   const graphColor = props.graphColor;
+  const within = props.within;
   const drawnResource = useMemo(
-    (): DrawnResource => ({ name, shortTitle: shortTitle(title.title), graphColor, returnFocus }),
-    [name, title.title, graphColor, returnFocus],
+    (): DrawnResource => ({
+      name,
+      shortTitle: shortTitle(title.title),
+      graphColor,
+      within,
+      returnFocus,
+    }),
+    [name, title.title, graphColor, within, returnFocus],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;
