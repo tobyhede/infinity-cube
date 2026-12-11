@@ -92,7 +92,7 @@ export interface EmbeddedBounds {
 
 export interface EmbeddedParentProjection {
   readonly id: string;
-  /** The Space Resource's name, which each Resource its Map draws is named under. */
+  /** The Space Resource's name, which each Resource its Map draws is named under; empty names none. */
   readonly name?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
@@ -299,7 +299,8 @@ export function embeddedMap({
         position,
         data: {
           ...node.data,
-          drawnWithin: parent.name,
+          // An untitled Space Resource names nothing, so its tab draws no prefix.
+          drawnWithin: parent.name === '' ? undefined : parent.name,
           dragTilted: tilt !== undefined,
           connectionAuthoringEnabled: node.data.connectionAuthoringEnabled !== false,
         },

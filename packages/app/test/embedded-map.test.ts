@@ -182,6 +182,20 @@ const CENTRE: EmbeddedTilt = {
 };
 
 describe('an embedded production projection', () => {
+  it('names each drawn Resource under the Space Resource, and under none where its name is empty', async () => {
+    const { parent: containing, projected } = await draw();
+    const drawnUnder = (name: string) =>
+      embeddedMap({
+        parent: { ...projectionParent(containing), name },
+        projection: projected,
+        offset: { x: 16, y: 42 },
+        policy: 'authoring',
+      }).nodes.map((node) => node.data.drawnWithin);
+    expect(drawnUnder('Elsewhere').every((within) => within === 'Elsewhere')).toBe(true);
+    // An untitled Space Resource names nothing, so the tab draws no " / " prefix.
+    expect(drawnUnder('').every((within) => within === undefined)).toBe(true);
+  });
+
   it('does not reparent from the containing Resource canvas position', async () => {
     const { parent: initial, projected } = await draw();
     const before = drawFrom(initial, projected);
