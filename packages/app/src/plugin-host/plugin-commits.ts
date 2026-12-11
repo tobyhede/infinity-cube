@@ -183,8 +183,8 @@ export function pluginSurfaceOperations(
       claimHolderOf(host.gate.getState(), { resource: resourceId, key: drawing }),
     onFailure: (error: Error) => host.report(error),
   };
-  const sourceEditOnly = !offersCommits(facts);
-  if (sourceEditOnly && !(facts.editable && facts.besideNestedEdit)) return drawn;
+  const canvasWithdrawn = !offersCommits(facts);
+  if (canvasWithdrawn && !(facts.editable && facts.besideNestedEdit)) return drawn;
   if (host.claims.exclusive !== null) return { ...drawn, withdrawn: true };
   // While a Claim is held by drawings that draw some other Resource, this one
   // offers nothing to compete with it (ADR 0064, ADR 0142): its commands come
@@ -214,7 +214,7 @@ export function pluginSurfaceOperations(
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
   if (
-    (sourceEditOnly && host.claims.holders.length > 1) ||
+    (canvasWithdrawn && host.claims.holders.length > 1) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
     // Beside an open source edit, the one thing offered is another edit,

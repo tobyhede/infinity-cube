@@ -1150,7 +1150,7 @@ describe('the Map an Open Space Resource draws', () => {
     expect(resource.document.content.framing?.zoom).toBe(1.1);
   });
 
-  it('keeps an embedded draft safe from containing controls and sibling editors', async () => {
+  it('keeps an embedded draft safe while offering Edit on a containing Resource', async () => {
     const value = home({
       title: 'Elsewhere',
       kind: 'space',
@@ -1198,7 +1198,7 @@ describe('the Map an Open Space Resource draws', () => {
   }, 10_000);
 
   it('parks edits in the same drawn Map and restores a nested draft from the containing canvas', async () => {
-    await mount(
+    const session = await mount(
       home({
         title: 'Elsewhere',
         kind: 'space',
@@ -1208,6 +1208,9 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
     const controls = (node: HTMLElement) => within(controlsOf(node));
     const outside = containingNode(HOME_RESOURCE_ID);
+    const outsideContent = () =>
+      session.getState().working.resources.find(({ id }) => id === HOME_RESOURCE_ID)?.document
+        .content;
     beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
     const storage = embeddedNode(DRAWN_B);
     await beginEmbeddedEdit();
@@ -1229,10 +1232,12 @@ describe('the Map an Open Space Resource draws', () => {
     expect(
       await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
     ).toBeVisible();
+    expect(outsideContent()).toEqual({ url: EMPTY_ASSET_REF });
     fireEvent.click(screen.getByRole('tab', { name: /Start here/ }));
     await waitFor(() => expect(outerSource).toHaveFocus());
     fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
     await waitFor(() => expect(screen.queryByRole('tab', { name: /Start here/ })).toBeNull());
+    expect(outsideContent()).not.toEqual({ url: EMPTY_ASSET_REF });
     expect(
       await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
     ).toBeVisible();
