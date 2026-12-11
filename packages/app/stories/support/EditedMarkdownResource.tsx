@@ -7,7 +7,7 @@ import { useMarkdownStoryHost } from './markdown-story-host';
  * A selected, Open Markdown Resource drawn by its plugin through the Map
  * surface's host (ADR 0142), with its own host, its Edit on the rail, and a
  * group named `<title> on the canvas` that an ended edit returns focus to.
- * Render it inside a `DrawerScene` and its edit opens in that Editor Drawer.
+ * Render it inside a `EditorDrawerScene` and its edit opens in that Editor Drawer.
  */
 export function EditedMarkdownResource({
   resourceId,

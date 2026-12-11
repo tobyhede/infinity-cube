@@ -13,7 +13,7 @@ const NO_INSET = {};
  * lays the container out; it is positioned here, since the Editor Drawer needs
  * that.
  */
-export function DrawerScene({
+export function EditorDrawerScene({
   className,
   children,
 }: {

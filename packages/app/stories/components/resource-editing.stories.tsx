@@ -4,7 +4,7 @@ import { titleName, type JsonValue } from '@project/core';
 import { PluginResource } from '@project/ui';
 import { resourceSizeVars } from '#src/resource';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
-import { DrawerScene } from '../support/DrawerScene';
+import { EditorDrawerScene } from '../support/EditorDrawerScene';
 import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 import { storyText } from '../support/story-assets';
 
@@ -174,7 +174,7 @@ A **Map** owns explicit Resource rects. A strategy only computes placement.`;
  * in the catalogue's asset store.
  */
 export const Markdown: Story = () => (
-  <DrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+  <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
     <EditedMarkdownResource
       resourceId="story-markdown"
       title="Strategies"
@@ -182,5 +182,5 @@ export const Markdown: Story = () => (
       graphColor="#ffc53d"
       frame={openFrame}
     />
-  </DrawerScene>
+  </EditorDrawerScene>
 );

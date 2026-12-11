@@ -1,6 +1,6 @@
 import type { Story } from '@ladle/react';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
-import { DrawerScene } from '../support/DrawerScene';
+import { EditorDrawerScene } from '../support/EditorDrawerScene';
 import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 
 /**
@@ -46,9 +46,9 @@ const FieldNotes = ({ frame }: { readonly frame: ResourceFrameStyle }) => (
  * resizes by its inner edge, and remembers both.
  */
 export const Desktop: Story = () => (
-  <DrawerScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden p-8">
+  <EditorDrawerScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden p-8">
     <FieldNotes frame={frameOf(420, 280)} />
-  </DrawerScene>
+  </EditorDrawerScene>
 );
 Desktop.meta = { iframed: true };
 
@@ -57,8 +57,8 @@ Desktop.meta = { iframed: true };
  * width, with no edge to resize and no side to choose.
  */
 export const Phone: Story = () => (
-  <DrawerScene className="flex h-[844px] w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border p-8">
+  <EditorDrawerScene className="flex h-[844px] w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border p-8">
     <FieldNotes frame={frameOf(300, 200)} />
-  </DrawerScene>
+  </EditorDrawerScene>
 );
 Phone.meta = { iframed: true };
