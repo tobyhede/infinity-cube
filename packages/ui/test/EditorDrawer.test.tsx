@@ -53,8 +53,10 @@ function Over({
   storage = null,
   open = true,
   inset = {},
+  onFrame,
   children = <textarea aria-label="Source" />,
 }: {
+  readonly onFrame?: EditorDrawerProps['onFrame'];
   readonly storage?: EditorDrawerProps['storage'];
   readonly inset?: EditorDrawerProps['inset'];
   readonly open?: boolean;
@@ -79,6 +81,7 @@ function Over({
         container={container}
         storage={storage}
         inset={inset}
+        onFrame={onFrame}
       >
         {children}
       </EditorDrawer>
@@ -132,6 +135,22 @@ describe('EditorDrawer', () => {
     fireEvent.mouseDown(document.body);
     fireEvent.click(document.body);
     expect(region()).toBeVisible();
+  });
+
+  it('reports the frame it is docked in and its side, again when moved, and nothing once gone', () => {
+    const onFrame = vi.fn<NonNullable<EditorDrawerProps['onFrame']>>();
+    const drawn = render(<Over onFrame={onFrame} />);
+    const frame = onFrame.mock.lastCall?.[0];
+    expect(frame?.side).toBe('right');
+    expect(frame?.element.contains(region())).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dock editor on the left' }));
+    const moved = onFrame.mock.lastCall?.[0];
+    expect(moved?.side).toBe('left');
+    expect(moved?.element.contains(region())).toBe(true);
+
+    drawn.unmount();
+    expect(onFrame).toHaveBeenLastCalledWith(null);
   });
 
   it('docks to the right until moved to the left, and remembers the side', () => {

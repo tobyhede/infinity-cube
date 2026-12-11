@@ -1,5 +1,11 @@
-import type { Viewport } from '@xyflow/react';
 import type { EditorDrawerSide } from '@project/ui';
+
+/**
+ * Whether and how far the camera pans a Resource clear of the Editor Drawer
+ * when a source edit begins (RD-87), with no React (ADR 0184).
+ * `use-reveal-clear-of-editor-drawer.ts` measures the drawing and applies what
+ * these answer.
+ */
 
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 
@@ -34,59 +40,47 @@ export function panClearOfEditorDrawer(
   );
 }
 
-/** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
-function ownElement(canvas: HTMLElement, selector: string): Element | undefined {
-  for (const element of canvas.querySelectorAll(selector)) {
-    if (element.closest('.react-flow') === canvas) return element;
-  }
-  return undefined;
+/** The edit, and the Resource drawn for it, that the camera last panned clear of the Editor Drawer. */
+export interface EditorDrawerReveal {
+  readonly editId: string;
+  readonly resource: string;
 }
 
-export type EditorDrawerRevealInputs = {
-  /** This canvas's React Flow element. */
-  readonly canvas: { readonly current: HTMLElement | null };
-  /** The Editor Drawer's popup while an edit is open, else null. */
-  readonly popup: HTMLElement | null;
-  /** The selected edit's id: a new one begins a new reveal. */
-  readonly editId: string | undefined;
-  /** That the camera is part-way through a move (`useCameraMoving`). */
-  readonly moving: boolean;
-  readonly getViewport: () => Viewport;
-  readonly setViewport: (viewport: Viewport) => Promise<boolean>;
-};
-
-type Reveal = { editId: string; resource: string };
-
-export function scheduleEditorDrawerReveal(
-  { canvas, popup, editId, moving, getViewport, setViewport }: EditorDrawerRevealInputs,
-  resource: string | undefined,
-  revealed: { current: Reveal | undefined },
-): (() => void) | undefined {
-  const element = canvas.current;
-  const docked = popup?.parentElement;
-  if (!element || !docked || editId === undefined || resource === undefined || moving) return;
-  if (revealed.current?.editId === editId && revealed.current.resource === resource) return;
-  const frame = requestAnimationFrame(() => {
-    const key = CSS.escape(resource);
-    const drawn = ownElement(element, `.react-flow__node[data-id="${key}"]`);
-    const toolbar = ownElement(element, `[data-resource-rail-for="${key}"]`);
-    if (!drawn || !toolbar) return;
-    revealed.current = { editId, resource };
-    const side: EditorDrawerSide = popup.dataset['side'] === 'left' ? 'left' : 'right';
-    const x = panClearOfEditorDrawer(
-      element.getBoundingClientRect(),
-      docked.getBoundingClientRect(),
-      side,
-      drawn.getBoundingClientRect(),
-      toolbar.getBoundingClientRect(),
-    );
-    if (x === 0) return;
-    const view = getViewport();
-    void setViewport({ ...view, x: view.x + x });
-  });
-  return () => cancelAnimationFrame(frame);
+/** The edit to reveal, the Resource drawn on the canvas for it, and the side the Editor Drawer is docked to. */
+export interface EditorDrawerRevealRequest extends EditorDrawerReveal {
+  readonly side: EditorDrawerSide;
 }
 
-export function openEditorDrawer(popup: HTMLElement | null, editId: string | undefined) {
-  return popup === null || editId === undefined ? undefined : { popup, editId };
+/** Where the canvas drew each part, on screen. */
+export interface EditorDrawerRevealMeasured {
+  readonly canvas: Bounds;
+  readonly editorDrawer: Bounds;
+  readonly resource: Bounds;
+  readonly toolbar: Bounds;
+}
+
+/**
+ * Whether the camera pans to reveal a Resource beside the Editor Drawer, and
+ * by how much: once for each edit and the Resource drawn for it, so the camera
+ * coming to rest after that pan never pans again. `revealed` is what was
+ * revealed last; the answer carries what is revealed now. With nothing
+ * `measured`, the Resource is not drawn yet, and nothing is revealed.
+ */
+export function revealClearOfEditorDrawer(
+  revealed: EditorDrawerReveal | undefined,
+  request: EditorDrawerRevealRequest,
+  measured: EditorDrawerRevealMeasured | undefined,
+): { readonly revealed: EditorDrawerReveal | undefined; readonly pan?: number } {
+  if (revealed?.editId === request.editId && revealed.resource === request.resource)
+    return { revealed };
+  if (measured === undefined) return { revealed };
+  const next = { editId: request.editId, resource: request.resource };
+  const pan = panClearOfEditorDrawer(
+    measured.canvas,
+    measured.editorDrawer,
+    request.side,
+    measured.resource,
+    measured.toolbar,
+  );
+  return pan === 0 ? { revealed: next } : { revealed: next, pan };
 }

@@ -103,6 +103,13 @@ export const deepest = (chain: ClaimChain): DrawingKey | undefined => {
   return last === undefined ? undefined : drawingOf(last)?.key;
 };
 
+/**
+ * The Resource drawn outermost in the deepest holder's embedding: the drawing
+ * on the canvas that holds, or embeds, the work the deepest Claim runs.
+ */
+export const outermostOfDeepest = (chain: ClaimChain): string | undefined =>
+  chain.holders.at(-1)?.[0]?.resource;
+
 /** The chain with this drawing's Claim granted, or `undefined` when it is refused. */
 export function claim(chain: ClaimChain, embedding: Embedding): ClaimChain | undefined {
   const drawing = drawingOf(embedding);

@@ -151,6 +151,7 @@ export type { PaletteColorEntry, PaletteColorPickerProps } from './PaletteColorP
 export { Popover, PopoverContent, PopoverTrigger } from './Popover';
 export { EditorDrawer } from './EditorDrawer';
 export type {
+  EditorDrawerFrame,
   EditorDrawerInset,
   EditorDrawerProps,
   EditorDrawerSide,

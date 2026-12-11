@@ -9,6 +9,27 @@
 export type EditorDrawerSide = 'left' | 'right';
 
 /**
+ * Where the Editor Drawer is docked, as it reports it to its owner: the
+ * element that holds its place at full width, even while it slides in or out,
+ * and the edge of the container it is against.
+ */
+export interface EditorDrawerFrame {
+  readonly element: HTMLElement;
+  readonly side: EditorDrawerSide;
+}
+
+/** Report the drawer's frame to `report`, and how to report that it is gone. */
+export const reportDrawerFrame = (
+  element: HTMLElement | null,
+  side: EditorDrawerSide,
+  report?: (frame: EditorDrawerFrame | null) => void,
+): (() => void) | undefined => {
+  if (element === null || report === undefined) return undefined;
+  report({ element, side });
+  return () => report(null);
+};
+
+/**
  * Where the Editor Drawer remembers its side and width: the browser's storage,
  * never the Space, because looking is not authoring (ADR 0028, ADR 0192).
  */

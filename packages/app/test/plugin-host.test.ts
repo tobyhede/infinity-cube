@@ -12,6 +12,7 @@ import {
   heldByAnotherDrawing,
   holds,
   NO_CLAIMS,
+  outermostOfDeepest,
   release,
   unmount,
   type ClaimChain,
@@ -57,6 +58,12 @@ describe('the Claim chain (ADR 0142)', () => {
     if (inner === undefined) return;
     expect(deepest(inner)).toBe(B.key);
     expect(claim(inner, [A, C])).toBeUndefined();
+  });
+
+  it('names the Resource drawn outermost in the deepest Claim’s embedding', () => {
+    expect(outermostOfDeepest(NO_CLAIMS)).toBeUndefined();
+    const chain: ClaimChain = { holders: [[A], [B, C]], exclusive: null, releasing: [] };
+    expect(outermostOfDeepest(chain)).toBe('b');
   });
 
   it('releases the deepest Claim at once, returning to the one outside it', () => {
