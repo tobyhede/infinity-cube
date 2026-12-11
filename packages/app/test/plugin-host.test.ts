@@ -428,6 +428,124 @@ describe('a Claim taken to edit (ADR 0178)', () => {
   });
 });
 
+describe('several source edits, one holding the Claim (ADR 0193)', () => {
+  it('parks the selected edit when another drawing takes a Claim to edit, keeping both edits open', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    const second = gate.claim([B], () => null, true);
+    expect(second).toBeDefined();
+    expect(gate.getState().holders).toEqual([[B]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key, B.key]);
+    expect(gate.editingSource()).toBe(true);
+  });
+
+  it('selects a parked edit in one step, parking the selected one, with a Claim held throughout', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    gate.claim([B], () => null, true);
+    const seen: (readonly unknown[])[] = [];
+    gate.subscribe(() => seen.push(gate.getState().holders));
+    expect(gate.select(A.key)).toBe(true);
+    expect(gate.getState().holders).toEqual([[A]]);
+    expect(seen).toEqual([[[A]]]);
+    expect(gate.parked()).toEqual([{ holders: [[B]], exclusive: null, releasing: [] }]);
+    expect(gate.select(A.key)).toBe(false);
+    expect(gate.select(C.key)).toBe(false);
+  });
+
+  it('ends a parked edit on its release, leaving the selected edit and its Claim', () => {
+    const gate = createPluginGate();
+    const first = gate.claim([A], () => null, true);
+    gate.claim([B], () => null, true);
+    first?.release();
+    expect(gate.getState().holders).toEqual([[B]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([B.key]);
+    expect(gate.parked()).toEqual([]);
+  });
+
+  it('selects the edit beside the selected one when it ends, and holds nothing once the last ends', () => {
+    const gate = createPluginGate();
+    const first = gate.claim([A], () => null, true);
+    const second = gate.claim([B], () => null, true);
+    const third = gate.claim([C], () => null, true);
+    gate.select(B.key);
+    second?.release();
+    // The next one after it, where there is one.
+    expect(gate.getState().holders).toEqual([[C]]);
+    third?.release();
+    // Otherwise the one before it.
+    expect(gate.getState().holders).toEqual([[A]]);
+    first?.release();
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+    expect(gate.editingSource()).toBe(false);
+  });
+
+  it('selects the edit beside one whose drawing unmounts, and ends a parked one that unmounts', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    gate.claim([B], () => null, true);
+    gate.claim([C], () => null, true);
+    gate.unmount(A.key);
+    expect([...gate.sourceEdits().keys()]).toEqual([B.key, C.key]);
+    gate.unmount(C.key);
+    expect(gate.getState().holders).toEqual([[B]]);
+  });
+
+  it('parks and selects an edit inside a Space Resource with the Claim it nests under', () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    const outer = gate.claim([space], () => null);
+    gate.claim([space, A], () => null, true);
+    // Another edit in the same Map nests under the same Claim.
+    gate.claim([space, B], () => null, true);
+    expect(gate.getState().holders).toEqual([[space], [space, B]]);
+    // An edit elsewhere holds the Claim alone.
+    gate.claim([C], () => null, true);
+    expect(gate.getState().holders).toEqual([[C]]);
+    gate.select(A.key);
+    expect(gate.getState().holders).toEqual([[space], [space, A]]);
+    // Done on the Space Resource waits for the edits inside it.
+    outer?.release();
+    expect(holds(gate.getState(), space.key)).toBe(true);
+    gate.unmount(A.key);
+    gate.unmount(B.key);
+    expect(gate.getState().holders).toEqual([[C]]);
+  });
+
+  it('refuses another edit of a Resource whose edit is open, and every Claim but an edit beside one', () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    gate.claim([B], () => null, true);
+    expect(gate.claim([drawingOf('a')], () => null, true)).toBeUndefined();
+    expect(gate.claim([C], () => null)).toBeUndefined();
+    expect(gate.getState().holders).toEqual([[B]]);
+  });
+
+  it('neither selects nor parks while exclusive work runs (ADR 0126)', async () => {
+    const gate = createPluginGate();
+    gate.claim([A], () => null, true);
+    const second = gate.claim([B], () => null, true);
+    let finish = (): void => undefined;
+    const running = second?.exclusively(() => new Promise<void>((resolve) => (finish = resolve)));
+    expect(gate.select(A.key)).toBe(false);
+    expect(gate.claim([C], () => null, true)).toBeUndefined();
+    finish();
+    await running;
+    expect(gate.select(A.key)).toBe(true);
+  });
+
+  it('names a Resource whose drawing embeds a parked edit', () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    gate.claim([space], () => null);
+    gate.claim([space, A], () => null, true);
+    gate.claim([B], () => null, true);
+    expect(gate.parked().some((held) => embedsEditor(held, gate.sourceEdits(), 'space'))).toBe(
+      true,
+    );
+  });
+});
+
 describe('a plugin surface’s commits on the canvas', () => {
   const DOCUMENT: ResourceDocument = {
     title: 'Figure',
@@ -699,6 +817,39 @@ describe('a plugin surface’s commits on the canvas', () => {
     expect(pluginSurfaceOperations('markdown', OTHER, FACTS, host).commitMap).toBeTypeOf(
       'function',
     );
+  });
+
+  it('offers another Resource only a Claim to edit beside an open edit, and the parked one a way back (ADR 0193)', () => {
+    const host = hostWith(() => ({ kind: 'completed' }));
+    const first = Symbol('first');
+    const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(first, {
+      editor: true,
+    });
+    expect(held).toBeDefined();
+    const OTHER = uuidSchema.parse('00000000-0000-4000-8000-0000000000a3');
+    const other = pluginSurfaceOperations('markdown', OTHER, FACTS, host);
+    expect(other.claim).toBeUndefined();
+    expect(other.commitContent).toBeUndefined();
+    expect(other.commitMap).toBeUndefined();
+    expect(other.commitTitle).toBeUndefined();
+    const second = Symbol('second');
+    expect(other.claimSourceEdit?.(second)).toBeDefined();
+    // The first edit is parked: offered nothing to commit, and a way back.
+    const parked = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host);
+    expect(parked.commitContent).toBeUndefined();
+    expect(parked.claimHolder?.(first)).toBe('none');
+    expect(parked.selectEdit?.(first)).toBe(true);
+    expect(pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).commitContent).toBeTypeOf(
+      'function',
+    );
+    // No Claim to edit where no edit is open, nor on a canvas that may not author.
+    expect(
+      pluginSurfaceOperations('markdown', OTHER, { ...FACTS, editable: false }, host)
+        .claimSourceEdit,
+    ).toBeUndefined();
+    host.gate.unmount(first);
+    host.gate.unmount(second);
+    expect(pluginSurfaceOperations('markdown', OTHER, FACTS, host).claimSourceEdit).toBeUndefined();
   });
 
   /**

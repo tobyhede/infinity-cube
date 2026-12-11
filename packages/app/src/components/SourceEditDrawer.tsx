@@ -32,13 +32,16 @@ import {
   closeEdit,
   discardAsked,
   endDrawerEdit,
+  focusLost,
   focusReturns,
+  focusSelectedTab,
   keepDrawerFocus,
   paintedIn,
   askedWhile,
   drawerNames,
   saveCommand,
   selectedEdit,
+  selectTab,
 } from '../source-edit-drawer';
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
@@ -89,9 +92,11 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       focused,
       popup.current,
     );
+    const lost = focusLost(drawerEdits.current, edits, focused);
     drawerEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
+    focusSelectedTab(lost, tabList.current);
   }, [edits, container]);
 
   // Ends the edit as it is drawn now, not as it was when a question about it
@@ -111,6 +116,7 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
       // canvas's tab order.
       render={({ children }) => <>{children}</>}
       value={selected?.id ?? null}
+      onValueChange={(id) => selectTab(store.edits(), id)}
     >
       <EditorDrawer
         open={selected !== undefined}
@@ -187,7 +193,10 @@ export function SourceEditDrawer({ store, container, inset }: SourceEditDrawerPr
           <TabsContent
             key={edit.id}
             value={edit.id}
-            className="flex min-h-0 flex-1 flex-col"
+            // A parked edit's editor stays mounted, hidden, so it keeps its
+            // caret for when its tab is selected again (ADR 0193).
+            keepMounted
+            className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden"
             style={paintedIn(edit.graphColor)}
           >
             {/* Positioned, so the editor body, which fills the box it is

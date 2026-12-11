@@ -35,7 +35,14 @@ function inDrawer(props: SourceEditorProps, shortTitle = 'Notes') {
   const returnFocus = vi.fn();
   const publish = (next: SourceEditorProps) =>
     act(() => {
-      store.publish(source, { name: 'Notes', shortTitle, returnFocus, editor: next });
+      store.publish(source, {
+        name: 'Notes',
+        shortTitle,
+        returnFocus,
+        selected: true,
+        select: () => undefined,
+        editor: next,
+      });
     });
   const withdraw = () =>
     act(() => {
@@ -165,6 +172,8 @@ describe('ending an edit as it is drawn now', () => {
     name: 'Notes',
     shortTitle: 'Notes',
     returnFocus: () => undefined,
+    selected: true,
+    select: () => undefined,
     editor: props,
   });
   const withoutCancel = ({ onCancel: _onCancel, ...rest }: SourceEditorProps): SourceEditorProps =>

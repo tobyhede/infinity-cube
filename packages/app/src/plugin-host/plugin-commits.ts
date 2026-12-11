@@ -186,38 +186,13 @@ export function pluginSurfaceOperations(
   // drawing holds the deepest Claim may nest its own under it, as an Image
   // inside an entered Space may (ADR 0142).
   const embeddedIn = host.embeddedIn ?? [];
-  if (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
-    return drawn;
-  const replaced = (): Refusal | null => (host.replacementEpoch() === builtIn ? null : GONE);
-  const plain = commitsFor(
-    host,
-    resourceId,
-    () => replaced() ?? (host.gate.exclusiveRunning() ? BUSY : null),
-    host.complete,
-  );
-  // While the Map this Resource draws holds a source edit, its Map content is
-  // not offered: Closing it would unmount the edit's drawing and drop the
-  // draft (ADR 0193). Read again when called, for a commit kept from before
-  // (`plugin-host.test.ts`, "offers a Space Resource no Close while a source
-  // edit runs in the Map it draws").
-  const drawsSourceEdit = (): boolean =>
-    embedsEditor(host.gate.getState(), host.gate.sourceEdits(), resourceId);
-  const plainMap = plain.map;
-  const commitMap =
-    plainMap === undefined || drawsSourceEdit()
-      ? undefined
-      : (content: JsonValue): Promise<Answer> =>
-          drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);
-  // Exclusive work's own commits are admitted past the gate every Space's
-  // Authoring asks at `complete`; a plain one is not.
-  const admitted: PluginHost['complete'] = (completion, settle) =>
-    host.gate.admit(() => host.complete(completion, settle));
-  const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined => {
+  const selectEdit = (drawing: symbol): boolean => host.gate.select(drawing);
+  const editClaim = (drawing: symbol, editor?: true): PluginHostClaim | undefined => {
     const held = host.gate.claim(
       [...embeddedIn, { resource: resourceId, key: drawing }],
       (running) =>
         commitsFor(host, resourceId, () => replaced() ?? (running() ? null : BUSY), admitted),
-      options?.editor,
+      editor,
     );
     if (held === undefined) return undefined;
     return {
@@ -226,6 +201,41 @@ export function pluginSurfaceOperations(
       unmount: () => host.gate.unmount(drawing),
     };
   };
+  const replaced = (): Refusal | null => (host.replacementEpoch() === builtIn ? null : GONE);
+  // Exclusive work's own commits are admitted past the gate every Space's
+  // Authoring asks at `complete`; a plain one is not.
+  const admitted: PluginHost['complete'] = (completion, settle) =>
+    host.gate.admit(() => host.complete(completion, settle));
+  if (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn)) {
+    // Beside an open source edit, the one thing offered is another edit,
+    // which parks it, and a parked edit's way back to the Claim (ADR 0193).
+    return host.gate.editingSource()
+      ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
+      : drawn;
+  }
+  const plain = commitsFor(
+    host,
+    resourceId,
+    () => replaced() ?? (host.gate.exclusiveRunning() ? BUSY : null),
+    host.complete,
+  );
+  // While the Map this Resource draws holds a source edit, its Map content is
+  // not offered: Closing it would unmount the edit's drawing and drop the
+  // draft (ADR 0193), whether that edit is selected or parked. Read again when
+  // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
+  // Space Resource no Close while a source edit runs in the Map it draws").
+  const drawsSourceEdit = (): boolean =>
+    [host.gate.getState(), ...host.gate.parked()].some((held) =>
+      embedsEditor(held, host.gate.sourceEdits(), resourceId),
+    );
+  const plainMap = plain.map;
+  const commitMap =
+    plainMap === undefined || drawsSourceEdit()
+      ? undefined
+      : (content: JsonValue): Promise<Answer> =>
+          drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);
+  const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
+    editClaim(drawing, options?.editor);
   const pickFiles = host.assets?.pick;
   const pick =
     pickFiles === undefined
@@ -242,5 +252,6 @@ export function pluginSurfaceOperations(
     commitStore: plain.store,
     pick,
     claim,
+    selectEdit,
   };
 }

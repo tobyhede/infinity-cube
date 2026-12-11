@@ -16,12 +16,18 @@ export const CLOSE_EDIT = bindingOf('editorDrawer.closeEdit');
 export const SAVE_EDIT = EDITOR_DRAWER_KEYS.save;
 
 /**
- * The edit the drawer shows: the one that holds the Claim. One edit runs at a
- * time until ADR 0193's parked edits are built (#723), so it is the last one
- * published.
+ * The edit the drawer shows: the one that holds the Claim (ADR 0193). Between
+ * one edit's surface saying it parked and the next saying it holds the Claim,
+ * the last one published stands in.
  */
 export const selectedEdit = (edits: readonly DrawerSourceEdit[]): DrawerSourceEdit | undefined =>
-  edits.at(-1);
+  edits.find(({ selected }) => selected) ?? edits.at(-1);
+
+/** Select the edit a tab names, where it is not already selected. */
+export const selectTab = (edits: readonly DrawerSourceEdit[], id: unknown): void => {
+  const chosen = edits.find((edit) => edit.id === id);
+  if (chosen !== undefined && !chosen.selected) chosen.select();
+};
 
 /** The region and Save retain the selected Resource's name through the closing transition. */
 export const drawerNames = (selected: DrawerSourceEdit | undefined, lastName: string) => {
@@ -97,9 +103,11 @@ export const discardAsked = (
 
 /**
  * The edits drawn before and no longer drawn whose Resource takes the focus
- * back: every one where the drawer ended it from a tab, or the focus was in
- * the drawer or nowhere when it ended, as after Save or `Mod-Enter` (ADR
- * 0192); none where the author has put the focus somewhere else.
+ * back: once the last edit ends, every one where the drawer ended it from a
+ * tab, or the focus was in the drawer or nowhere when it ended, as after Save
+ * or `Mod-Enter` (ADR 0192); none where the author has put the focus somewhere
+ * else, and none while an edit stays open, which keeps the focus in the
+ * drawer (ADR 0193).
  */
 export const focusReturns = (
   before: readonly DrawerSourceEdit[],
@@ -108,14 +116,13 @@ export const focusReturns = (
   focused: Element | null,
   popup: HTMLElement | null,
 ): readonly DrawerSourceEdit[] => {
-  const remaining = new Set(now.map(({ id }) => id));
-  const ended = before.filter(({ id }) => !remaining.has(id));
+  if (now.length > 0) return [];
   const back =
     endedFromTab ||
     focused === null ||
     focused === focused.ownerDocument.body ||
     popup?.contains(focused) === true;
-  return back ? ended : [];
+  return back ? before : [];
 };
 
 /** Keep the caret when Save is pressed from inside the drawer. From elsewhere the button takes focus. */
@@ -153,4 +160,23 @@ export function closeFocusedTab(
   if (!endsOnClose(edit)) return false;
   close(edit);
   return true;
+}
+
+/**
+ * Whether the focus is lost to the drawer when an edit ends and others stay
+ * open: the focus is nowhere, as when the focused tab or editor went, so the
+ * selected tab takes it (ADR 0193).
+ */
+export const focusLost = (
+  before: readonly DrawerSourceEdit[],
+  now: readonly DrawerSourceEdit[],
+  focused: Element | null,
+): boolean =>
+  now.length > 0 &&
+  before.some(({ id }) => !now.some((edit) => edit.id === id)) &&
+  (focused === null || focused === focused.ownerDocument.body);
+
+/** Put the focus on the selected tab in `list`, where it was lost. */
+export function focusSelectedTab(lost: boolean, list: HTMLElement | null): void {
+  if (lost) list?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
 }

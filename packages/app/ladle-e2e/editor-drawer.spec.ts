@@ -3,7 +3,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 /**
  * The Editor Drawer's review story (ADR 0192, issue #714): the behaviour that
  * needs a browser's layout, pointer and storage. It is staged in
- * `stories/review`, so nothing here is a parity claim.
+ * `stories/review`, so nothing here is a parity claim. Its tabs, drafts and
+ * discard question are the real edits', proved in `editor-drawer-edits.spec.ts`.
  */
 
 const story = (name: string): string => `/?story=review--editor-drawer--${name}&mode=preview`;
@@ -217,102 +218,4 @@ test('in the application it starts below a top Command Dock, with its heading in
   const dock = await box(page.locator('.command-dock:visible'));
   expect(drawn.y).toBeGreaterThanOrEqual(dock.y + dock.height);
   await page.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
-});
-
-test('Escape discards nothing, and closing a changed edit asks first', async ({ page }) => {
-  await page.goto(story('desktop'));
-  await expect(source(page)).toBeFocused();
-
-  await page.keyboard.type('A new first line. ');
-  await page.keyboard.press('Escape');
-  await expect(drawer(page)).toBeVisible();
-  await expect(source(page)).toContainText('A new first line.');
-
-  await dismissNotice(page);
-  await closeControl(page, 'Field notes').click();
-  const question = page.getByRole('alertdialog', { name: 'Discard your changes to Field notes?' });
-  await question.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(source(page)).toContainText('A new first line.');
-
-  await closeControl(page, 'Field notes').click();
-  await question.getByRole('button', { name: 'Discard' }).click();
-  await expect(drawer(page)).toHaveCount(0);
-});
-
-test('an unchanged edit closes at once, and the tab beside it is selected', async ({ page }) => {
-  await page.goto(story('tabbed'));
-  await expect(source(page)).toBeFocused();
-
-  await closeControl(page, 'Field notes').click();
-  await expect(page.getByRole('tab', { name: 'Field notes' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Reading list' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(page.getByRole('region', { name: 'Editing Reading list' })).toBeVisible();
-});
-
-test('the tab list holds only tabs, and Tab leaves it without stopping on a close control', async ({
-  page,
-}) => {
-  await page.goto(story('tabbed'));
-  await expect(source(page)).toBeFocused();
-
-  const tabs = page.getByRole('tablist');
-  await expect(tabs.getByRole('button')).toHaveCount(0);
-  await expect(tabs.getByRole('tab', { name: 'Field notes' })).toHaveAttribute(
-    'aria-keyshortcuts',
-    'Delete',
-  );
-
-  await tabs.getByRole('tab', { name: 'Field notes' }).focus();
-  await page.keyboard.press('Tab');
-  await expect(tabs.locator(':focus')).toHaveCount(0);
-});
-
-test('Delete on a focused tab closes its edit, as its close control does', async ({ page }) => {
-  await page.goto(story('tabbed'));
-  await expect(source(page)).toBeFocused();
-
-  await page.getByRole('tab', { name: 'Field notes' }).focus();
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('tab', { name: 'Field notes' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Reading list' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-});
-
-test('a parked edit keeps its caret, and selecting its tab puts the caret back there', async ({
-  page,
-}) => {
-  await page.goto(story('tabbed'));
-  await expect(source(page)).toBeFocused();
-  await page.keyboard.type('Alpha ');
-
-  await page.getByRole('tab', { name: 'Reading list' }).click();
-  await expect(page.getByRole('textbox', { name: 'Source of Reading list' })).toBeFocused();
-  await page.getByRole('tab', { name: 'Field notes' }).click();
-
-  await expect(source(page)).toBeFocused();
-  await page.keyboard.type('Beta ');
-  await expect(source(page)).toContainText('Alpha Beta # Field notes');
-});
-
-test('closing a parked edit leaves the selected edit selected', async ({ page }) => {
-  await page.goto(story('tabbed'));
-  await page.getByRole('tab', { name: 'Request flow' }).click();
-  await expect(page.getByRole('textbox', { name: 'Source of Request flow' })).toBeFocused();
-
-  await closeControl(page, 'Field notes').click();
-  await expect(page.getByRole('tab', { name: 'Field notes' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Request flow' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(page.getByRole('tab', { name: 'Reading list' })).toHaveAttribute(
-    'aria-selected',
-    'false',
-  );
-  await expect(page.getByRole('region', { name: 'Editing Request flow' })).toBeVisible();
 });

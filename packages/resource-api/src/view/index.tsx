@@ -131,6 +131,13 @@ export interface Surface<C, M> {
   readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly claim?: ((options?: ClaimOptions) => OwnClaim<C, M> | undefined) | undefined;
+  /**
+   * A Claim to edit source, offered in place of `claim` while another source
+   * edit holds the Claim: taking it parks that edit, which keeps its draft and
+   * holds no Claim until it is selected again (ADR 0193). A plugin that edits
+   * source begins its edit with it; nothing else is offered meanwhile.
+   */
+  readonly claimSourceEdit?: (() => Claim | undefined) | undefined;
   readonly assets: Assets;
   /** One component for the surface's lifetime: unmounting releases, so a new type per render would release every Claim inside it. */
   readonly Embed: ComponentType<EmbedProps>;

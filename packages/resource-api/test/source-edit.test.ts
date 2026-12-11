@@ -126,6 +126,37 @@ describe('beginning a source edit', () => {
     },
   );
 
+  it('begins beside another open edit with the Claim to edit alone, and Saves only once its commits come back (ADR 0193)', async () => {
+    let parked = 0;
+    const { edit, committed, hand } = surface({
+      commitContent: undefined,
+      commitMap: undefined,
+      store: undefined,
+      claim: undefined,
+      claimSourceEdit: () => {
+        parked += 1;
+        return { release: () => undefined };
+      },
+    });
+    edit.begin('Old');
+    expect(parked).toBe(1);
+    expect(edit.state()?.claimed).toBe(true);
+    edit.type('New');
+    edit.save();
+    await settled();
+    expect(committed).toEqual([]);
+    hand({
+      commitContent: (next) => {
+        committed.push(next);
+        return Promise.resolve<Answer>('completed');
+      },
+      store: () => Promise.resolve(SAVED_REF),
+    });
+    edit.save();
+    await settled();
+    expect(committed).toEqual([{ url: SAVED_REF, note: 'kept' }]);
+  });
+
   it('keeps the running edit when asked to begin another', () => {
     const { edit, taken } = surface();
     edit.begin('Old');

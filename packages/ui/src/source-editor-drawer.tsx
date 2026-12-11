@@ -27,6 +27,10 @@ export interface DrawnResource {
   readonly graphColor?: string | undefined;
   /** Put the focus back on the Resource on the canvas. */
   readonly returnFocus: () => void;
+  /** Whether the surface's drawing holds the Claim: its edit is selected, not parked (ADR 0193). */
+  readonly holdsClaim?: boolean | undefined;
+  /** Select the surface's parked edit, parking the selected one (ADR 0193). */
+  readonly select?: (() => void) | undefined;
 }
 
 /** One running source edit, as the drawer draws it. */
@@ -35,10 +39,14 @@ export interface DrawerSourceEdit extends DrawnResource {
   readonly id: string;
   /** What the edit hands its host's editor. */
   readonly editor: SourceEditorProps;
+  /** Whether this edit holds the Claim: the drawer's selected tab (ADR 0193). */
+  readonly selected: boolean;
+  /** Select this edit, parking the selected one. */
+  readonly select: () => void;
 }
 
 export interface SourceEditorDrawerStore {
-  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
+  readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id' | 'holdsClaim'>) => void;
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
   readonly edits: () => readonly DrawerSourceEdit[];
@@ -86,6 +94,8 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
         was.returnFocus === edit.returnFocus &&
+        was.selected === edit.selected &&
+        was.select === edit.select &&
         sameEditor(was.editor, edit.editor)
       )
         return;
@@ -151,14 +161,23 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
   // The surface's focus return may change every render; the drawer calls the latest.
   const latestReturn = useRef(resource?.returnFocus);
   const [returnFocus] = useState(() => () => latestReturn.current?.());
+  const latestSelect = useRef(resource?.select);
+  const [select] = useState(() => () => latestSelect.current?.());
+  // A surface that says nothing of the Claim draws its one edit as selected.
+  const selected = resource?.holdsClaim !== false;
   useLayoutEffect(() => {
     latestReturn.current = resource?.returnFocus;
+    latestSelect.current = resource?.select;
     store?.publish(source, {
       name: resource?.name ?? props.name ?? '',
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
       returnFocus,
-      editor: props,
+      selected,
+      select,
+      // The caret goes to the selected edit alone: a parked edit keeps its
+      // caret for when it is selected again (ADR 0193).
+      editor: { ...props, autoFocus: props.autoFocus === true && selected },
     });
   });
   useLayoutEffect(() => () => store?.withdraw(source), [store, source]);
