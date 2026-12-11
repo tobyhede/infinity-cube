@@ -479,15 +479,15 @@ function sourceEditedView<
         setEditRead({ resourceId, url });
       }
     }, [readable, edit, resourceId, url]);
+    const runs = editing !== null;
     const beginEdit = useCallback(
-      () => beginOrResumeSourceEdit(resumeEdit, beginNewEdit, setRefusal),
-      [resumeEdit, beginNewEdit],
+      () => beginOrResumeSourceEdit(resumeEdit, runs, beginNewEdit, setRefusal),
+      [resumeEdit, runs, beginNewEdit],
     );
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
     const [registration] = useState(() => Symbol('source edit'));
-    const runs = editing !== null;
     const holdsClaim = editing?.claimed === true;
     // The rail reads only these from the edit, so typing does not republish it.
     const saving = editing?.saving === true;

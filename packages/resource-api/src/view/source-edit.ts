@@ -34,11 +34,15 @@ export interface SourceEditOffer<C, M> {
 /** Return to the existing draft, or begin editing this drawing when it has none. */
 export function beginOrResumeSourceEdit(
   resume: ResumeSourceEdit | undefined,
+  ownsDraft: boolean,
   begin: () => void,
   say: (refusal: string | null) => void,
 ): void {
   if (resume === undefined) begin();
-  else say(resume() === 'busy' ? BUSY_REFUSAL : null);
+  else if (resume() === 'busy') say(BUSY_REFUSAL);
+  // Another drawing's refusal concerned starting this edit. The owning
+  // drawing can still be showing why the draft could not be saved.
+  else if (!ownsDraft) say(null);
 }
 
 /**

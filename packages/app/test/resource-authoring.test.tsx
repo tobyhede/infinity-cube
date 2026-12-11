@@ -41,7 +41,7 @@ import {
 } from './command-dock';
 import { selectResource } from './resource-selection';
 import { stubResizeObserver } from './resize-observer';
-import { textAsset, textAt } from './markdown-texts';
+import { TEST_ASSETS, textAsset, textAt } from './markdown-texts';
 
 const SPACE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
 const RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -1182,6 +1182,31 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     await selectResource('A');
     expect(await screen.findByRole('button', { name: 'Edit Resource A' })).toBeEnabled();
     await settled(session);
+  });
+
+  it('keeps a refused Save visible when Edit on the same drawing refocuses the draft', async () => {
+    const storage = vi
+      .spyOn(TEST_ASSETS, 'store')
+      .mockResolvedValueOnce({ refused: 'Cannot store this draft.' });
+    try {
+      const session = mount();
+      await editA();
+      const source = replaceMarkdownSource('Keep this draft');
+      fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
+      const drawer = editorDrawerOf('A');
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Cannot store this draft.',
+      );
+      const refocus = screen.getByRole('button', { name: 'Edit Resource A' });
+      act(() => refocus.focus());
+      fireEvent.click(refocus);
+      await waitFor(() => expect(source).toHaveFocus());
+      expect(within(drawer).getByRole('alert')).toHaveTextContent('Cannot store this draft.');
+      expect(source).toHaveTextContent('Keep this draft');
+      expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    } finally {
+      storage.mockRestore();
+    }
   });
 
   it('offers Edit to return to the parked draft and refocuses it from its own drawing', async () => {
