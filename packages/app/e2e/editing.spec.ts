@@ -385,6 +385,40 @@ test('a source edit holds its Map, so an attempted Map change keeps the draft', 
 });
 
 test(
+  'Edit on another Resource while an edit is open parks it behind its tab, keeping its draft',
+  { tag: '@parity:editor-drawer-keeps-several-source-edits' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    const resourceA = nodeByTitle(page, 'A').first();
+    const resourceB = nodeByTitle(page, 'B').first();
+    await expect(resourceA).toBeVisible();
+    await settled(page);
+
+    await resourceA.click();
+    await (await controls(resourceA)).getByRole('button', { name: 'Edit Resource A' }).click();
+    const sourceA = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await expect(sourceA).toBeFocused();
+    await sourceA.fill('A draft kept while parked');
+
+    await resourceB.click();
+    await (await controls(resourceB)).getByRole('button', { name: 'Edit Resource B' }).click();
+    const sourceB = page.getByRole('textbox', { name: 'Markdown source of B' });
+    await expect(sourceB).toBeFocused();
+    const tabs = page.getByRole('tablist', { name: 'Edits' });
+    await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
+
+    await tabs.getByRole('tab', { name: /^A/u }).click();
+    await expect(sourceA).toBeFocused();
+    await expect(sourceA).toContainText('A draft kept while parked');
+
+    await closeEdit(page, 'A', true);
+    await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
+    await closeEdit(page, 'B', false);
+  },
+);
+
+test(
   'the open Markdown Resource owns exact source, cancellation and commit',
   { tag: '@parity:open-markdown-resource-owns-its-editing-lifecycle' },
   async ({ page }) => {

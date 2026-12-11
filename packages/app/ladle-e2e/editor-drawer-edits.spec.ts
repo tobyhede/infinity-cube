@@ -33,15 +33,17 @@ const editTwo = async (page: Page): Promise<void> => {
   await edit(page, 'Reading list');
 };
 
-test('Edit on another Resource while an edit is open opens a second tab, selected, with the caret', async ({
-  page,
-}) => {
-  await editTwo(page);
+test(
+  'Edit on another Resource while an edit is open opens a second tab, selected, with the caret',
+  { tag: '@parity:editor-drawer-keeps-several-source-edits' },
+  async ({ page }) => {
+    await editTwo(page);
 
-  await expect(tab(page, 'Reading list')).toHaveAttribute('aria-selected', 'true');
-  await expect(tab(page, 'Field notes')).toHaveAttribute('aria-selected', 'false');
-  await expect(page.getByRole('region', { name: 'Editing Reading list' })).toBeVisible();
-});
+    await expect(tab(page, 'Reading list')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'Field notes')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.getByRole('region', { name: 'Editing Reading list' })).toBeVisible();
+  },
+);
 
 test('Escape discards nothing, and closing a changed edit asks first', async ({ page }) => {
   await page.goto(story);

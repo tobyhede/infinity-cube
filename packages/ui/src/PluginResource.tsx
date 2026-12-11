@@ -54,7 +54,12 @@ import {
   type MapEmbedRequest,
   type MapEmbedSlot,
 } from './ResourceEmbedding';
-import { createSurfaceLifetime, selectingIn, type SurfaceLifetime } from './surface-lifetime';
+import {
+  createSurfaceLifetime,
+  drawnHoldsClaim,
+  selectingIn,
+  type SurfaceLifetime,
+} from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
 import {
   DrawnResourceProvider,
@@ -362,10 +367,19 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       shortTitle: shortTitle(title.title),
       graphColor,
       returnFocus,
-      holdsClaim,
+      holdsClaim: drawnHoldsClaim(props.operations.claimHolder, holder),
       select: selectingIn(selectEdit, lifetime.drawing),
     }),
-    [name, title.title, graphColor, returnFocus, holdsClaim, selectEdit, lifetime],
+    [
+      name,
+      title.title,
+      graphColor,
+      returnFocus,
+      holder,
+      props.operations.claimHolder,
+      selectEdit,
+      lifetime,
+    ],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;

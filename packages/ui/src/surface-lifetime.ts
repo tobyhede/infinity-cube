@@ -64,3 +64,13 @@ export const editClaimOf = (
         onClaim(held);
         return { release: () => held.release() };
       };
+
+/**
+ * Whether a surface's drawing holds the Claim, as the drawer reads it: unsaid
+ * where the host says nothing of who holds a Claim, so its one edit is drawn
+ * selected (ADR 0193).
+ */
+export const drawnHoldsClaim = (
+  claimHolder: ((drawing: symbol) => unknown) | undefined,
+  holder: string,
+): boolean | undefined => (claimHolder === undefined ? undefined : holder === 'this-drawing');
