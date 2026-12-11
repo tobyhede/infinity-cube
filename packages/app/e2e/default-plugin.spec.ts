@@ -23,6 +23,7 @@ import {
 } from './graph';
 import { SEEDED_MAP_ID, seedPositionedMap } from './seed';
 import { E2E_PORT_BASE, workerScopedViteCacheDir } from './projects';
+import { keepIdleSocketsOpen } from './vite-server';
 import { directoryViteConfig } from '../database-vite-config';
 
 /**
@@ -236,6 +237,7 @@ const heldTest = test.extend({
       server: { host: '127.0.0.1', port: E2E_PORT_BASE + testInfo.workerIndex, strictPort: true },
     });
     try {
+      keepIdleSocketsOpen(server);
       await server.listen();
       await run(server);
     } finally {

@@ -32,3 +32,19 @@ export function createE2eViteServer(
     },
   });
 }
+
+/**
+ * Keep idle keep-alive sockets open on a test host. Node closes an idle
+ * keep-alive socket after 5 seconds, so a test that sends `page.request` calls
+ * more than 5 seconds apart can reuse a socket as the server closes it, and the
+ * call fails with ECONNRESET. Teardown relies on Vite's `close()` to destroy
+ * the sockets this leaves open. Throws if the host has no HTTP/1 server, so the
+ * setting cannot be skipped without notice.
+ */
+export function keepIdleSocketsOpen(server: Pick<ViteDevServer, 'httpServer'>): void {
+  const { httpServer } = server;
+  if (httpServer === null || !('keepAliveTimeout' in httpServer)) {
+    throw new Error('The e2e Vite host has no HTTP/1 server whose keep-alive timeout can be set');
+  }
+  httpServer.keepAliveTimeout = 0;
+}
