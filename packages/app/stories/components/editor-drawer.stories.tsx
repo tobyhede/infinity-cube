@@ -1,12 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef } from 'react';
 import type { Story } from '@ladle/react';
-import {
-  createSourceEditorDrawerStore,
-  PluginResource,
-  SourceEditorDrawerProvider,
-} from '@project/ui';
-import { SourceEditDrawer } from '#components/SourceEditDrawer';
+import { PluginResource } from '@project/ui';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
+import { DrawerScene } from '../support/DrawerScene';
 import { useMarkdownStoryHost } from '../support/markdown-story-host';
 
 /**
@@ -58,43 +54,13 @@ function EditedResource({ frame }: { readonly frame: ResourceFrameStyle }) {
   );
 }
 
-/** The drawer has no Command Dock beside it here, so nothing insets it. */
-const NO_INSET = {};
-
-/**
- * The area the drawer floats over, its Resource, and the drawer rendered
- * after it in the document, as the Space renders it after the canvas.
- */
-function DrawerScene({
-  className,
-  children,
-}: {
-  readonly className: string;
-  readonly children: ReactNode;
-}) {
-  const [edits] = useState(createSourceEditorDrawerStore);
-  const [area, setArea] = useState<HTMLDivElement | null>(null);
-  return (
-    <SourceEditorDrawerProvider store={edits}>
-      <div
-        ref={setArea}
-        data-testid="drawer-area"
-        className={`relative flex flex-wrap items-start gap-8 overflow-hidden p-8 ${className}`}
-      >
-        {children}
-      </div>
-      <SourceEditDrawer store={edits} container={area} inset={NO_INSET} />
-    </SourceEditorDrawerProvider>
-  );
-}
-
 /**
  * A Resource over a full-height area. Edit on its rail opens the drawer on the
  * right, beside the Resource it leaves usable; it moves to the left edge,
  * resizes by its inner edge, and remembers both.
  */
 export const Desktop: Story = () => (
-  <DrawerScene className="h-dvh w-full">
+  <DrawerScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden p-8">
     <EditedResource frame={frameOf(420, 280)} />
   </DrawerScene>
 );
@@ -105,7 +71,7 @@ Desktop.meta = { iframed: true };
  * width, with no edge to resize and no side to choose.
  */
 export const Phone: Story = () => (
-  <DrawerScene className="h-[844px] w-[390px] border border-border">
+  <DrawerScene className="flex h-[844px] w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border p-8">
     <EditedResource frame={frameOf(300, 200)} />
   </DrawerScene>
 );

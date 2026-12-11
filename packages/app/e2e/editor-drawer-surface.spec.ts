@@ -12,6 +12,9 @@ import { boxOf, dock, nodeByTitle, resourceControls, selectCanvas, settled } fro
 
 const resize = (page: Page) => page.getByRole('separator', { name: 'Resize editor' });
 
+/** The canvas the drawer floats over: the element the application gives it as its container. */
+const graphArea = (page: Page) => page.locator('.graph-area');
+
 /** Begin a source edit of Resource A from its rail, and wait for the drawer to stop moving. */
 async function beginEdit(page: Page) {
   await selectCanvas(page, 'Collection 1');
@@ -49,28 +52,39 @@ test(
     await page.goto('/');
     const drawer = await beginEdit(page);
     const drawn = await stillBox(page);
-    const viewport = page.viewportSize();
-    if (viewport === null) throw new Error('The page has no viewport.');
-    expect(drawn.x).toBeGreaterThan(viewport.width / 3);
-    expect(drawn.width).toBeLessThan(viewport.width);
+    // The default Dock lies along the top edge, so it insets neither side, and
+    // the drawer's right edge is the canvas's.
+    await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
+    const canvas = await boxOf(graphArea(page), 'the canvas');
+    expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
+    expect(drawn.width).toBeLessThan(canvas.width);
 
-    // Non-modal: Tab walks from the editor through Save and out of the drawer.
+    // Non-modal: Tab walks from the editor through Save and out of the drawer,
+    // and Shift+Tab walks from the editor back onto the canvas it floats over.
+    const source = drawer.getByRole('textbox');
     await page.keyboard.press('Tab');
     await expect(editorDrawerSave(page, 'A')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect
       .poll(() => drawer.evaluate((region) => region.contains(document.activeElement)))
       .toBe(false);
+    await source.focus();
+    const onCanvas = () =>
+      page.locator('.react-flow').evaluate((flow) => flow.contains(document.activeElement));
+    for (let press = 0; press < 8 && !(await onCanvas()); press += 1)
+      await page.keyboard.press('Shift+Tab');
+    expect(await onCanvas()).toBe(true);
     await expect(drawer).toBeVisible();
 
     // A press on the canvas behind it reaches the canvas and leaves it standing,
-    // and so does Escape in the editor.
+    // and Escape in the editor leaves it standing and discards nothing.
     await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
     await expect(drawer).toBeVisible();
-    const source = drawer.getByRole('textbox');
     await source.focus();
+    await page.keyboard.type('Kept. ');
     await source.press('Escape');
     await expect(drawer).toBeVisible();
+    await expect(source).toContainText('Kept.');
   },
 );
 
@@ -134,8 +148,21 @@ test(
     await page.goto('/');
     const drawer = await beginEdit(page);
     const drawn = await stillBox(page);
-    expect(drawn.width).toBeGreaterThan(300);
+    // The Dock lies along an edge at phone width, so it insets neither side,
+    // and the drawer spans the canvas from edge to edge.
+    await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
+    const canvas = await boxOf(graphArea(page), 'the canvas');
+    expect(Math.round(drawn.x)).toBe(Math.round(canvas.x));
+    expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
     await expect(resize(page)).toBeHidden();
     await expect(drawer.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
+
+    // A trial click succeeds only where nothing covers the control: the Dock
+    // covers neither Save nor the drawer its own controls.
+    await editorDrawerSave(page, 'A').click({ trial: true });
+    // The Active Graph stays live through an edit (NV-92), unlike leaving the Map.
+    await dock(page)
+      .getByRole('button', { name: /^Active Graph: / })
+      .click({ trial: true });
   },
 );
