@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { editorDrawer, editorDrawerSave } from './editor-drawer';
-import { boxOf, nodeByTitle, resourceControls, selectCanvas, settled } from './graph';
+import { boxOf, dock, nodeByTitle, resourceControls, selectCanvas, settled } from './graph';
 
 /**
  * The Editor Drawer as a surface in the application (ADR 0192): where it is
@@ -107,6 +107,24 @@ test(
     ).toBeVisible();
   },
 );
+
+test('under a top Command Dock the drawer starts below it, with its heading in reach', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(dock(page).getByRole('button', { name: /^Move Command Dock/ })).toHaveAccessibleName(
+    'Move Command Dock. Top edge, centre.',
+  );
+  const drawer = await beginEdit(page);
+  const drawn = await stillBox(page);
+  const bar = await boxOf(dock(page), 'the top Dock');
+  expect(drawn.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+
+  // A trial click succeeds only where nothing covers the control, so the Dock
+  // covers neither the tab nor the control that moves the drawer.
+  await drawer.getByRole('tab', { name: 'A' }).click({ trial: true });
+  await drawer.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
+});
 
 test(
   'at phone width the drawer takes the canvas’s width, with no edge to resize and no side to choose',
