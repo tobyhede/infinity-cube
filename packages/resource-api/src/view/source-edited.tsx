@@ -467,14 +467,14 @@ function sourceEditedView<
     const resumeEdit = useResumeEdit(resourceId);
     const mayEdit = resumeEdit !== undefined || (readable !== null && mayAuthor);
     const mayEditClosed = !open && mayAuthor;
-    const beginEdit = useCallback(() => {
-      if (resumeEdit !== undefined) resumeEdit();
-      else if (readable !== null) edit.begin(readable);
+    const beginNewEdit = useCallback(() => {
+      if (readable !== null) edit.begin(readable);
       else {
         setRefusal(null);
         setEditRead({ resourceId, url });
       }
-    }, [resumeEdit, readable, edit, resourceId, url]);
+    }, [readable, edit, resourceId, url]);
+    const beginEdit = resumeEdit ?? beginNewEdit;
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
