@@ -27,11 +27,22 @@ export interface SourceEditOffer<C, M> {
   readonly commitMap?: ((next: M) => Promise<Answer>) | undefined;
   readonly store?: ((bytes: Blob) => Promise<AssetRef | { readonly refused: string }>) | undefined;
   readonly claim?: ((options?: ClaimOptions) => Claim | undefined) | undefined;
+  readonly claimSourceEdit?: (() => Claim | undefined) | undefined;
 }
 
-/** Whether `offer` lets an edit begin: it offers a content commit, storing and a Claim. */
-export const mayBegin = <C, M>({ commitContent, store, claim }: SourceEditOffer<C, M>): boolean =>
-  commitContent !== undefined && store !== undefined && claim !== undefined;
+/**
+ * Whether `offer` lets an edit begin: it offers a content commit, storing and
+ * a Claim, or, beside another open edit, a Claim to edit, which parks that
+ * one (ADR 0193). The commits come back once this edit holds the Claim.
+ */
+export const mayBegin = <C, M>({
+  commitContent,
+  store,
+  claim,
+  claimSourceEdit,
+}: SourceEditOffer<C, M>): boolean =>
+  (commitContent !== undefined && store !== undefined && claim !== undefined) ||
+  claimSourceEdit !== undefined;
 
 /** The plugin's part in a Save. */
 export interface SourceEditSaving {
@@ -127,10 +138,9 @@ export function createSourceEdit<
   };
 
   const begin = (source: string): void => {
-    const { claim } = offer;
-    if (!mayBegin(offer) || claim === undefined) return;
-    if (running !== null) return;
-    const held = claim({ editor: true });
+    if (!mayBegin(offer) || running !== null) return;
+    const { claim, claimSourceEdit } = offer;
+    const held = claim === undefined ? claimSourceEdit?.() : claim({ editor: true });
     if (held === undefined) {
       say(BUSY_REFUSAL);
       return;

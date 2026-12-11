@@ -22,7 +22,7 @@ import {
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
 import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
-import { selectedEdit } from './source-edit-drawer';
+import { useSelectedSourceEdit } from './use-selected-source-edit';
 import type { BrowserLocation } from './browser-location';
 import type { OpenSpace } from './open-spaces';
 import { resourceSizeVars } from './resource';
@@ -288,7 +288,7 @@ export const createApp = (
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const sourceEditOpen = openEdits.length > 0;
-    const editId = selectedEdit(openEdits)?.id;
+    const editId = useSelectedSourceEdit(openEdits)?.id;
     // The drawer stays mounted while it slides out, so it counts only while an edit is open.
     const editorDrawer = useMemo(
       () => openEditorDrawer(editorDrawerFrame, editId),

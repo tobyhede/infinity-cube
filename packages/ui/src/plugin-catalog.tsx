@@ -32,6 +32,7 @@ import type {
 } from '@project/resource-api/view';
 import { DEFAULT_PLUGIN_VIEW, PLUGIN_VIEWS, type PluginHalves } from '@project/plugins/view';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
+import { editClaimOf } from './surface-lifetime';
 
 /**
  * The plugin catalogue (ADR 0142): each plugin's two halves, from the build's
@@ -96,6 +97,17 @@ export interface PluginOperations {
    */
   readonly claim?:
     ((drawing: symbol, options?: ClaimOptions) => PluginHostClaim | undefined) | undefined;
+  /**
+   * A Claim to edit source for the drawing keyed `drawing`, offered in place
+   * of `claim` while another source edit holds the Claim: taking it parks
+   * that edit (ADR 0193). Nothing else is offered meanwhile.
+   */
+  readonly claimSourceEdit?: ((drawing: symbol) => PluginHostClaim | undefined) | undefined;
+  /**
+   * Select the drawing's parked source edit, parking the selected one, in one
+   * step; false where it has none or exclusive work runs (ADR 0193).
+   */
+  readonly selectEdit?: ((drawing: symbol) => boolean) | undefined;
   /**
    * Who holds a Claim on this Resource, as the drawing keyed `drawing` reads it
    * when asked. A drawing whose Resource another drawing holds is offered no
@@ -340,7 +352,13 @@ export function pluginEntry<C, M>(
    */
   function Mounted({ input }: { readonly input: PluginSurfaceInput }) {
     const { operations, onClaim, drawing } = input;
-    const { commitTitle, commitContent, commitMap, claim: hostClaim } = operations;
+    const {
+      commitTitle,
+      commitContent,
+      commitMap,
+      claim: hostClaim,
+      claimSourceEdit: hostEditClaim,
+    } = operations;
     const mapCommit = useMemo(
       () => (commitMap === undefined ? undefined : asJson(commitMap)),
       [commitMap],
@@ -363,6 +381,10 @@ export function pluginEntry<C, M>(
               };
             },
       [hostClaim, onClaim, drawing],
+    );
+    const claimSourceEdit = useMemo(
+      () => editClaimOf(hostEditClaim, drawing, onClaim),
+      [hostEditClaim, onClaim, drawing],
     );
     const content = plugin.content.safeParse(input.content);
     if (!content.success) {
@@ -392,6 +414,7 @@ export function pluginEntry<C, M>(
       editSize: input.editSize,
       selected: input.selected,
       claim,
+      claimSourceEdit,
       assets: input.assets,
       Embed: input.Embed,
     };

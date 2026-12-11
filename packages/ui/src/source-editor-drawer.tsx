@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { ComponentType } from 'react';
+import type { ResourceKind } from '@project/core';
 import type { SourceEditorProps } from '@project/resource-api/view';
 
 /**
@@ -17,24 +18,50 @@ import type { SourceEditorProps } from '@project/resource-api/view';
  * (`NoSourceEditor`), since ADR 0192 offers no editing in place.
  */
 
-/** The Resource a surface draws, as an edit drawn elsewhere names it. */
-export interface DrawnResource {
+/** The Resource an edit drawn elsewhere names. */
+export interface NamedResource {
   /** The Resource's Title as a name. */
   readonly name: string;
   /** The Resource's Title shortened to one line. */
   readonly shortTitle: string;
   /** The colour of the Graph the surface draws the Resource in, if any. */
   readonly graphColor?: string | undefined;
+  /** The Resource's kind, whose glyph its edit's tab draws. */
+  readonly kind?: ResourceKind | undefined;
+  /**
+   * The Title of the Open Space Resource whose Map draws the Resource, where one
+   * does (ADR 0112), so its edit reads apart from one of a Resource of the
+   * same name on the outer Map.
+   */
+  readonly within?: string | undefined;
   /** Put the focus back on the Resource on the canvas. */
   readonly returnFocus: () => void;
 }
 
+/**
+ * Whether a surface's drawing holds the Claim (ADR 0193): `selected` where it
+ * does, `parked` where its edit waits behind its tab, and `unsaid` where the
+ * host says nothing of who holds a Claim, so its one edit is drawn selected.
+ */
+export type DrawnClaim = 'selected' | 'parked' | 'unsaid';
+
+/** The Resource a surface draws, and where its edit stands. */
+export interface DrawnResource extends NamedResource {
+  readonly claim: DrawnClaim;
+  /** Select the surface's parked edit, parking the selected one (ADR 0193). */
+  readonly select?: (() => void) | undefined;
+}
+
 /** One running source edit, as the drawer draws it. */
-export interface DrawerSourceEdit extends DrawnResource {
+export interface DrawerSourceEdit extends NamedResource {
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */
   readonly editor: SourceEditorProps;
+  /** Whether this edit holds the Claim: the drawer's selected tab (ADR 0193). */
+  readonly selected: boolean;
+  /** Select this edit, parking the selected one. */
+  readonly select: () => void;
 }
 
 export interface SourceEditorDrawerStore {
@@ -85,7 +112,11 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
         was?.name === edit.name &&
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
+        was.kind === edit.kind &&
+        was.within === edit.within &&
         was.returnFocus === edit.returnFocus &&
+        was.selected === edit.selected &&
+        was.select === edit.select &&
         sameEditor(was.editor, edit.editor)
       )
         return;
@@ -151,14 +182,24 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
   // The surface's focus return may change every render; the drawer calls the latest.
   const latestReturn = useRef(resource?.returnFocus);
   const [returnFocus] = useState(() => () => latestReturn.current?.());
+  const latestSelect = useRef(resource?.select);
+  const [select] = useState(() => () => latestSelect.current?.());
+  const selected = resource?.claim !== 'parked';
   useLayoutEffect(() => {
     latestReturn.current = resource?.returnFocus;
+    latestSelect.current = resource?.select;
     store?.publish(source, {
       name: resource?.name ?? props.name ?? '',
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
+      kind: resource?.kind,
+      within: resource?.within,
       returnFocus,
-      editor: props,
+      selected,
+      select,
+      // The caret goes to the selected edit alone: a parked edit keeps its
+      // caret for when it is selected again (ADR 0193).
+      editor: { ...props, autoFocus: props.autoFocus === true && selected },
     });
   });
   useLayoutEffect(() => () => store?.withdraw(source), [store, source]);

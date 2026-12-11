@@ -20,11 +20,11 @@ import { unlinkedPresentations } from './presentations';
 import { stubResizeObserver } from './resize-observer';
 
 /**
- * Keeping an editor in view inside an Open Space Resource (ADR 0178, ADR 0182),
- * through the wiring `EmbeddedMapAuthoring` holds around `embeddedEditorInView`:
- * its framing shifts to show an editor and returns when the edit ends,
- * and holds its identity while nothing it is made of changes, so the embedded
- * Map does not publish again on every canvas zoom frame.
+ * The framing `EmbeddedMapAuthoring` draws an Open Space Resource's Map at: it
+ * stays the authored framing while a source edit inside the Map runs, since
+ * that edit is drawn in the Editor Drawer (ADR 0192), and it holds its
+ * identity while nothing it is made of changes, so the embedded Map does not
+ * publish again on every canvas zoom frame.
  *
  * The fixture is the one `space-resource-embedded-map.test.tsx` draws: Home
  * holds an Open Space Resource drawing the target's Collection 1.

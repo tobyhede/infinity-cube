@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { uuidSchema, type ResourceId } from '@project/core';
 import { Placement } from '@project/graph';
 import {
-  EMBEDDED_AT_AUTHORED,
   editorToShow,
-  embeddedEditorInView,
-  embeddedWindowSize,
   panToShowEditor,
   visibleCanvas,
   type EditorToShow,
@@ -69,10 +66,6 @@ describe('the visible canvas (ADR 0178)', () => {
     expect(visibleCanvas(AREA, 1, { width: 500, height: 1200 })).toEqual({
       width: 404,
       height: 704,
-    });
-    expect(embeddedWindowSize({ left: 20, right: 520, top: 30, bottom: 430 }, 2)).toEqual({
-      width: 1000,
-      height: 800,
     });
   });
 });
@@ -162,36 +155,5 @@ describe('when the camera pans to an editor (ADR 0182)', () => {
       editor({ x: 10, y: 20, width: 640, height: 360 }, OTHER),
     );
     expect(editorToShow(drawn, new Map())).toBeUndefined();
-  });
-});
-
-describe('keeping an editor in view inside a Space Resource', () => {
-  const bounds = { left: 20, right: 520, top: 30, bottom: 430 };
-  const authored = { zoom: 2, offset: { x: 10, y: 20 } };
-  const window = { bounds, absolute: { x: 0, y: 0 }, authored };
-  const visible = visibleCanvas(AREA, 1, embeddedWindowSize(bounds, 1));
-  const drawnEditor = editor({ x: 200, y: 190, width: 404, height: 304 });
-
-  it('is drawn within the smaller of the window and the canvas', () => {
-    expect(visible).toEqual({ width: 404, height: 304 });
-  });
-
-  it('shifts its framing within the clipped window, and the canvas keeps the panned editor in view', () => {
-    const inView = embeddedEditorInView(EMBEDDED_AT_AUTHORED, drawnEditor, visible, window, 1);
-    expect(inView.framing).toEqual({ zoom: 2, offset: { x: -332, y: -302 } });
-    expect(inView.editorOnCanvas).toEqual(editor({ x: 68, y: 78, width: 404, height: 304 }));
-  });
-
-  it('keeps its view while the edit and the visible canvas stay the same', () => {
-    const { view } = embeddedEditorInView(EMBEDDED_AT_AUTHORED, drawnEditor, visible, window, 1);
-    const resized = editor({ ...drawnEditor.rect, width: 300 });
-    expect(embeddedEditorInView(view, resized, visible, window, 1).view).toBe(view);
-  });
-
-  it('restores its authored framing when editing ends', () => {
-    const { view } = embeddedEditorInView(EMBEDDED_AT_AUTHORED, drawnEditor, visible, window, 1);
-    const ended = embeddedEditorInView(view, undefined, visible, window, 1);
-    expect(ended.framing).toEqual(authored);
-    expect(ended.editorOnCanvas).toBeUndefined();
   });
 });
