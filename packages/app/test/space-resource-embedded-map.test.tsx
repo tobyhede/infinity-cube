@@ -1284,9 +1284,7 @@ describe('the Map an Open Space Resource draws', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: /^Save Resource/ }));
 
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
-    await waitFor(() =>
-      expect(embeddedNode(DRAWN_A)).toHaveTextContent('Edited in the drawn Map'),
-    );
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('Edited in the drawn Map'));
     // The Space Resource's Edit still runs: its Done is drawn and the drawn
     // Map still authors, and the focus is back on the drawn Resource.
     const parent = containingNode(SPACE_RESOURCE_ID);
