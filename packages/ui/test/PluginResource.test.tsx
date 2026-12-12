@@ -503,6 +503,16 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     },
   );
 
+  it.each([{ readOnly: false }, { readOnly: true }])(
+    'tells a plugin a source edit is open inside it where readOnly is $readOnly',
+    ({ readOnly }) => {
+      surfaces.length = 0;
+      const operations = { kind: 'ur', sourceEditInside: true } as const;
+      render(<PluginSurface {...probeProps({ readOnly, operations })} entry={probeEntry} />);
+      expect(surfaces.at(-1)?.sourceEditInside).toBe(true);
+    },
+  );
+
   it('tells the host once that it is gone, however many Claims it took and released', () => {
     surfaces.length = 0;
     const unmountClaim = vi.fn();
