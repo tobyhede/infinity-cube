@@ -306,11 +306,10 @@ export const RESOURCE_SHAPES = OUTLINES;
 export const resourceShapeSchema = z.enum(RESOURCE_SHAPES);
 
 /**
- * A Map entry stores a Resource's origin and optionally its Display size,
- * Edit size and plugin Map content. Both stored sizes have the Closed Size
- * as their minimum. An absent Display size defaults to the Closed Size.
- * With no Edit size, the canvas uses the plugin's suggestion for the editor,
- * falling back to the Display size. The viewport caps the drawing.
+ * A Map entry stores a Resource's origin and optionally its Display size and
+ * plugin Map content. An absent Display size defaults to the Closed Size, which
+ * is also its minimum. `editSize` is retired (ADR 0192): an entry may store one,
+ * held to the same minimum, and nothing draws or writes it.
  *
  * Open and the Ur Resource's Shape belong to plugin Map content. An absent
  * `content` takes the plugin's declared default (`resolvedMapContent`).

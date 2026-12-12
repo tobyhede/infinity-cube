@@ -774,33 +774,6 @@ function editorRect(resource: Locator) {
   });
 }
 
-test('an edit without a stored Edit size keeps Display size while typing and after Save', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const size = { width: 700, height: 350 };
-  const seeded = await seedEditorMap(page, 'Source dimensions', size);
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Source dimensions');
-  await settled(page);
-  const resource = seededNode(page, SHORT_NOTE);
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of Note' });
-  const edit = async () => {
-    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-    await expect(textbox).toBeFocused();
-  };
-  await edit();
-  await expect.poll(() => editorRect(resource)).toEqual(size);
-  const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
-  await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
-  expect(await editorRect(resource)).toEqual(size);
-  await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
-  await expect(textbox).toHaveCount(0);
-  await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
-  await edit();
-  await expect.poll(() => editorRect(resource)).toEqual(size);
-});
-
 /**
  * Edit on a Closed Resource begins editing without Opening it (ADR 0178): the
  * Save commits the text and nothing else, and the Resource is drawn Closed at
@@ -859,10 +832,11 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
 
 /**
  * An edit is drawn in the Editor Drawer (ADR 0193), so the Resource stays at
- * its stored size, Open or Closed, and the edit writes nothing to the Map.
+ * its stored size, Open or Closed, and neither the edit nor its Save writes
+ * anything to the Map.
  */
 for (const open of [true, false]) {
-  test(`An edit from ${open ? 'Open' : 'Closed'} draws the Resource at its size and writes no Edit size`, async ({
+  test(`An edit from ${open ? 'Open' : 'Closed'} draws the Resource at its size, and Save writes no Edit size`, async ({
     page,
   }) => {
     const SIZE = { width: 700, height: 350 };
@@ -899,7 +873,16 @@ for (const open of [true, false]) {
     await expect(await openOrClose()).toBeEnabled();
     expect(await rect()).toEqual(SIZE);
     await expect(persistence).toHaveAttribute('data-revision', String(revision));
-    expect(await stored()).not.toHaveProperty('editSize');
+
+    const entry = await stored();
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
+    await source.fill('# Saved');
+    await editorDrawerSave(page, 'Note').click();
+    await expect(source).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await stored()).toEqual(entry);
+    expect(entry).not.toHaveProperty('editSize');
+    expect(await rect()).toEqual(SIZE);
   });
 }
 

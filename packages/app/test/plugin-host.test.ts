@@ -25,7 +25,6 @@ import {
 } from '../src/plugin-host/plugin-commits';
 import {
   createPluginGate,
-  editorsOn,
   embedsEditor,
   type HostClaim,
   type PluginGate,
@@ -399,19 +398,6 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     expect(gate.sourceEdits()).toBe(before);
     gate.getState();
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it('names the Resources a canvas draws as editors: its own drawings only', () => {
-    const gate = createPluginGate();
-    const outer = { resource: 'space', key: Symbol('space') };
-    gate.claim([outer], () => null);
-    const inside = { resource: 'note', key: Symbol('note') };
-    gate.claim([outer, inside], () => null, true);
-    expect(editorsOn(gate.getState(), gate.sourceEdits(), [outer])).toEqual(
-      new Map([['note', true]]),
-    );
-    // The canvas the Space Resource is drawn on draws the note in no rect of its own.
-    expect(editorsOn(gate.getState(), gate.sourceEdits(), []).size).toBe(0);
   });
 
   it('says a source edit runs while any Claim taken to edit is held, and at no other Claim', () => {
@@ -1307,9 +1293,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing, {
       editor: true,
     });
-    expect(editorsOn(host.gate.getState(), host.gate.sourceEdits(), [])).toEqual(
-      new Map([[RESOURCE, true]]),
-    );
+    expect(host.gate.sourceEdits()).toEqual(new Map([[drawing, true]]));
     held?.release();
     pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing);
     expect(host.gate.sourceEdits().size).toBe(0);

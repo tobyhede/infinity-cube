@@ -95,27 +95,6 @@ export interface PluginGate {
 }
 
 /**
- * The Resources a canvas drawn inside `embeddedIn` draws as editors: those
- * whose editing drawing is one of that canvas's own, embedded in exactly
- * `embeddedIn`, and not a drawing inside another Resource's rect.
- */
-export function editorsOn(
-  chain: ClaimChain,
-  sourceEdits: ReadonlyMap<DrawingKey, true>,
-  embeddedIn: Embedding,
-): ReadonlyMap<string, true> {
-  const drawn = new Map<string, true>();
-  for (const embedding of chain.holders) {
-    const drawing = embedding.at(-1);
-    if (drawing === undefined || !sourceEdits.has(drawing.key)) continue;
-    if (embedding.length !== embeddedIn.length + 1) continue;
-    if (embeddedIn.every((outer, index) => embedding[index]?.key === outer.key))
-      drawn.set(drawing.resource, true);
-  }
-  return drawn;
-}
-
-/**
  * Whether a drawing of this Resource embeds a drawing that took its Claim to
  * edit: an Open Space Resource whose Map draws a source edit. Closing it would
  * unmount the edit's drawing and drop the draft (ADR 0193), so its surface

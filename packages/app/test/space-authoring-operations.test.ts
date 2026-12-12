@@ -705,139 +705,46 @@ describe('Resource size and Open', () => {
   });
 });
 
-describe('Resize the editor writes an Edit size (ADR 0178)', () => {
-  type Authoring = ReturnType<typeof open>['authoring'];
-  const resizeEditor = (authoring: Authoring, resourceId: UUID) =>
-    authoring.complete(CANVAS, {
-      kind: 'resized-editor',
-      resourceId,
-      editSize: { width: 640, height: 360 },
-    });
+/** A Space stored before the Edit size was retired keeps loading and editing (ADR 0192). */
+describe('A stored Edit size', () => {
+  const editSize = { width: 640, height: 360 };
+  const stored: SpaceSnapshot = {
+    ...positionedSnapshot,
+    document: {
+      ...positionedSnapshot.document,
+      maps: (positionedSnapshot.document.maps ?? []).map((m) =>
+        m.id === MAP_ID
+          ? { ...m, positions: { ...m.positions, [RESOURCE_A]: { x: 10, y: 20, editSize } } }
+          : m,
+      ),
+    },
+  };
 
-  it('writes the Edit size and keeps the size, the Map content and every other Resource', () => {
-    const { authoring, session } = open();
-    authoring.complete(CANVAS, {
-      kind: 'changed-map-content',
-      resourceId: RESOURCE_A,
-      content: { open: true },
-    });
-    authoring.complete(CANVAS, {
+  it('stays on its entry through a Resize, a move and a Map content Edit, which write none elsewhere', () => {
+    const { authoring, session } = open(stored);
+    const complete = (completion: Parameters<typeof authoring.complete>[1]) =>
+      expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'completed' });
+    complete({
       kind: 'resized-resource',
       resourceId: RESOURCE_A,
       size: { width: 300, height: 200 },
     });
-    const before = mapOf(session.getState().working, MAP_ID)?.positions;
-
-    expect(resizeEditor(authoring, RESOURCE_A)).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions).toEqual({
-      ...before,
-      [RESOURCE_A]: {
-        x: 10,
-        y: 20,
-        size: { width: 300, height: 200 },
-        editSize: { width: 640, height: 360 },
-        content: { open: true },
-      },
+    complete({
+      kind: 'settled-resource-movement',
+      moved: new Map([[RESOURCE_A, { x: 30, y: 40 }]]),
     });
-  });
+    complete({ kind: 'changed-map-content', resourceId: RESOURCE_A, content: { open: true } });
 
-  it('writes an Edit size that differs from the stored one only in height', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-
-    expect(
-      authoring.complete(CANVAS, {
-        kind: 'resized-editor',
-        resourceId: RESOURCE_A,
-        editSize: { width: 640, height: 400 },
-      }),
-    ).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual({
-      width: 640,
-      height: 400,
-    });
-  });
-
-  it('keeps the Edit size through a later Resize', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-
-    expect(
-      authoring.complete(CANVAS, {
-        kind: 'resized-resource',
-        resourceId: RESOURCE_A,
-        size: { width: 300, height: 200 },
-      }),
-    ).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]).toMatchObject({
+    const positions = mapOf(session.getState().working, MAP_ID)?.positions;
+    expect(positions?.[RESOURCE_A]).toEqual({
+      x: 30,
+      y: 40,
       size: { width: 300, height: 200 },
-      editSize: { width: 640, height: 360 },
+      editSize,
+      content: { open: true },
     });
-  });
-
-  it('writes the Edit size on the Map it is made on, and no other', () => {
-    const twoMaps: SpaceSnapshot = {
-      ...positionedSnapshot,
-      document: {
-        ...positionedSnapshot.document,
-        maps: [
-          ...(positionedSnapshot.document.maps ?? []),
-          {
-            id: OTHER_MAP_ID,
-            title: 'Map 2',
-            kind: 'positioned',
-            positions: { [RESOURCE_A]: { x: 0, y: 0, editSize: { width: 400, height: 300 } } },
-            graphs: [{ id: OTHER_GRAPH_ID, title: 'Other', edges: [] }],
-          },
-        ],
-      },
-    };
-    const { authoring, session } = open(twoMaps);
-    resizeEditor(authoring, RESOURCE_A);
-    const after = session.getState().working;
-    expect(mapOf(after, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual({
-      width: 640,
-      height: 360,
-    });
-    expect(mapOf(after, OTHER_MAP_ID)).toEqual(mapOf(twoMaps, OTHER_MAP_ID));
-  });
-
-  it('is unchanged at the Edit size the entry already stores', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-    const before = session.getState().working;
-
-    expect(resizeEditor(authoring, RESOURCE_A)).toEqual({ kind: 'unchanged' });
-    expect(session.getState().working).toBe(before);
-  });
-
-  it.each([
-    { editSize: { width: 100, height: 50 }, floored: { width: 260, height: 146 } },
-    { editSize: { width: 100, height: 400 }, floored: { width: 260, height: 400 } },
-    { editSize: { width: 640, height: 50 }, floored: { width: 640, height: 146 } },
-  ])(
-    'floors an Edit size of $editSize at the Closed Size on each axis',
-    ({ editSize, floored }) => {
-      const { authoring, session } = open();
-      const complete = () =>
-        authoring.complete(CANVAS, { kind: 'resized-editor', resourceId: RESOURCE_A, editSize });
-
-      expect(complete).not.toThrow();
-      expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual(
-        floored,
-      );
-    },
-  );
-
-  it('refuses a Resource the Map does not place', () => {
-    const { authoring, session } = open();
-    const before = session.getState().working;
-
-    expect(resizeEditor(authoring, RESOURCE_C)).toEqual({
-      kind: 'refused',
-      refusal: { code: 'resource-not-in-map' },
-    });
-    expect(session.getState().working).toBe(before);
+    for (const [id, at] of Object.entries(positions ?? {}))
+      if (id !== RESOURCE_A) expect(at).not.toHaveProperty('editSize');
   });
 });
 

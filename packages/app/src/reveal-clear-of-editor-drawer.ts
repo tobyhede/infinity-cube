@@ -146,8 +146,7 @@ export interface EditorDrawerRevealInputs {
  * Measure a frame from now, when the canvas and the Editor Drawer have been
  * drawn, and pan as `revealClearOfEditorDrawer` decides, keeping what it
  * revealed in `revealed`. Nothing while the camera moves, since setting the
- * viewport stops a move part-way (`useKeepEditorInView`). Answers how to
- * cancel the frame.
+ * viewport stops a move part-way. Answers how to cancel the frame.
  */
 export function scheduleEditorDrawerReveal(
   { canvas, editorDrawer, editId, moving, getViewport, setViewport }: EditorDrawerRevealInputs,

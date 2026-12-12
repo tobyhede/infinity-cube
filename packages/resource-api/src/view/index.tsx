@@ -127,8 +127,6 @@ export interface Surface<C, M> {
   readonly content: Kept<C>;
   readonly map: KeptMap<M>;
   readonly size: Size;
-  /** The Edit size stored on this Map entry. An editor suggests a size when this is absent. */
-  readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly claim?: ((options?: ClaimOptions) => OwnClaim<C, M> | undefined) | undefined;
   /**

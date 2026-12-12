@@ -439,7 +439,7 @@ function sourceEditedView<
       ),
     );
     // Equal host values must not republish rail commands. See the test
-    // “publishes the same rail commands when the host hands it equal content, Map content and Edit size again”.
+    // “publishes the same rail commands when the host hands it equal content and Map content again”.
     useLayoutEffect(() => {
       edit.offer(offered);
     });

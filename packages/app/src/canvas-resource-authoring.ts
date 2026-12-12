@@ -178,9 +178,6 @@ export function useCanvasResourceAuthoring({
   if (nextTitle !== lastTitle) setLastTitle(nextTitle);
   const editingTitleResourceId = nextTitle.editingResource;
 
-  // A source edit is drawn in the Editor Drawer, and its Resource as the Map
-  // stores it, so the canvas draws no editor (ADR 0192): the Edit size code
-  // that remains is removed with it (#721).
   // The Map embedding of the canvas this draws on, which a Space Resource's
   // host chooser writes a choice through (ADR 0142), and which keeps what the
   // canvas says about each embedding, and its rail editing, while it stands.

@@ -596,22 +596,20 @@ describe('Placement.equals', () => {
       false,
     );
   });
-
-  it('notices a Resource given another Edit size, on either axis', () => {
-    const withEditSize = (editSize?: { width: number; height: number }) =>
-      Placement.fromEntries([
-        [RESOURCE_A, editSize === undefined ? { x: 10, y: 20 } : { x: 10, y: 20, editSize }],
-      ]);
-    const stored = withEditSize({ width: 640, height: 360 });
-
-    expect(Placement.equals(stored, withEditSize({ width: 640, height: 360 }))).toBe(true);
-    expect(Placement.equals(stored, withEditSize({ width: 641, height: 360 }))).toBe(false);
-    expect(Placement.equals(stored, withEditSize({ width: 640, height: 361 }))).toBe(false);
-    expect(Placement.equals(stored, withEditSize())).toBe(false);
-  });
 });
 
 describe('Placement.toPositions', () => {
+  it('carries a stored Edit size, which is retired, through a move', () => {
+    const entry = { x: 10, y: 20, editSize: { width: 640, height: 360 } };
+    const moved = Placement.next(
+      Placement.fromEntries([[RESOURCE_A, entry]]),
+      Placement.fromEntries([[RESOURCE_A, { x: 30, y: 40 }]]),
+      [RESOURCE_A],
+    );
+
+    expect(Placement.toPositions(moved)).toEqual({ [RESOURCE_A]: { ...entry, x: 30, y: 40 } });
+  });
+
   it('round-trips through the record a Map stores', () => {
     const placement = at({
       '00000000-0000-4000-8000-000000000002': [10, 20],

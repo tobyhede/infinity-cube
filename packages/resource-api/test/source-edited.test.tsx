@@ -139,8 +139,6 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-/** An Edit size the Map stores, so an edit begins at once, measuring nothing (ADR 0178). */
-const STORED_EDIT_SIZE = { width: 640, height: 360 };
 const editable = { content: true, map: true, claim: true, store: true } as const;
 
 /**
@@ -313,11 +311,10 @@ describe('a source-edited view, Open and Closed', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Not now.');
   });
 
-  it('publishes the same rail commands when the host hands it equal content, Map content and Edit size again', async () => {
+  it('publishes the same rail commands when the host hands it equal content and Map content again', async () => {
     // A host parses content and Map content afresh on every render, and redraws
     // its rail on each change, so new commands for equal values loop forever.
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -341,7 +338,6 @@ describe('a source-edited view, Open and Closed', () => {
   it('publishes the same rail commands while the author types', async () => {
     // The commands read whether an edit runs, holds its Claim and Saves, not its draft.
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -359,29 +355,24 @@ describe('a source-edited view, Open and Closed', () => {
 });
 
 describe('editing a source-edited view', () => {
-  it.each([{}, { editSize: STORED_EDIT_SIZE }])(
-    'explains a refused editor Claim with Edit size %j',
-    async (sizing) => {
-      renderPlugin(plainView.View, {
-        content,
-        map: open,
-        title: 'Notes',
-        grants: editable,
-        assets: reading({ [TEXT_REF]: 'Old' }),
-        claimRefused: true,
-        ...sizing,
-      });
-      fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Another change is still being made. Try again when it ends.',
-      );
-      expect(screen.queryByRole('textbox')).toBeNull();
-    },
-  );
+  it('explains a refused editor Claim', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: open,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({ [TEXT_REF]: 'Old' }),
+      claimRefused: true,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Another change is still being made. Try again when it ends.',
+    );
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
 
-  it('takes its Claim and focuses the editor when an Edit size is stored', async () => {
+  it('takes its Claim and focuses the editor', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -423,43 +414,36 @@ describe('editing a source-edited view', () => {
   );
 
   it('ends an edit whose Claim is refused as it begins, so a later Edit begins', async () => {
-    for (const sized of [{ editSize: STORED_EDIT_SIZE }, {}]) {
-      let refusing = true;
-      let asked = 0;
-      const rendered = renderPlugin(plainView.View, {
-        ...sized,
-        content,
-        map: closed,
-        title: 'Notes',
-        grants: editable,
-        get claimRefused() {
-          asked += 1;
-          return refusing;
-        },
-        assets: reading({ [TEXT_REF]: 'Old' }),
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-      await waitFor(() => expect(asked).toBe(1));
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Another change is still being made. Try again when it ends.',
-      );
-      expect(screen.queryByRole('textbox')).toBeNull();
-      expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
-      expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeEnabled();
-      refusing = false;
-      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-      expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue(
-        'Old',
-      );
-      expect(screen.queryByRole('alert')).toBeNull();
-      expect(rendered.commits.claims.taken).toBe(1);
-      rendered.unmount();
-    }
+    let refusing = true;
+    let asked = 0;
+    const rendered = renderPlugin(plainView.View, {
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      get claimRefused() {
+        asked += 1;
+        return refusing;
+      },
+      assets: reading({ [TEXT_REF]: 'Old' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Another change is still being made. Try again when it ends.',
+    );
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
+    expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeEnabled();
+    refusing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue('Old');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(rendered.commits.claims.taken).toBe(1);
   });
 
   it('draws Edit with Lucide’s Pencil, at 14px and hidden', async () => {
     renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -513,7 +497,6 @@ describe('saving a source-edited view', () => {
   it('Saves by storing the text with `\\n` endings as its media type, then committing its URL, and releases its Claim', async () => {
     const stored: Blob[] = [];
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -648,7 +631,6 @@ describe('saving a source-edited view', () => {
 
   it('Saves a draft whose content changed meanwhile to text it cannot read', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -666,7 +648,6 @@ describe('saving a source-edited view', () => {
 
   it('keeps its draft and Claim while authoring is withdrawn, and Saves once it returns', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -692,7 +673,6 @@ describe('saving a source-edited view', () => {
 describe('leaving an edit of a source-edited view', () => {
   it('Cancels without committing, releasing each Claim, and Escape discards nothing', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -735,7 +715,6 @@ describe('leaving an edit of a source-edited view', () => {
 
   it('keeps editing when a Close from elsewhere arrives mid-edit (ADR 0178)', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -757,7 +736,6 @@ describe('leaving an edit of a source-edited view', () => {
 describe('a source-edited view and its host’s editor outlet', () => {
   it('draws its source editor through the outlet', async () => {
     renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -773,7 +751,6 @@ describe('a source-edited view and its host’s editor outlet', () => {
 
   it('registers its edit while it runs, holding the Claim, and withdraws it when the edit ends', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -895,7 +872,6 @@ describe('a source-edited view and its host’s editor outlet', () => {
 
   it('withdraws its edit and releases its Claim when it is unmounted mid-edit', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -914,7 +890,6 @@ describe('editing a Closed source-edited view', () => {
     'begins an edit from Closed, and Cancel and %s leave it Closed (ADR 0178)',
     async (save) => {
       const rendered = renderPlugin(plainView.View, {
-        editSize: STORED_EDIT_SIZE,
         content,
         map: closed,
         title: 'Notes',
@@ -960,7 +935,6 @@ describe('editing a Closed source-edited view', () => {
       opensOnSave: true,
     });
     const rendered = renderPlugin(opening.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -996,7 +970,6 @@ describe('editing a Closed source-edited view', () => {
       options: Partial<RenderPluginOptions<NoteContent, NoteMapContent>> = {},
     ) =>
       renderPlugin(opening.View, {
-        editSize: STORED_EDIT_SIZE,
         content,
         map: closed,
         title: 'Notes',
@@ -1095,7 +1068,6 @@ describe('editing a Closed source-edited view', () => {
 
   it('begins no edit from Closed, and commits nothing, when its text cannot be read', async () => {
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -1138,7 +1110,6 @@ describe('editing a Closed source-edited view', () => {
     const reads: AssetRef[] = [];
     const texts = reading({ [TEXT_REF]: 'Old' });
     const rendered = renderPlugin(plainView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -1160,20 +1131,17 @@ describe('editing a Closed source-edited view', () => {
     expect(reads).toEqual([TEXT_REF]);
   });
 
-  it('finishes one Closed edit read with the Edit size supplied while it was pending', async () => {
+  it('finishes one Closed edit read when the host draws the surface again meanwhile', async () => {
     const pending = Promise.withResolvers<Blob>();
     const read = vi.fn(() => pending.promise);
-    let sizeStored = false;
-    const rendered = renderPlugin<NoteContent, NoteMapContent>(
-      ({ surface }) => (
-        <plainView.View
-          surface={{ ...surface, editSize: sizeStored ? STORED_EDIT_SIZE : undefined }}
-        />
-      ),
-      { content, map: closed, title: 'Notes', grants: editable, assets: { read } },
-    );
+    const rendered = renderPlugin(plainView.View, {
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: { read },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-    sizeStored = true;
     rendered.changeMap({ ...closed });
     expect(read).toHaveBeenCalledTimes(1);
     pending.resolve(new Blob(['Requested source']));
@@ -1214,7 +1182,6 @@ describe('editing a Closed source-edited view', () => {
     const rendered = renderPlugin(plainView.View, {
       content,
       map: closed,
-      editSize: STORED_EDIT_SIZE,
       title: 'Notes',
       grants: editable,
       assets: { read },
@@ -1246,7 +1213,6 @@ describe('editing a Closed source-edited view', () => {
       {
         content,
         map: closed,
-        editSize: STORED_EDIT_SIZE,
         title: 'Notes',
         grants: editable,
         assets: { read },

@@ -185,11 +185,9 @@ describe('a Markdown Resource drawn by the application', () => {
         claimHolder: (drawing) =>
           holder === null ? 'none' : holder === drawing ? 'this-drawing' : 'another-drawing',
       };
-      // An Edit size the Map stores, so the edit begins at once (ADR 0178).
       const drawing = {
         state: 'selected',
         mapContent: { open },
-        editSize: { width: 640, height: 360 },
         operations,
       } as const;
       const content = { url: textAsset('# Notes\n\nShared text.') };

@@ -83,7 +83,7 @@ pub struct Size {
 }
 
 /// What a Map stores for one Resource: its origin and optional Display size,
-/// Edit size and plugin Map content.
+/// retired Edit size and plugin Map content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
     /// Its origin's x.
@@ -92,8 +92,8 @@ pub struct Placement {
     pub y: f64,
     /// Its Display size, defaulting to the Closed Size.
     pub size: Option<Size>,
-    /// Its Edit size on this Map. With none stored, the canvas uses the plugin's
-    /// suggested size for the editor, falling back to the Display size.
+    /// Its Edit size, which is retired (ADR 0192): a stored one is accepted and
+    /// kept, and nothing draws it or writes another.
     pub edit_size: Option<Size>,
     /// Its plugin's Map content, absent for the plugin's default.
     pub content: Option<JsonValue>,
