@@ -391,30 +391,43 @@ test('a selected Open Resource offers only Edit and Close, and its body begins t
   await expect(page.getByRole('textbox', { name: 'Markdown source of Strategies' })).toBeFocused();
 });
 
-test('a running edit keeps only an unavailable Close on the rail, and its Save in the drawer', async ({
-  page,
-}) => {
-  await open(page, markdownStory);
-  const resource = page.getByRole('article', { name: 'Strategies' });
-  const actions = resource.getByTestId('canvas-resource-actions');
-  await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-  await expect(editorSource(page)).toBeFocused();
+test(
+  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the drawer',
+  { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
+  async ({ page }) => {
+    await open(page, markdownStory);
+    const resource = page.getByRole('article', { name: 'Strategies' });
+    const actions = resource.getByTestId('canvas-resource-actions');
+    await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
+    await expect(editorSource(page)).toBeFocused();
 
-  // The edit's ends are the Editor Drawer's: Save in its footer, and its tab's
-  // close (ADR 0193). The rail keeps Close, unavailable, in its slot.
-  await expect(
-    drawer(page).getByRole('button', { name: 'Save Resource Strategies' }),
-  ).toBeVisible();
-  expect(
-    await actions
-      .getByRole('button')
-      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-  ).toEqual(['Close Resource Strategies']);
-  await expect(resource.getByRole('button', { name: 'Close Resource Strategies' })).toBeDisabled();
-  // The rail hides its actions at rest and reveals them with the Resource. A running
-  // edit is not a hover, so its toolbar stays drawn without one.
-  await expect(actions).toHaveCSS('opacity', '1');
-});
+    // The edit's ends are the Editor Drawer's: Save in its footer, and its tab's
+    // close (ADR 0193). The rail keeps Edit, which returns to the tab, and Close,
+    // unavailable, in its slot (UI-55).
+    await expect(
+      drawer(page).getByRole('button', { name: 'Save Resource Strategies' }),
+    ).toBeVisible();
+    expect(
+      await actions
+        .getByRole('button')
+        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
+    ).toEqual(['Edit Resource Strategies', 'Close Resource Strategies']);
+    await expect(
+      resource.getByRole('button', { name: 'Close Resource Strategies' }),
+    ).toBeDisabled();
+
+    const edit = resource.getByRole('button', { name: 'Edit Resource Strategies' });
+    await expect(edit).toBeEnabled();
+    await edit.focus();
+    await expect(editorSource(page)).not.toBeFocused();
+    await edit.press('Enter');
+    await expect(editorSource(page)).toBeFocused();
+    await expect(drawer(page).getByRole('tab')).toHaveCount(1);
+    // The rail hides its actions at rest and reveals them with the Resource. A running
+    // edit is not a hover, so its toolbar stays drawn without one.
+    await expect(actions).toHaveCSS('opacity', '1');
+  },
+);
 
 test('the rail is one toolbar: one tab stop, and its commands under the arrows', async ({
   page,

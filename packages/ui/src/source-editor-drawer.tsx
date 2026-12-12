@@ -1,3 +1,4 @@
+import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import {
   createContext,
   useContext,
@@ -20,6 +21,7 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 
 /** The Resource an edit drawn elsewhere names. */
 export interface NamedResource {
+  readonly resourceId?: string | undefined;
   /** The Resource's Title as a name. */
   readonly name: string;
   /** The Resource's Title shortened to one line. */
@@ -69,6 +71,8 @@ export interface SourceEditorDrawerStore {
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
   readonly edits: () => readonly DrawerSourceEdit[];
+  /** Resource and edit ids for resume commands. Typing and tab selection preserve this snapshot. */
+  readonly editTargets: () => readonly Pick<DrawerSourceEdit, 'resourceId' | 'id'>[];
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -101,8 +105,10 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
   const listeners = new Set<() => void>();
   let snapshot: readonly DrawerSourceEdit[] = [];
   let minted = 0;
-  const changed = () => {
+  let targets: readonly Pick<DrawerSourceEdit, 'resourceId' | 'id'>[] = [];
+  const changed = (targetsChanged: boolean) => {
     snapshot = [...published.values()];
+    if (targetsChanged) targets = snapshot.map(({ resourceId, id }) => ({ resourceId, id }));
     for (const listener of [...listeners]) listener();
   };
   return {
@@ -110,6 +116,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       const was = published.get(source);
       if (
         was?.name === edit.name &&
+        was.resourceId === edit.resourceId &&
         was.shortTitle === edit.shortTitle &&
         was.graphColor === edit.graphColor &&
         was.kind === edit.kind &&
@@ -121,13 +128,14 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       )
         return;
       published.set(source, { ...edit, id: was?.id ?? `source-edit-${String((minted += 1))}` });
-      changed();
+      changed(was === undefined || was.resourceId !== edit.resourceId);
     },
     withdraw: (source) => {
       if (!published.delete(source)) return;
-      changed();
+      changed(true);
     },
     edits: () => snapshot,
+    editTargets: () => targets,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -138,22 +146,28 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
 }
 
 const SourceEditorDrawerContext = createContext<SourceEditorDrawerStore | null>(null);
+const ResumeEditContext = createContext<ResumeEditCommands | undefined>(undefined);
 const DrawnResourceContext = createContext<DrawnResource | null>(null);
 
 /** Draw the source editors of every surface inside this in the drawer that reads `store`. */
 export function SourceEditorDrawerProvider({
   store,
+  resume,
   children,
 }: {
   readonly store: SourceEditorDrawerStore;
+  readonly resume?: ResumeEditCommands | undefined;
   readonly children?: ReactNode;
 }) {
   return (
     <SourceEditorDrawerContext.Provider value={store}>
-      {children}
+      <ResumeEditContext.Provider value={resume}>{children}</ResumeEditContext.Provider>
     </SourceEditorDrawerContext.Provider>
   );
 }
+
+/** The open edits an authoring Map drawing can return to through its host. */
+export const useDrawerResumeCommands = () => useContext(ResumeEditContext);
 
 /** The drawer store the surfaces inside publish to, or `null` where they draw no source editor. */
 export const useSourceEditorDrawer = (): SourceEditorDrawerStore | null =>
@@ -190,6 +204,7 @@ export function DrawerOutletEditor(props: SourceEditorProps) {
     latestSelect.current = resource?.select;
     store?.publish(source, {
       name: resource?.name ?? props.name ?? '',
+      resourceId: resource?.resourceId,
       shortTitle: resource?.shortTitle ?? props.name ?? '',
       graphColor: resource?.graphColor,
       kind: resource?.kind,

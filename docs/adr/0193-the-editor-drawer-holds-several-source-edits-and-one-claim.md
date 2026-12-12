@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-09
 Refines: 0142, 0192
+Refined by: 0195
 Related: 0028, 0042, 0048, 0063, 0064, 0112, 0126
 
 ADR 0192 drew a source edit in the Editor Drawer and gave the drawer one edit and no tabs. It rejected "IDE-style editing" as one proposal with four parts: documents stay open, drafts persist, the canvas stays authorable, and Escape only returns focus. The costs it listed belong to the last three. An author who is writing one Resource and needs to change a line in another must still Save or Cancel the first, and loses the place.

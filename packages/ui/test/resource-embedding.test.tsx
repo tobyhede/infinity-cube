@@ -4,8 +4,13 @@ import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { mapContentWithoutMap, uuidSchema, type JsonValue, type Resource } from '@project/core';
+import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import { definePlugin, type Answer } from '@project/resource-api/domain';
 import { definePluginView, Title, type Surface } from '@project/resource-api/view';
+import {
+  createSourceEditorDrawerStore,
+  SourceEditorDrawerProvider,
+} from '../src/source-editor-drawer';
 import { PluginResource, PresentedPluginResource, type PluginResourceProps } from '../src';
 import {
   BUILD_CATALOG,
@@ -84,6 +89,103 @@ const railCommands = () =>
     .filter((label) => label.includes('Resource '));
 
 describe('an Open Reference drawn through the embedding', () => {
+  it('offers a Target’s existing edit only while the Reference drawing may author', async () => {
+    const resume = vi.fn();
+    const store = createSourceEditorDrawerStore();
+    const commands = new Map([[TARGET, resume]]);
+    const target = markdownTarget();
+    const draw = (overrides: Partial<PluginResourceProps>) => (
+      <WithTexts>
+        <SourceEditorDrawerProvider store={store} resume={commands}>
+          <PluginResource {...openReference([target], overrides)} />
+        </SourceEditorDrawerProvider>
+      </WithTexts>
+    );
+    const operations = { kind: 'reference', selectEdit: () => true } as const;
+    const { rerender } = render(draw({ operations }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A′' }));
+    expect(resume).toHaveBeenCalledOnce();
+
+    const withdrawals: Partial<PluginResourceProps>[] = [
+      { operations: { kind: 'reference' } },
+      { operations, readOnly: true },
+      { operations: { ...operations, withdrawn: true } },
+    ];
+    for (const props of withdrawals) {
+      rerender(draw(props));
+      expect(screen.queryByRole('button', { name: 'Edit Resource A′' })).toBeNull();
+    }
+  });
+
+  it('returns to the drawing holding the Claim without asking for a new Claim here', async () => {
+    const resume = vi.fn();
+    const claim = vi.fn(() => undefined);
+    const target = markdownTarget();
+    render(
+      <WithTexts>
+        <SourceEditorDrawerProvider
+          store={createSourceEditorDrawerStore()}
+          resume={new Map([[TARGET, resume]])}
+        >
+          <PluginResource
+            {...openReference([])}
+            resourceId={TARGET}
+            kind="markdown"
+            content={target.content}
+            operations={{
+              kind: 'markdown',
+              claim,
+              claimHolder: () => 'another-drawing',
+              selectEdit: () => true,
+            }}
+          />
+        </SourceEditorDrawerProvider>
+      </WithTexts>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A′' }));
+    expect(resume).toHaveBeenCalledOnce();
+    expect(claim).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close Resource A′' })).toBeNull();
+  });
+
+  it('clears a refused Claim when this drawing returns to an edit opened elsewhere', async () => {
+    const target = markdownTarget();
+    const resume = vi.fn();
+    const store = createSourceEditorDrawerStore();
+    const draw = (commands: ResumeEditCommands) => (
+      <WithTexts>
+        <SourceEditorDrawerProvider store={store} resume={commands}>
+          <PluginResource
+            {...openReference([])}
+            resourceId={TARGET}
+            kind="markdown"
+            title={{ title: 'Notes', readOnly: false, onReturnFocus: () => undefined }}
+            content={target.content}
+            operations={{
+              kind: 'markdown',
+              claimSourceEdit: () => undefined,
+              selectEdit: () => true,
+            }}
+          />
+        </SourceEditorDrawerProvider>
+      </WithTexts>
+    );
+    const { rerender } = render(draw(new Map()));
+    await screen.findByText('The Target’s own text.');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Another change is still being made.',
+    );
+    rerender(draw(new Map([[TARGET, resume]])));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    expect(resume).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    resume.mockReturnValueOnce('busy');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Another change is still being made.');
+  });
+
   it('draws its own Title once over a Markdown Target, offering no command of the Target', async () => {
     render(
       <WithTexts>

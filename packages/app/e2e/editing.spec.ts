@@ -419,6 +419,34 @@ test(
 );
 
 test(
+  'Edit on the rail of a Resource whose edit is open returns focus to its editor',
+  { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    const resourceA = nodeByTitle(page, 'A').first();
+    await settled(page);
+    await openResource(resourceA, 'A');
+    const rail = await controls(resourceA);
+    const edit = rail.getByRole('button', { name: 'Edit Resource A' });
+    await edit.click();
+    const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await expect(source).toBeFocused();
+    await source.fill('A draft kept while focus is away');
+
+    await expect(edit).toBeEnabled();
+    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
+    await edit.focus();
+    await expect(source).not.toBeFocused();
+    await edit.press('Enter');
+    await expect(source).toBeFocused();
+    await expect(source).toContainText('A draft kept while focus is away');
+    await expect(editorDrawer(page, 'A').getByRole('tab')).toHaveCount(1);
+    await closeEdit(page, 'A', true);
+  },
+);
+
+test(
   'the open Markdown Resource owns exact source, cancellation and commit',
   { tag: '@parity:open-markdown-resource-owns-its-editing-lifecycle' },
   async ({ page }) => {

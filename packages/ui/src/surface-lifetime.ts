@@ -1,6 +1,18 @@
+import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import type { Claim } from '@project/resource-api/view';
-import type { ClaimHolder, PluginHostClaim } from './plugin-catalog';
+import type { ClaimHolder, PluginHostClaim, PluginOperations } from './plugin-catalog';
 import type { DrawnClaim } from './source-editor-drawer';
+
+/** A Reference's Target inherits this offer from the Reference drawing (ED-84). */
+export function resumeCommandsForSurface(
+  commands: ResumeEditCommands | undefined,
+  operations: PluginOperations,
+  readOnly: boolean,
+): ResumeEditCommands | undefined {
+  return readOnly || operations.withdrawn || operations.selectEdit === undefined
+    ? undefined
+    : commands;
+}
 
 /**
  * One mounted surface's lifetime: the key its drawing is known by, whether it

@@ -219,6 +219,13 @@ export const parityClaims: readonly ParityClaim[] = [
       'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Drawer, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
   },
   {
+    id: 'running-edit-returns-to-its-editor-from-the-rail',
+    storyFile: 'components/resource-editing.stories.tsx',
+    storyExport: 'Markdown',
+    claim:
+      'While a Markdown Resource’s source edit is open, its rail keeps Edit beside an unavailable Close, and Edit returns focus to the open editor without opening a second tab.',
+  },
+  {
     id: 'editor-drawer-keeps-several-source-edits',
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'SeveralEdits',

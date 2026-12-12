@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { createSourceEditorDrawerStore, type DrawerSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
@@ -12,6 +12,8 @@ import {
   selectTab,
   tabValue,
 } from '../src/source-edit-drawer';
+import { createPluginGate } from '../src/plugin-host/plugin-gate';
+import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { stubResizeObserver } from './resize-observer';
 
 beforeAll(() => {
@@ -285,5 +287,95 @@ describe('the selected tab while surfaces say who holds the Claim (ADR 0193)', (
     const edits = [selectedA, selectedB, c];
     const first = drawnSelection({ edits: [a, b, c], id: 'a' }, edits, selectedB);
     expect(selectedEdit(edits, first)?.id).toBe('b');
+  });
+});
+
+describe('returning to a Resource’s open edit', () => {
+  const store = () => {
+    const drawer = createSourceEditorDrawerStore();
+    const a = Symbol('A');
+    const selectA = vi.fn();
+    const returnFocus = vi.fn();
+    const publishA = (value: string, resourceId = 'resource-a') =>
+      drawer.publish(a, {
+        name: 'A',
+        shortTitle: 'A',
+        resourceId,
+        editor: editor({ value }),
+        returnFocus,
+        select: selectA,
+        selected: true,
+      });
+    publishA('draft');
+    return { a, drawer, publishA, selectA };
+  };
+  const gate = createPluginGate();
+
+  it('keeps the resume map and rail command while the draft changes', () => {
+    const { drawer, publishA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const before = result.current;
+    expect(before.has('resource-a')).toBe(true);
+    act(() => publishA('more draft'));
+    expect(result.current.get('resource-a')).toBe(before.get('resource-a'));
+    expect(result.current).toBe(before);
+  });
+
+  it('expires a withdrawn edit’s command even after the same Resource reopens', () => {
+    const { a, drawer, publishA, selectA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const first = result.current.get('resource-a');
+    act(() => drawer.withdraw(a));
+    expect(result.current.has('resource-a')).toBe(false);
+    act(() => publishA('reopened'));
+    const reopened = result.current.get('resource-a');
+    expect(reopened).toBeDefined();
+    expect(reopened).not.toBe(first);
+    first?.();
+    expect(selectA).not.toHaveBeenCalled();
+
+    result.current.get('resource-a')?.();
+    expect(selectA).toHaveBeenCalledOnce();
+  });
+
+  it('drops an old resume command when the same surface starts publishing a different Resource', () => {
+    const { drawer, publishA, selectA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const previous = result.current.get('resource-a');
+    expect(previous).toBeDefined();
+    act(() => publishA('another draft', 'resource-c'));
+    expect(result.current.has('resource-a')).toBe(false);
+    previous?.();
+    expect(selectA).not.toHaveBeenCalled();
+    result.current.get('resource-c')?.();
+    expect(selectA).toHaveBeenCalledOnce();
+  });
+
+  it('selects the requested edit when another tab is drawn selected during handover', () => {
+    const { drawer, selectA } = store();
+    const b = Symbol('B');
+    drawer.publish(b, {
+      name: 'B',
+      shortTitle: 'B',
+      resourceId: 'resource-b',
+      editor: editor(),
+      returnFocus: () => undefined,
+      select: () => undefined,
+      selected: true,
+    });
+    const { container } = render(
+      <>
+        <button role="tab" data-edit-id={drawer.edits().at(-1)?.id} aria-selected="true">
+          B
+        </button>
+        <div role="tabpanel">
+          <textarea role="textbox" aria-label="B source" />
+        </div>
+      </>,
+    );
+    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, container));
+    result.current.get('resource-a')?.();
+    expect(selectA).toHaveBeenCalledOnce();
+    expect(within(container).getByRole('textbox')).not.toHaveFocus();
   });
 });

@@ -1249,7 +1249,21 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() =>
       expect(screen.queryAllByRole('textbox', { name: /Markdown source/ })).toHaveLength(0),
     );
-  });
+    // Either embedding can author this Resource once its own Space Resource
+    // is in Edit. Switching which embedding may author requires ending the
+    // first Space Resource's Edit (ED-37).
+    fireEvent.click(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    );
+    beginPortalEdit(containingNode(HOME_RESOURCE_ID));
+    fireEvent.click(
+      await within(controlsOf(duplicate)).findByRole('button', { name: /Edit Resource/ }),
+    );
+    expect(await screen.findByRole('textbox', { name: /Markdown source/ })).toBeTruthy();
+    expect(queryCommand(embeddedNode(DRAWN_A), /Edit Resource/)).toBeNull();
+  }, 10_000);
 
   /**
    * A drawn Resource edits in the one Editor Drawer, as one on the canvas does

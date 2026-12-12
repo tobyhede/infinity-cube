@@ -41,7 +41,7 @@ import {
 } from './command-dock';
 import { selectResource } from './resource-selection';
 import { stubResizeObserver } from './resize-observer';
-import { textAsset, textAt } from './markdown-texts';
+import { TEST_ASSETS, textAsset, textAt } from './markdown-texts';
 
 const SPACE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
 const RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -1069,6 +1069,39 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     await settled(session);
   });
 
+  it('returns to the existing source edit from another drawing of its Resource', async () => {
+    const session = mount(twiceReferenced);
+    await selectResource('A again');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A again' }));
+    expect(await screen.findByText('A source')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit Resource A again' })).toBeNull();
+    await editA();
+    const source = replaceMarkdownSource('first');
+    fireEvent.keyDown(source, { key: 'Home' });
+    await selectResource('B');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource B' }));
+    await screen.findByRole('textbox', { name: 'Markdown source of B' });
+    const other = replaceSourceOf('B', 'second');
+
+    await selectResource('A again');
+    const resume = await screen.findByRole('button', { name: 'Edit Resource A again' });
+    fireEvent.click(resume);
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(within(editorDrawer()).getAllByRole('tab')).toHaveLength(2);
+    expect(tabOf('A')).toHaveAttribute('aria-selected', 'true');
+    act(() => resume.focus());
+    fireEvent.click(resume);
+    expect(source).toHaveFocus();
+    fireEvent.paste(source, { clipboardData: { getData: () => 'before ' } });
+    fireEvent.keyDown(other, { key: 'Enter', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('before first'));
+    expect(bodyOf(session, OTHER_RESOURCE_ID)).toBe('B source');
+    expect(other).toHaveTextContent('second');
+    expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
+    await settled(session);
+  });
+
   it('gives the Claim to the chosen tab, and Saves the selected edit alone', async () => {
     const session = mount();
     await editAThenB();
@@ -1151,13 +1184,48 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     await settled(session);
   });
 
-  it('offers no other command on the canvas while an edit is parked', async () => {
+  it('keeps a refused Save visible when Edit on the same drawing refocuses the draft', async () => {
+    const storage = vi
+      .spyOn(TEST_ASSETS, 'store')
+      .mockResolvedValueOnce({ refused: 'Cannot store this draft.' });
+    try {
+      const session = mount();
+      await editA();
+      const source = replaceMarkdownSource('Keep this draft');
+      fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
+      const drawer = editorDrawerOf('A');
+      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+        'Cannot store this draft.',
+      );
+      const refocus = screen.getByRole('button', { name: 'Edit Resource A' });
+      act(() => refocus.focus());
+      fireEvent.click(refocus);
+      await waitFor(() => expect(source).toHaveFocus());
+      expect(within(drawer).getByRole('alert')).toHaveTextContent('Cannot store this draft.');
+      expect(source).toHaveTextContent('Keep this draft');
+      expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it('offers Edit to return to the parked draft and refocuses it from its own drawing', async () => {
     const session = mount();
     await editAThenB();
     await selectResource('A');
-    // A's parked edit keeps it from being edited again or Opened.
-    expect(screen.queryByRole('button', { name: 'Edit Resource A' })).toBeNull();
+    const resume = screen.getByRole('button', { name: 'Edit Resource A' });
     expect(screen.queryByRole('button', { name: 'Open Resource A' })).toBeNull();
+    fireEvent.click(resume);
+    const source = await screen.findByRole('textbox', { name: 'Markdown source of A' });
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(tabOf('A')).toHaveAttribute('aria-selected', 'true');
+    expect(source).toHaveTextContent('A draft');
+    const refocus = screen.getByRole('button', { name: 'Edit Resource A' });
+    act(() => refocus.focus());
+    expect(refocus).toHaveFocus();
+    fireEvent.click(refocus);
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(within(editorDrawer()).getAllByRole('tab')).toHaveLength(2);
     await settled(session);
   });
 });
