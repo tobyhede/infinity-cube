@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Position, type Edge } from '@xyflow/react';
 
-import {
-  uuidSchema,
-  type MapId,
-  type ResourceSize,
-  type SpaceSnapshot,
-  type UUID,
-} from '@project/core';
+import { uuidSchema, type MapId, type SpaceSnapshot, type UUID } from '@project/core';
 import { graphRenderEdgeId, Placement } from '@project/graph';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { ROUTED_EDGE_TYPE } from '@project/react-flow-adapter';
@@ -136,7 +130,7 @@ function sessionBackedAdapter(
  * it owns is closed over them (ADR 0040), so the omitted Resource is one the Graph
  * never names — C, which the positioned projection does not draw.
  */
-function sparsePositionedAdapter(newId?: () => UUID, editorSize?: ResourceSize) {
+function sparsePositionedAdapter(newId?: () => UUID) {
   const snapshot: SpaceSnapshot = {
     id: SPACE_ID,
     document: {
@@ -148,11 +142,7 @@ function sparsePositionedAdapter(newId?: () => UUID, editorSize?: ResourceSize) 
           title: 'Map 1',
           kind: 'positioned',
           positions: {
-            [uuidSchema.parse(RESOURCE_A)]: {
-              x: 10,
-              y: 20,
-              ...(editorSize && { editSize: editorSize }),
-            },
+            [uuidSchema.parse(RESOURCE_A)]: { x: 10, y: 20 },
             [uuidSchema.parse(RESOURCE_B)]: { x: 300, y: 20 },
           },
           graphs: [

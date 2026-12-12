@@ -8,7 +8,7 @@ Conflicts, open and closed, are listed in [conflicts/rendering.md](conflicts/ren
 
 | Not here | See |
 |---|---|
-| What a Map entry, Graph or Edge stores, and what each Edit writes (Map content, Open, Resize, a size hint, Shape, Move, Draw Edge, the colour a Graph stores) | [maps-and-graphs.md](maps-and-graphs.md) |
+| What a Map entry, Graph or Edge stores, and what each Edit writes (Map content, Open, Resize, Shape, Move, Draw Edge, the colour a Graph stores) | [maps-and-graphs.md](maps-and-graphs.md) |
 | Resources, kinds and the plugin that draws each, Titles as data, Reference resolution, a picture that will not load (SR-27), Space Resource selection, framing as an Edit (SR-48), drawn-Map policy | [space-and-resources.md](space-and-resources.md) |
 | Drafts in general, the replacement epoch, outcomes (unchanged is ED-14), Claims and exclusive work | [editing.md](editing.md) |
 | Anything with a role, tab stop or key: toolbars, menus, the Dock, the zoom control (UI-96), the resize control, Title editing, the Edge controls and Edge Title editing (UI-78–UI-82), Connect to Resource, the connection modifier key, focus, notices, what selects after a gesture | [ui.md](ui.md) |

@@ -858,18 +858,6 @@ describe('a source-edited view and its host’s editor outlet', () => {
     expect(screen.queryByTestId('drawn')).toBeNull();
   });
 
-  it('registers an edit with its Claim even without a stored Edit size', async () => {
-    const rendered = renderPlugin(plainView.View, {
-      content,
-      map: open,
-      title: 'Notes',
-      grants: editable,
-      assets: reading({ [TEXT_REF]: 'Old' }),
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-    expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
-  });
-
   it('withdraws its edit and releases its Claim when it is unmounted mid-edit', async () => {
     const rendered = renderPlugin(plainView.View, {
       content,
