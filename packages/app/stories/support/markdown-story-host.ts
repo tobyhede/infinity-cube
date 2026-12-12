@@ -33,6 +33,8 @@ export function useMarkdownStoryHost(initialText: string) {
     commitMap: commits.map,
     commitStore: storeStoryText,
     claim,
+    // The story's one edit is always the selected one, so there is none to select.
+    selectEdit: () => false,
   };
   return { content, mapContent, operations };
 }

@@ -248,7 +248,7 @@ export const SeveralEdits: Story = () => {
   };
   const groups = useRef(new Map<string, HTMLDivElement>());
   return (
-    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8" gate={gate}>
       {SEVERAL.map(({ id, title, color }) => (
         <div
           key={id}
