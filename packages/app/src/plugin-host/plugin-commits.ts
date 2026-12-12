@@ -34,10 +34,9 @@ export interface PluginSurfaceFacts {
   readonly editable: boolean;
   /**
    * Whether this canvas, withdrawn around an edit inside an Open Space
-   * Resource, still offers Edit beside an open source edit (ED-37). Absent, it
-   * does not.
+   * Resource, still offers Edit beside an open source edit (ED-37).
    */
-  readonly besideNestedEdit?: boolean;
+  readonly besideNestedEdit: boolean;
 }
 
 /** Whether a surface offers commits: on an authoring canvas, for a Resource it may author. */
@@ -180,8 +179,15 @@ export function pluginSurfaceOperations(
 ): PluginOperations {
   if (host === undefined) return { kind };
   const builtIn = host.replacementEpoch();
+  // Whether the Map this Resource draws holds a source edit, selected or parked.
+  const drawsSourceEdit = (chains: readonly ClaimChain[]): boolean =>
+    chains.some((held) => embedsEditor(held, host.gate.sourceEdits(), resourceId));
+  const sourceEditInside = drawsSourceEdit([host.claims, ...(host.parked ?? host.gate.parked())]);
   const drawn = {
     kind,
+    // Said even where nothing is offered, since the plugin still draws the
+    // Done that would end its Edit under that source edit (UI-109).
+    sourceEditInside,
     epoch: builtIn,
     // Read when called, so a commit kept from an earlier render is withheld
     // once another drawing of the Resource holds a Claim.
@@ -240,15 +246,14 @@ export function pluginSurfaceOperations(
   // draft (ADR 0193), whether that edit is selected or parked. Read again when
   // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
   // Space Resource no Close while a source edit runs in the Map it draws").
-  const drawsSourceEdit = (
-    chains: readonly ClaimChain[] = [host.gate.getState(), ...host.gate.parked()],
-  ): boolean => chains.some((held) => embedsEditor(held, host.gate.sourceEdits(), resourceId));
   const plainMap = plain.map;
   const commitMap =
-    plainMap === undefined || drawsSourceEdit([host.claims, ...(host.parked ?? host.gate.parked())])
+    plainMap === undefined || sourceEditInside
       ? undefined
       : (content: JsonValue): Promise<Answer> =>
-          drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);
+          drawsSourceEdit([host.gate.getState(), ...host.gate.parked()])
+            ? Promise.resolve(EDIT_INSIDE)
+            : plainMap(content);
   const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
     editClaim(drawing, options?.editor);
   const pickFiles = host.assets?.pick;

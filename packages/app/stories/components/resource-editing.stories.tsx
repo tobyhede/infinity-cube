@@ -213,7 +213,7 @@ const closedFrame: ResourceFrameStyle = {
 };
 
 /** Every surface on this story may author its Resource. */
-const AUTHORING = { authorOnCanvas: true, editable: true };
+const AUTHORING = { authorOnCanvas: true, editable: true, besideNestedEdit: false };
 
 /**
  * Three Closed Markdown Resources over the application's one Claim chain

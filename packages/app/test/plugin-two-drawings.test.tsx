@@ -55,7 +55,7 @@ function TwoDrawings({ onComplete }: { readonly onComplete: (c: DrawnCompletion)
       operations: pluginSurfaceOperations(
         'markdown',
         RESOURCE,
-        { authorOnCanvas: true, editable: true },
+        { authorOnCanvas: true, editable: true, besideNestedEdit: false },
         host,
       ),
     }),

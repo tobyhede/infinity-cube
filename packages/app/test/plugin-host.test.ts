@@ -33,7 +33,7 @@ import {
 import type { AuthoringResult, Settle } from '../src/space-authoring';
 
 const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000a1');
-const FACTS = { authorOnCanvas: true, editable: true };
+const FACTS = { authorOnCanvas: true, editable: true, besideNestedEdit: false };
 
 /** Why storing refused, or undefined for a store that answered a reference. */
 const refusalOf = (stored: StoreAnswer | undefined): string | undefined =>
@@ -1023,6 +1023,61 @@ describe('a plugin surface’s commits on the canvas', () => {
     await running;
     expect(operations().claimSourceEdit?.(drawing)).toBeDefined();
     expect(host.gate.getState().holders).toEqual([[{ resource: RESOURCE, key: drawing }]]);
+  });
+
+  it('offers every Resource around a nested edit Edit alone, and the one that takes the Claim the commits its Save needs (ED-37)', () => {
+    const host = hostWith(() => ({ kind: 'completed' }), undefined, undefined, {
+      store: () => Promise.resolve(STORED),
+    });
+    const space = drawingOf('space');
+    host.gate.claim([space], () => null);
+    host.gate.claim([space, A], () => null, true);
+    const around = { authorOnCanvas: false, editable: true, besideNestedEdit: true };
+    const OTHER = uuidSchema.parse('00000000-0000-4000-8000-0000000000a3');
+    const commits = (resourceId: typeof RESOURCE) => {
+      const offered = pluginSurfaceOperations('markdown', resourceId, around, host);
+      return [offered.commitContent, offered.commitMap, offered.commitStore].map(
+        (commit) => commit !== undefined,
+      );
+    };
+    const editAlone = (resourceId: typeof RESOURCE) => {
+      const { commitTitle, pick, claim, claimSourceEdit } = pluginSurfaceOperations(
+        'markdown',
+        resourceId,
+        around,
+        host,
+      );
+      expect([commitTitle, pick, claim]).toEqual([undefined, undefined, undefined]);
+      expect(claimSourceEdit).toBeTypeOf('function');
+      expect(commits(resourceId)).toEqual([false, false, false]);
+      return claimSourceEdit;
+    };
+    editAlone(OTHER);
+    expect(editAlone(RESOURCE)?.(Symbol('around'))).toBeDefined();
+    expect(commits(RESOURCE)).toEqual([true, true, true]);
+    editAlone(OTHER);
+  });
+
+  it('tells a Space Resource of a source edit in the Map it draws, selected or parked, until it ends', () => {
+    const host = hostWith(() => ({ kind: 'completed' }));
+    const SPACE_RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000b1');
+    const space = { resource: SPACE_RESOURCE, key: Symbol('space') };
+    const around = { authorOnCanvas: false, editable: true, besideNestedEdit: true };
+    const inside = (facts = around) =>
+      pluginSurfaceOperations('space', SPACE_RESOURCE, facts, host).sourceEditInside;
+    host.gate.claim([space], () => null);
+    expect(inside()).toBe(false);
+    const nested = host.gate.claim([space, A], () => null, true);
+    expect(inside()).toBe(true);
+    // Whatever withdraws the surface's commits, the edit inside is still told of.
+    expect(inside({ ...around, besideNestedEdit: false })).toBe(true);
+    expect(pluginSurfaceOperations('markdown', RESOURCE, around, host).sourceEditInside).toBe(
+      false,
+    );
+    host.gate.claim([B], () => null, true);
+    expect(inside()).toBe(true);
+    nested?.release();
+    expect(inside()).toBe(false);
   });
 
   /**

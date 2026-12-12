@@ -115,6 +115,11 @@ export interface PluginOperations {
    */
   readonly claimHolder?: ((drawing: symbol) => ClaimHolder) | undefined;
   /**
+   * Whether a source edit is open in the Map this Resource draws, selected or
+   * parked. Said whether or not the surface offers commits.
+   */
+  readonly sourceEditInside?: boolean | undefined;
+  /**
    * Exclusive work runs elsewhere: the surface offers no authoring, its
    * host-drawn Title and Actions included, until it ends (ADR 0142).
    */
@@ -415,6 +420,7 @@ export function pluginEntry<C, M>(
       selected: input.selected,
       claim,
       claimSourceEdit,
+      sourceEditInside: operations.sourceEditInside,
       assets: input.assets,
       Embed: input.Embed,
     };
