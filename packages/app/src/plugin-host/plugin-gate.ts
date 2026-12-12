@@ -13,7 +13,7 @@ import {
   type DrawingKey,
   type Embedding,
 } from './claim-chain';
-import { selectedIn, settleEdits } from './source-edits';
+import { selectedIn, settleEdits, type EndedEdit } from './source-edits';
 
 /**
  * The application's one Claim chain and exclusive gate (ADR 0142, ADR 0126),
@@ -145,6 +145,8 @@ export function createPluginGate(): PluginGate {
   let parkedList: readonly ClaimChain[] = [];
   /** Each chain left by an edit that ended, whose Claims wait to return (`source-edits.ts`). */
   let suspended: readonly ClaimChain[] = [];
+  /** The selected edit that ended during the exclusive work running now (`source-edits.ts`). */
+  let ended: EndedEdit | null = null;
   /**
    * The one exclusive run whose commits are live. It ends whichever way the
    * chain's exclusive work ends — the work settling, or its surface unmounting
@@ -178,13 +180,14 @@ export function createPluginGate(): PluginGate {
   ): void => {
     if (next === chain && nextParked === parkedChains && nextSuspended === suspended) return;
     const settled = settleEdits(
-      { chain, parked: parkedChains, edits: editing, suspended },
+      { chain, parked: parkedChains, edits: editing, suspended, ended },
       next,
       nextParked,
       nextSuspended,
     );
     chain = settled.chain;
     suspended = settled.suspended;
+    ended = settled.ended;
     if (settled.parked !== parkedChains) {
       parkedChains = settled.parked;
       parkedList = [...settled.parked.values()];
@@ -265,8 +268,7 @@ export function createPluginGate(): PluginGate {
     const selected = selectedIn(chain, editing);
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
-    // A chain no edit heads, as once exclusive work outlasts the edit inside
-    // it, is not parked, so what it holds is suspended.
+    // A chain no edit heads is not parked, so what it holds is suspended.
     install(next, parked, selected === undefined ? [...suspended, chain] : suspended);
     return true;
   };
