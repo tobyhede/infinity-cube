@@ -268,8 +268,9 @@ export function createPluginGate(): PluginGate {
     const selected = selectedIn(chain, editing);
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
     if (selected !== undefined) parked.set(selected, chain);
-    // A chain no edit heads is not parked, so what it holds is suspended.
-    install(next, parked, selected === undefined ? [...suspended, chain] : suspended);
+    // `settleEdits` suspends the chain only where it is not parked, as where a
+    // Claim no edit took is nested inside the edit.
+    install(next, parked, [...suspended, chain]);
     return true;
   };
 

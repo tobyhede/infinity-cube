@@ -592,6 +592,21 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     },
   );
 
+  it('returns a Claim held inside an edit, and the one around it, once a parked edit selected over them ends', () => {
+    const gate = createPluginGate();
+    const inside = drawingOf('inside');
+    const parked = gate.claim([B], () => null, true);
+    const outer = gate.claim([A], () => null, true);
+    const nested = gate.claim([A, inside], () => null);
+    expect(gate.select(B.key)).toBe(true);
+    expect(gate.getState().holders).toEqual([[B]]);
+    parked?.release();
+    expect(gate.getState().holders).toEqual([[A], [A, inside]]);
+    nested?.release();
+    outer?.release();
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+  });
+
   /**
    * Edits `b`, `a` and `c` begun in that order inside one Space Resource, `a`
    * selected, while that Space Resource runs exclusive work. `settle` ends the
