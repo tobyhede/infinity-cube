@@ -147,6 +147,22 @@ describe('the Space plugin’s view', () => {
     expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
   });
 
+  it('draws Done unavailable while a source edit is open in the Map it draws, keeping its Claim', () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { claim: true },
+      sourceEditInside: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
+    const done = screen.getByRole('button', { name: 'Done editing Resource Elsewhere' });
+    expect(done).toBeDisabled();
+    fireEvent.click(done);
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+    expect(rendered.commits.claims.released).toBe(0);
+  });
+
   it('releases its Claim when Closed during Edit, so nothing stays held behind a Closed face', async () => {
     const rendered = renderPlugin(spacePluginView.View, {
       content,

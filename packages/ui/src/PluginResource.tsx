@@ -239,7 +239,8 @@ function guarded(
   readOnly: boolean,
   onHeld: (change: 1 | -1) => void,
 ): PluginOperations {
-  if (readOnly) return { kind: operations.kind };
+  const { kind, sourceEditInside } = operations;
+  if (readOnly) return { kind, sourceEditInside };
   const withheld = (): { readonly refused: string } | null => {
     if (!lifetime.drawn()) return SURFACE_GONE;
     return operations.claimHolder?.(lifetime.drawing) === 'another-drawing' ? HELD_ELSEWHERE : null;
@@ -253,7 +254,8 @@ function guarded(
   const { commitTitle, commitContent, commitMap, commitStore, pick, claim, claimSourceEdit } =
     operations;
   return {
-    kind: operations.kind,
+    kind,
+    sourceEditInside,
     selectEdit: selectWhileDrawn(lifetime, operations.selectEdit),
     commitTitle: commitTitle === undefined ? undefined : whileMounted(commitTitle),
     commitContent: commitContent === undefined ? undefined : whileMounted(commitContent),

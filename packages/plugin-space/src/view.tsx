@@ -25,7 +25,8 @@ import { selectView, spacePlugin, viewOf, type SpaceContent, type SpaceMapConten
  * Graph chooser, the shown Space's own authoring and its links, and writes a
  * choice through `select`, this plugin's own content commit. Its rail is its
  * own: Open, Close, and Edit, which takes a Claim and passes it to the
- * embedding so the Map is authored in place until Done releases it.
+ * embedding so the Map is authored in place until Done releases it. Done is
+ * drawn unavailable while a source edit is open in that Map (UI-109).
  */
 
 const FILL: CSSProperties = {
@@ -48,7 +49,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
   const commitMap = surface.map.commit;
   const commitContent = surface.content.commit;
   const takeClaim = surface.claim;
-  const { Embed } = surface;
+  const { Embed, sourceEditInside = false } = surface;
   const [held, setHeld] = useState<Claim | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const railBand = useRailBand();
@@ -120,6 +121,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
               id: 'edit',
               label: `Done editing Resource ${name}`,
               icon: <Check size={14} />,
+              disabled: sourceEditInside,
               run: () => setHeld(null),
             },
           ]
@@ -161,7 +163,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
             run: () => toggle({ open: true }),
           },
     ];
-  }, [commitMap, open, name, held, takeClaim]);
+  }, [commitMap, open, name, held, takeClaim, sourceEditInside]);
 
   return (
     <div

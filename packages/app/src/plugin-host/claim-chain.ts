@@ -79,6 +79,9 @@ export const claimedElsewhere = (chain: ClaimChain, resource: string): boolean =
   chain.holders.length > 0 &&
   !chain.holders.some((embedding) => embedding.some((drawing) => drawing.resource === resource));
 
+/** Whether a Claim is held inside another, as an edit in the Map an Open Space Resource draws is. */
+export const holdsNested = (chain: ClaimChain): boolean => chain.holders.length > 1;
+
 /** Whether two embeddings are the same drawings, outermost first. */
 export const sameEmbedding = (a: Embedding, b: Embedding): boolean =>
   a.length === b.length && a.every((drawing, index) => b[index]?.key === drawing.key);
@@ -193,16 +196,34 @@ export function replace(chain: ClaimChain, next: ClaimChain): ClaimChain | undef
 /**
  * The chain a drawing's Claim would head if it took the Claim from the
  * deepest holder: the holders its embedding is drawn inside, which it nests
- * under, then its own (ADR 0193). Exclusive work refuses it.
+ * under, then its own (ADR 0193). Those holders are read from `chain` and from
+ * `waiting`, the chains that hold no Claim now, each with its release still
+ * pending where it was (`packages/app/test/plugin-host.test.ts`, `parks and
+ * restores the whole nested chain when a containing edit takes the Claim` and
+ * `keeps an Open Space Resource’s release pending for another edit inside it
+ * begun while its Claim is parked`). Exclusive work refuses it.
  */
-export function chainFor(chain: ClaimChain, embedding: Embedding): ClaimChain | undefined {
+export function chainFor(
+  chain: ClaimChain,
+  embedding: Embedding,
+  waiting: readonly ClaimChain[],
+): ClaimChain | undefined {
   if (chain.exclusive !== null || drawingOf(embedding) === undefined) return undefined;
-  const holders = [...chain.holders.filter((held) => isStrictPrefix(held, embedding)), embedding];
+  const candidates = [chain, ...waiting];
+  const ancestry = candidates.flatMap((candidate) =>
+    candidate.holders.filter((held) => isStrictPrefix(held, embedding)),
+  );
+  const holders = embedding
+    .map((drawing) => ancestry.find((held) => drawingOf(held)?.key === drawing.key))
+    .filter((held) => held !== undefined);
+  holders.push(embedding);
   const left = new Set(holders.map((held) => drawingOf(held)?.key));
   return {
     holders,
     exclusive: null,
-    releasing: chain.releasing.filter((key) => left.has(key)),
+    releasing: [...new Set(candidates.flatMap((held) => held.releasing))].filter((key) =>
+      left.has(key),
+    ),
   };
 }
 

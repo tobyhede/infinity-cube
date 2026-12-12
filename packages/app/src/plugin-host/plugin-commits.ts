@@ -9,6 +9,7 @@ import {
   claimedElsewhere,
   heldByAnotherDrawing,
   holds,
+  holdsNested,
   nestsUnderDeepest,
   type ClaimChain,
   type Drawing,
@@ -31,6 +32,11 @@ export interface PluginSurfaceFacts {
   readonly authorOnCanvas: boolean;
   /** Whether this Resource is the working Space's own, which may be authored here. */
   readonly editable: boolean;
+  /**
+   * Whether this canvas, withdrawn around an edit inside an Open Space
+   * Resource, still offers Edit beside an open source edit (ED-37).
+   */
+  readonly besideNestedEdit: boolean;
 }
 
 /** Whether a surface offers commits: on an authoring canvas, for a Resource it may author. */
@@ -173,8 +179,15 @@ export function pluginSurfaceOperations(
 ): PluginOperations {
   if (host === undefined) return { kind };
   const builtIn = host.replacementEpoch();
+  // Whether the Map this Resource draws holds a source edit, selected or parked.
+  const drawsSourceEdit = (chains: readonly ClaimChain[]): boolean =>
+    chains.some((held) => embedsEditor(held, host.gate.sourceEdits(), resourceId));
+  const sourceEditInside = drawsSourceEdit([host.claims, ...(host.parked ?? host.gate.parked())]);
   const drawn = {
     kind,
+    // Said even where nothing is offered, since the plugin still draws the
+    // Done that would end its Edit under that source edit (UI-109).
+    sourceEditInside,
     epoch: builtIn,
     // Read when called, so a commit kept from an earlier render is withheld
     // once another drawing of the Resource holds a Claim.
@@ -182,7 +195,8 @@ export function pluginSurfaceOperations(
       claimHolderOf(host.gate.getState(), { resource: resourceId, key: drawing }),
     onFailure: (error: Error) => host.report(error),
   };
-  if (!offersCommits(facts)) return drawn;
+  const canvasWithdrawn = !offersCommits(facts);
+  if (canvasWithdrawn && !(facts.editable && facts.besideNestedEdit)) return drawn;
   if (host.claims.exclusive !== null) return { ...drawn, withdrawn: true };
   // While a Claim is held by drawings that draw some other Resource, this one
   // offers nothing to compete with it (ADR 0064, ADR 0142): its commands come
@@ -211,7 +225,10 @@ export function pluginSurfaceOperations(
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
-  if (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn)) {
+  if (
+    (canvasWithdrawn && holdsNested(host.claims)) ||
+    (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
+  ) {
     // Beside an open source edit, the one thing offered is another edit,
     // which parks it, and a parked edit's way back to the Claim (ADR 0193).
     return host.gate.editingSource()
@@ -229,15 +246,14 @@ export function pluginSurfaceOperations(
   // draft (ADR 0193), whether that edit is selected or parked. Read again when
   // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
   // Space Resource no Close while a source edit runs in the Map it draws").
-  const drawsSourceEdit = (
-    chains: readonly ClaimChain[] = [host.gate.getState(), ...host.gate.parked()],
-  ): boolean => chains.some((held) => embedsEditor(held, host.gate.sourceEdits(), resourceId));
   const plainMap = plain.map;
   const commitMap =
-    plainMap === undefined || drawsSourceEdit([host.claims, ...(host.parked ?? host.gate.parked())])
+    plainMap === undefined || sourceEditInside
       ? undefined
       : (content: JsonValue): Promise<Answer> =>
-          drawsSourceEdit() ? Promise.resolve(EDIT_INSIDE) : plainMap(content);
+          drawsSourceEdit([host.gate.getState(), ...host.gate.parked()])
+            ? Promise.resolve(EDIT_INSIDE)
+            : plainMap(content);
   const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
     editClaim(drawing, options?.editor);
   const pickFiles = host.assets?.pick;

@@ -80,6 +80,7 @@ type DecorationContext = CanvasResourceDecorationContext & PluginSurfaceDecorati
 const context = (overrides: Partial<DecorationContext> = {}): DecorationContext => ({
   authorOnCanvas: true,
   embeddedMapEdit: true,
+  besideNestedEdit: false,
   bodyEditing: false,
   editableResourceIds: new Set([RESOURCE_ID, REFERENCE_ID, SPACE_RESOURCE_ID, UR_ID]),
   beginTitleEditing: () => undefined,

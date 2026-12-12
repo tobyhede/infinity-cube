@@ -138,6 +138,13 @@ export interface Surface<C, M> {
    * source begins its edit with it; nothing else is offered meanwhile.
    */
   readonly claimSourceEdit?: (() => Claim | undefined) | undefined;
+  /**
+   * Whether a source edit is open in what this surface embeds, selected or
+   * parked. Until it ends, a plugin offers nothing that stops its embedding
+   * authoring, as releasing the Claim it passed would: the edit could then
+   * neither Save nor be selected again.
+   */
+  readonly sourceEditInside?: boolean | undefined;
   readonly assets: Assets;
   /** One component for the surface's lifetime: unmounting releases, so a new type per render would release every Claim inside it. */
   readonly Embed: ComponentType<EmbedProps>;

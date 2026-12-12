@@ -23,7 +23,7 @@ describe('the source edits open in the Editor Drawer (ADR 0193)', () => {
     const parked = new Map(
       [a, b, c].filter((each) => each !== ended).map((each) => [each.key, heading(each)]),
     );
-    const prior: SourceEdits = { chain: heading(ended), parked, edits };
+    const prior: SourceEdits = { chain: heading(ended), parked, edits, suspended: [] };
     const settled = settleEdits(prior, NO_CLAIMS);
     expect(settled.chain.holders.map((held) => held.at(-1)?.resource)).toEqual([selects.resource]);
     expect([...settled.parked.keys()]).not.toContain(selects.key);
@@ -35,6 +35,7 @@ describe('the source edits open in the Editor Drawer (ADR 0193)', () => {
       chain: heading(a),
       parked: new Map([[b.key, heading(b)]]),
       edits: new Map([a, b].map(({ key }) => [key, true as const])),
+      suspended: [],
     };
     const settled = settleEdits(prior, prior.chain);
     expect(settled.parked).toBe(prior.parked);

@@ -91,6 +91,8 @@ export interface RenderPluginOptions<C, M> {
   readonly picker?: (opening: number) => Promise<readonly File[]>;
   /** Whether a granted `claim()` is refused, as the chain refuses one. */
   readonly claimRefused?: boolean;
+  /** Whether the surface says a source edit is open in what it embeds. */
+  readonly sourceEditInside?: boolean;
   /**
    * The asset store the surface reaches, over one that reads nothing. `store`
    * and `pick` are offered only where granted.
@@ -556,6 +558,7 @@ export function renderPlugin<C, M>(
       editSize: options.editSize === undefined ? undefined : { ...options.editSize },
       selected: options.selected ?? false,
       claim: offeredNow.claim,
+      sourceEditInside: options.sourceEditInside,
       assets: offeredNow.assets,
       Embed: TestEmbed,
     };

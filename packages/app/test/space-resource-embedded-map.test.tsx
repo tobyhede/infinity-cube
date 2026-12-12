@@ -1150,7 +1150,7 @@ describe('the Map an Open Space Resource draws', () => {
     expect(resource.document.content.framing?.zoom).toBe(1.1);
   });
 
-  it('keeps an embedded draft safe from containing controls and sibling editors', async () => {
+  it('keeps an embedded draft safe while offering Edit on a containing Resource', async () => {
     const value = home({
       title: 'Elsewhere',
       kind: 'space',
@@ -1183,7 +1183,7 @@ describe('the Map an Open Space Resource draws', () => {
     );
     const sibling = document.querySelector(`.react-flow__node[data-id="${HOME_RESOURCE_ID}"]`);
     if (!(sibling instanceof HTMLElement)) throw new Error('Containing Markdown Resource missing');
-    expect(queryCommand(sibling, /Edit Resource/)).toBeNull();
+    expect(queryCommand(sibling, /Edit Resource/)).toBeInTheDocument();
     expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
     expect(unavailable(anyPresentControl())).toBe(true);
     // The unchanged edit ends at once from its tab's close control (ADR 0193).
@@ -1196,6 +1196,102 @@ describe('the Map an Open Space Resource draws', () => {
       ).toBeTruthy(),
     );
   }, 10_000);
+
+  it('parks edits in the same drawn Map and restores a nested draft from the containing canvas', async () => {
+    const session = await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    const controls = (node: HTMLElement) => within(controlsOf(node));
+    const outside = containingNode(HOME_RESOURCE_ID);
+    const outsideContent = () =>
+      session.getState().working.resources.find(({ id }) => id === HOME_RESOURCE_ID)?.document
+        .content;
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    const storage = embeddedNode(DRAWN_B);
+    await beginEmbeddedEdit();
+    const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
+    fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+    // Away from either end of the draft, so the second paste shows where the caret is.
+    for (const _ of ' draft') fireEvent.keyDown(intake, { key: 'ArrowLeft', keyCode: 37 });
+    fireEvent.click(await controls(storage).findByRole('button', { name: /Edit Resource/ }));
+    await screen.findByRole('textbox', { name: 'Markdown source of Storage' });
+    fireEvent.click(await controls(outside).findByRole('button', { name: /Edit Resource/ }));
+    const outerSource = await screen.findByRole('textbox', {
+      name: 'Markdown source of Start here',
+    });
+    fireEvent.paste(outerSource, { clipboardData: { getData: () => 'outside draft' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
+    await waitFor(() => expect(intake).toHaveFocus());
+    fireEvent.paste(intake, { clipboardData: { getData: () => ' restored' } });
+    expect(intake).toHaveTextContent('nested restored draft');
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested restored draft'));
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+    expect(outsideContent()).toEqual({ url: EMPTY_ASSET_REF });
+    fireEvent.click(screen.getByRole('tab', { name: /Start here/ }));
+    await waitFor(() => expect(outerSource).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Start here/ })).toBeNull());
+    expect(outsideContent()).not.toEqual({ url: EMPTY_ASSET_REF });
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+  }, 15_000);
+
+  /**
+   * Done would release the Space Resource's Claim and draw its Map inert under
+   * an edit still open in it, leaving the draft no Save and, parked, no way back
+   * to its tab. It waits for the last edit inside instead (UI-109).
+   */
+  it.each(['selected', 'parked'] as const)(
+    'keeps Done unavailable while an edit inside is %s, so its draft can still be saved',
+    async (state) => {
+      await mount(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+      const space = containingNode(SPACE_RESOURCE_ID);
+      const done = () =>
+        within(controlsOf(space)).getByRole('button', { name: /^Done editing Resource/ });
+      beginPortalEdit(space);
+      expect(unavailable(done())).toBe(false);
+      await beginEmbeddedEdit();
+      const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
+      fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+      if (state === 'parked') {
+        fireEvent.click(
+          await within(controlsOf(containingNode(HOME_RESOURCE_ID))).findByRole('button', {
+            name: /Edit Resource/,
+          }),
+        );
+        await screen.findByRole('textbox', { name: 'Markdown source of Start here' });
+      }
+      fireEvent.click(done());
+      expect(unavailable(done())).toBe(true);
+      if (state === 'parked') {
+        fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
+        await waitFor(() => expect(intake).toHaveFocus());
+      }
+      fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+      await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested draft'));
+      // The last edit inside has ended, so Done is offered again and ends Edit.
+      await waitFor(() => expect(unavailable(done())).toBe(false));
+      fireEvent.click(done());
+      await waitFor(() => expect(queryCommand(space, /^Done editing Resource/)).toBeNull());
+    },
+    15_000,
+  );
 
   it('allows only one content editor across two embeddings of the same target', async () => {
     const document: ResourceDocument = {
