@@ -1,10 +1,12 @@
 # 01 — RD-65 calls the editor pan a bug that ADR 0178 decided
 
-**Status:** needs-triage
+**Status:** superseded by ADR 0192
 
-**Blocked by:** the next requirements snapshot refresh (ADR 0175).
+**Blocked by:** None.
 
 **Kind:** documentation.
+
+ADR 0192 retired the Edit size and, with it, ADR 0178's keep-in-view pan, and superseded ADR 0182 whole. `packages/app/src/keep-editor-in-view.ts`, `app/test/keep-editor-in-view.test.tsx` and the e2e test "An Edit size larger than the canvas draws capped and in view, and stays stored" are gone. RD-65 no longer calls any pan a bug: it names the pan that begins a source edit and points to RD-87, which states the pan that clears the Editor Drawer. There is nothing left to build. The text below is kept as the record of what was planned.
 
 ## Background
 

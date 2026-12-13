@@ -2,6 +2,8 @@
 
 **Status:** resolved
 
+**Since retired:** ADR 0192 draws a source edit in the Editor Drawer and retires the Edit size. The editor drawing module (`packages/app/src/editor-drawing.ts`), the displacement of neighbours while an editor is drawn and their tests are removed. This ticket records work that was finished and later taken out.
+
 **Blocked by:** [01 — Draw and resize an editor from the same placement](01-draw-and-resize-an-editor.md)
 
 **What to build:** Give editor drawing ownership of which neighbours move aside during an edit. The render adapter distinguishes a click from a drag and reports accepted moves. It can do so without reading or modifying the drawing module’s neighbour set.
