@@ -13,7 +13,7 @@ import {
   type DrawingKey,
   type Embedding,
 } from './claim-chain';
-import { selectedIn, settleEdits } from './source-edits';
+import { selectedIn, settleEdits, type EndedEdit } from './source-edits';
 
 /**
  * The application's one Claim chain and exclusive gate (ADR 0142, ADR 0126),
@@ -45,10 +45,10 @@ export interface PluginGate {
   readonly admit: <T>(edit: () => T) => T;
   /**
    * Claim for the drawing at the end of `embedding`, or `undefined` when the
-   * chain refuses. A Claim taken to edit while a source edit holds the deepest
-   * Claim parks that edit and takes the Claim in its place (ADR 0193), unless
-   * another drawing of the Resource has an edit open. `own` builds the
-   * commits exclusive work may use, live while `live()` is.
+   * chain refuses. A Claim taken to edit while a source edit is selected parks
+   * that edit, with any Claim nested inside it, and takes the Claim in its
+   * place (ADR 0193), unless another drawing of the Resource has an edit open.
+   * `own` builds the commits exclusive work may use, live while `live()` is.
    */
   readonly claim: <Own>(
     embedding: Embedding,
@@ -145,6 +145,8 @@ export function createPluginGate(): PluginGate {
   let parkedList: readonly ClaimChain[] = [];
   /** Each chain left by an edit that ended, whose Claims wait to return (`source-edits.ts`). */
   let suspended: readonly ClaimChain[] = [];
+  /** The selected edit that ended during the exclusive work running now (`source-edits.ts`). */
+  let ended: EndedEdit | null = null;
   /**
    * The one exclusive run whose commits are live. It ends whichever way the
    * chain's exclusive work ends — the work settling, or its surface unmounting
@@ -178,13 +180,14 @@ export function createPluginGate(): PluginGate {
   ): void => {
     if (next === chain && nextParked === parkedChains && nextSuspended === suspended) return;
     const settled = settleEdits(
-      { chain, parked: parkedChains, edits: editing, suspended },
+      { chain, parked: parkedChains, edits: editing, suspended, ended },
       next,
       nextParked,
       nextSuspended,
     );
     chain = settled.chain;
     suspended = settled.suspended;
+    ended = settled.ended;
     if (settled.parked !== parkedChains) {
       parkedChains = settled.parked;
       parkedList = [...settled.parked.values()];
@@ -261,13 +264,10 @@ export function createPluginGate(): PluginGate {
     const chosen = parkedChains.get(drawing);
     if (chosen === undefined) return false;
     const next = replace(chain, chosen);
-    if (next === undefined) return false;
     const selected = selectedIn(chain, editing);
+    if (next === undefined || selected === undefined) return false;
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
-    if (selected !== undefined) parked.set(selected, chain);
-    // A chain no edit heads, as once exclusive work outlasts the edit inside
-    // it, is not parked, so what it holds is suspended.
-    install(next, parked, selected === undefined ? [...suspended, chain] : suspended);
+    install(next, parked.set(selected, chain));
     return true;
   };
 

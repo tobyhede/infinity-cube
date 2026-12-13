@@ -1,10 +1,17 @@
 import { deepest, holds, replace, type ClaimChain, type DrawingKey } from './claim-chain';
 
+/** A selected edit that ended, and where it was in the order the edits began. */
+export interface EndedEdit {
+  readonly key: DrawingKey;
+  /** Every edit open when it ended, itself included, in the order they began. */
+  readonly order: readonly DrawingKey[];
+}
+
 /**
  * The source edits open in the Editor Drawer (ADR 0193), as a pure core over
- * the Claim chain: the selected edit holds the chain's deepest Claim, and each
- * parked edit keeps its own chain, which holds no Claim until it is selected.
- * A Claim no edit took, as an Open Space Resource's own, outlives the edits
+ * the Claim chain: the selected edit is the deepest one the held chain holds,
+ * with any Claim no edit took nested inside it, and each parked edit keeps its
+ * own chain, which holds no Claim until it is selected. A Claim no edit took, as an Open Space Resource's own, outlives the edits
  * inside it: where the edit that kept it ends, it is suspended until another
  * edit nests under it or no edit is open. The shell (`plugin-gate.ts`) holds one of these and publishes each next
  * state.
@@ -22,6 +29,11 @@ export interface SourceEdits {
    * each holds no Claim until it returns.
    */
   readonly suspended: readonly ClaimChain[];
+  /**
+   * The selected edit that ended while exclusive work ran. That work refuses
+   * to select another, so the edit beside this one is selected once it ends.
+   */
+  readonly ended: EndedEdit | null;
 }
 
 /** The chains that hold a Claim none of `kept`, nor a chain before them, holds. */
@@ -37,13 +49,14 @@ function notHeldIn(
   return left;
 }
 
-/** The source edit that holds the Claim: the deepest holder, where it took its Claim to edit. */
+/** The selected source edit: the deepest holder that took its Claim to edit. */
 export function selectedIn(
   chain: ClaimChain,
   edits: ReadonlyMap<DrawingKey, true>,
 ): DrawingKey | undefined {
-  const key = deepest(chain);
-  return key !== undefined && edits.has(key) ? key : undefined;
+  return chain.holders
+    .map((embedding) => embedding.at(-1)?.key)
+    .findLast((key) => key !== undefined && edits.has(key));
 }
 
 /**
@@ -64,10 +77,12 @@ export function besideIn(
  * `nextParked`. A parked chain that no longer holds its edit is parked no
  * more, and an edit held nowhere has ended. Where the selected edit ended, the
  * edit beside it in the order they began is selected and takes the Claim, so
- * the Claim stays held while an edit is open. What an ended edit's chain still
- * holds is suspended unless another chain holds it, and returns once the chain
- * is empty (`packages/app/test/plugin-host.test.ts`, `returns an Open Space
- * Resource’s own Claim once the containing edit ends, where $how`). Unchanged
+ * the Claim stays held while an edit is open. While exclusive work runs that
+ * choice waits in `ended`, and is made from the edits still open once the work
+ * ends. What an ended edit's chain still holds is suspended unless another
+ * chain holds it, and returns once the chain is empty
+ * (`packages/app/test/plugin-host.test.ts`, `returns an Open Space Resource’s
+ * own Claim once the containing edit ends, where $how`). Unchanged
  * parked chains and edits keep their identity.
  */
 export function settleEdits(
@@ -82,13 +97,14 @@ export function settleEdits(
   for (const [key, held] of nextParked) if (!parked.has(key)) outliving.push(held);
   const open = (key: DrawingKey): boolean => holds(chain, key) || parked.has(key);
   const wasSelected = selectedIn(prior.chain, prior.edits);
-  if (
-    wasSelected !== undefined &&
-    !open(wasSelected) &&
-    chain.exclusive === null &&
-    selectedIn(chain, prior.edits) === undefined
-  ) {
-    const beside = besideIn([...prior.edits.keys()], wasSelected, (key) => parked.has(key));
+  let ended =
+    wasSelected !== undefined && !open(wasSelected)
+      ? { key: wasSelected, order: [...prior.edits.keys()] }
+      : prior.ended;
+  if (selectedIn(chain, prior.edits) !== undefined) ended = null;
+  if (ended !== null && chain.exclusive === null) {
+    const beside = besideIn(ended.order, ended.key, (key) => parked.has(key));
+    ended = null;
     const chosen = beside === undefined ? undefined : parked.get(beside);
     if (chosen !== undefined) {
       outliving.push(chain);
@@ -108,5 +124,5 @@ export function settleEdits(
   const edits = [...prior.edits.keys()].every(open)
     ? prior.edits
     : new Map([...prior.edits].filter(([key]) => open(key)));
-  return { chain, parked: sameParked ? prior.parked : parked, edits, suspended };
+  return { chain, parked: sameParked ? prior.parked : parked, edits, suspended, ended };
 }

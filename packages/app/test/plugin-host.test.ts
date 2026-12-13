@@ -592,22 +592,197 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     },
   );
 
-  it('keeps an Open Space Resource’s own Claim when a parked edit is selected after exclusive work outlasts the edit inside it', async () => {
+  it('parks an edit with a Claim held inside it, keeping the edit open, and returns both once the edit selected over them ends', () => {
+    const gate = createPluginGate();
+    const inside = drawingOf('inside');
+    const other = gate.claim([B], () => null, true);
+    const outer = gate.claim([A], () => null, true);
+    const nested = gate.claim([A, inside], () => null);
+    expect(gate.select(B.key)).toBe(true);
+    expect(gate.getState().holders).toEqual([[B]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([B.key, A.key]);
+    expect(gate.select(A.key)).toBe(true);
+    expect(gate.getState().holders).toEqual([[A], [A, inside]]);
+    gate.select(B.key);
+    other?.release();
+    expect(gate.getState().holders).toEqual([[A], [A, inside]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key]);
+    nested?.release();
+    outer?.release();
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+  });
+
+  it('parks an edit with a Claim held inside it when another drawing takes a Claim to edit', () => {
+    const gate = createPluginGate();
+    const inside = drawingOf('inside');
+    gate.claim([A], () => null, true);
+    gate.claim([A, inside], () => null);
+    gate.claim([B], () => null, true)?.release();
+    expect(gate.getState().holders).toEqual([[A], [A, inside]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key]);
+    expect(gate.claim([B], () => null, true)).toBeDefined();
+    expect(gate.getState().holders).toEqual([[B]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([A.key, B.key]);
+  });
+
+  it('selects the edit beside one that unmounts with a Claim held inside it', () => {
+    const gate = createPluginGate();
+    gate.claim([B], () => null, true);
+    gate.claim([A], () => null, true);
+    gate.claim([A, drawingOf('inside')], () => null);
+    gate.unmount(A.key);
+    expect(gate.getState().holders).toEqual([[B]]);
+    expect([...gate.sourceEdits().keys()]).toEqual([B.key]);
+  });
+
+  /**
+   * Edits `b`, `a` and `c` begun in that order inside one Space Resource, `a`
+   * selected, while that Space Resource runs exclusive work. `settle` ends the
+   * work and waits for it.
+   */
+  const workAroundSelected = () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    const outer = gate.claim([space], () => null);
+    const before = gate.claim([space, B], () => null, true);
+    const selected = gate.claim([space, A], () => null, true);
+    const after = gate.claim([space, C], () => null, true);
+    gate.select(A.key);
+    const work = Promise.withResolvers<undefined>();
+    const running = outer?.exclusively(() => work.promise);
+    return {
+      gate,
+      space,
+      outer,
+      before,
+      selected,
+      after,
+      settle: async (): Promise<void> => {
+        work.resolve(undefined);
+        await running;
+      },
+      fail: async (): Promise<void> => {
+        const cause = new Error('the work failed');
+        work.reject(cause);
+        await expect(running).rejects.toBe(cause);
+      },
+    };
+  };
+  type Work = ReturnType<typeof workAroundSelected>;
+  const releaseSelected = ({ selected }: Work): void => selected?.release();
+  const unmountSelected = ({ gate }: Work): void => gate.unmount(A.key);
+
+  it.each([
+    { how: 'released', ended: 'succeeds', end: releaseSelected, finish: 'settle' },
+    { how: 'released', ended: 'fails', end: releaseSelected, finish: 'fail' },
+    { how: 'unmounted', ended: 'succeeds', end: unmountSelected, finish: 'settle' },
+    { how: 'unmounted', ended: 'fails', end: unmountSelected, finish: 'fail' },
+  ] as const)(
+    'selects the edit after one $how during exclusive work around it once that work $ended, and none before',
+    async ({ end, finish }) => {
+      const work = workAroundSelected();
+      const { gate, space } = work;
+      end(work);
+      expect(gate.getState().holders).toEqual([[space]]);
+      expect(gate.parked()).toHaveLength(2);
+      const seen: (readonly unknown[])[] = [];
+      gate.subscribe(() => seen.push(gate.getState().holders));
+      await work[finish]();
+      // In one step: no listener sees the work settled and no edit selected.
+      expect(seen).toEqual([[[space], [space, C]]]);
+      expect(gate.getState()).toEqual({
+        holders: [[space], [space, C]],
+        exclusive: null,
+        releasing: [],
+      });
+      expect([...gate.sourceEdits().keys()]).toEqual([B.key, C.key]);
+      expect(gate.parked()).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    { how: 'released', end: ({ after }: Work) => after?.release() },
+    { how: 'unmounted', end: ({ gate }: Work) => gate.unmount(C.key) },
+  ])(
+    'selects the nearest edit still open where the next one is $how during the exclusive work too',
+    async ({ end }) => {
+      const work = workAroundSelected();
+      const { gate, space, settle } = work;
+      releaseSelected(work);
+      end(work);
+      expect(gate.getState().holders).toEqual([[space]]);
+      await settle();
+      expect(gate.getState().holders).toEqual([[space], [space, B]]);
+    },
+  );
+
+  it('selects no edit after exclusive work that every edit ended during, leaving the Claim that ran it', async () => {
+    const work = workAroundSelected();
+    const { gate, space, outer, before, after, settle } = work;
+    releaseSelected(work);
+    before?.release();
+    after?.release();
+    await settle();
+    expect(gate.getState().holders).toEqual([[space]]);
+    expect(gate.editingSource()).toBe(false);
+    outer?.release();
+    expect(gate.getState()).toEqual(NO_CLAIMS);
+  });
+
+  it.each([{ when: 'before' }, { when: 'after' }])(
+    'keeps an Open Space Resource’s release asked for $when the selected edit ends during its exclusive work pending for the next edit',
+    async ({ when }) => {
+      const work = workAroundSelected();
+      const { gate, space, outer, before, after, settle } = work;
+      if (when === 'before') outer?.release();
+      releaseSelected(work);
+      if (when === 'after') outer?.release();
+      await settle();
+      expect(gate.getState()).toEqual({
+        holders: [[space], [space, C]],
+        exclusive: null,
+        releasing: [space.key],
+      });
+      after?.release();
+      expect(gate.getState().holders).toEqual([[space], [space, B]]);
+      before?.release();
+      expect(gate.getState()).toEqual(NO_CLAIMS);
+    },
+  );
+
+  it('selects an edit on the containing canvas once exclusive work outlasts the edit inside it, and returns the Open Space Resource’s own Claim after', async () => {
     const gate = createPluginGate();
     const space = drawingOf('space');
     const outer = gate.claim([space], () => null);
     gate.claim([space, A], () => null, true);
     const containing = gate.claim([C], () => null, true);
     gate.select(A.key);
-    let finish = (): void => undefined;
-    const running = outer?.exclusively(() => new Promise<void>((resolve) => (finish = resolve)));
+    const work = Promise.withResolvers<undefined>();
+    const running = outer?.exclusively(() => work.promise);
     gate.unmount(A.key);
-    finish();
+    work.resolve(undefined);
     await running;
-    expect(gate.select(C.key)).toBe(true);
     expect(gate.getState().holders).toEqual([[C]]);
     containing?.release();
     expect(gate.getState().holders).toEqual([[space]]);
+  });
+
+  it('selects an edit on the containing canvas where the Open Space Resource unmounts during its own exclusive work', async () => {
+    const gate = createPluginGate();
+    const space = drawingOf('space');
+    const outer = gate.claim([space], () => null);
+    const nested = gate.claim([space, A], () => null, true);
+    gate.claim([C], () => null, true);
+    gate.select(A.key);
+    const work = Promise.withResolvers<undefined>();
+    const running = outer?.exclusively(() => work.promise);
+    nested?.release();
+    gate.unmount(space.key);
+    // Unmounting ends the work at once, before its promise settles.
+    expect(gate.getState().holders).toEqual([[C]]);
+    work.resolve(undefined);
+    await running;
+    expect(gate.getState().holders).toEqual([[C]]);
   });
 
   it.each([
