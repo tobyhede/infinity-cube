@@ -741,7 +741,7 @@ test('Opening an unresized Markdown Resource keeps the Closed Size and moves nob
 
 const SHORT_NOTE = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000095'), title: 'Note' };
 
-async function seedEditorMap(
+async function seedResourceMap(
   page: Page,
   title: string,
   size: { width: number; height: number },
@@ -764,7 +764,7 @@ async function seedEditorMap(
   );
 }
 
-function editorRect(resource: Locator) {
+function resourceRect(resource: Locator) {
   return resource.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return {
@@ -840,12 +840,12 @@ for (const open of [true, false]) {
     page,
   }) => {
     const SIZE = { width: 700, height: 350 };
-    const seeded = await seedEditorMap(page, 'Edit Size Geometry', SIZE, open);
+    const seeded = await seedResourceMap(page, 'Edit Size Geometry', SIZE, open);
     await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
     await expect(selectedCanvas(page)).toContainText('Edit Size Geometry');
     await settled(page);
     const resource = seededNode(page, SHORT_NOTE);
-    const rect = () => editorRect(resource);
+    const rect = () => resourceRect(resource);
     const stored = async () => (await storedPositions(page, seeded.snapshot.id))?.[SHORT_NOTE.id];
     const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
     const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
@@ -966,8 +966,8 @@ const EDITED_SOURCES = [
 ] as const;
 
 /**
- * While a Resource is edited its rect is the stored one, so an Edit size
- * stored before the Editor Drawer is not drawn, its Title is not reflowed,
+ * While a Resource is edited its rect is the stored one, so a stored Edit
+ * size is not drawn, its Title is not reflowed,
  * and no neighbour or Edge moves; Save commits the text and still moves
  * nobody (ADR 0193).
  */
@@ -1020,7 +1020,7 @@ for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
       .click();
     await expect(textbox).toBeVisible();
     await settled(page);
-    expect(await editorRect(resource)).toEqual(SIZE);
+    expect(await resourceRect(resource)).toEqual(SIZE);
     expect((await boxOf(heading, 'Title while the source is edited')).height).toBeCloseTo(
       restingTitleBox.height,
       0,
