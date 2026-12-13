@@ -206,12 +206,12 @@ export function pluginSurfaceOperations(
   // inside an entered Space may (ADR 0142).
   const embeddedIn = host.embeddedIn ?? [];
   const selectEdit = (drawing: symbol): boolean => host.gate.select(drawing);
-  const editClaim = (drawing: symbol, editor?: true): PluginHostClaim | undefined => {
+  const editClaim = (drawing: symbol, sourceEdit?: true): PluginHostClaim | undefined => {
     const held = host.gate.claim(
       [...embeddedIn, { resource: resourceId, key: drawing }],
       (running) =>
         commitsFor(host, resourceId, () => replaced() ?? (running() ? null : BUSY), admitted),
-      editor,
+      sourceEdit,
     );
     if (held === undefined) return undefined;
     return {
@@ -255,7 +255,7 @@ export function pluginSurfaceOperations(
             ? Promise.resolve(EDIT_INSIDE)
             : plainMap(content);
   const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
-    editClaim(drawing, options?.editor);
+    editClaim(drawing, options?.sourceEdit);
   const pickFiles = host.assets?.pick;
   const pick =
     pickFiles === undefined

@@ -140,11 +140,11 @@ describe('the Space plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 0, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 0, sourceEdits: [undefined] });
     fireEvent.click(screen.getByRole('button', { name: 'Done editing Resource Elsewhere' }));
     await screen.findByRole('button', { name: 'Edit Resource Elsewhere' });
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'false');
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
   });
 
   it('draws Done unavailable while a source edit is open in the Map it draws, keeping its Claim', () => {
@@ -174,7 +174,7 @@ describe('the Space plugin’s view', () => {
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Close Resource Elsewhere' }));
     await screen.findByRole('img', { name: 'Space Resource' });
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
     expect(rendered.commits.map).toEqual([closed]);
     // Opened again, it is out of Edit: the Claim went with the Close.
     fireEvent.click(screen.getByRole('button', { name: 'Open Resource Elsewhere' }));
@@ -212,7 +212,7 @@ describe('the Space plugin’s view', () => {
     // Another author's Close, or an undo, Closes it without this plugin's Close.
     rendered.changeMap(closed);
     await screen.findByRole('img', { name: 'Space Resource' });
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
     rendered.changeMap(open);
     expect(await screen.findByRole('button', { name: 'Edit Resource Elsewhere' })).toBeVisible();
   });

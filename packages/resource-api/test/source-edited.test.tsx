@@ -355,7 +355,7 @@ describe('a source-edited view, Open and Closed', () => {
 });
 
 describe('editing a source-edited view', () => {
-  it('explains a refused editor Claim', async () => {
+  it('explains a refused source edit Claim', async () => {
     renderPlugin(plainView.View, {
       content,
       map: open,
@@ -380,7 +380,7 @@ describe('editing a source-edited view', () => {
       assets: reading({ [TEXT_REF]: 'Old' }),
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
-    expect(rendered.commits.claims.editors).toEqual([true]);
+    expect(rendered.commits.claims.sourceEdits).toEqual([true]);
     expect(screen.getByRole('textbox', { name: 'Note source of Notes' })).toHaveFocus();
   });
 
@@ -643,7 +643,7 @@ describe('saving a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
     await screen.findByRole('button', { name: 'Edit Resource Notes' });
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [true] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [true] });
   });
 
   it('keeps its draft and Claim while authoring is withdrawn, and Saves once it returns', async () => {
@@ -666,7 +666,7 @@ describe('saving a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Resource Notes' }));
     await screen.findByRole('button', { name: 'Edit Resource Notes' });
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [true] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [true] });
   });
 });
 
@@ -690,7 +690,7 @@ describe('leaving an edit of a source-edited view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource Notes' }));
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(rendered.commits.content).toEqual([]);
-    expect(rendered.commits.claims).toEqual({ taken: 2, released: 2, editors: [true, true] });
+    expect(rendered.commits.claims).toEqual({ taken: 2, released: 2, sourceEdits: [true, true] });
   });
 
   it('ignores Cancel while a Save is under way, so a refused Save keeps its draft', async () => {
@@ -1134,7 +1134,7 @@ describe('editing a Closed source-edited view', () => {
     expect(read).toHaveBeenCalledTimes(1);
     pending.resolve(new Blob(['Requested source']));
     expect(await screen.findByRole('textbox')).toHaveValue('Requested source');
-    expect(rendered.commits.claims.editors).toEqual([true]);
+    expect(rendered.commits.claims.sourceEdits).toEqual([true]);
   });
 
   it('drops a pending Closed edit when authoring is withdrawn and later granted again', async () => {

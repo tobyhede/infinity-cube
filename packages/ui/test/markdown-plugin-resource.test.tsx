@@ -135,7 +135,7 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(editor).toBeVisible();
     expect(store.edits()[0]).toMatchObject({ name: 'Notes', shortTitle: 'Notes…' });
     expect(claim).toHaveBeenCalledTimes(1);
-    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { editor: true });
+    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { sourceEdit: true });
   });
 
   it('keeps no band clear for a rail on the Stage, which draws none', async () => {

@@ -60,13 +60,13 @@ export interface Commits<C, M> {
   /** How many times the picker was opened. */
   readonly picked: number;
   /**
-   * How many Claims were taken and released, and each Claim’s editor
+   * How many Claims were taken and released, and each Claim’s source-edit
    * marker in order, `undefined` where it carried none.
    */
   readonly claims: {
     taken: number;
     released: number;
-    readonly editors: (NonNullable<ClaimOptions['editor']> | undefined)[];
+    readonly sourceEdits: (NonNullable<ClaimOptions['sourceEdit']> | undefined)[];
   };
 }
 
@@ -399,7 +399,7 @@ export function renderPlugin<C, M>(
     get picked() {
       return pickerOpenings;
     },
-    claims: { taken: 0, released: 0, editors: [] },
+    claims: { taken: 0, released: 0, sourceEdits: [] },
   };
   const grants = options.grants ?? {};
   const answer: Answer = options.answer ?? 'completed';
@@ -534,7 +534,7 @@ export function renderPlugin<C, M>(
                 if (options.claimRefused === true) return undefined;
                 hold.take();
                 commits.claims.taken += 1;
-                commits.claims.editors.push(claimOptions?.editor);
+                commits.claims.sourceEdits.push(claimOptions?.sourceEdit);
                 return {
                   ...claim,
                   release: () => {

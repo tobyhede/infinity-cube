@@ -104,7 +104,7 @@ describe('beginning a source edit', () => {
       saving: false,
       claimed: true,
     });
-    expect(taken).toEqual([{ editor: true }]);
+    expect(taken).toEqual([{ sourceEdit: true }]);
     expect(said).toEqual([null]);
     expect(changes()).toBe(1);
   });

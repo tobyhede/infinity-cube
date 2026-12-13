@@ -92,7 +92,7 @@ export interface PluginOperations {
   /**
    * A Claim for the drawing keyed `drawing`: a key the surface mints for its
    * own lifetime, so two drawings of one Resource never share a Claim. A
-   * plugin marks a Claim it takes to edit source with `options.editor`.
+   * plugin marks a Claim it takes to edit source with `options.sourceEdit` (ADR 0196).
    */
   readonly claim?:
     ((drawing: symbol, options?: ClaimOptions) => PluginHostClaim | undefined) | undefined;

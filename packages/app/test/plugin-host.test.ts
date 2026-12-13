@@ -959,7 +959,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const first = Symbol('first');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(first, {
-      editor: true,
+      sourceEdit: true,
     });
     expect(held).toBeDefined();
     const OTHER = uuidSchema.parse('00000000-0000-4000-8000-0000000000a3');
@@ -1252,7 +1252,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     };
     const edit = pluginSurfaceOperations('markdown', RESOURCE, FACTS, inside).claim?.(
       Symbol('note drawing'),
-      { editor: true },
+      { sourceEdit: true },
     );
     expect(edit).toBeDefined();
 
@@ -1291,7 +1291,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const drawing = Symbol('drawing');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(drawing, {
-      editor: true,
+      sourceEdit: true,
     });
     expect(host.gate.sourceEdits()).toEqual(new Map([[drawing, true]]));
     held?.release();

@@ -53,7 +53,7 @@ export interface PluginGate {
   readonly claim: <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: true,
+    sourceEdit?: true,
   ) => HostClaim<Own> | undefined;
   /**
    * The source edits open, selected or parked, in the order they began: each
@@ -191,7 +191,7 @@ export function createPluginGate(): PluginGate {
   const claim = <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: true,
+    sourceEdit?: true,
   ): HostClaim<Own> | undefined => {
     const drawn = embedding.at(-1);
     const drawing = drawn?.key;
@@ -201,12 +201,12 @@ export function createPluginGate(): PluginGate {
     if (granted !== undefined) {
       // Asked again by the drawing that holds, the chain answers the Claim it
       // holds: the opt-in it was taken with stands.
-      if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
+      if (sourceEdit && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
       install(granted);
     } else {
       // Beside an open edit, only another edit is granted, which parks it.
       const fresh =
-        editor && selected !== undefined
+        sourceEdit && selected !== undefined
           ? chainFor(chain, embedding, [...parkedList, ...suspended])
           : undefined;
       if (

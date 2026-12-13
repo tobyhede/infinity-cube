@@ -104,7 +104,7 @@ describe('the Markdown plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     await screen.findByRole('textbox');
-    expect(rendered.commits.claims.editors).toEqual([true]);
+    expect(rendered.commits.claims.sourceEdits).toEqual([true]);
   });
 
   it('offers no edit target on its text while it is not selected', async () => {

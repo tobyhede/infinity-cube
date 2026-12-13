@@ -60,7 +60,7 @@ export interface Claim {
 
 /** A plugin marks its source edit when it takes its Claim. */
 export interface ClaimOptions {
-  readonly editor?: true | undefined;
+  readonly sourceEdit?: true | undefined;
 }
 
 /**
