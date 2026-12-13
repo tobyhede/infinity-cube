@@ -45,10 +45,10 @@ export interface PluginGate {
   readonly admit: <T>(edit: () => T) => T;
   /**
    * Claim for the drawing at the end of `embedding`, or `undefined` when the
-   * chain refuses. A Claim taken to edit while a source edit holds the deepest
-   * Claim parks that edit and takes the Claim in its place (ADR 0193), unless
-   * another drawing of the Resource has an edit open. `own` builds the
-   * commits exclusive work may use, live while `live()` is.
+   * chain refuses. A Claim taken to edit while a source edit is selected parks
+   * that edit, with any Claim nested inside it, and takes the Claim in its
+   * place (ADR 0193), unless another drawing of the Resource has an edit open.
+   * `own` builds the commits exclusive work may use, live while `live()` is.
    */
   readonly claim: <Own>(
     embedding: Embedding,
@@ -264,13 +264,10 @@ export function createPluginGate(): PluginGate {
     const chosen = parkedChains.get(drawing);
     if (chosen === undefined) return false;
     const next = replace(chain, chosen);
-    if (next === undefined) return false;
     const selected = selectedIn(chain, editing);
+    if (next === undefined || selected === undefined) return false;
     const parked = new Map([...parkedChains].filter(([key]) => key !== drawing));
-    if (selected !== undefined) parked.set(selected, chain);
-    // `settleEdits` suspends the chain only where it is not parked, as where a
-    // Claim no edit took is nested inside the edit.
-    install(next, parked, [...suspended, chain]);
+    install(next, parked.set(selected, chain));
     return true;
   };
 

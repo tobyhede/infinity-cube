@@ -9,9 +9,9 @@ export interface EndedEdit {
 
 /**
  * The source edits open in the Editor Drawer (ADR 0193), as a pure core over
- * the Claim chain: the selected edit holds the chain's deepest Claim, and each
- * parked edit keeps its own chain, which holds no Claim until it is selected.
- * A Claim no edit took, as an Open Space Resource's own, outlives the edits
+ * the Claim chain: the selected edit is the deepest one the held chain holds,
+ * with any Claim no edit took nested inside it, and each parked edit keeps its
+ * own chain, which holds no Claim until it is selected. A Claim no edit took, as an Open Space Resource's own, outlives the edits
  * inside it: where the edit that kept it ends, it is suspended until another
  * edit nests under it or no edit is open. The shell (`plugin-gate.ts`) holds one of these and publishes each next
  * state.
@@ -30,8 +30,8 @@ export interface SourceEdits {
    */
   readonly suspended: readonly ClaimChain[];
   /**
-   * The selected edit that ended while exclusive work ran, which refuses to
-   * select another: the edit beside it is selected once that work ends.
+   * The selected edit that ended while exclusive work ran. That work refuses
+   * to select another, so the edit beside this one is selected once it ends.
    */
   readonly ended: EndedEdit | null;
 }
@@ -49,13 +49,14 @@ function notHeldIn(
   return left;
 }
 
-/** The source edit that holds the Claim: the deepest holder, where it took its Claim to edit. */
+/** The selected source edit: the deepest holder that took its Claim to edit. */
 export function selectedIn(
   chain: ClaimChain,
   edits: ReadonlyMap<DrawingKey, true>,
 ): DrawingKey | undefined {
-  const key = deepest(chain);
-  return key !== undefined && edits.has(key) ? key : undefined;
+  return chain.holders
+    .map((embedding) => embedding.at(-1)?.key)
+    .findLast((key) => key !== undefined && edits.has(key));
 }
 
 /**

@@ -435,3 +435,7 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Space Authoring, Completion, Space session, Coordinated Edit, Participant, Coordination turn, Barrier, Recovery replay, Canvas Edit, Drawn Edit, Composed Space, Plugin commit, Exclusive work); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule. Where two docs defined a term differently, the entry states both docs' meaning |
+
+## Selecting the next edit after exclusive work (13 December 2026)
+
+PR #740 settles which source edit is selected when the selected one ends while exclusive work runs (ED-84). [ADR 0193](../../adr/0193-the-editor-drawer-holds-several-source-edits-and-one-claim.md) selects the edit beside an ended one and refuses to replace the Claim chain while exclusive work (ADR 0126) runs. It does not say what happens when both apply, so ED-84 records that detail: the choice waits until the work ends, then is made by the same rule from the edits still open. Without it, no edit was selected after the work, though drafts were still open. `app/test/plugin-host.test.ts` holds it, in the tests ED-84 names for exclusive work. No ADR changes.
