@@ -82,6 +82,7 @@ const context = (overrides: Partial<DecorationContext> = {}): DecorationContext 
   embeddedMapEdit: true,
   besideNestedEdit: false,
   bodyEditing: false,
+  editingSource: false,
   editableResourceIds: new Set([RESOURCE_ID, REFERENCE_ID, SPACE_RESOURCE_ID, UR_ID]),
   beginTitleEditing: () => undefined,
   onSelectResource: () => undefined,
@@ -140,6 +141,22 @@ describe('decorateSharedResourceNode', () => {
       context({ bodyEditing: true }),
     );
     expect(patch.onBeginTitleEditing).toBeUndefined();
+  });
+
+  it('offers resize during an ordinary plugin Claim', () => {
+    const patch = decorateSharedResourceNode(
+      projectionNode(RESOURCE_ID, 'markdown'),
+      context({ bodyEditing: true }),
+    );
+    expect(patch.resize).toBeDefined();
+  });
+
+  it('withholds resize when a parked source edit has no body Claim', () => {
+    const patch = decorateSharedResourceNode(
+      projectionNode(RESOURCE_ID, 'markdown'),
+      context({ editingSource: true }),
+    );
+    expect(patch.resize).toBeUndefined();
   });
 
   it('withholds every authoring control from a projected Resource absent from the working Space', () => {

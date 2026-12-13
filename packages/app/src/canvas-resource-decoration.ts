@@ -20,6 +20,7 @@ export type CanvasResourceDataPatch = Partial<
 export interface CanvasResourceDecorationContext {
   readonly authorOnCanvas: boolean;
   readonly bodyEditing: boolean;
+  readonly editingSource: boolean;
   readonly editableResourceIds: ReadonlySet<string>;
   readonly beginTitleEditing: (resourceId: string) => void;
   readonly onSelectResource: (resourceId: ResourceId) => void;
@@ -114,6 +115,7 @@ type SharedResourceDecorationContext = Pick<
   CanvasResourceDecorationContext,
   | 'authorOnCanvas'
   | 'bodyEditing'
+  | 'editingSource'
   | 'editableResourceIds'
   | 'beginTitleEditing'
   | 'onSelectResource'
@@ -132,8 +134,11 @@ export function decorateSharedResourceNode(
   const patch: Mutable<
     Pick<ResourceNodeData, 'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions'>
   > = {};
-  if (resourceBelongsToWorkingSpace && context.authorOnCanvas && !context.bodyEditing) {
+  const authorable = resourceBelongsToWorkingSpace && context.authorOnCanvas;
+  if (authorable && !context.bodyEditing) {
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
+  }
+  if (authorable && !context.editingSource) {
     // Every kind resizes (ADR 0122); `ResourceNode` draws the
     // control only while the Resource is selected. The Closed Size is the one
     // floor, and the control's own minimum keeps a proposal at or above it.
@@ -154,11 +159,7 @@ export function decorateSharedResourceNode(
       onResizeCancel: () => context.resourceResize.cancelResize(node.data.resourceId),
     };
   }
-  if (
-    resourceBelongsToWorkingSpace &&
-    context.authorOnCanvas &&
-    node.id === context.editingTitleResourceId
-  ) {
+  if (authorable && node.id === context.editingTitleResourceId) {
     patch.titleEditor = {
       onComplete: (title) => {
         const error = context.completeResourceTitle(node.id, title);

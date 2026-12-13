@@ -748,22 +748,18 @@ describe('render adapter', () => {
     });
   });
 
-  it.each([false, true])(
-    'discards a pending resize when its source edit opens (parked: %s)',
-    (parked) => {
-      const { session, store, pluginGate } = sparsePositionedAdapter();
-      const before = session.getState().working;
-      const resize = store.getState().resourceResize;
-      resize.beginResize(RESOURCE_A);
-      resize.previewResize(RESOURCE_A, { width: 620, height: 440 });
-      expect(store.getState().resizeDraft?.requestedSize).toEqual({ width: 620, height: 440 });
-      pluginGate.claim([{ resource: RESOURCE_A, key: Symbol() }], () => null, true);
-      if (parked) pluginGate.claim([{ resource: RESOURCE_B, key: Symbol() }], () => null, true);
-      resize.finishResize(RESOURCE_A);
-      expect(session.getState().working).toBe(before);
-      expect(store.getState().resizeDraft).toBeNull();
-    },
-  );
+  it('discards a pending resize when a source edit opens', () => {
+    const { session, store, pluginGate } = sparsePositionedAdapter();
+    const before = session.getState().working;
+    const resize = store.getState().resourceResize;
+    resize.beginResize(RESOURCE_A);
+    resize.previewResize(RESOURCE_A, { width: 620, height: 440 });
+    expect(store.getState().resizeDraft?.requestedSize).toEqual({ width: 620, height: 440 });
+    pluginGate.claim([{ resource: RESOURCE_A, key: Symbol() }], () => null, true);
+    resize.finishResize(RESOURCE_A);
+    expect(session.getState().working).toBe(before);
+    expect(store.getState().resizeDraft).toBeNull();
+  });
 
   /**
    * The canvas holds the resize capability across a live gesture — it is a

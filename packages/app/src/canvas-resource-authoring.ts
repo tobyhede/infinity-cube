@@ -28,7 +28,7 @@ import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-comman
 import type { ClaimChain, DrawingKey, Embedding } from './plugin-host/claim-chain';
 import type { PluginHost } from './plugin-host/plugin-commits';
 import type { PluginGate } from './plugin-host/plugin-gate';
-import { usePluginGate } from './plugin-host/plugin-gate-context';
+import { useEditingSource, usePluginGate } from './plugin-host/plugin-gate-context';
 import type { MapEmbedEntry } from './map-embedding/map-embeddings';
 import type { MapEmbedding } from './map-embedding/map-embedding';
 import { useMapEmbedding } from './map-embedding/map-embedding-view';
@@ -162,6 +162,7 @@ export function useCanvasResourceAuthoring({
    */
   const pageGate = usePluginGate();
   const pluginGate = plugins?.gate ?? pageGate;
+  const editingSource = useEditingSource(pluginGate);
   const reportPluginFailure = plugins?.report ?? reportPluginFailureToConsole;
   // Read so every plugin surface is decorated again when a Claim is taken or
   // exclusive work begins or ends, and offers only what is not withdrawn.
@@ -296,6 +297,7 @@ export function useCanvasResourceAuthoring({
     () => ({
       authorOnCanvas: availability.authorOnCanvas,
       bodyEditing,
+      editingSource,
       editableResourceIds,
       beginTitleEditing,
       onSelectResource,
@@ -308,6 +310,7 @@ export function useCanvasResourceAuthoring({
     [
       availability.authorOnCanvas,
       bodyEditing,
+      editingSource,
       editableResourceIds,
       beginTitleEditing,
       onSelectResource,
@@ -326,9 +329,7 @@ export function useCanvasResourceAuthoring({
     [nodes, sharedContext],
   );
   const besideNestedEdit =
-    availability.authorInEmbeddedMap &&
-    !pluginHost.embeddedIn?.length &&
-    pluginGate.editingSource();
+    availability.authorInEmbeddedMap && !pluginHost.embeddedIn?.length && editingSource;
   const surfaceContext = useMemo(
     (): PluginSurfaceDecorationContext => ({
       authorOnCanvas: availability.authorOnCanvas,
