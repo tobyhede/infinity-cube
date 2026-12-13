@@ -242,6 +242,12 @@ describe('the words a delete question is asked in', () => {
     [{ kind: 'graph', name: 'Long' }, { map: 'Map fixture' }, 'Delete “Long” from “Map fixture”?'],
     [{ kind: 'edge', name: 'Edge A → B' }, null, 'Delete Edge A → B?'],
     [{ kind: 'edges', name: '3 Edges' }, null, 'Delete 3 Edges?'],
+    [{ kind: 'removal', name: 'A' }, { map: 'Outline' }, 'Remove “A” from “Outline”?'],
+    [
+      { kind: 'removals', name: '2 Resources' },
+      { map: 'Outline' },
+      'Remove 2 Resources from “Outline”?',
+    ],
   ] as const)('asks about %o deleted from %o as %s', (subject, from, title) => {
     expect(deleteQuestionTitle({ subject, from })).toBe(title);
   });
@@ -252,6 +258,8 @@ describe('the words a delete question is asked in', () => {
     ['resource', 'Delete Resource'],
     ['edge', 'Delete Edge'],
     ['edges', 'Delete Edges'],
+    ['removal', 'Remove from Map'],
+    ['removals', 'Remove from Map'],
   ] as const)('confirms deleting a %s with %s', (kind, label) => {
     expect(DELETE_ACTION_LABELS[kind]).toBe(label);
   });

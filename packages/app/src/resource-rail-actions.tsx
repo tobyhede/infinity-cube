@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   kindFlags,
   spaceSelection,
@@ -20,19 +20,13 @@ import {
 } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
 import type { ComposedApp } from './compose-app';
-import { canvasElement } from './canvas-element';
-import type { FocusFallback } from './delete-confirmation';
 import { isOpenIndependently, type SpaceEntity } from './entity-actions';
 import type { OpenSpaces } from './open-spaces';
 import { railOfferings } from './rail-offerings';
 import { RESOURCE_CREATIONS } from './resource-placement';
-import {
-  ABSENT,
-  bindCommand,
-  REMOVE_SELECTION,
-  removeFromMapReportedBy,
-  type BoundCommand,
-} from './canvas-commands';
+import { ABSENT, bindCommand, REMOVE_SELECTION, type BoundCommand } from './canvas-commands';
+import { removeFromMapAsking } from './map-removal';
+import { railFocusFallback, railRemovalFocusFallback } from './rail-focus';
 import { referenceTerminal } from './authoring-refusal';
 import { bindingOf } from './key-bindings';
 import { shortcutOf } from './shortcut-sheet';
@@ -263,27 +257,6 @@ export interface ResourceRailInput {
   readonly spaces: OpenSpaces | null;
 }
 
-/** The Actions trigger on a Resource's rail, while the rail is drawn. */
-const actionsTriggerOf = (resourceId: ResourceId): HTMLElement | null =>
-  document.querySelector<HTMLElement>(
-    `[data-resource-rail-for="${CSS.escape(resourceId)}"] [data-slot="entity-actions-trigger"]`,
-  );
-
-/**
- * Where Delete from Space's question returns the caret when the menu row that
- * armed it has closed with its menu: the Resource's Actions trigger while the
- * Space still holds the Resource, and otherwise the canvas, where a completed
- * Edit with no subject left leaves it. Read when the question closes, from the
- * working Space rather than the drawn one, because the rail is still drawn for
- * a moment after the deletion completes.
- */
-const railFocusFallback =
-  (currentSpace: ComposedApp['currentSpace'], resourceId: ResourceId): FocusFallback =>
-  () =>
-    (currentSpace().lookup.resource(resourceId) === undefined
-      ? null
-      : actionsTriggerOf(resourceId)) ?? canvasElement();
-
 /**
  * A Resource's rail menu, handed its Connect to Resource group and the Canvas
  * commands the canvas drawing it binds to it.
@@ -304,7 +277,7 @@ export type ResourceRailActions = (
  * (`offers Remove from Map and Delete from Space while the Resource is Open`).
  */
 export function useResourceRailActions(
-  { surface: { authoring }, commandOutcomes, currentSpace, resourceDeletion }: ComposedApp,
+  { surface, commandOutcomes, currentSpace, deleteConfirmation, resourceDeletion }: ComposedApp,
   {
     space,
     map: selectedMap,
@@ -316,6 +289,10 @@ export function useResourceRailActions(
   }: ResourceRailInput,
 ): ResourceRailActions {
   const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
+  const removeFromMap = useMemo(
+    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation }),
+    [surface, commandOutcomes, deleteConfirmation],
+  );
   return useCallback(
     (
       resourceId: ResourceId,
@@ -344,7 +321,8 @@ export function useResourceRailActions(
             occurrence: {
               authorOnCanvas,
               bodyEditing: editingResourceBody,
-              removeFromMap: removeFromMapReportedBy(commandOutcomes, authoring),
+              removeFromMap: (resourceIds) =>
+                removeFromMap(resourceIds, railRemovalFocusFallback(surface, resourceId)),
               deleteSelectedEdge: () => undefined,
             },
             subject: { kind: 'resource', resourceId },
@@ -388,7 +366,8 @@ export function useResourceRailActions(
       editingResourceBody,
       createFromResource,
       spaces,
-      authoring,
+      surface,
+      removeFromMap,
       commandOutcomes,
       currentSpace,
       resourceDeletion,

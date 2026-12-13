@@ -1,6 +1,4 @@
 import type { ResourceId } from '@project/core';
-import type { CommandOutcomes } from './command-outcomes';
-import type { SurfaceAuthoring } from './space-authoring';
 import { keyBelongsElsewhere, OWNS_ITS_KEYS, type CommandId } from './key-bindings';
 import type { KeyAnswer } from './key-dispatcher';
 
@@ -179,8 +177,12 @@ export function presentFromHereCommand(input: {
 export interface RemovalOccurrence {
   readonly authorOnCanvas: boolean;
   readonly bodyEditing: boolean;
-  /** Remove a Resource from this Map, reporting a refusal through command outcomes. */
-  readonly removeFromMap: (resourceId: ResourceId) => void;
+  /**
+   * Remove these Resources from this Map together, asking first when Edges
+   * would go with them (`map-removal.ts`), and reporting a refusal through
+   * command outcomes.
+   */
+  readonly removeFromMap: (resourceIds: readonly ResourceId[]) => void;
   readonly deleteSelectedEdge: () => void;
 }
 
@@ -199,10 +201,10 @@ export interface RemovalTarget {
 
 /**
  * Remove from Map (Delete, Backspace): remove a Resource from the drawn Map it
- * is on, with the Resources selected together with it, or delete the selected
- * Edge. Neither can be undone, so its key must
- * land inside the canvas. Absent while that Map may not be authored or a body
- * is being edited.
+ * is on, with the Resources selected together with it, in one removal that asks
+ * once when Edges would go, or delete the selected Edge. Neither can be undone,
+ * so its key must land inside the canvas. Absent while that Map may not be
+ * authored or a body is being edited.
  */
 export const REMOVE_SELECTION: CanvasCommand<RemovalTarget> = {
   id: 'canvas.removeSelection',
@@ -216,22 +218,9 @@ export const REMOVE_SELECTION: CanvasCommand<RemovalTarget> = {
       occurrence.deleteSelectedEdge();
       return;
     }
-    for (const resourceId of [subject.resourceId, ...(subject.alongside ?? [])])
-      occurrence.removeFromMap(resourceId);
+    occurrence.removeFromMap([subject.resourceId, ...(subject.alongside ?? [])]);
   },
 };
-
-/**
- * Remove a Resource from a Map through command outcomes, so a refusal is
- * reported on the `resource-remove` channel whichever way it was asked for.
- */
-export const removeFromMapReportedBy =
-  (commandOutcomes: CommandOutcomes, authoring: Pick<SurfaceAuthoring, 'complete'>) =>
-  (resourceId: ResourceId): void => {
-    commandOutcomes.run('resource-remove', () =>
-      authoring.complete({ kind: 'removed-resource-from-map', resourceId }),
-    );
-  };
 
 /** What Add Resource and Rename need of the drawn Map they act on. */
 export interface AuthoringOccurrence {

@@ -28,7 +28,7 @@ import {
 } from '../embedded-map';
 import type { OpenSpace } from '../open-spaces';
 import { useSpaceResourceTargets } from '../space-resource-targets';
-import { removeFromMapReportedBy } from '../canvas-commands';
+import { removeFromMapAsking } from '../map-removal';
 import type { EmbeddedPublication } from '../map-embedding/embedded-publication';
 import { authoredFromDrawn, type SpaceResourceFraming } from '../space-resource-framing';
 import { spaceResourceEmbedCamera } from '../camera';
@@ -374,7 +374,7 @@ export function EmbeddedMapAuthoring({
       origin,
       bodyEditing: authoring.bodyEditing,
       titleEditing: authoring.titleEditing,
-      removeFromMap: removeFromMapReportedBy(contextual.commandOutcomes, composition.authoring),
+      removeFromMap: removeFromMapAsking(contextual),
       mayConnectResources: (from, to) =>
         composition.authoring.edgeEligibility({ kind: 'connect', from, to }).kind === 'eligible',
       connectionAppearance: () =>
@@ -408,7 +408,7 @@ export function EmbeddedMapAuthoring({
       },
     };
   }, [
-    contextual.commandOutcomes,
+    contextual,
     clipboardFailure,
     dismissClipboardFailure,
     parentId,

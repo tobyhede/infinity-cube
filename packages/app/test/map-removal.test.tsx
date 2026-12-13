@@ -1,0 +1,156 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
+import { loadSpaceSnapshot, type Space } from '@project/graph';
+import { DeleteConfirmation } from '../src/components/DeleteConfirmation';
+import { mapRemovalWords } from '../src/map-removal';
+
+/**
+ * What Remove from Map asks (UI-85, ADR 0153): nothing while no Edge would go,
+ * and otherwise a question naming each Resource, the Map and each Graph that
+ * loses Edges.
+ */
+
+const id = (suffix: string) => uuidSchema.parse(`00000000-0000-4000-8000-${suffix}`);
+
+const SPACE_ID = id('000000000001');
+const MAP_ID = id('000000000002');
+const OTHER_MAP_ID = id('000000000003');
+const STORY = id('000000000004');
+const DETOUR = id('000000000005');
+const UNTOUCHED = id('000000000006');
+const ELSEWHERE = id('000000000007');
+const A = id('000000000010');
+const B = id('000000000011');
+const C = id('000000000012');
+const LONE = id('000000000013');
+
+const markdown = (title: string) => ({
+  title,
+  kind: 'markdown',
+  content: { url: EMPTY_ASSET_REF },
+});
+
+/**
+ * A and B joined in two Graphs of the Map, C joined to B in one, LONE joined to
+ * nothing on this Map but joined to A on another Map, whose Graph this removal
+ * never reaches.
+ */
+const space: Space = (() => {
+  const loaded = loadSpaceSnapshot(
+    spaceSnapshotSchema.parse({
+      id: SPACE_ID,
+      document: {
+        version: 1,
+        title: 'Space',
+        defaultMap: MAP_ID,
+        maps: [
+          {
+            id: MAP_ID,
+            title: 'Outline\nDraft two',
+            kind: 'positioned',
+            positions: {
+              [A]: { x: 0, y: 0 },
+              [B]: { x: 400, y: 0 },
+              [C]: { x: 800, y: 0 },
+              [LONE]: { x: 0, y: 400 },
+            },
+            graphs: [
+              { id: STORY, title: 'Story', edges: [{ from: A, to: B }] },
+              { id: UNTOUCHED, title: 'Untouched', edges: [] },
+              {
+                id: DETOUR,
+                title: 'Detour',
+                edges: [
+                  { from: B, to: A },
+                  { from: C, to: B },
+                ],
+              },
+            ],
+          },
+          {
+            id: OTHER_MAP_ID,
+            title: 'Elsewhere',
+            kind: 'positioned',
+            positions: { [A]: { x: 0, y: 0 }, [LONE]: { x: 400, y: 0 } },
+            graphs: [{ id: ELSEWHERE, title: 'Elsewhere', edges: [{ from: LONE, to: A }] }],
+          },
+        ],
+      },
+      resources: [
+        { id: A, document: markdown('Opening\nwith a second line') },
+        { id: B, document: markdown('Middle') },
+        { id: C, document: markdown('Close') },
+        { id: LONE, document: markdown('Aside') },
+      ],
+    }),
+  );
+  if (!loaded.ok) throw new Error(loaded.errors.map((error) => error.message).join('\n'));
+  return loaded.space;
+})();
+
+const mapOf = (mapId = MAP_ID) => {
+  const resolved = space.lookup.map(mapId);
+  if (resolved === undefined) throw new Error('missing Map');
+  return resolved.map;
+};
+
+const ask = (resourceIds: readonly (typeof A)[]) => {
+  const words = mapRemovalWords(space, mapOf(), resourceIds);
+  if (words === null) throw new Error('expected a question');
+  return render(
+    <DeleteConfirmation
+      {...words}
+      deleting={false}
+      onConfirm={() => undefined}
+      onDismiss={() => undefined}
+    />,
+  );
+};
+
+describe('what Remove from Map asks', () => {
+  it('asks nothing when no Edge of this Map touches what it removes', () => {
+    expect(mapRemovalWords(space, mapOf(), [LONE])).toBeNull();
+  });
+
+  it('names the Resource, the Map and each Graph that loses Edges, and answers Remove from Map', async () => {
+    ask([A]);
+
+    const question = screen.getByRole('alertdialog', {
+      name: 'Remove “Opening…” from “Outline…”?',
+    });
+    expect(question).toHaveTextContent(
+      'Removes “Opening…” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
+    );
+    const reach = within(question).getByRole('region', { name: 'What the deletion reaches' });
+    expect(within(reach).getByText('Outline…')).toBeVisible();
+    expect(within(reach).getByText('Story')).toBeVisible();
+    expect(within(reach).getByText('Detour')).toBeVisible();
+    expect(within(reach).queryByText('Untouched')).toBeNull();
+    expect(within(reach).queryByText('Elsewhere')).toBeNull();
+    await waitFor(() =>
+      expect(within(question).getByRole('button', { name: 'Remove from Map' })).toHaveFocus(),
+    );
+    expect(within(question).getByRole('button', { name: 'Cancel' })).toBeVisible();
+  });
+
+  it('asks once for several Resources, naming each of them', () => {
+    ask([C, LONE, B]);
+
+    const question = screen.getByRole('alertdialog', {
+      name: 'Remove 3 Resources from “Outline…”?',
+    });
+    expect(question).toHaveTextContent(
+      'Removes “Close”, “Aside” and “Middle” from this Map and deletes their Edges in each Graph listed. They stay in the Space.',
+    );
+    const reach = within(question).getByRole('region', { name: 'What the deletion reaches' });
+    expect(within(reach).getByText('Story')).toBeVisible();
+    expect(within(reach).getByText('Detour')).toBeVisible();
+    expect(within(question).getByRole('button', { name: 'Remove from Map' })).toBeVisible();
+  });
+
+  it('asks about Edges in this Map only', () => {
+    expect(mapRemovalWords(space, mapOf(OTHER_MAP_ID), [B])).toBeNull();
+    expect(mapRemovalWords(space, mapOf(OTHER_MAP_ID), [LONE])).not.toBeNull();
+  });
+});

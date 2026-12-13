@@ -98,7 +98,6 @@ import {
   NOT_A_CANVAS_COMMAND,
   presentFromHereCommand,
   REMOVE_SELECTION,
-  removeFromMapReportedBy,
   RENAME_RESOURCE,
   showFullViewCommand,
   type AuthoringOccurrence,
@@ -106,6 +105,7 @@ import {
   type RemovalTarget,
   type PresentFrom,
 } from '../canvas-commands';
+import { removeFromMapAsking } from '../map-removal';
 import { useKeyAnswers, useKeyCover } from '../key-dispatcher';
 import type { CanvasRailCommands } from '../resource-rail-actions';
 import {
@@ -785,6 +785,13 @@ export function SpaceCanvas({
   // (ADR 0065), whose events stop before this canvas handler. Opening is the
   // affordance and the Resource-level keyboard command.
 
+  // Remove from Map on the canvas's own Map, asking first when Edges would go
+  // (UI-85). The caret returns to the Resource the key landed on when the
+  // question is cancelled, and to the canvas once the Resource has gone.
+  const removeFromCanvasMap = useMemo(
+    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation }),
+    [surface, commandOutcomes, deleteConfirmation],
+  );
   const occurrences = useMemo(
     () => [
       {
@@ -796,7 +803,7 @@ export function SpaceCanvas({
         bodyEditing: resourceAuthoring.bodyEditing,
         beginTitleEditing,
         selection,
-        removeFromMap: removeFromMapReportedBy(commandOutcomes, authoring),
+        removeFromMap: removeFromCanvasMap,
         edgeAuthoring,
         deleteSelectedEdge: () =>
           edgeSurface.deleteEdges(edgeSurface.edges.filter((edge) => edge.selected)),
@@ -835,7 +842,7 @@ export function SpaceCanvas({
     [
       nodes,
       authoring,
-      commandOutcomes,
+      removeFromCanvasMap,
       availability,
       resourceAuthoring.bodyEditing,
       beginTitleEditing,

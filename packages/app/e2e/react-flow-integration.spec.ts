@@ -84,8 +84,17 @@ test('Resources selected together by a Shift drag and a Cmd click move and leave
     })
     .toEqual([true, true, true, false]);
 
-  // Delete removes the three from the Map.
+  // Delete removes the three from the Map, asking once because Edges go with
+  // them, and naming each (UI-85).
   await page.keyboard.press('Delete');
+  const question = page.getByRole('alertdialog', {
+    name: 'Remove 3 Resources from “Collection 1”?',
+  });
+  await expect(question).toContainText(/Removes “[ABC]”, “[ABC]” and “[ABC]” from this Map/);
+  for (const title of ['A', 'B', 'C']) await expect(question).toContainText(`“${title}”`);
+  // Nothing has gone while it asks.
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(3);
+  await question.getByRole('button', { name: 'Remove from Map' }).click();
   await expect(nodeByTitle(page, 'A')).toHaveCount(0);
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await expect(nodeByTitle(page, 'C')).toHaveCount(0);

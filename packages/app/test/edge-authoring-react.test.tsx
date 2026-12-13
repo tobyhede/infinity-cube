@@ -241,6 +241,13 @@ const confirmDeletion = async (question: string): Promise<void> => {
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 };
 
+/** Answer Remove from Map's question with Remove from Map, and wait for it to close. */
+const confirmRemoval = async (question: string): Promise<void> => {
+  const confirmation = screen.getByRole('alertdialog', { name: question });
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove from Map' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+};
+
 /** The Active Graph's Edge still stands, and nothing asked to delete it. */
 const expectUnasked = (session: SpaceSession): void => {
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -752,8 +759,9 @@ describe("the app's canvas delete key", () => {
 
       fireEvent.keyDown(canvasElement(), { key });
 
-      // Remove from Map is not a deletion, so it asks nothing.
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      // A ends an Edge in Main, so its removal asks first (UI-85).
+      expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_A]).toBeDefined();
+      await confirmRemoval('Remove “A” from “Map 1”?');
       const current = session.getState().working;
       expect(current.resources.map(({ id }) => id)).toContain(RESOURCE_A);
       expect(current.document.maps?.[0]?.positions[RESOURCE_A]).toBeUndefined();
@@ -792,6 +800,7 @@ describe("the app's canvas delete key", () => {
         throw new Error('The Resource the key is aimed at must be on the canvas.');
 
       fireEvent.keyDown(focused, { key, bubbles: true });
+      await confirmRemoval('Remove “B” from “Map 1”?');
 
       const firstMap = session.getState().working.document.maps?.[0];
       expect(firstMap?.positions[RESOURCE_B]).toBeUndefined();

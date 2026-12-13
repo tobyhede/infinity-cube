@@ -123,7 +123,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | 0073 Escape and commit stay surface-decided | folded → UI-48, UI-56 |
 | 0073 Tab traverses Resources, arrows one Resource's commands | dropped as written by 0102; the reach it promised → UI-18 (not built, DEC 6) |
 | 0073 Alias metadata modal; Space Card kind commands | dropped: the Alias pane is gone (0070); Space Resource commands → UI-20, UI-25, UI-61 |
-| 0074 r7 a destructive action names its scope and asks first where authored work would be lost; its Space may go with it | → UI-83 (including the Space Resource cascade sentence). Remove from Map → UI-85 (bug; ruling UI C2 of 12 November 2026 closed C2: asks only when Edges would go, recorded as ADR 0153, which refines 0074) |
+| 0074 r7 a destructive action names its scope and asks first where authored work would be lost; its Space may go with it | → UI-83 (including the Space Resource cascade sentence). Remove from Map → UI-85 (built; ruling UI C2 of 12 November 2026 closed C2: asks only when Edges would go, recorded as ADR 0153, which refines 0074) |
 | 0153 Remove from Map asks first only when it would delete Edges, naming the Graphs that lose them; otherwise it removes at once | → UI-85 |
 | 0074 other rules | sent → SR |
 | 0082 one exclusive Map choice, no second control, no empty value | → UI-34 |
@@ -193,7 +193,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | DEC 4 mounted edits in browser storage, not built | → UI-43 |
 | DEC 5 Undo | sent → ED |
 | Checkpoint 3 ruling UI C1 (closed with no ruling) | → UI-77 (built); MG-59 agrees |
-| Checkpoint 3 ruling UI C2 | → UI-85 (bug); what is discarded → MG-19 |
+| Checkpoint 3 ruling UI C2 | → UI-85; what is discarded → MG-19 |
 | Checkpoint 3 ruling UI C3 | → UI-99 (bug), Effects "Names" |
 | Checkpoint 3 ruling Navigation C3 | → UI-100 (built); NV-84 holds the rest |
 
