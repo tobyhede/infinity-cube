@@ -1,4 +1,3 @@
-import { editingPluginBody } from './canvas-editors';
 import {
   canvasTitleState,
   setCanvasTitleResource,
@@ -26,7 +25,7 @@ import {
   type PluginSurfaceDecorationContext,
 } from './canvas-resource-decoration';
 import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-commands';
-import type { Embedding } from './plugin-host/claim-chain';
+import type { ClaimChain, DrawingKey, Embedding } from './plugin-host/claim-chain';
 import type { PluginHost } from './plugin-host/plugin-commits';
 import type { PluginGate } from './plugin-host/plugin-gate';
 import { usePluginGate } from './plugin-host/plugin-gate-context';
@@ -121,6 +120,14 @@ export interface CanvasResourceAuthoring {
  * composition, completion translation and the operations projected onto each
  * Resource. Space Authoring remains authoritative for every completed Edit.
  */
+/** Whether a held Claim is on a plugin's own body, not lent to a Map it draws. */
+export function editingPluginBody(chain: ClaimChain, lent: ReadonlySet<DrawingKey>): boolean {
+  return chain.holders.some((held) => {
+    const drawing = held.at(-1);
+    return drawing !== undefined && !lent.has(drawing.key);
+  });
+}
+
 export function useCanvasResourceAuthoring({
   continuation,
   commandOutcomes,
