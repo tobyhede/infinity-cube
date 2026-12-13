@@ -741,7 +741,7 @@ test('Opening an unresized Markdown Resource keeps the Closed Size and moves nob
 
 const SHORT_NOTE = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000095'), title: 'Note' };
 
-async function seedEditorMap(
+async function seedResourceMap(
   page: Page,
   title: string,
   size: { width: number; height: number },
@@ -764,7 +764,7 @@ async function seedEditorMap(
   );
 }
 
-function editorRect(resource: Locator) {
+function resourceRect(resource: Locator) {
   return resource.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return {
@@ -773,33 +773,6 @@ function editorRect(resource: Locator) {
     };
   });
 }
-
-test('an edit without a stored Edit size keeps Display size while typing and after Save', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const size = { width: 700, height: 350 };
-  const seeded = await seedEditorMap(page, 'Source dimensions', size);
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Source dimensions');
-  await settled(page);
-  const resource = seededNode(page, SHORT_NOTE);
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of Note' });
-  const edit = async () => {
-    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-    await expect(textbox).toBeFocused();
-  };
-  await edit();
-  await expect.poll(() => editorRect(resource)).toEqual(size);
-  const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
-  await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
-  expect(await editorRect(resource)).toEqual(size);
-  await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
-  await expect(textbox).toHaveCount(0);
-  await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
-  await edit();
-  await expect.poll(() => editorRect(resource)).toEqual(size);
-});
 
 /**
  * Edit on a Closed Resource begins editing without Opening it (ADR 0178): the
@@ -859,19 +832,20 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
 
 /**
  * An edit is drawn in the Editor Drawer (ADR 0193), so the Resource stays at
- * its stored size, Open or Closed, and the edit writes nothing to the Map.
+ * its stored size, Open or Closed, and neither the edit nor its Save writes
+ * anything to the Map.
  */
 for (const open of [true, false]) {
-  test(`An edit from ${open ? 'Open' : 'Closed'} draws the Resource at its size and writes no Edit size`, async ({
+  test(`An edit from ${open ? 'Open' : 'Closed'} draws the Resource at its size, and Save writes no Edit size`, async ({
     page,
   }) => {
     const SIZE = { width: 700, height: 350 };
-    const seeded = await seedEditorMap(page, 'Edit Size Geometry', SIZE, open);
+    const seeded = await seedResourceMap(page, 'Edit Size Geometry', SIZE, open);
     await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
     await expect(selectedCanvas(page)).toContainText('Edit Size Geometry');
     await settled(page);
     const resource = seededNode(page, SHORT_NOTE);
-    const rect = () => editorRect(resource);
+    const rect = () => resourceRect(resource);
     const stored = async () => (await storedPositions(page, seeded.snapshot.id))?.[SHORT_NOTE.id];
     const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
     const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
@@ -899,7 +873,19 @@ for (const open of [true, false]) {
     await expect(await openOrClose()).toBeEnabled();
     expect(await rect()).toEqual(SIZE);
     await expect(persistence).toHaveAttribute('data-revision', String(revision));
-    expect(await stored()).not.toHaveProperty('editSize');
+
+    const entry = await stored();
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
+    // A draft longer than the Resource's rect does not grow it.
+    const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
+    await source.fill(`${longLine.trimEnd()}\n`.repeat(18));
+    await expect.poll(rect).toEqual(SIZE);
+    await editorDrawerSave(page, 'Note').click();
+    await expect(source).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await stored()).toEqual(entry);
+    expect(entry).not.toHaveProperty('editSize');
+    await expect.poll(rect).toEqual(SIZE);
   });
 }
 
@@ -959,67 +945,105 @@ for (const side of ['left', 'right'] as const) {
   });
 }
 
+/** The Resource each source kind below is edited on, seeded with its text. */
+const EDITED = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000096'), title: 'Edited' };
+
+const EDITED_SOURCES = [
+  {
+    kind: 'markdown',
+    label: 'Markdown',
+    media: 'text/markdown',
+    text: '# Resting',
+    saved: '# Saved',
+  },
+  {
+    kind: 'mermaid',
+    label: 'Mermaid',
+    media: 'text/vnd.mermaid',
+    text: 'graph LR\nA',
+    saved: 'graph LR\nB',
+  },
+] as const;
+
 /**
- * While a Resource is edited its rect is the stored one, so an Edit size
- * stored before the Editor Drawer is not drawn, and no neighbour or Edge
- * moves; Save commits the text and still moves nobody (ADR 0193).
+ * While a Resource is edited its rect is the stored one, so a stored Edit
+ * size is not drawn, its Title is not reflowed,
+ * and no neighbour or Edge moves; Save commits the text and still moves
+ * nobody (ADR 0193).
  */
-test('An edit moves no neighbour and draws no stored Edit size', async ({ page }) => {
-  const SIZE = { width: 300, height: 200 };
-  const EDIT_SIZE = { width: 640, height: 360 };
-  const seeded = await seedPositionedMap(
+for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
+  test(`An edit of a ${label} source moves no neighbour and draws no stored Edit size`, async ({
     page,
-    'Displaced Edit Geometry',
-    () => ({
-      [SUBJECT.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
-      [NEIGHBOUR.id]: { x: 400, y: 300 },
-    }),
-    [],
-    [{ from: SUBJECT.id, to: NEIGHBOUR.id }],
-  );
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
-  await settled(page);
-  const resource = seededNode(page, SUBJECT);
-  const neighbour = seededNode(page, NEIGHBOUR);
-  const edge = edgeNamed(page, 'Edge from A to B in Graph 1');
-  const persistence = page.getByTestId('persistence-status');
-  const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
-  const stored = { x: 400, y: 300 };
-  const anchors = () =>
-    edge.locator('.react-flow__edge-path').evaluate((path) => {
-      if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
-      return [0, path.getTotalLength()].map((length) => {
-        const { x, y } = path.getPointAtLength(length);
-        return { x, y };
+  }) => {
+    const SIZE = { width: 300, height: 200 };
+    const EDIT_SIZE = { width: 640, height: 360 };
+    const url = await storeText(page, text, media);
+    const seeded = await seedPositionedMap(
+      page,
+      'Displaced Edit Geometry',
+      () => ({
+        [EDITED.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
+        [NEIGHBOUR.id]: { x: 400, y: 300 },
+      }),
+      [{ id: EDITED.id, document: { title: EDITED.title, kind, content: { url } } }],
+      [{ from: EDITED.id, to: NEIGHBOUR.id }],
+    );
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
+    await settled(page);
+    const resource = seededNode(page, EDITED);
+    const neighbour = seededNode(page, NEIGHBOUR);
+    const edge = edgeNamed(page, `Edge from ${EDITED.title} to ${NEIGHBOUR.title} in Graph 1`);
+    const persistence = page.getByTestId('persistence-status');
+    const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
+    const stored = { x: 400, y: 300 };
+    const anchors = () =>
+      edge.locator('.react-flow__edge-path').evaluate((path) => {
+        if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
+        return [0, path.getTotalLength()].map((length) => {
+          const { x, y } = path.getPointAtLength(length);
+          return { x, y };
+        });
       });
+    await expect.poll(() => positionOf(neighbour)).toEqual(stored);
+    const restingAnchors = await anchors();
+    const heading = resource.getByRole('heading', { name: EDITED.title });
+    const restingTitleBox = await boxOf(heading, 'Title on the stored rect');
+    const textbox = editorDrawer(page, EDITED.title).getByRole('textbox', {
+      name: `${label} source of ${EDITED.title}`,
     });
-  await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  const restingAnchors = await anchors();
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of A' });
 
-  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
-  await expect(textbox).toBeVisible();
-  await settled(page);
-  expect(await editorRect(resource)).toEqual(SIZE);
-  expect(await positionOf(neighbour)).toEqual(stored);
-  expect(await anchors()).toEqual(restingAnchors);
-  // The Resource's toolbar stays drawn while its source is edited.
-  await expect(
-    (await controls(resource)).getByRole('button', { name: 'Close Resource A' }),
-  ).toBeDisabled();
+    await (
+      await controls(resource)
+    )
+      .getByRole('button', { name: `Edit Resource ${EDITED.title}` })
+      .click();
+    await expect(textbox).toBeVisible();
+    await settled(page);
+    expect(await resourceRect(resource)).toEqual(SIZE);
+    expect((await boxOf(heading, 'Title while the source is edited')).height).toBeCloseTo(
+      restingTitleBox.height,
+      0,
+    );
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    // The Resource's toolbar stays drawn while its source is edited.
+    await expect(
+      (await controls(resource)).getByRole('button', { name: `Close Resource ${EDITED.title}` }),
+    ).toBeDisabled();
 
-  await textbox.fill('# Saved');
-  await editorDrawerSave(page, 'A').click();
-  await expect(textbox).toHaveCount(0);
-  await persistedAt(page, revision + 1);
-  expect(await positionOf(neighbour)).toEqual(stored);
-  expect(await anchors()).toEqual(restingAnchors);
-  expect((await storedPositions(page, seeded.snapshot.id))?.[SUBJECT.id]).toMatchObject({
-    size: SIZE,
-    editSize: EDIT_SIZE,
+    await textbox.fill(saved);
+    await editorDrawerSave(page, EDITED.title).click();
+    await expect(textbox).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    expect((await storedPositions(page, seeded.snapshot.id))?.[EDITED.id]).toMatchObject({
+      size: SIZE,
+      editSize: EDIT_SIZE,
+    });
   });
-});
+}
 
 /**
  * Dragging a resource writes its placement into the Map.

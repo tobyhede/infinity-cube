@@ -53,7 +53,7 @@ export interface PluginGate {
   readonly claim: <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: true,
+    sourceEdit?: true,
   ) => HostClaim<Own> | undefined;
   /**
    * The source edits open, selected or parked, in the order they began: each
@@ -92,27 +92,6 @@ export interface PluginGate {
   readonly lent: () => ReadonlySet<DrawingKey>;
   /** This drawing's Claim is passed to a Map embedding until the answer is called. */
   readonly lend: (drawing: DrawingKey) => () => void;
-}
-
-/**
- * The Resources a canvas drawn inside `embeddedIn` draws as editors: those
- * whose editing drawing is one of that canvas's own, embedded in exactly
- * `embeddedIn`, and not a drawing inside another Resource's rect.
- */
-export function editorsOn(
-  chain: ClaimChain,
-  sourceEdits: ReadonlyMap<DrawingKey, true>,
-  embeddedIn: Embedding,
-): ReadonlyMap<string, true> {
-  const drawn = new Map<string, true>();
-  for (const embedding of chain.holders) {
-    const drawing = embedding.at(-1);
-    if (drawing === undefined || !sourceEdits.has(drawing.key)) continue;
-    if (embedding.length !== embeddedIn.length + 1) continue;
-    if (embeddedIn.every((outer, index) => embedding[index]?.key === outer.key))
-      drawn.set(drawing.resource, true);
-  }
-  return drawn;
 }
 
 /**
@@ -215,7 +194,7 @@ export function createPluginGate(): PluginGate {
   const claim = <Own>(
     embedding: Embedding,
     own: (live: () => boolean) => Own,
-    editor?: true,
+    sourceEdit?: true,
   ): HostClaim<Own> | undefined => {
     const drawn = embedding.at(-1);
     const drawing = drawn?.key;
@@ -225,12 +204,12 @@ export function createPluginGate(): PluginGate {
     if (granted !== undefined) {
       // Asked again by the drawing that holds, the chain answers the Claim it
       // holds: the opt-in it was taken with stands.
-      if (editor && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
+      if (sourceEdit && !holds(chain, drawing)) editing = new Map([...editing, [drawing, true]]);
       install(granted);
     } else {
       // Beside an open edit, only another edit is granted, which parks it.
       const fresh =
-        editor && selected !== undefined
+        sourceEdit && selected !== undefined
           ? chainFor(chain, embedding, [...parkedList, ...suspended])
           : undefined;
       if (

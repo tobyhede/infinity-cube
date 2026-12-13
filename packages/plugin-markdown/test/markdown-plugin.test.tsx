@@ -23,8 +23,6 @@ const reading = (texts: Record<string, string>) => ({
     ),
 });
 
-/** An Edit size the Map stores, so an edit begins at once, measuring nothing (ADR 0178). */
-const STORED_EDIT_SIZE = { width: 640, height: 360 };
 const editable = { content: true, map: true, claim: true, store: true } as const;
 
 describe('the Markdown plugin’s domain half', () => {
@@ -96,9 +94,8 @@ describe('the Markdown plugin’s view', () => {
     expect(screen.getByRole('textbox', { name: 'Markdown source of Notes' })).toHaveValue('Old');
   });
 
-  it('takes the edit Claim with an existing stored Edit size', async () => {
+  it('marks the Claim it takes to edit', async () => {
     const rendered = renderPlugin(markdownPluginView.View, {
-      editSize: { width: 320, height: 200 },
       content,
       map: closed,
       title: 'Notes',
@@ -107,7 +104,7 @@ describe('the Markdown plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     await screen.findByRole('textbox');
-    expect(rendered.commits.claims.editors).toEqual([true]);
+    expect(rendered.commits.claims.sourceEdits).toEqual([true]);
   });
 
   it('offers no edit target on its text while it is not selected', async () => {
@@ -139,7 +136,6 @@ describe('the Markdown plugin’s view', () => {
   it('edits from Closed and Saves its text as Markdown, drawn Closed again with the new URL committed', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(markdownPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -166,7 +162,6 @@ describe('the Markdown plugin’s view', () => {
 
   it('says in its own words that a Save failed, keeping the draft', async () => {
     renderPlugin(markdownPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',

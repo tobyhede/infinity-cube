@@ -339,7 +339,7 @@ The rule ids in `../maps-and-graphs.md` are append-only from this version on.
 
 - **Auto-arrange (MG-71)** is to live in `graph`. Building it moves the render-time engine ban in `eslint.config.js` (the `elkjs` paths and patterns) rather than obeying it.
 - **Resolvers.** Every reader resolves an entry's size through `resourceSize`, its Map content through `resolvedMapContent` (the plugin's declared default where it stores none), and a Graph's head shape through `graphHeadShape` (`@project/core`). `resourceOpen` and `resourceShape` are retired with the entry's `open` and `shape` keys.
-- **Size hints (MG-88).** No code carries a size hint on a Map content commit: `MapCommit` (`resource-api/src/view/index.tsx`) takes the Map content alone, and `changeMapContent` in `graph/src/snapshot-edits.ts` writes no size. ADR 0178, pending, moves the hint to the beginning of an edit.
+- **Size hints (MG-88, removed).** No code carries a size hint on a Map content commit: `MapCommit` (`resource-api/src/view/index.tsx`) takes the Map content alone, and `changeMapContent` in `graph/src/snapshot-edits.ts` writes no size.
 - **`Placement.drawn` and `Placement.authoredPoint`** must not return (0084). MG-21 states the behaviour.
 - **One point type (0038).** The code has `MapPosition`, while `LayoutStrategyResource` declares its own `x?`/`y?`. Whether that breaks 0038 is a PROC question.
 - **Map `kind`.** Every Map stores `kind: 'positioned'`, the only kind (`core/src/schema.ts` `mapSchema`). This is a format matter for ST.
@@ -364,6 +364,8 @@ The rule ids in `../maps-and-graphs.md` are append-only from this version on.
 
 The ADRs below are in `docs/adr/` and bind; this section records where the snapshot restates them. "R′" and "A′" are rows of main's old contract (`docs/agents/maps-and-graphs.md`) as main left it, at `d14ff974`; "CAS′" is main's `docs/agents/authoring-refusal-cascade.md` at `d14ff974`.
 
+MG-88 has been removed since these rows were written (13 December 2026): nothing carries a size hint (ADRs 0178 and 0192). A row in this section or a later one that lands on MG-88 names the rule that held it then, and none of it holds now. Where a row lets an accepted hint change a size or displace, only a Resize now does (MG-26).
+
 | Source | Disposition |
 |---|---|
 | 0142 the canvas owns the rect and what connects rects; the plugin owns every pixel inside its outline | rect half folded → MG-87 (a plugin never writes a position, a size or an Edge). Drawing sent → RD |
@@ -380,7 +382,7 @@ The ADRs below are in `docs/adr/` and bind; this section records where the snaps
 | 0142 rejected: Open/Closed or Shape in Resource content | folded → MG-5 (Map content differs per Map) |
 | 0142 rejected: Open/Closed universal, each kind choosing what Closed draws | folded → MG-28 |
 | 0142 rejected: a plugin never hints at a size; Open and expand kept as an application Edit | folded → MG-88 |
-| superseded 0137 Open and expand Opens and sizes in one Edit | dropped: superseded by 0142 (MG-88). Its size rule (reading width 640, height at least 16:9, capped at the visible canvas) survives only as the Markdown plugin's hint and the canvas cap: the hint's width is the plugin's (`plugin-markdown/test/markdown-plugin.test.tsx` › "Opens with one Map content commit carrying a size hint at least the reading width"), and the cap → MG-88 |
+| superseded 0137 Open and expand Opens and sizes in one Edit | dropped: superseded by 0142 (MG-88). Its size rule (reading width 640, height at least 16:9, capped at the visible canvas) outlived it only in the size hint, and went with MG-88 |
 | 0141 an agent authors a running aggregate through Space Authoring | dropped: proposed (drafting rule 3) |
 | 0084, 0093, 0122 and others: "Refined by" lines naming 0137, 0142, 0143, 0144 | dropped: status lines, no rule |
 | R′33 Add to Map arrives with no Map content and no Edges | → MG-16 |
@@ -422,7 +424,7 @@ The snapshot marker moved from `9e9b094` to `a0f5066` and to accepted ADRs throu
 
 | Source | Disposition |
 |---|---|
-| 0158 a Mermaid Resource keeps `{ open }` Map content; Opens with a size hint, or none where Mermaid has not drawn within the load wait | → MG-27, which states the size hint (MG-88) and the load-wait exception |
+| 0158 a Mermaid Resource keeps `{ open }` Map content; Opens with a size hint, or none where Mermaid has not drawn within the load wait | → MG-27, which states the Map content. The size hint and its load-wait exception went with MG-88 (§6) |
 | 0157 | reviewed, no rule here: WebKit joins Chromium under the browser floor; restated in UI-110 |
 | 0160 | reviewed, no rule here: JSON text holding a lone surrogate is refused at Import and at a commit; restated in Storage (ST-22, ST-77, ST-118, ST-119) |
 | 0161 | reviewed, no rule here: hosts refuse a cross-site change with 403 `forbidden`; restated in ST-123 |

@@ -67,8 +67,6 @@ const textOf = (bytes: Blob): Promise<string> =>
     reader.readAsText(bytes);
   });
 
-/** An Edit size the Map stores, so an edit begins at once, measuring nothing (ADR 0178). */
-const STORED_EDIT_SIZE = { width: 640, height: 360 };
 const editable = { content: true, map: true, claim: true, store: true } as const;
 
 describe('the Mermaid plugin’s domain half', () => {
@@ -136,7 +134,6 @@ describe('the Mermaid plugin’s view', () => {
   it('edits from Closed, Saves, and is left Open drawing the saved diagram', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -167,7 +164,6 @@ describe('the Mermaid plugin’s view', () => {
 
   it('is left Open by a Save that changed nothing, begun from Closed (ADR 0191)', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -185,7 +181,6 @@ describe('the Mermaid plugin’s view', () => {
 
   it('commits no Open when Saved while already Open', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',
@@ -203,7 +198,6 @@ describe('the Mermaid plugin’s view', () => {
 
   it('is left Closed by Cancel, begun from Closed, and Escape discards nothing (ADR 0178, ADR 0193)', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -234,7 +228,6 @@ describe('the Mermaid plugin’s view', () => {
 
   it('shows its diagram at once, drawing nothing again, when an unchanged edit is cancelled', async () => {
     renderPlugin(mermaidPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',

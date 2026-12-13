@@ -394,7 +394,7 @@ The ADRs below are in `docs/adr/` and bind; this section records where the snaps
 | 0142 embedding is host-owned: a Resource drawn by its own plugin; a Reference embeds its Target passing its Title and rename, so at most one Title draws; a Reference to an Image is a picture; a Space drawn as one of its Maps, its `defaultMap` where no view is given; recursion and a deleted Target guarded | → RD-11, RD-77, RD-59. The chooser, its commit and authoring under a Claim sent → SR, UI |
 | 0142 a kind with no plugin is drawn by the default plugin | → RD-84. Intake, Import and Export sent → SR, ST |
 | 0142 the host hands every plugin the Markdown renderer and source editor | renderer → RD-6. Editor sent → UI |
-| 0142 a size hint, which the canvas floors, caps and applies with displacement | sent → MG (MG-88). RD-3 and RD-5 point to it |
+| 0142 a size hint, which the canvas floors, caps and applies with displacement | sent → MG (MG-88, since removed: nothing carries a size hint) |
 | 0142 rejected: every plugin draws its border and ring; a ring on the rect with a plugin opting out; a layered helper drawing a titled rectangle | folded → RD-82 |
 | superseded 0137 Open and expand; the camera frames the expanded Resource | dropped: superseded by 0142. Its camera move is not kept: RD-65 (the camera never follows an Open) |
 | 0139 the selection ring is the border drawn again outside it, in the border's colour, in every theme | → removed (drafting rule 6): the ring's colour and weight. That the host draws the ring on every plugin's outline → RD-82 |

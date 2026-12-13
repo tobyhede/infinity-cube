@@ -9,7 +9,6 @@ import type { Projection, ResourceResize } from '../src/render-adapter';
 import { renderedFacts, type MapSurfaceReading } from '../src/use-map-surface';
 import type { MapSurfacePolicy } from '../src/map-surface-policy';
 import { nextResourceTitle } from '../src/titles';
-import { Placement } from '@project/graph';
 
 /**
  * Hold a canvas surface at one policy, at the Map and Graph it draws now.
@@ -27,7 +26,6 @@ export function holdCanvasPolicy(surface: MapSurface, policy: MapSurfacePolicy):
 const ignore = (): void => undefined;
 
 const IDLE_RESIZE: ResourceResize = {
-  drawEditors: ignore,
   beginResize: ignore,
   previewResize: ignore,
   finishResize: ignore,
@@ -97,9 +95,6 @@ export function canvasReading(
       reportEmbeddedMapEditing: ignore,
       selectResource: ignore,
       selectEdge: ignore,
-      editors: new Map(),
-      visibleCanvas: undefined,
-      drawnPlacement: Placement.fromEntries([]),
       ...rendering,
       editingEmbeddedMap,
       liveProjection: projection,

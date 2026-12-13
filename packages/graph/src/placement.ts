@@ -73,8 +73,11 @@ const brand = (positions: ReadonlyMap<ResourceId, Readonly<ResourcePlacement>>):
 
 /**
  * A copy of an entry, keeping exactly the optional fields it stores: an absent
- * `size`, `editSize` or `content` stays absent, so the default is read for it
- * (`resourceSize`, `resolvedMapContent`) rather than written.
+ * `size` or `content` stays absent, so the default is read for it
+ * (`resourceSize`, `resolvedMapContent`) rather than written. A stored
+ * `editSize` is retired (ADR 0192) and only carried, so an Edit keeps it on its
+ * entry (`packages/app/test/space-authoring-operations.test.ts` › "A stored
+ * Edit size").
  */
 const point = (at: ResourcePlacement): ResourcePlacement => {
   let entry: ResourcePlacement = { x: at.x, y: at.y };
@@ -137,8 +140,9 @@ const sameStoredContent = (a: JsonValue | undefined, b: JsonValue | undefined): 
   a === undefined || b === undefined ? a === b : sameJsonValue(a, b);
 
 /**
- * Value equality: the same resources, each with the same coordinates, size,
- * Edit size and Map content.
+ * Value equality: the same resources, each with the same coordinates, size and
+ * Map content, and the same stored Edit size, which is carried though retired
+ * (ADR 0192).
  */
 function equals(a: Placement | null, b: Placement | null): boolean {
   if (a === b) return true;
@@ -297,11 +301,8 @@ function roomAxis(at: MapPosition, subject: MapPosition, before: Extent): 'x' | 
  * This is the whole of displacement (ADR 0084, ADR 0093). Resizing a Resource
  * applies it as part of the Resize Edit, and the coordinates it writes are
  * authored ones with the same standing as any other. Between Edits nothing
- * here derives anything. The app's canvas also applies this rule to draw the
- * Resources an editor passes aside, storing none of it (ADR 0178;
- * `packages/app/test/render-adapter.test.ts` › "draws the Resources it passes
- * aside, by the Resize rule, and stores none of it"). Open, Close, a Shape and
- * removal change no size, so they displace nobody.
+ * here derives anything. Open, Close, a Shape and removal change no size, so
+ * they displace nobody.
  *
  * Which Resources move, and on which one axis, is {@link roomAxis}. The subject is
  * never clear of itself, so it never moves, and its own entry is not written
@@ -326,7 +327,6 @@ function displace(
   subjectId: ResourceId,
   before: Extent,
   after: Extent,
-  neighbours?: ReadonlySet<ResourceId>,
 ): Placement {
   const subject = placement.get(subjectId);
   if (subject === undefined) return placement;
@@ -336,8 +336,7 @@ function displace(
   const displaced = new Map<ResourceId, ResourcePlacement>();
   let moved = false;
   for (const [resourceId, at] of placement) {
-    const axis =
-      neighbours === undefined || neighbours.has(resourceId) ? roomAxis(at, subject, before) : null;
+    const axis = roomAxis(at, subject, before);
     const x = axis === 'x' ? at.x + room.width : at.x;
     const y = axis === 'y' ? at.y + room.height : at.y;
     if (x !== at.x || y !== at.y) moved = true;

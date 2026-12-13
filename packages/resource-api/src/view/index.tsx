@@ -60,7 +60,7 @@ export interface Claim {
 
 /** A plugin marks its source edit when it takes its Claim. */
 export interface ClaimOptions {
-  readonly editor?: true | undefined;
+  readonly sourceEdit?: true | undefined;
 }
 
 /**
@@ -127,8 +127,6 @@ export interface Surface<C, M> {
   readonly content: Kept<C>;
   readonly map: KeptMap<M>;
   readonly size: Size;
-  /** The Edit size stored on this Map entry. An editor suggests a size when this is absent. */
-  readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly claim?: ((options?: ClaimOptions) => OwnClaim<C, M> | undefined) | undefined;
   /**

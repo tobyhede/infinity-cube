@@ -87,7 +87,6 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/command-dock-shared.ts': { branch: 1 },
     'packages/app/src/dock-chrome.ts': { branch: 6 },
     'packages/app/src/edge-authoring-react.tsx': { branch: 22 },
-    'packages/app/src/keep-editor-in-view.ts': { branch: 2, calculation: 2 },
     'packages/app/src/key-dispatcher.ts': { branch: 9 },
     'packages/app/src/leave-guard.ts': { branch: 1 },
     'packages/app/src/name-on-creation.ts': { branch: 1 },

@@ -32,7 +32,7 @@ A repository is also called a store; its two lifecycle doors are `initializeAggr
 | `space.json` `id` | yes, in a hand-written file | Export | it contradicts the directory name |
 | `space.json` `title`, `maps`, `defaultMap` | `maps`, `defaultMap`: yes | Export | see maps-and-graphs.md |
 | Map `kind` | yes (`positioned`) | Export | any other kind |
-| Map `positions`: the Map entries, keyed by Resource id, each `{ x, y, size?, content? }` | no, may be empty | Export | an entry naming no Resource, or an entry key it does not declare (maps-and-graphs.md MG-86) |
+| Map `positions`: the Map entries, keyed by Resource id, each `{ x, y, size?, editSize?, content? }`; `editSize` is retired, accepted and kept where stored, and written by no Edit | no, may be empty | Export | an entry naming no Resource, an entry key it does not declare (maps-and-graphs.md MG-86), or a `size` or `editSize` below the Closed Size |
 | Map `id`, Graph `id` | yes, in a hand-written file | Export | not a UUID |
 | `resources/<id>.json` `id` | no | Export | absent, or not a UUID |
 | `resources/<id>.json` `title`, `kind`, `content` | no | Export | ST-29–ST-31 |

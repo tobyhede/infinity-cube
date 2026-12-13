@@ -155,7 +155,7 @@ export function createSourceEdit<
   const begin = (source: string): void => {
     if (!mayBegin(offer) || running !== null) return;
     const { claim, claimSourceEdit } = offer;
-    const held = claim === undefined ? claimSourceEdit?.() : claim({ editor: true });
+    const held = claim === undefined ? claimSourceEdit?.() : claim({ sourceEdit: true });
     if (held === undefined) {
       say(BUSY_REFUSAL);
       return;

@@ -135,7 +135,7 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(editor).toBeVisible();
     expect(store.edits()[0]).toMatchObject({ name: 'Notes', shortTitle: 'Notes…' });
     expect(claim).toHaveBeenCalledTimes(1);
-    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { editor: true });
+    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { sourceEdit: true });
   });
 
   it('keeps no band clear for a rail on the Stage, which draws none', async () => {
@@ -185,11 +185,9 @@ describe('a Markdown Resource drawn by the application', () => {
         claimHolder: (drawing) =>
           holder === null ? 'none' : holder === drawing ? 'this-drawing' : 'another-drawing',
       };
-      // An Edit size the Map stores, so the edit begins at once (ADR 0178).
       const drawing = {
         state: 'selected',
         mapContent: { open },
-        editSize: { width: 640, height: 360 },
         operations,
       } as const;
       const content = { url: textAsset('# Notes\n\nShared text.') };

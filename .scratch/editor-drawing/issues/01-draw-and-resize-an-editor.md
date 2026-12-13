@@ -2,6 +2,8 @@
 
 **Status:** resolved
 
+**Since retired:** ADR 0192 draws a source edit in the Editor Drawer and retires the Edit size. The editor drawing module (`packages/app/src/editor-drawing.ts`), `SnapshotEdit.resizeEditor`, the editor resize gesture and their tests are removed. This ticket records work that was finished and later taken out.
+
 **Blocked by:** None. Work can start independently of the shared text-source edit session.
 
 **What to build:** Give canvas rendering and editor resize one drawing module that uses the existing editor sizing input and camera cap. It supplies the drawn rectangle and uncapped starting dimensions and returns the resulting Edit size or no change. The render adapter owns the active gesture and submits its result through the existing authoring path.

@@ -117,8 +117,6 @@ import {
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
 import { useRevealClearOfEditorDrawer } from '../use-reveal-clear-of-editor-drawer';
-import { useKeepEditorInView } from '../keep-editor-in-view';
-import { editorToShow } from '../editor-in-view';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -381,9 +379,6 @@ export function SpaceCanvas({
     selectEdge,
     resourceResize,
     reportEmbeddedMapEditing,
-    editors,
-    visibleCanvas: drawnVisibleCanvas,
-    drawnPlacement,
   } = canvasRendering;
   const nodes = useMemo(() => liveProjection?.nodes ?? [], [liveProjection]);
   const edges = useMemo(() => liveProjection?.edges ?? [], [liveProjection]);
@@ -575,29 +570,7 @@ export function SpaceCanvas({
     connecting === null || connectingFrom === undefined
       ? null
       : { from: connectingFrom, anchor: connecting.anchor };
-  const flowWidth = useStore((flow) => flow.width);
-  const flowHeight = useStore((flow) => flow.height);
-  /**
-   * The camera keeps an editor in view (`panToShowEditor`), from the rect and
-   * the visible canvas the render adapter drew, so both describe one drawing.
-   */
-  const editorShown = useMemo(
-    () => editorToShow(drawnPlacement, editors),
-    [drawnPlacement, editors],
-  );
-  const flowArea = useMemo(
-    () => ({ width: flowWidth, height: flowHeight }),
-    [flowWidth, flowHeight],
-  );
   const cameraMotion = useCameraMoving(getViewport);
-  useKeepEditorInView({
-    editor: editorShown,
-    visibleCanvas: drawnVisibleCanvas,
-    moving: cameraMotion.moving,
-    area: flowArea,
-    getViewport,
-    setViewport,
-  });
   /** Present from here, on the canvas's own Map: what `P` and the rail item both run. */
   const presentFromHere = useMemo(
     () => presentFromHereCommand({ presentFrom, mayPresent: availability.present }),
