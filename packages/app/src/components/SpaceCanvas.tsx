@@ -105,7 +105,8 @@ import {
   type RemovalTarget,
   type PresentFrom,
 } from '../canvas-commands';
-import { removeFromMapAsking } from '../map-removal';
+import { removeFromMapAsking, type RemoveFromMap } from '../map-removal';
+import { canvasElement } from '../canvas-element';
 import { useKeyAnswers, useKeyCover } from '../key-dispatcher';
 import type { CanvasRailCommands } from '../resource-rail-actions';
 import {
@@ -332,6 +333,34 @@ const embeddingChainOf = (
     current = current.parentId === undefined ? undefined : nodesById.get(current.parentId);
   }
   return chain;
+};
+
+/**
+ * Once none of these canvas nodes is in the document, returns a caret they
+ * dropped on `body` to the canvas. A node on the canvas's own Map is named by
+ * its Resource's id. Watches until React Flow has taken the last of them out,
+ * or the canvas itself has gone.
+ */
+const caretToCanvasOnceUndrawn = (
+  canvas: HTMLElement | null,
+  resourceIds: readonly ResourceId[],
+): void => {
+  const drawn = (): boolean =>
+    canvas?.isConnected === true &&
+    resourceIds.some(
+      (resourceId) =>
+        canvas.querySelector(`.react-flow__node[data-id="${CSS.escape(resourceId)}"]`) !== null,
+    );
+  const settle = (): boolean => {
+    if (drawn()) return false;
+    if (canvas?.isConnected === true && document.activeElement === document.body) canvas.focus();
+    return true;
+  };
+  if (resourceIds.length === 0 || settle()) return;
+  const observer = new MutationObserver(() => {
+    if (settle()) observer.disconnect();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 };
 
 /** The Resource a drawn node shows, by the node's id in one drawing. */
@@ -787,9 +816,32 @@ export function SpaceCanvas({
 
   // Remove from Map on the canvas's own Map, asking first when Edges would go
   // (UI-85). The caret returns to the Resource the key landed on when the
-  // question is cancelled, and to the canvas once the Resource has gone.
+  // question is cancelled, and to the canvas once the Resource has gone. The
+  // question returns the caret to that node while it is still connected, and
+  // React Flow can take a removed node out of the document after the question
+  // has closed, which drops the caret on `body`; it goes on to the canvas then.
   const removeFromCanvasMap = useMemo(
-    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation }),
+    (): RemoveFromMap => (resourceIds, focusFallback) => {
+      removeFromMapAsking({
+        surface,
+        commandOutcomes,
+        deleteConfirmation: {
+          arm: (question) => {
+            deleteConfirmation.arm({
+              ...question,
+              run: async () => {
+                await question.run();
+                const { positions } = surface.view().selectedMap.map;
+                caretToCanvasOnceUndrawn(
+                  canvasElement(),
+                  resourceIds.filter((resourceId) => !Object.hasOwn(positions, resourceId)),
+                );
+              },
+            });
+          },
+        },
+      })(resourceIds, focusFallback);
+    },
     [surface, commandOutcomes, deleteConfirmation],
   );
   const occurrences = useMemo(

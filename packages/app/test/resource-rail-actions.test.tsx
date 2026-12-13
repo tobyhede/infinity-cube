@@ -15,6 +15,7 @@ import { loadSpaceSnapshot } from '@project/graph';
 import { productDestinationPath } from '@project/http';
 import { MemorySpaceBackend, type SpaceSession } from '@project/persistence';
 import type { HistoryApi } from '../src/browser-location';
+import { canvasElement } from '../src/canvas-element';
 import { composeApp, type ComposedApp } from '../src/compose-app';
 import type { DestinationOpening } from '../src/destination-opening';
 import { recordingHistory } from './browser-history';
@@ -524,6 +525,8 @@ describe('a Resource’s commands on the canvas rail', () => {
           session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID],
         ).toBeUndefined();
       });
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(canvasElement()).toHaveFocus());
       await settled(session);
     },
   );
