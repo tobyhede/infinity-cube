@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { loadSpaceSnapshot, type Space } from '@project/graph';
 import { DeleteConfirmation } from '../src/components/DeleteConfirmation';
+import { deleteQuestionTitle } from '../src/delete-confirmation';
 import { mapRemovalWords } from '../src/map-removal';
 
 /**
@@ -147,6 +148,15 @@ describe('what Remove from Map asks', () => {
     expect(within(reach).getByText('Story')).toBeVisible();
     expect(within(reach).getByText('Detour')).toBeVisible();
     expect(within(question).getByRole('button', { name: 'Remove from Map' })).toBeVisible();
+  });
+
+  it('never quotes the id of a Resource the Space no longer holds', () => {
+    const gone = id('000000000099');
+    const words = mapRemovalWords(space, mapOf(), [A, gone]);
+    if (words === null) throw new Error('expected a question');
+
+    const said = [words.subject.name, words.description, deleteQuestionTitle(words)].join('\n');
+    expect(said).not.toContain(gone);
   });
 
   it('asks about Edges in this Map only', () => {

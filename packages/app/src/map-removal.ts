@@ -31,6 +31,7 @@ const quotedList = (names: readonly string[]): string => {
  * What Remove from Map asks before removing `resourceIds` from `removedFrom`, or `null`
  * when no Edge of the Map's Graphs touches any of them and it asks nothing.
  * The Graphs are listed in the Map's order, each in its colour and head shape.
+ * A Resource the Space no longer holds is neither named nor counted.
  */
 export const mapRemovalWords = (
   space: Space,
@@ -42,9 +43,9 @@ export const mapRemovalWords = (
     graph.edges.some((edge) => removed.has(edge.from) || removed.has(edge.to)),
   );
   if (losing.length === 0) return null;
-  const names = resourceIds.map((resourceId) => {
+  const names = resourceIds.flatMap((resourceId) => {
     const resource = space.lookup.resource(resourceId);
-    return resource === undefined ? resourceId : shortTitle(resource.title);
+    return resource === undefined ? [] : [shortTitle(resource.title)];
   });
   const colorByGraphId = graphColorsByGraphId(space);
   const mapTitle = shortTitle(removedFrom.title);
