@@ -82,7 +82,7 @@
           }
         },
         "editSize": {
-          "description": "The Edit size, which is retired (ADR 0192). A stored one is accepted, with the same minimum as the Display size. Nothing draws it or writes one.",
+          "description": "The Edit size, which is retired (ADR 0192). A stored one is accepted, with the same minimum as the Display size, which conformance/intake/directory/accepted-edit-size holds. Nothing draws it or writes one, which Placement.toPositions in packages/graph/test/placement.test.ts, \"A stored Edit size\" in packages/app/test/space-authoring-operations.test.ts and \"An edit moves no neighbour and draws no stored Edit size\" in packages/app/e2e/editing.spec.ts hold.",
           "type": "object",
           "required": ["width", "height"],
           "additionalProperties": false,
