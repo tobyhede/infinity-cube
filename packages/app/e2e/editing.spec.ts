@@ -876,13 +876,16 @@ for (const open of [true, false]) {
 
     const entry = await stored();
     await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-    await source.fill('# Saved');
+    // A draft longer than the Resource's rect does not grow it.
+    const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
+    await source.fill(`${longLine.trimEnd()}\n`.repeat(18));
+    await expect.poll(rect).toEqual(SIZE);
     await editorDrawerSave(page, 'Note').click();
     await expect(source).toHaveCount(0);
     await persistedAt(page, revision + 1);
     expect(await stored()).toEqual(entry);
     expect(entry).not.toHaveProperty('editSize');
-    expect(await rect()).toEqual(SIZE);
+    await expect.poll(rect).toEqual(SIZE);
   });
 }
 

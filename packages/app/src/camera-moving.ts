@@ -14,10 +14,9 @@ export interface CameraMoving {
  * and end, for `useRevealClearOfEditorDrawer`, which waits for it to rest.
  *
  * Held outside React state and read through `useSyncExternalStore`, as React
- * Flow's transform is, so a move's start and its first frame are drawn in one
- * render. React Flow reports a move's end a task later, so an end that arrives
- * after the next move has begun and moved the camera is that earlier move's,
- * and the camera is still moving (`camera-moving.test.tsx`).
+ * Flow's transform is. React Flow reports a move's end a task later, so an end
+ * that arrives after the next move has begun and moved the camera is that
+ * earlier move's, and the camera is still moving (`camera-moving.test.tsx`).
  */
 export function useCameraMoving(getViewport: () => Viewport): CameraMoving {
   const [motion] = useState(createMotionObservation);

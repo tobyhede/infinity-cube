@@ -358,8 +358,8 @@ describe('the plugin gate', () => {
   });
 });
 
-describe('a Claim taken to edit (ADR 0178)', () => {
-  it('keeps the drawing an editor while its Claim is held, and drops it however the Claim ends', () => {
+describe('a Claim taken for a source edit (ADR 0193)', () => {
+  it('lists the Resource’s source edit while its Claim is held, and drops it however the Claim ends', () => {
     const gate = createPluginGate();
     const held = gate.claim([A], () => null, true);
     expect(gate.sourceEdits()).toEqual(new Map([[A.key, true]]));
@@ -371,7 +371,7 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     expect(gate.sourceEdits().size).toBe(0);
   });
 
-  it('makes no editor of a Claim that does not opt in, nor of one the chain refuses', () => {
+  it('lists no source edit for a Claim that does not opt in, nor for one the chain refuses', () => {
     const gate = createPluginGate();
     gate.claim([A], () => null);
     expect(gate.sourceEdits().size).toBe(0);
@@ -379,7 +379,7 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     expect(gate.sourceEdits().size).toBe(0);
   });
 
-  it('keeps an editor whose release waits on a Claim inside it, until that one ends', () => {
+  it('keeps a source edit whose release waits on a Claim inside it, until that one ends', () => {
     const gate = createPluginGate();
     const outer = gate.claim([A], () => null, true);
     const inner = gate.claim([A, B], () => null);
@@ -389,7 +389,7 @@ describe('a Claim taken to edit (ADR 0178)', () => {
     expect(gate.sourceEdits().size).toBe(0);
   });
 
-  it('keeps its answer while the editors are unchanged, so a reader re-renders only on a change', () => {
+  it('keeps its answer while the source edits are unchanged, so a reader re-renders only on a change', () => {
     const gate = createPluginGate();
     const listener = vi.fn();
     gate.subscribe(listener);

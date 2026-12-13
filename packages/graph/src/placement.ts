@@ -72,11 +72,12 @@ const brand = (positions: ReadonlyMap<ResourceId, Readonly<ResourcePlacement>>):
   positions as Placement;
 
 /**
- * A copy of an entry, keeping exactly the optional fields it stores, in the
- * order Export writes them: an absent `size` or `content` stays absent, so the
- * default is read for it (`resourceSize`, `resolvedMapContent`) rather than
- * written. A stored `editSize` is retired (ADR 0192) and only carried, so an
- * Edit or an Export of a Space that holds one drops nothing it stores.
+ * A copy of an entry, keeping exactly the optional fields it stores: an absent
+ * `size` or `content` stays absent, so the default is read for it
+ * (`resourceSize`, `resolvedMapContent`) rather than written. A stored
+ * `editSize` is retired (ADR 0192) and only carried, so an Edit keeps it on its
+ * entry (`packages/app/test/space-authoring-operations.test.ts` › "A stored
+ * Edit size").
  */
 const point = (at: ResourcePlacement): ResourcePlacement => {
   let entry: ResourcePlacement = { x: at.x, y: at.y };
@@ -140,7 +141,8 @@ const sameStoredContent = (a: JsonValue | undefined, b: JsonValue | undefined): 
 
 /**
  * Value equality: the same resources, each with the same coordinates, size and
- * Map content.
+ * Map content, and the same stored Edit size, which is carried though retired
+ * (ADR 0192).
  */
 function equals(a: Placement | null, b: Placement | null): boolean {
   if (a === b) return true;
@@ -152,6 +154,8 @@ function equals(a: Placement | null, b: Placement | null): boolean {
     if (other.x !== at.x || other.y !== at.y) return false;
     if (other.size?.width !== at.size?.width) return false;
     if (other.size?.height !== at.size?.height) return false;
+    if (other.editSize?.width !== at.editSize?.width) return false;
+    if (other.editSize?.height !== at.editSize?.height) return false;
     if (!sameStoredContent(other.content, at.content)) return false;
   }
   return true;
