@@ -1069,6 +1069,23 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     await settled(session);
   });
 
+  it('withholds resize while the selected Resource’s source edit is selected or parked', async () => {
+    const session = mount();
+    await selectResource('A');
+    const resource = screen.getByTestId(`rf__node-${RESOURCE_ID}`);
+    const handle = () => resource.querySelector('.react-flow__resize-control');
+    expect(handle()).toBeInTheDocument();
+    await editA();
+    expect(handle()).toBeNull();
+    await selectResource('B');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource B' }));
+    await screen.findByRole('textbox', { name: 'Markdown source of B' });
+    await selectResource('A');
+    expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
+    expect(handle()).toBeNull();
+    await settled(session);
+  });
+
   it('returns to the existing source edit from another drawing of its Resource', async () => {
     const session = mount(twiceReferenced);
     await selectResource('A again');

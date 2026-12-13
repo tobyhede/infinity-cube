@@ -76,7 +76,7 @@ export interface MapSurface {
 /** One drawing of an explicit Map, over the Space's one composition. */
 type SurfaceComposition = Pick<
   ComposedApp,
-  'authoring' | 'currentSpace' | 'deleteConfirmation' | 'reportObserverError'
+  'authoring' | 'currentSpace' | 'deleteConfirmation' | 'pluginGate' | 'reportObserverError'
 >;
 
 const targetOf = (context: MapSurfaceContext): EditTarget =>
@@ -146,7 +146,17 @@ export function createMapSurface(
   };
   const observe = () => {
     if (unsubscribe === null) {
-      unsubscribe = app.authoring.subscribe(() => observable.publish(state()));
+      const stopAuthoring = app.authoring.subscribe(() => observable.publish(state()));
+      const stopGate = app.pluginGate.subscribe(() => {
+        const { resizeDraft, resourceResize } = adapter.getState();
+        if (resizeDraft !== null && app.pluginGate.editingSource()) {
+          resourceResize.cancelResize(resizeDraft.resourceId);
+        }
+      });
+      unsubscribe = () => {
+        stopGate();
+        stopAuthoring();
+      };
       observable.publish(state());
     }
     return stopObserving;

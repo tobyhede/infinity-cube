@@ -263,6 +263,7 @@ export function composeApp(dependencies: ComposeAppDependencies): ComposedApp {
       authoring,
       currentSpace,
       deleteConfirmation,
+      pluginGate,
       reportObserverError: compositionReporter,
     },
     () => ({

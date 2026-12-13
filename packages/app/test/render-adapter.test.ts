@@ -115,12 +115,18 @@ function sessionBackedAdapter(
     stored === undefined ? loaded : { snapshot: stored, revision: 1n, exportedRevision: null },
   );
   const session = openSpaceSession(backend, loaded);
-  const { authoring, surface } = composeApp({
+  const { authoring, surface, pluginGate } = composeApp({
     spaceSession: session,
     selection: mapId,
     newId,
   });
-  return { session, space: authoring, authoring: surface.authoring, store: surface.adapter };
+  return {
+    session,
+    space: authoring,
+    authoring: surface.authoring,
+    store: surface.adapter,
+    pluginGate,
+  };
 }
 
 /**
@@ -741,6 +747,23 @@ describe('render adapter', () => {
       data: { mapContent: { open: true } },
     });
   });
+
+  it.each([false, true])(
+    'discards a pending resize when its source edit opens (parked: %s)',
+    (parked) => {
+      const { session, store, pluginGate } = sparsePositionedAdapter();
+      const before = session.getState().working;
+      const resize = store.getState().resourceResize;
+      resize.beginResize(RESOURCE_A);
+      resize.previewResize(RESOURCE_A, { width: 620, height: 440 });
+      expect(store.getState().resizeDraft?.requestedSize).toEqual({ width: 620, height: 440 });
+      pluginGate.claim([{ resource: RESOURCE_A, key: Symbol() }], () => null, true);
+      if (parked) pluginGate.claim([{ resource: RESOURCE_B, key: Symbol() }], () => null, true);
+      resize.finishResize(RESOURCE_A);
+      expect(session.getState().working).toBe(before);
+      expect(store.getState().resizeDraft).toBeNull();
+    },
+  );
 
   /**
    * The canvas holds the resize capability across a live gesture — it is a
