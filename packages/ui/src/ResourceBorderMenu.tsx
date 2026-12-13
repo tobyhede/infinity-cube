@@ -1,99 +1,42 @@
-import { useId, type CSSProperties } from 'react';
+import { useId } from 'react';
 import { Ban } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from './Popover';
 import { Slider } from './components/slider';
 import { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
 import { ToolbarButton } from './components/toolbar';
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
+import { cn } from './lib/utils';
 import { railCommandTooltip } from './rail-command-tooltip';
+import {
+  borderWithOpacity,
+  borderWithStyle,
+  borderWithWidth,
+  offerResourceBorder,
+  RESOURCE_BORDER_OPACITIES,
+  RESOURCE_BORDER_STYLES,
+  RESOURCE_BORDER_WIDTHS,
+  resourceBorderGlyphStroke,
+  resourceBorderWidthLabel,
+  strokeDash,
+  WIDTH_SAMPLE_STROKE,
+  type ResourceBorder,
+  type ResourceBorderStyle,
+  type ResourceBorderWidth,
+  type StrokeDash,
+} from './resource-border';
 
-/**
- * A Resource's border: how wide, how drawn and how strong.
- *
- * Staged for review (`Review/Resource Border`): no Resource stores a border
- * yet, so these types live beside the control that chooses one. Storing it is
- * a decision for an ADR, which would move them to `@project/core` as
- * `GraphHeadShape` is.
- */
-export type ResourceBorderWidth = 'none' | 'thin' | 'medium' | 'thick';
-export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
-/** Opacity in percent, in quarter steps. */
-export type ResourceBorderOpacity = 0 | 25 | 50 | 75 | 100;
+const SOLID = strokeDash('solid', 'sample');
 
-export interface ResourceBorder {
-  readonly width: ResourceBorderWidth;
-  readonly style: ResourceBorderStyle;
-  readonly opacity: ResourceBorderOpacity;
-}
-
-/** Every Resource's border today: `medium` is the theme's `--canvas-resource-border-width`. */
-export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
-  width: 'medium',
-  style: 'solid',
-  opacity: 100,
-};
-
-export const RESOURCE_BORDER_WIDTHS = [
-  { value: 'none', label: 'No border' },
-  { value: 'thin', label: 'Thin' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'thick', label: 'Thick' },
-] as const satisfies readonly { value: ResourceBorderWidth; label: string }[];
-
-/**
- * Solid, dashed and dotted only: a shaped Resource's outline is an SVG stroke
- * (`canvas-resource.css`), which draws these three through `stroke-dasharray`
- * and has no `double` or `groove` to match a CSS border's.
- */
-export const RESOURCE_BORDER_STYLES = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'dashed', label: 'Dashed' },
-  { value: 'dotted', label: 'Dotted' },
-] as const satisfies readonly { value: ResourceBorderStyle; label: string }[];
-
-export const RESOURCE_BORDER_OPACITIES = [
-  0, 25, 50, 75, 100,
-] as const satisfies readonly ResourceBorderOpacity[];
-
-/** Each width's multiple of the theme's border width, which `medium` is. */
-const WIDTH_SCALE = { none: 0, thin: 0.5, medium: 1, thick: 2 } as const satisfies Record<
-  ResourceBorderWidth,
-  number
->;
-
-/** The nearest quarter step to a slider's value, held within 0–100. */
-export const clampResourceBorderOpacity = (value: number): ResourceBorderOpacity => {
-  const step = Math.round(Math.min(100, Math.max(0, value)) / 25);
-  return RESOURCE_BORDER_OPACITIES[step] ?? 100;
-};
-
-/**
- * A border as CSS on a Resource's box, in the theme's border colour faded by
- * its opacity. `none` draws no border at all, whatever its style and opacity.
- */
-export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
-  border.width === 'none'
-    ? { borderStyle: 'none' }
-    : {
-        borderWidth: `calc(var(--canvas-resource-border-width) * ${WIDTH_SCALE[border.width]})`,
-        borderStyle: border.style,
-        borderColor: `color-mix(in srgb, var(--canvas-resource-border, var(--canvas-resource-ink-color)) ${border.opacity}%, transparent)`,
-      };
-
-/** Line samples are drawn in a 20-unit frame, centred. */
-const SAMPLE_FRAME = '0 0 20 20';
-const SAMPLE_WIDTH = { thin: 1.5, medium: 3, thick: 5.5 } as const;
-const SAMPLE_DASH = { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' } as const;
-
+/** A horizontal line in a 20-unit frame: one width's or one style's sample. */
 function LineSample({
   strokeWidth,
   dash,
 }: {
   readonly strokeWidth: number;
-  readonly dash: string | undefined;
+  readonly dash: StrokeDash;
 }) {
   return (
-    <svg aria-hidden viewBox={SAMPLE_FRAME} className="size-full">
+    <svg aria-hidden viewBox="0 0 20 20" className="size-full">
       <line
         x1={3}
         y1={10}
@@ -101,8 +44,7 @@ function LineSample({
         y2={10}
         stroke="currentColor"
         strokeWidth={strokeWidth}
-        strokeDasharray={dash}
-        strokeLinecap={dash === undefined ? 'butt' : 'round'}
+        {...dash}
       />
     </svg>
   );
@@ -113,9 +55,10 @@ function LineSample({
  * rail says what the menu would change before it is opened.
  */
 export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorder }) {
-  if (border.width === 'none') return <Ban aria-hidden size={16} className="opacity-60" />;
-  const stroke = { thin: 1.25, medium: 2, thick: 3.25 }[border.width];
-  return (
+  const stroke = resourceBorderGlyphStroke(border);
+  return stroke === null ? (
+    <Ban aria-hidden size={16} className="opacity-60" />
+  ) : (
     <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24" className="size-4">
       <rect
         x={4}
@@ -125,10 +68,7 @@ export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorde
         rx={2.5}
         fill="none"
         stroke="currentColor"
-        strokeOpacity={Math.max(border.opacity, 15) / 100}
-        strokeWidth={stroke}
-        strokeDasharray={{ solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' }[border.style]}
-        strokeLinecap={border.style === 'solid' ? 'butt' : 'round'}
+        {...stroke}
       />
     </svg>
   );
@@ -138,7 +78,7 @@ const WidthItem = ToggleGroupItem<ResourceBorderWidth>;
 const StyleItem = ToggleGroupItem<ResourceBorderStyle>;
 
 const sectionLabel = 'text-chrome-xs font-medium text-muted-foreground';
-const sampleItem = 'size-8 p-[0.3rem]';
+const sectionValue = 'text-chrome-xs text-muted-foreground tabular-nums';
 
 export interface ResourceBorderMenuProps {
   readonly value: ResourceBorder;
@@ -175,6 +115,8 @@ export interface ResourceBorderMenuProps {
  * (ADR 0073), and carries the click and pointer-down stops and `nokey nodrag
  * nopan` every rail control does; the portalled panel carries `nokey nodrag
  * nopan` itself because it is outside the Resource.
+ *
+ * Every decision is `resource-border.ts`'s (ADR 0184); this only applies them.
  */
 export function ResourceBorderMenu({
   value,
@@ -190,8 +132,6 @@ export function ResourceBorderMenu({
   const styleLabel = `${ids}-style`;
   const label = `Border of Resource ${name}`;
   const noBorder = value.width === 'none';
-  const widthName =
-    RESOURCE_BORDER_WIDTHS.find((entry) => entry.value === value.width)?.label ?? value.width;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange} defaultOpen={defaultOpen}>
@@ -225,16 +165,16 @@ export function ResourceBorderMenu({
             <span id={widthLabel} className={sectionLabel}>
               Width
             </span>
-            <span aria-hidden className="text-chrome-xs text-muted-foreground">
-              {widthName}
+            <span aria-hidden className={sectionValue}>
+              {resourceBorderWidthLabel(value.width)}
             </span>
           </div>
           <ToggleGroup<ResourceBorderWidth>
             aria-labelledby={widthLabel}
             value={[value.width]}
-            onValueChange={([width]) => {
-              if (width !== undefined) onValueChange({ ...value, width });
-            }}
+            onValueChange={(pressed) =>
+              offerResourceBorder(borderWithWidth(value, pressed), onValueChange)
+            }
             className="grid grid-cols-4 gap-[2px]"
           >
             {RESOURCE_BORDER_WIDTHS.map((entry) => (
@@ -243,12 +183,12 @@ export function ResourceBorderMenu({
                 value={entry.value}
                 aria-label={entry.label}
                 title={entry.label}
-                className={sampleItem}
+                className="size-8 p-[0.3rem]"
               >
                 {entry.value === 'none' ? (
                   <Ban aria-hidden size={14} />
                 ) : (
-                  <LineSample strokeWidth={SAMPLE_WIDTH[entry.value]} dash={undefined} />
+                  <LineSample strokeWidth={WIDTH_SAMPLE_STROKE[entry.value]} dash={SOLID} />
                 )}
               </WidthItem>
             ))}
@@ -263,9 +203,9 @@ export function ResourceBorderMenu({
             aria-labelledby={styleLabel}
             value={[value.style]}
             disabled={noBorder}
-            onValueChange={([style]) => {
-              if (style !== undefined) onValueChange({ ...value, style });
-            }}
+            onValueChange={(pressed) =>
+              offerResourceBorder(borderWithStyle(value, pressed), onValueChange)
+            }
             className="grid grid-cols-3 gap-[2px]"
           >
             {RESOURCE_BORDER_STYLES.map((entry) => (
@@ -276,7 +216,7 @@ export function ResourceBorderMenu({
                 title={entry.label}
                 className="h-8 p-[0.3rem]"
               >
-                <LineSample strokeWidth={2.5} dash={SAMPLE_DASH[entry.value]} />
+                <LineSample strokeWidth={2.5} dash={strokeDash(entry.value, 'sample')} />
               </StyleItem>
             ))}
           </ToggleGroup>
@@ -285,7 +225,7 @@ export function ResourceBorderMenu({
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between">
             <span className={sectionLabel}>Opacity</span>
-            <span aria-hidden className="text-chrome-xs text-muted-foreground tabular-nums">
+            <span aria-hidden className={sectionValue}>
               {value.opacity}%
             </span>
           </div>
@@ -298,16 +238,17 @@ export function ResourceBorderMenu({
             disabled={noBorder}
             getAriaLabel={() => 'Opacity'}
             getAriaValueText={(_formatted, raw) => `${raw}%`}
-            onValueChange={(next) => {
-              const opacity = clampResourceBorderOpacity(next);
-              if (opacity !== value.opacity) onValueChange({ ...value, opacity });
-            }}
+            onValueChange={(next) =>
+              offerResourceBorder(borderWithOpacity(value, next), onValueChange)
+            }
             className="py-1"
           />
           <div
             aria-hidden
-            className="flex justify-between text-chrome-2xs text-muted-foreground tabular-nums data-disabled:opacity-50"
-            data-disabled={noBorder ? '' : undefined}
+            className={cn(
+              'flex justify-between text-chrome-2xs text-muted-foreground tabular-nums',
+              noBorder && 'opacity-50',
+            )}
           >
             {RESOURCE_BORDER_OPACITIES.map((step) => (
               <span key={step}>{step}</span>

@@ -2,12 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  clampResourceBorderOpacity,
-  DEFAULT_RESOURCE_BORDER,
-  ResourceBorderMenu,
-  type ResourceBorder,
-} from '../src/ResourceBorderMenu';
+import { ResourceBorderMenu } from '../src/ResourceBorderMenu';
+import { DEFAULT_RESOURCE_BORDER, type ResourceBorder } from '../src/resource-border';
 import { Toolbar } from '../src/components/toolbar';
 
 beforeAll(() => {
@@ -131,18 +127,5 @@ describe('the Resource border menu', () => {
     });
     expect(onChange).toHaveBeenLastCalledWith({ width: 'thin', style: 'dotted', opacity: 50 });
     expect(within(panel).getByRole('button', { name: 'Dotted' })).toBeEnabled();
-  });
-});
-
-describe('clampResourceBorderOpacity', () => {
-  it.each([
-    [-10, 0],
-    [12, 0],
-    [13, 25],
-    [62, 50],
-    [63, 75],
-    [140, 100],
-  ])('holds %d to %d', (value, expected) => {
-    expect(clampResourceBorderOpacity(value)).toBe(expected);
   });
 });
