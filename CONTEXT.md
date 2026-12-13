@@ -236,7 +236,7 @@ The default Display size of a Resource on a Map and the minimum for either size 
 The size at which a Map draws a Resource.
 
 **Edit size**:
-Retired by ADR 0192. The size an author chose for a Resource’s editor on a particular Map, stored as `editSize`. Nothing draws or writes it; intake still accepts it.
+Retired by ADR 0192. The size an author chose for a Resource’s editor on a particular Map, stored as `editSize`. Nothing draws it or writes a new one; intake still accepts it, and Edits and Export keep a stored one.
 _Avoid_: edit mode.
 
 **Visible canvas**:

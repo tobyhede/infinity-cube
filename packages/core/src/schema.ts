@@ -309,7 +309,9 @@ export const resourceShapeSchema = z.enum(RESOURCE_SHAPES);
  * A Map entry stores a Resource's origin and optionally its Display size and
  * plugin Map content. An absent Display size defaults to the Closed Size, which
  * is also its minimum. `editSize` is retired (ADR 0192): an entry may store one,
- * held to the same minimum, and nothing draws or writes it.
+ * held to the same minimum, and nothing draws it. Edits keep a stored one and
+ * none writes a new one (`space-authoring-operations.test.ts` › A stored Edit
+ * size).
  *
  * Open and the Ur Resource's Shape belong to plugin Map content. An absent
  * `content` takes the plugin's declared default (`resolvedMapContent`).

@@ -705,7 +705,7 @@ describe('Resource size and Open', () => {
   });
 });
 
-/** A Space stored before the Edit size was retired keeps loading and editing (ADR 0192). */
+/** An entry storing an editSize loads and edits, and Edits keep it (ADR 0192). */
 describe('A stored Edit size', () => {
   const editSize = { width: 640, height: 360 };
   const stored: SpaceSnapshot = {
