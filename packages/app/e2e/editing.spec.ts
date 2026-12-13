@@ -945,67 +945,105 @@ for (const side of ['left', 'right'] as const) {
   });
 }
 
+/** The Resource each source kind below is edited on, seeded with its text. */
+const EDITED = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000096'), title: 'Edited' };
+
+const EDITED_SOURCES = [
+  {
+    kind: 'markdown',
+    label: 'Markdown',
+    media: 'text/markdown',
+    text: '# Resting',
+    saved: '# Saved',
+  },
+  {
+    kind: 'mermaid',
+    label: 'Mermaid',
+    media: 'text/vnd.mermaid',
+    text: 'graph LR\nA',
+    saved: 'graph LR\nB',
+  },
+] as const;
+
 /**
  * While a Resource is edited its rect is the stored one, so an Edit size
- * stored before the Editor Drawer is not drawn, and no neighbour or Edge
- * moves; Save commits the text and still moves nobody (ADR 0193).
+ * stored before the Editor Drawer is not drawn, its Title is not reflowed,
+ * and no neighbour or Edge moves; Save commits the text and still moves
+ * nobody (ADR 0193).
  */
-test('An edit moves no neighbour and draws no stored Edit size', async ({ page }) => {
-  const SIZE = { width: 300, height: 200 };
-  const EDIT_SIZE = { width: 640, height: 360 };
-  const seeded = await seedPositionedMap(
+for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
+  test(`An edit of a ${label} source moves no neighbour and draws no stored Edit size`, async ({
     page,
-    'Displaced Edit Geometry',
-    () => ({
-      [SUBJECT.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
-      [NEIGHBOUR.id]: { x: 400, y: 300 },
-    }),
-    [],
-    [{ from: SUBJECT.id, to: NEIGHBOUR.id }],
-  );
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
-  await settled(page);
-  const resource = seededNode(page, SUBJECT);
-  const neighbour = seededNode(page, NEIGHBOUR);
-  const edge = edgeNamed(page, 'Edge from A to B in Graph 1');
-  const persistence = page.getByTestId('persistence-status');
-  const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
-  const stored = { x: 400, y: 300 };
-  const anchors = () =>
-    edge.locator('.react-flow__edge-path').evaluate((path) => {
-      if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
-      return [0, path.getTotalLength()].map((length) => {
-        const { x, y } = path.getPointAtLength(length);
-        return { x, y };
+  }) => {
+    const SIZE = { width: 300, height: 200 };
+    const EDIT_SIZE = { width: 640, height: 360 };
+    const url = await storeText(page, text, media);
+    const seeded = await seedPositionedMap(
+      page,
+      'Displaced Edit Geometry',
+      () => ({
+        [EDITED.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
+        [NEIGHBOUR.id]: { x: 400, y: 300 },
+      }),
+      [{ id: EDITED.id, document: { title: EDITED.title, kind, content: { url } } }],
+      [{ from: EDITED.id, to: NEIGHBOUR.id }],
+    );
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
+    await settled(page);
+    const resource = seededNode(page, EDITED);
+    const neighbour = seededNode(page, NEIGHBOUR);
+    const edge = edgeNamed(page, `Edge from ${EDITED.title} to ${NEIGHBOUR.title} in Graph 1`);
+    const persistence = page.getByTestId('persistence-status');
+    const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
+    const stored = { x: 400, y: 300 };
+    const anchors = () =>
+      edge.locator('.react-flow__edge-path').evaluate((path) => {
+        if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
+        return [0, path.getTotalLength()].map((length) => {
+          const { x, y } = path.getPointAtLength(length);
+          return { x, y };
+        });
       });
+    await expect.poll(() => positionOf(neighbour)).toEqual(stored);
+    const restingAnchors = await anchors();
+    const heading = resource.getByRole('heading', { name: EDITED.title });
+    const restingTitleBox = await boxOf(heading, 'Title on the stored rect');
+    const textbox = editorDrawer(page, EDITED.title).getByRole('textbox', {
+      name: `${label} source of ${EDITED.title}`,
     });
-  await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  const restingAnchors = await anchors();
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of A' });
 
-  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
-  await expect(textbox).toBeVisible();
-  await settled(page);
-  expect(await editorRect(resource)).toEqual(SIZE);
-  expect(await positionOf(neighbour)).toEqual(stored);
-  expect(await anchors()).toEqual(restingAnchors);
-  // The Resource's toolbar stays drawn while its source is edited.
-  await expect(
-    (await controls(resource)).getByRole('button', { name: 'Close Resource A' }),
-  ).toBeDisabled();
+    await (
+      await controls(resource)
+    )
+      .getByRole('button', { name: `Edit Resource ${EDITED.title}` })
+      .click();
+    await expect(textbox).toBeVisible();
+    await settled(page);
+    expect(await editorRect(resource)).toEqual(SIZE);
+    expect((await boxOf(heading, 'Title while the source is edited')).height).toBeCloseTo(
+      restingTitleBox.height,
+      0,
+    );
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    // The Resource's toolbar stays drawn while its source is edited.
+    await expect(
+      (await controls(resource)).getByRole('button', { name: `Close Resource ${EDITED.title}` }),
+    ).toBeDisabled();
 
-  await textbox.fill('# Saved');
-  await editorDrawerSave(page, 'A').click();
-  await expect(textbox).toHaveCount(0);
-  await persistedAt(page, revision + 1);
-  expect(await positionOf(neighbour)).toEqual(stored);
-  expect(await anchors()).toEqual(restingAnchors);
-  expect((await storedPositions(page, seeded.snapshot.id))?.[SUBJECT.id]).toMatchObject({
-    size: SIZE,
-    editSize: EDIT_SIZE,
+    await textbox.fill(saved);
+    await editorDrawerSave(page, EDITED.title).click();
+    await expect(textbox).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    expect((await storedPositions(page, seeded.snapshot.id))?.[EDITED.id]).toMatchObject({
+      size: SIZE,
+      editSize: EDIT_SIZE,
+    });
   });
-});
+}
 
 /**
  * Dragging a resource writes its placement into the Map.
