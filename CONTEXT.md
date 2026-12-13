@@ -240,7 +240,7 @@ Retired by ADR 0192. The size an author chose for a Resource’s editor on a par
 _Avoid_: edit mode.
 
 **Visible canvas**:
-The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas.
+Retired by ADR 0192. The cap on a Resource's editor while it was edited in place: the part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas.
 _Avoid_: cap or editor cap as its name.
 
 **Size hint**:

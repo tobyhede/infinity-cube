@@ -622,6 +622,11 @@ describe('render adapter', () => {
 
     completeDrag(store, RESOURCE_B, 350, 60);
     store.getState().changeNodes([{ type: 'select', id: RESOURCE_A, selected: true }]);
+    expect(store.getState().renderedPlacement()?.get(RESOURCE_B)).toMatchObject({
+      x: 350,
+      y: 60,
+    });
+    expect(finishDrop).toBeTypeOf('function');
     finishDrop?.({ kind: 'refused', refusal: { code: 'exclusive-work-running' } });
 
     expect(store.getState().renderedPlacement()?.get(RESOURCE_B)).toMatchObject({
