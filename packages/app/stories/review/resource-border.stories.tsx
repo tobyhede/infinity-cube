@@ -28,7 +28,7 @@ export default { title: 'Review/Resource Border' };
 const NAME = 'Quarterly plan';
 
 const describe = (border: ResourceBorder): string =>
-  border.width === 'none' ? 'none' : `${border.width} · ${border.style} · ${border.opacity}%`;
+  !border.shown ? 'off' : `${border.width} · ${border.style} · ${border.opacity}%`;
 
 /** Takes the Resource's own border away, so only the reviewed one is drawn. */
 const WITHOUT_OWN_BORDER: CSSProperties & { readonly '--canvas-resource-border-width': string } = {
@@ -96,7 +96,7 @@ export const Default: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border"
-      note="The rail's border command shows the Resource's current border as its glyph. It opens one menu of Width, Style and Opacity, each a row of swatches. Each swatch previews the whole border with that one choice taken; choosing one draws it on the Resource and leaves the menu open until Escape or a press outside."
+      note="The rail's border command shows the Resource's current border as its glyph. It opens one menu: a Border checkbox, then Width, Style and Opacity, each a captioned group of radio rows with a line sample as the icon. Choosing a row draws it on the Resource and leaves the menu open until Escape or a press outside."
     >
       <BorderedResource initial={DEFAULT_RESOURCE_BORDER} />
     </CatalogueSection>
@@ -108,28 +108,30 @@ export const Open: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border — open"
-      note="Width: none and three steps, medium being today's border. Style: solid, dashed, dotted. Opacity: 0, 25, 50, 75 and 100%, each drawn in the current width and style."
+      note="Border: on or off. Width: three steps, medium being today's border. Style: solid, dashed, dotted. Opacity: 0, 25, 50, 75 and 100%, each drawn in the current width and style."
     >
       <BorderedResource initial={DEFAULT_RESOURCE_BORDER} defaultOpen />
     </CatalogueSection>
   </div>
 );
 
-/** No border: the Style and Opacity rows are unavailable but keep their values. */
+/** Border off: the Width, Style and Opacity groups are unavailable but keep their values. */
 export const NoBorder: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
-      title="Resource border — none"
-      note="With no border there is nothing to style, so the Style and Opacity rows are unavailable. They keep their values: choosing a width brings the border back dashed at 50%."
+      title="Resource border — off"
+      note="With the Border checkbox off there is nothing to draw, so the Width, Style and Opacity groups are unavailable. They keep their values: turning Border on brings it back thick, dashed at 50%."
     >
-      <BorderedResource initial={{ width: 'none', style: 'dashed', opacity: 50 }} defaultOpen />
+      <BorderedResource
+        initial={{ shown: false, width: 'thick', style: 'dashed', opacity: 50 }}
+        defaultOpen
+      />
     </CatalogueSection>
   </div>
 );
 
 /** Every width against every style, then every opacity, as a Resource would draw them. */
 export const Matrix: Story = () => {
-  const widths = RESOURCE_BORDER_WIDTHS.filter((entry) => entry.value !== 'none');
   return (
     <div className="inv inv-sheet" style={resourceSizeVars}>
       <CatalogueSection
@@ -137,9 +139,10 @@ export const Matrix: Story = () => {
         note="Drawn through resourceBorderCss in the theme's ink, at multiples of its border width."
       >
         <div className="grid grid-cols-3 justify-items-start gap-6">
-          {widths.flatMap((width) =>
+          {RESOURCE_BORDER_WIDTHS.flatMap((width) =>
             RESOURCE_BORDER_STYLES.map((style) => {
               const border: ResourceBorder = {
+                shown: true,
                 width: width.value,
                 style: style.value,
                 opacity: 100,

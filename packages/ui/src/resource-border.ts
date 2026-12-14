@@ -9,12 +9,14 @@ import type { CSSProperties } from 'react';
  * a decision for an ADR, which would move them to `@project/core` as
  * `GraphHeadShape` is.
  */
-export type ResourceBorderWidth = 'none' | 'thin' | 'medium' | 'thick';
+export type ResourceBorderWidth = 'thin' | 'medium' | 'thick';
 export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
 /** Opacity in percent, in quarter steps. */
 export type ResourceBorderOpacity = 0 | 25 | 50 | 75 | 100;
 
 export interface ResourceBorder {
+  /** Whether the border is drawn. Turned off, it keeps its width, style and opacity for when it is turned on again. */
+  readonly shown: boolean;
   readonly width: ResourceBorderWidth;
   readonly style: ResourceBorderStyle;
   readonly opacity: ResourceBorderOpacity;
@@ -22,13 +24,13 @@ export interface ResourceBorder {
 
 /** Every Resource's border today: `medium` is the theme's `--canvas-resource-border-width`. */
 export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
+  shown: true,
   width: 'medium',
   style: 'solid',
   opacity: 100,
 };
 
 export const RESOURCE_BORDER_WIDTHS = [
-  { value: 'none', label: 'No border' },
   { value: 'thin', label: 'Thin' },
   { value: 'medium', label: 'Medium' },
   { value: 'thick', label: 'Thick' },
@@ -69,6 +71,12 @@ export const resourceBorderOpacityChoice = (
   opacity: ResourceBorderOpacity,
 ): ResourceBorderOpacityChoice => `${opacity}`;
 
+/** The border turned on or off, keeping its other settings. */
+export const borderShown = (border: ResourceBorder, shown: boolean): ResourceBorder => ({
+  ...border,
+  shown,
+});
+
 /** The border with one width, style or opacity choice taken. */
 export const borderWithWidth = (
   border: ResourceBorder,
@@ -90,22 +98,22 @@ export const borderWithOpacity = (
     border.opacity,
 });
 
-/** Style and opacity have nothing to draw while there is no border. */
-export const resourceBorderStyleable = (border: ResourceBorder): boolean => border.width !== 'none';
+/** Width, style and opacity have nothing to draw while the border is off. */
+export const resourceBorderAdjustable = (border: ResourceBorder): boolean => border.shown;
 
 /** Each width's multiple of the theme's border width, which `medium` is. */
-const WIDTH_SCALE = { none: 0, thin: 0.5, medium: 1, thick: 2 } as const satisfies Record<
+const WIDTH_SCALE = { thin: 0.5, medium: 1, thick: 2 } as const satisfies Record<
   ResourceBorderWidth,
   number
 >;
 
 /**
  * A border as CSS on a Resource's box, in the Resource's border colour (the
- * theme's ink outside one) faded by its opacity. `none` draws no border at
- * all, whatever its style and opacity.
+ * theme's ink outside one) faded by its opacity. A border turned off draws
+ * nothing, whatever its other settings.
  */
 export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
-  border.width === 'none'
+  !border.shown
     ? { borderStyle: 'none' }
     : {
         borderWidth: `calc(var(--canvas-resource-border-width) * ${WIDTH_SCALE[border.width]})`,
@@ -142,10 +150,8 @@ export interface LineSampleStroke extends StrokeDash {
   readonly strokeOpacity: number;
 }
 
-/** A width choice's line sample: solid, at full strength. `none` draws a no-entry mark instead. */
-export const widthSampleStroke = (
-  width: Exclude<ResourceBorderWidth, 'none'>,
-): LineSampleStroke => ({
+/** A width choice's line sample: solid, at full strength. */
+export const widthSampleStroke = (width: ResourceBorderWidth): LineSampleStroke => ({
   strokeWidth: WIDTH_SAMPLE_STROKE[width],
   strokeOpacity: 1,
   ...strokeDash('solid', 'sample'),
@@ -160,8 +166,7 @@ export const styleSampleStroke = (style: ResourceBorderStyle): LineSampleStroke 
 
 /**
  * An opacity choice's line sample: the border's own width and style at that
- * strength, so the row previews the border it would draw. With no border the
- * row is unavailable, and draws the medium width.
+ * strength, so the row previews the border it would draw.
  */
 export const opacitySampleStroke = (
   border: ResourceBorder,
@@ -169,13 +174,13 @@ export const opacitySampleStroke = (
 ): LineSampleStroke => {
   const sampled = borderWithOpacity(border, choice);
   return {
-    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width === 'none' ? 'medium' : sampled.width],
+    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width],
     strokeOpacity: sampled.opacity / 100,
     ...strokeDash(sampled.style, 'sample'),
   };
 };
 
-/** The trigger glyph's stroke, or `null` for no border, which draws a no-entry mark instead. */
+/** The trigger glyph's stroke, or `null` for a border turned off, which draws a struck-through box instead. */
 export interface ResourceBorderGlyphStroke extends StrokeDash {
   readonly strokeWidth: number;
   readonly strokeOpacity: number;
@@ -190,7 +195,7 @@ const GLYPH_STROKE = { thin: 1.25, medium: 2, thick: 3.25 } as const;
 export const resourceBorderGlyphStroke = (
   border: ResourceBorder,
 ): ResourceBorderGlyphStroke | null =>
-  border.width === 'none'
+  !border.shown
     ? null
     : {
         strokeWidth: GLYPH_STROKE[border.width],

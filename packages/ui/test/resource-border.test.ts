@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  borderShown,
   borderWithOpacity,
   borderWithStyle,
   borderWithWidth,
@@ -8,14 +9,15 @@ import {
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   opacitySampleStroke,
-  resourceBorderStyleable,
+  resourceBorderAdjustable,
   styleSampleStroke,
   widthSampleStroke,
 } from '../src/resource-border';
 
 describe('a border change', () => {
   it('takes one choice and keeps the other two settings', () => {
-    const border = { width: 'thick', style: 'dotted', opacity: 25 } as const;
+    const border = { shown: true, width: 'thick', style: 'dotted', opacity: 25 } as const;
+    expect(borderShown(border, false)).toEqual({ ...border, shown: false });
     expect(borderWithWidth(border, 'thin')).toEqual({ ...border, width: 'thin' });
     expect(borderWithStyle(border, 'dashed')).toEqual({ ...border, style: 'dashed' });
     expect(borderWithOpacity(border, '75')).toEqual({ ...border, opacity: 75 });
@@ -28,21 +30,23 @@ describe('a border change', () => {
     );
   });
 
-  it('has a style and opacity to choose only while there is a border', () => {
-    expect(resourceBorderStyleable(DEFAULT_RESOURCE_BORDER)).toBe(true);
-    expect(resourceBorderStyleable({ ...DEFAULT_RESOURCE_BORDER, width: 'none' })).toBe(false);
+  it('has a width, style and opacity to choose only while the border is on', () => {
+    expect(resourceBorderAdjustable(DEFAULT_RESOURCE_BORDER)).toBe(true);
+    expect(resourceBorderAdjustable(borderShown(DEFAULT_RESOURCE_BORDER, false))).toBe(false);
   });
 });
 
 describe('a drawn border', () => {
-  it('draws no border at all with no width, whatever its style', () => {
-    const none = { width: 'none', style: 'dashed', opacity: 50 } as const;
-    expect(resourceBorderCss(none)).toEqual({ borderStyle: 'none' });
-    expect(resourceBorderGlyphStroke(none)).toBeNull();
+  it('draws no border at all while it is off, whatever its other settings', () => {
+    const off = { shown: false, width: 'thick', style: 'dashed', opacity: 50 } as const;
+    expect(resourceBorderCss(off)).toEqual({ borderStyle: 'none' });
+    expect(resourceBorderGlyphStroke(off)).toBeNull();
   });
 
   it('scales the theme border width and fades its colour', () => {
-    expect(resourceBorderCss({ width: 'thick', style: 'dotted', opacity: 25 })).toEqual({
+    expect(
+      resourceBorderCss({ shown: true, width: 'thick', style: 'dotted', opacity: 25 }),
+    ).toEqual({
       borderWidth: 'calc(var(--canvas-resource-border-width) * 2)',
       borderStyle: 'dotted',
       borderColor:
@@ -77,18 +81,14 @@ describe('a menu swatch', () => {
   });
 
   it('previews each opacity in the border’s own width and style', () => {
-    expect(opacitySampleStroke({ width: 'thin', style: 'dotted', opacity: 100 }, '25')).toEqual({
+    expect(
+      opacitySampleStroke({ shown: true, width: 'thin', style: 'dotted', opacity: 100 }, '25'),
+    ).toEqual({
       strokeWidth: 1.5,
       strokeOpacity: 0.25,
       strokeDasharray: '0.01 4',
       strokeLinecap: 'round',
     });
     expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0);
-  });
-
-  it('draws the medium width while there is no border to preview', () => {
-    expect(
-      opacitySampleStroke({ ...DEFAULT_RESOURCE_BORDER, width: 'none' }, '50').strokeWidth,
-    ).toBe(3);
   });
 });

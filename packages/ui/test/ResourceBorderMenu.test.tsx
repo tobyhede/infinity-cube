@@ -53,7 +53,7 @@ const checkedNames = (choices: HTMLElement) =>
   within(choices)
     .getAllByRole('menuitemradio')
     .filter((item) => item.getAttribute('aria-checked') === 'true')
-    .map((item) => item.getAttribute('aria-label'));
+    .map((item) => item.textContent);
 
 const unavailable = (choices: HTMLElement) =>
   within(choices)
@@ -61,8 +61,12 @@ const unavailable = (choices: HTMLElement) =>
     .every((item) => item.getAttribute('aria-disabled') === 'true');
 
 describe('the Resource border menu', () => {
-  it('shows Width, Style and Opacity at once, in that order', () => {
+  it('shows the Border checkbox, then Width, Style and Opacity at once, in that order', () => {
     mount();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Border' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     expect(screen.getAllByRole('group').map((choices) => choices.firstChild?.textContent)).toEqual([
       'Width',
       'Style',
@@ -71,7 +75,7 @@ describe('the Resource border menu', () => {
   });
 
   it.each([
-    ['Width', ['No border', 'Thin', 'Medium', 'Thick'], 'Medium'],
+    ['Width', ['Thin', 'Medium', 'Thick'], 'Medium'],
     ['Style', ['Solid', 'Dashed', 'Dotted'], 'Solid'],
     ['Opacity', ['0%', '25%', '50%', '75%', '100%'], '100%'],
   ])('offers every %s choice, the current one checked', (name, names, current) => {
@@ -80,7 +84,7 @@ describe('the Resource border menu', () => {
     expect(
       within(choices)
         .getAllByRole('menuitemradio')
-        .map((item) => item.getAttribute('aria-label')),
+        .map((item) => item.textContent),
     ).toEqual(names);
     expect(checkedNames(choices)).toEqual([current]);
   });
@@ -90,7 +94,12 @@ describe('the Resource border menu', () => {
     fireEvent.click(within(group('Width')).getByRole('menuitemradio', { name: 'Thick' }));
     fireEvent.click(within(group('Style')).getByRole('menuitemradio', { name: 'Dashed' }));
     fireEvent.click(within(group('Opacity')).getByRole('menuitemradio', { name: '50%' }));
-    expect(onChange).toHaveBeenLastCalledWith({ width: 'thick', style: 'dashed', opacity: 50 });
+    expect(onChange).toHaveBeenLastCalledWith({
+      shown: true,
+      width: 'thick',
+      style: 'dashed',
+      opacity: 50,
+    });
     expect(screen.getByRole('button', { name: 'Border of Resource Notes' })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -105,13 +114,30 @@ describe('the Resource border menu', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('draws Style and Opacity unavailable with no border, and keeps their values', () => {
-    const { onChange } = mount({ width: 'none', style: 'dotted', opacity: 50 });
+  it('turns the border off and on, keeping the menu open and every setting', () => {
+    const { onChange } = mount({ shown: true, width: 'thin', style: 'dotted', opacity: 50 });
+    const border = screen.getByRole('menuitemcheckbox', { name: 'Border' });
+    fireEvent.click(border);
+    expect(onChange).toHaveBeenLastCalledWith({
+      shown: false,
+      width: 'thin',
+      style: 'dotted',
+      opacity: 50,
+    });
+    expect(border).toHaveAttribute('aria-checked', 'false');
+    expect(['Width', 'Style', 'Opacity'].map((name) => unavailable(group(name)))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(checkedNames(group('Width'))).toEqual(['Thin']);
+    fireEvent.click(border);
+    expect(onChange).toHaveBeenLastCalledWith({
+      shown: true,
+      width: 'thin',
+      style: 'dotted',
+      opacity: 50,
+    });
     expect(unavailable(group('Width'))).toBe(false);
-    expect(unavailable(group('Style'))).toBe(true);
-    expect(unavailable(group('Opacity'))).toBe(true);
-    fireEvent.click(within(group('Width')).getByRole('menuitemradio', { name: 'Thin' }));
-    expect(onChange).toHaveBeenLastCalledWith({ width: 'thin', style: 'dotted', opacity: 50 });
-    expect(unavailable(group('Style'))).toBe(false);
   });
 });

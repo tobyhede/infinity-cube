@@ -1,14 +1,17 @@
-import { Ban } from 'lucide-react';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './components/dropdown-menu';
 import { railCommandTooltip } from './rail-command-tooltip';
 import { ResourceRailAction } from './ResourceRailActions';
-import { SwatchMenuRadioGroup } from './SwatchMenu';
 import {
+  borderShown,
   borderWithOpacity,
   borderWithStyle,
   borderWithWidth,
@@ -16,9 +19,9 @@ import {
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
+  resourceBorderAdjustable,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
-  resourceBorderStyleable,
   styleSampleStroke,
   widthSampleStroke,
   type LineSampleStroke,
@@ -28,11 +31,23 @@ import {
   type ResourceBorderWidth,
 } from './resource-border';
 
-/** The rail trigger's face: a Resource's box drawn with its border, or a no-entry mark for none. */
+/**
+ * The rail trigger's face: a Resource's box drawn with its border, or, for
+ * none, a faint box struck through, the picker convention for "no stroke".
+ */
 export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorder }) {
   const stroke = resourceBorderGlyphStroke(border);
   return stroke === null ? (
-    <Ban aria-hidden />
+    <svg
+      aria-hidden
+      data-slot="resource-border-glyph"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+    >
+      <rect x={4} y={4} width={16} height={16} rx={2.5} strokeWidth={1.25} strokeOpacity={0.3} />
+      <line x1={5} y1={19} x2={19} y2={5} strokeWidth={1.5} strokeLinecap="round" />
+    </svg>
   ) : (
     <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24" fill="none">
       <rect x={4} y={4} width={16} height={16} rx={2.5} stroke="currentColor" {...stroke} />
@@ -40,10 +55,10 @@ export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorde
   );
 }
 
-/** A horizontal line in a 20-unit frame, filling its swatch: one choice's sample. */
+/** A horizontal line in a 20-unit frame: a menu row's icon, sized by the row. */
 function LineSample({ stroke }: { readonly stroke: LineSampleStroke }) {
   return (
-    <svg aria-hidden viewBox="0 0 20 20" className="size-full">
+    <svg aria-hidden viewBox="0 0 20 20">
       <line x1={3} y1={10} x2={17} y2={10} stroke="currentColor" {...stroke} />
     </svg>
   );
@@ -61,19 +76,16 @@ export interface ResourceBorderMenuProps {
 }
 
 /**
- * Choose a Resource's border from its rail: one menu showing Width, Style and
- * Opacity at once, each a captioned row of swatches.
+ * Choose a Resource's border from its rail.
  *
- * Each row is `SwatchMenuRadioGroup`, the menu's own radio group, as the Graph
- * menu's Colour… and Shape… are (UI-24), so the keyboard, focus and dismissal
- * are Base UI Menu's, and the trigger is a rail command, as the actions menu's
- * is. Choosing a swatch commits it and leaves the menu open, because the three
- * settings are changed together; Escape or a press outside closes it.
- *
- * Width and Style draw each choice as a line sample. Opacity previews the
- * border: each swatch is the current width and style at that strength. With no border there is no style or opacity to draw, so those
- * rows are unavailable while the width is `none`; they keep their values for
- * when a width is chosen again.
+ * Built as the app's other menus are: a checkbox item turns the border on and
+ * off, and Width, Style and Opacity are each a captioned radio group of icon
+ * and title rows, as the Dock's position menu and `ChoiceMenu` draw a set
+ * (UI-26). Each row's icon is a line sample; Opacity's draws the current width
+ * and style at that strength. Choosing a row leaves the menu open, because
+ * the settings are changed together; Escape or a press outside closes it.
+ * While the border is off the three groups are unavailable and keep their
+ * values for when it is turned on again.
  *
  * Every decision is `resource-border.ts`'s (ADR 0184); this only applies them.
  */
@@ -87,7 +99,7 @@ export function ResourceBorderMenu({
   defaultOpen,
 }: ResourceBorderMenuProps) {
   const label = `Border of Resource ${name}`;
-  const styleable = resourceBorderStyleable(value);
+  const adjustable = resourceBorderAdjustable(value);
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} defaultOpen={defaultOpen}>
@@ -99,53 +111,67 @@ export function ResourceBorderMenu({
       >
         <ResourceBorderGlyph border={value} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto">
-        <SwatchMenuRadioGroup<ResourceBorderWidth>
-          label="Width"
-          aria-label="Border width"
-          arrangement="row"
-          closeOnChoose={false}
-          edge="framed"
-          entries={RESOURCE_BORDER_WIDTHS}
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuCheckboxItem
+          checked={value.shown}
+          onCheckedChange={(shown) => onValueChange(borderShown(value, shown))}
+        >
+          Border
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup<ResourceBorderWidth>
           value={value.width}
           onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
-          checkPlacement="corner"
-          renderSwatch={(width) =>
-            width === 'none' ? (
-              <Ban aria-hidden className="size-full p-[0.15rem]" />
-            ) : (
-              <LineSample stroke={widthSampleStroke(width)} />
-            )
-          }
-        />
+          disabled={!adjustable}
+        >
+          <DropdownMenuLabel>Width</DropdownMenuLabel>
+          {RESOURCE_BORDER_WIDTHS.map((entry) => (
+            <DropdownMenuRadioItem<ResourceBorderWidth>
+              key={entry.value}
+              value={entry.value}
+              className="gap-2"
+            >
+              <LineSample stroke={widthSampleStroke(entry.value)} />
+              {entry.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <SwatchMenuRadioGroup<ResourceBorderStyle>
-          label="Style"
-          aria-label="Border style"
-          arrangement="row"
-          closeOnChoose={false}
-          edge="framed"
-          entries={RESOURCE_BORDER_STYLES}
+        <DropdownMenuRadioGroup<ResourceBorderStyle>
           value={value.style}
           onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
-          disabled={!styleable}
-          checkPlacement="corner"
-          renderSwatch={(style) => <LineSample stroke={styleSampleStroke(style)} />}
-        />
+          disabled={!adjustable}
+        >
+          <DropdownMenuLabel>Style</DropdownMenuLabel>
+          {RESOURCE_BORDER_STYLES.map((entry) => (
+            <DropdownMenuRadioItem<ResourceBorderStyle>
+              key={entry.value}
+              value={entry.value}
+              className="gap-2"
+            >
+              <LineSample stroke={styleSampleStroke(entry.value)} />
+              {entry.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <SwatchMenuRadioGroup<ResourceBorderOpacityChoice>
-          label="Opacity"
-          aria-label="Border opacity"
-          arrangement="row"
-          closeOnChoose={false}
-          edge="framed"
-          entries={RESOURCE_BORDER_OPACITY_CHOICES}
+        <DropdownMenuRadioGroup<ResourceBorderOpacityChoice>
           value={resourceBorderOpacityChoice(value.opacity)}
           onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
-          disabled={!styleable}
-          checkPlacement="corner"
-          renderSwatch={(choice) => <LineSample stroke={opacitySampleStroke(value, choice)} />}
-        />
+          disabled={!adjustable}
+        >
+          <DropdownMenuLabel>Opacity</DropdownMenuLabel>
+          {RESOURCE_BORDER_OPACITY_CHOICES.map((entry) => (
+            <DropdownMenuRadioItem<ResourceBorderOpacityChoice>
+              key={entry.value}
+              value={entry.value}
+              className="gap-2"
+            >
+              <LineSample stroke={opacitySampleStroke(value, entry.value)} />
+              {entry.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
