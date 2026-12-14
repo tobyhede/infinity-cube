@@ -7,7 +7,10 @@ import {
   resourceBorderCss,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
+  opacitySampleStroke,
   resourceBorderStyleable,
+  styleSampleStroke,
+  widthSampleStroke,
 } from '../src/resource-border';
 
 describe('a border change', () => {
@@ -35,7 +38,7 @@ describe('a drawn border', () => {
   it('draws no border at all with no width, whatever its style', () => {
     const none = { width: 'none', style: 'dashed', opacity: 50 } as const;
     expect(resourceBorderCss(none)).toEqual({ borderStyle: 'none' });
-    expect(resourceBorderGlyphStroke(none, 'swatch')).toBeNull();
+    expect(resourceBorderGlyphStroke(none)).toBeNull();
   });
 
   it('scales the theme border width and fades its colour', () => {
@@ -47,23 +50,45 @@ describe('a drawn border', () => {
     });
   });
 
-  it('previews each opacity exactly in a swatch, and keeps a 0% border faint on the trigger', () => {
-    const clear = { ...DEFAULT_RESOURCE_BORDER, opacity: 0 } as const;
-    expect(resourceBorderGlyphStroke(clear, 'swatch')?.strokeOpacity).toBe(0);
-    expect(resourceBorderGlyphStroke(clear, 'trigger')?.strokeOpacity).toBe(0.15);
+  it('keeps a 0% border faintly visible on the trigger glyph', () => {
     expect(
-      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, opacity: 50 }, 'swatch')
-        ?.strokeOpacity,
-    ).toBe(0.5);
-  });
-
-  it('draws each style’s dash in the glyph', () => {
+      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, opacity: 0 })?.strokeOpacity,
+    ).toBe(0.15);
     expect(
-      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, style: 'dotted' }, 'swatch'),
+      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, style: 'dotted' }),
     ).toMatchObject({ strokeDasharray: '0.01 3', strokeLinecap: 'round' });
-    expect(resourceBorderGlyphStroke(DEFAULT_RESOURCE_BORDER, 'swatch')).toMatchObject({
+  });
+});
+
+describe('a menu swatch', () => {
+  it('draws each width solid and each style at one width, both at full strength', () => {
+    expect(widthSampleStroke('thick')).toEqual({
+      strokeWidth: 5.5,
+      strokeOpacity: 1,
       strokeDasharray: undefined,
       strokeLinecap: 'butt',
     });
+    expect(styleSampleStroke('dashed')).toEqual({
+      strokeWidth: 2.5,
+      strokeOpacity: 1,
+      strokeDasharray: '4.5 3',
+      strokeLinecap: 'round',
+    });
+  });
+
+  it('previews each opacity in the border’s own width and style', () => {
+    expect(opacitySampleStroke({ width: 'thin', style: 'dotted', opacity: 100 }, '25')).toEqual({
+      strokeWidth: 1.5,
+      strokeOpacity: 0.25,
+      strokeDasharray: '0.01 4',
+      strokeLinecap: 'round',
+    });
+    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0);
+  });
+
+  it('draws the medium width while there is no border to preview', () => {
+    expect(
+      opacitySampleStroke({ ...DEFAULT_RESOURCE_BORDER, width: 'none' }, '50').strokeWidth,
+    ).toBe(3);
   });
 });

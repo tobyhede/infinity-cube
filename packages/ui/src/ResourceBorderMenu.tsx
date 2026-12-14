@@ -15,43 +15,36 @@ import {
   RESOURCE_BORDER_OPACITY_CHOICES,
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
+  opacitySampleStroke,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   resourceBorderStyleable,
+  styleSampleStroke,
+  widthSampleStroke,
+  type LineSampleStroke,
   type ResourceBorder,
-  type ResourceBorderGlyphUse,
   type ResourceBorderOpacityChoice,
   type ResourceBorderStyle,
   type ResourceBorderWidth,
 } from './resource-border';
 
-/**
- * A Resource's box drawn with a border: the rail trigger's face, and each
- * swatch in the menu, which previews the whole border with one setting
- * changed. No border draws a no-entry mark.
- */
-export function ResourceBorderGlyph({
-  border,
-  use = 'trigger',
-  className,
-}: {
-  readonly border: ResourceBorder;
-  readonly use?: ResourceBorderGlyphUse;
-  /** Set by a swatch, which fills the box it is given. */
-  readonly className?: string;
-}) {
-  const stroke = resourceBorderGlyphStroke(border, use);
+/** The rail trigger's face: a Resource's box drawn with its border, or a no-entry mark for none. */
+export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorder }) {
+  const stroke = resourceBorderGlyphStroke(border);
   return stroke === null ? (
-    <Ban aria-hidden className={className} />
+    <Ban aria-hidden />
   ) : (
-    <svg
-      aria-hidden
-      data-slot="resource-border-glyph"
-      viewBox="0 0 24 24"
-      fill="none"
-      className={className}
-    >
+    <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24" fill="none">
       <rect x={4} y={4} width={16} height={16} rx={2.5} stroke="currentColor" {...stroke} />
+    </svg>
+  );
+}
+
+/** A horizontal line in a 20-unit frame, filling its swatch: one choice's sample. */
+function LineSample({ stroke }: { readonly stroke: LineSampleStroke }) {
+  return (
+    <svg aria-hidden viewBox="0 0 20 20" className="size-full">
+      <line x1={3} y1={10} x2={17} y2={10} stroke="currentColor" {...stroke} />
     </svg>
   );
 }
@@ -77,9 +70,8 @@ export interface ResourceBorderMenuProps {
  * is. Choosing a swatch commits it and leaves the menu open, because the three
  * settings are changed together; Escape or a press outside closes it.
  *
- * Every swatch draws the whole border as it would be with that one choice
- * taken, so the Opacity row shows the current width and style at each
- * strength. With no border there is no style or opacity to draw, so those
+ * Width and Style draw each choice as a line sample. Opacity previews the
+ * border: each swatch is the current width and style at that strength. With no border there is no style or opacity to draw, so those
  * rows are unavailable while the width is `none`; they keep their values for
  * when a width is chosen again.
  *
@@ -117,13 +109,13 @@ export function ResourceBorderMenu({
           value={value.width}
           onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
           checkPlacement="corner"
-          renderSwatch={(width) => (
-            <ResourceBorderGlyph
-              border={borderWithWidth(value, width)}
-              use="swatch"
-              className="size-full"
-            />
-          )}
+          renderSwatch={(width) =>
+            width === 'none' ? (
+              <Ban aria-hidden className="size-full p-[0.15rem]" />
+            ) : (
+              <LineSample stroke={widthSampleStroke(width)} />
+            )
+          }
         />
         <DropdownMenuSeparator />
         <SwatchMenuRadioGroup<ResourceBorderStyle>
@@ -136,13 +128,7 @@ export function ResourceBorderMenu({
           onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
           disabled={!styleable}
           checkPlacement="corner"
-          renderSwatch={(style) => (
-            <ResourceBorderGlyph
-              border={borderWithStyle(value, style)}
-              use="swatch"
-              className="size-full"
-            />
-          )}
+          renderSwatch={(style) => <LineSample stroke={styleSampleStroke(style)} />}
         />
         <DropdownMenuSeparator />
         <SwatchMenuRadioGroup<ResourceBorderOpacityChoice>
@@ -155,13 +141,7 @@ export function ResourceBorderMenu({
           onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
           disabled={!styleable}
           checkPlacement="corner"
-          renderSwatch={(choice) => (
-            <ResourceBorderGlyph
-              border={borderWithOpacity(value, choice)}
-              use="swatch"
-              className="size-full"
-            />
-          )}
+          renderSwatch={(choice) => <LineSample stroke={opacitySampleStroke(value, choice)} />}
         />
       </DropdownMenuContent>
     </DropdownMenu>

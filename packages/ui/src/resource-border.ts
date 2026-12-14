@@ -113,40 +113,87 @@ export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
         borderColor: `color-mix(in srgb, var(--canvas-resource-border, var(--canvas-resource-ink-color)) ${border.opacity}%, transparent)`,
       };
 
-/** How the glyph's box is stroked: its width, dash and strength. */
-export interface ResourceBorderGlyphStroke {
-  readonly strokeWidth: number;
-  readonly strokeOpacity: number;
+/** How an SVG stroke draws a border style: dots are round caps on a zero-length dash. */
+export interface StrokeDash {
   readonly strokeDasharray: string | undefined;
   readonly strokeLinecap: 'butt' | 'round';
 }
 
-const GLYPH_STROKE = { thin: 1.25, medium: 2, thick: 3.25 } as const;
-const GLYPH_DASH = { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' } as const;
+const DASHES = {
+  sample: { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' },
+  glyph: { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' },
+} as const;
+
+/** A style's dash, in a menu swatch's 20-unit line sample or the trigger's 24-unit glyph. */
+export const strokeDash = (style: ResourceBorderStyle, scale: keyof typeof DASHES): StrokeDash => ({
+  strokeDasharray: DASHES[scale][style],
+  strokeLinecap: style === 'solid' ? 'butt' : 'round',
+});
+
+/** The stroke a width's line sample draws in its 20-unit frame. */
+const WIDTH_SAMPLE_STROKE = { thin: 1.5, medium: 3, thick: 5.5 } as const;
+
+/** The stroke each style's line sample draws, the same for every style. */
+const STYLE_SAMPLE_STROKE = 2.5;
+
+/** A line sample's whole stroke: its width, dash and strength. */
+export interface LineSampleStroke extends StrokeDash {
+  readonly strokeWidth: number;
+  readonly strokeOpacity: number;
+}
+
+/** A width choice's line sample: solid, at full strength. `none` draws a no-entry mark instead. */
+export const widthSampleStroke = (
+  width: Exclude<ResourceBorderWidth, 'none'>,
+): LineSampleStroke => ({
+  strokeWidth: WIDTH_SAMPLE_STROKE[width],
+  strokeOpacity: 1,
+  ...strokeDash('solid', 'sample'),
+});
+
+/** A style choice's line sample, at one width and full strength. */
+export const styleSampleStroke = (style: ResourceBorderStyle): LineSampleStroke => ({
+  strokeWidth: STYLE_SAMPLE_STROKE,
+  strokeOpacity: 1,
+  ...strokeDash(style, 'sample'),
+});
 
 /**
- * Where a glyph is drawn: on the rail's trigger, which never draws an empty
- * button and so shows a 0% border faintly, or as a menu swatch, which previews
- * the border exactly.
+ * An opacity choice's line sample: the border's own width and style at that
+ * strength, so the row previews the border it would draw. With no border the
+ * row is unavailable, and draws the medium width.
  */
-export type ResourceBorderGlyphUse = 'trigger' | 'swatch';
+export const opacitySampleStroke = (
+  border: ResourceBorder,
+  choice: ResourceBorderOpacityChoice,
+): LineSampleStroke => {
+  const sampled = borderWithOpacity(border, choice);
+  return {
+    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width === 'none' ? 'medium' : sampled.width],
+    strokeOpacity: sampled.opacity / 100,
+    ...strokeDash(sampled.style, 'sample'),
+  };
+};
 
-const TRIGGER_FLOOR = 15;
+/** The trigger glyph's stroke, or `null` for no border, which draws a no-entry mark instead. */
+export interface ResourceBorderGlyphStroke extends StrokeDash {
+  readonly strokeWidth: number;
+  readonly strokeOpacity: number;
+}
+
+const GLYPH_STROKE = { thin: 1.25, medium: 2, thick: 3.25 } as const;
 
 /**
- * The glyph's stroke, or `null` for no border, which draws a no-entry mark
- * instead. Dots are round caps on a zero-length dash.
+ * The trigger glyph's stroke. A border at 0% still draws faintly, so the rail
+ * never shows an empty button.
  */
 export const resourceBorderGlyphStroke = (
   border: ResourceBorder,
-  use: ResourceBorderGlyphUse,
 ): ResourceBorderGlyphStroke | null =>
   border.width === 'none'
     ? null
     : {
         strokeWidth: GLYPH_STROKE[border.width],
-        strokeOpacity:
-          (use === 'trigger' ? Math.max(border.opacity, TRIGGER_FLOOR) : border.opacity) / 100,
-        strokeDasharray: GLYPH_DASH[border.style],
-        strokeLinecap: border.style === 'solid' ? 'butt' : 'round',
+        strokeOpacity: Math.max(border.opacity, 15) / 100,
+        ...strokeDash(border.style, 'glyph'),
       };
