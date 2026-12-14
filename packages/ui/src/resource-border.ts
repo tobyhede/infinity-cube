@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 
+/** The settings for a Resource's border on a Map. */
 export type ResourceBorderWidth = 'thin' | 'medium' | 'thick';
 export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
 /** Opacity in percent, in quarter steps. */
@@ -13,7 +14,7 @@ export interface ResourceBorder {
   readonly opacity: ResourceBorderOpacity;
 }
 
-/** Every Resource's border today: `medium` is the theme's `--canvas-resource-border-width`. */
+/** The ordinary border at rest. Medium is the theme's `--canvas-resource-border-width`. */
 export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   shown: true,
   width: 'medium',
@@ -86,6 +87,18 @@ const WIDTH_SCALE = { thin: 0.5, medium: 1, thick: 2 } as const satisfies Record
   ResourceBorderWidth,
   number
 >;
+
+/** The settings the first edit takes from the Resource as drawn at rest. */
+export const implicitResourceBorder = (showsTarget: boolean, bare: boolean): ResourceBorder => ({
+  ...DEFAULT_RESOURCE_BORDER,
+  shown: !bare,
+  style: showsTarget ? 'dotted' : 'solid',
+});
+
+export const resourceBorderWidthScale = (width: ResourceBorderWidth): number => WIDTH_SCALE[width];
+
+export const resourceBorderPaintOpacity = (border: ResourceBorder): number =>
+  border.shown ? border.opacity / 100 : 0;
 
 /**
  * A border as CSS on a Resource's box, in the Resource's border colour (the
