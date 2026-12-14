@@ -50,7 +50,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
           base = next;
           if (open !== undefined && request.opensOnSave && lineFeedText(value) === next) {
             const opened = await open();
-            if (typeof opened !== 'string') refusal = opened.refused;
+            if (opened !== 'completed' && opened !== 'unchanged') refusal = opened.refused;
           }
         } else refusal = result.refused;
       } catch {

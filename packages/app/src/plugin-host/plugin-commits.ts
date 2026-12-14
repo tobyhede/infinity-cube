@@ -1,4 +1,5 @@
-import { isStoredAsset } from '@project/resource-api/domain';
+import { z } from 'zod';
+import { assetRefSchema, isStoredAsset } from '@project/resource-api/domain';
 import type { SaveTabSource } from '@project/resource-api/view/host';
 import type { JsonValue, MapId, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
@@ -52,6 +53,7 @@ const GONE: Refusal = { refused: 'This Resource has changed since it was drawn. 
 const BUSY: Refusal = { refused: BUSY_REFUSAL };
 const BROKE: Answer = { refused: 'This change could not be made.' };
 const EDIT_INSIDE: Refusal = { refused: 'Finish the edit in progress first.' };
+const sourceContentSchema = z.object({ url: assetRefSchema });
 const NOT_FOUND: Refusal = { refused: 'This Resource is no longer available.' };
 
 /** A settled Edit as a plugin reads it, its refusal in the words every refusal is reported in. */
@@ -232,12 +234,8 @@ export function pluginSurfaceOperations(
     const document = host.document(resourceId);
     if (document === undefined) return NOT_FOUND;
     const content = document.content;
-    if (
-      content === null ||
-      typeof content !== 'object' ||
-      !('url' in content) ||
-      content['url'] !== base
-    )
+    const source = sourceContentSchema.safeParse(content);
+    if (!source.success || source.data.url !== base)
       return {
         refused:
           'The source has changed since this tab was opened. Your draft is still available to copy.',
@@ -262,7 +260,7 @@ export function pluginSurfaceOperations(
         ),
       host.report,
     );
-    return typeof result === 'string' ? stored : result;
+    return result === 'completed' || result === 'unchanged' ? stored : result;
   };
   const mapId = host.mapId;
   const openTabPlacement = (): Promise<Answer> => {
