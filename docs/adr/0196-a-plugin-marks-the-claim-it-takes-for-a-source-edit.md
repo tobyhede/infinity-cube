@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-13
 Refines: 0192
+Refined by: 0197
 Related: 0126, 0142, 0193
 
 ADR 0192 retired the Edit size and said that a source-edited view takes its Claim without opting into an editor, and that no plugin opts in. That opt-in asked the canvas to draw the Resource at an Edit size. ADR 0192 also holds leaving the Map while a source edit runs, and ADR 0193 parks every source edit but the selected one. Both need the host to know which Claim is a source edit, and a Claim does not say. The Resource API kept the option on a Claim for that, with no size in it. This ADR records why it stays, against ADR 0192's sentence, and under what name.

@@ -352,7 +352,7 @@ An authoring interaction in progress: a Title being written, a source draft in a
 _Avoid_: edit mode.
 
 **Editor Drawer**:
-The surface over the canvas where the open source edits are drawn, each behind a tab that names its Resource, with one selected. It holds no commands of its own and lasts exactly as long as an edit is open.
+The surface over the canvas where the open source edits are drawn, each behind a tab that names its Resource, with one selected. It stays open while the Space has any source tabs.
 _Avoid_: panel, sidebar, sheet, pane, Open, drawer alone.
 
 **Parked edit**:
@@ -360,7 +360,7 @@ An open source edit whose tab is not selected in the Editor Drawer. It keeps its
 _Avoid_: background edit, inactive edit, suspended edit.
 
 **Source edit**:
-Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
+Editing a Resource's source text, as a Markdown or Mermaid Resource does. Its source tab owns the Interaction draft independently of the drawing and takes no Claim. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
 
 **Editor outlet**:
 Where a host lets a source-edited view draw its source editor. The application's outlet is the Editor Drawer.
