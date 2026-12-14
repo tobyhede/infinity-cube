@@ -9,6 +9,7 @@ import {
   graphSchema,
   resourceDocumentSchema,
   resourceFileSchema,
+  resourcePlacementSchema,
   resourceSchema,
   resourceSize,
   spaceFileSchema,
@@ -572,6 +573,7 @@ describe('space file maps', () => {
                 y: 1e300,
                 size: { width: 260, height: 146 },
                 content: { shape: 'diamond' },
+                border: { shown: true, width: 'thick', style: 'dashed', opacity: 0 },
               },
             },
           },
@@ -579,6 +581,33 @@ describe('space file maps', () => {
       });
       const decoded: unknown = JSON.parse(JSON.stringify(file));
       expect(spaceFileSchema.parse(decoded)).toEqual(file);
+    });
+  });
+
+  describe('a Resource border on each entry', () => {
+    const border = { shown: true, width: 'thick', style: 'dashed', opacity: 0 };
+
+    it('keeps an enabled zero-opacity border and leaves an older entry sparse', () => {
+      const entry = { x: 0, y: 0 };
+      expect(resourcePlacementSchema.parse(entry)).toStrictEqual(entry);
+      expect(resourcePlacementSchema.parse({ ...entry, border })).toStrictEqual({
+        ...entry,
+        border,
+      });
+    });
+
+    it.each([
+      null,
+      { shown: false },
+      { ...border, shown: 'false' },
+      { ...border, width: 'wide' },
+      { ...border, style: 'double' },
+      { ...border, opacity: 10 },
+      { ...border, color: '#00ff00' },
+    ])('refuses an invalid border %j', (invalid) => {
+      expect(resourcePlacementSchema.safeParse({ x: 0, y: 0, border: invalid }).success).toBe(
+        false,
+      );
     });
   });
 

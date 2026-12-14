@@ -305,6 +305,16 @@ export const RESOURCE_SHAPES = OUTLINES;
 
 export const resourceShapeSchema = z.enum(RESOURCE_SHAPES);
 
+/** The host's authored border for one Resource on one Map. */
+export const resourceBorderSchema = z
+  .object({
+    shown: z.boolean(),
+    width: z.enum(['thin', 'medium', 'thick']),
+    style: z.enum(['solid', 'dashed', 'dotted']),
+    opacity: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75), z.literal(100)]),
+  })
+  .strict();
+
 /**
  * A Map entry stores a Resource's origin and optionally its Display size and
  * plugin Map content. An absent Display size defaults to the Closed Size, which
@@ -319,6 +329,9 @@ export const resourceShapeSchema = z.enum(RESOURCE_SHAPES);
  * `content` is any JSON value here: which values a Resource may keep is its
  * plugin's schema's answer, which intake asks with the Resource's kind in view.
  *
+ * An absent `border` leaves the host's default paint in effect. An authored
+ * border keeps all four values, even when hidden or fully transparent.
+ *
  * **Strict**, as the Map is: a stripped key is a question answered silently.
  */
 export const resourcePlacementSchema = mapPositionSchema
@@ -326,6 +339,7 @@ export const resourcePlacementSchema = mapPositionSchema
     size: resourceSizeSchema.optional(),
     editSize: resourceSizeSchema.optional(),
     content: jsonValueSchema.optional(),
+    border: resourceBorderSchema.optional(),
   })
   .strict();
 

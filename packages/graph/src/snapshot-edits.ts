@@ -10,6 +10,7 @@ import {
   type JsonValue,
   type Map,
   type MapPosition,
+  type ResourceBorder,
   type SpaceSnapshot,
   type ResourceDocument,
   type UUID,
@@ -19,8 +20,7 @@ import { Placement } from './placement';
 
 /**
  * The Resource membership rules that turn a Space snapshot into the next one when
- * a Resource joins, is resized, changes Map content or leaves a Map — Add,
- * Resize, change Map content, Remove from Map, Delete from Space.
+ * a Resource joins, is resized, changes Map content or border, or leaves a Map.
  *
  * `SnapshotEdit` operates on `SpaceSnapshot` — the one representation both
  * Space Authoring and the session registry already hold — rather than the
@@ -36,7 +36,8 @@ import { Placement } from './placement';
  *
  * Operations arrive with their first real caller rather than ahead of one.
  * Both callers create and delete through `createInMap` and `deleteFromSpace`;
- * `resize`, `changeMapContent`, `addToMap` and `removeFromMap` are Space Authoring's alone.
+ * `resize`, `changeMapContent`, `changeResourceBorder`, `addToMap` and
+ * `removeFromMap` are Space Authoring's alone.
  */
 
 /** Why a `SnapshotEdit` operation refused, with the typed context a sentence needs. */
@@ -371,6 +372,25 @@ function changeMapContent(
   );
 }
 
+/** Author all four border settings on one Map entry without changing its geometry. */
+function changeResourceBorder(
+  snapshot: SpaceSnapshot,
+  mapId: UUID,
+  resourceId: UUID,
+  border: ResourceBorder,
+): SnapshotEditOutcome {
+  const placed = placedIn(snapshot, mapId);
+  if ('code' in placed) return refused(placed);
+  const at = placed.placement.get(resourceId);
+  if (at === undefined) return refused({ code: 'resource-not-in-map' });
+  if (at.border !== undefined && sameJsonValue(at.border, border)) return UNCHANGED;
+  return withPlacement(
+    snapshot,
+    mapId,
+    Placement.place(placed.placement, resourceId, { ...at, border }),
+  );
+}
+
 /**
  * Add a Resource the Space already holds to one Map, with no Edge.
  *
@@ -446,6 +466,7 @@ export const SnapshotEdit = {
   deleteFromSpace,
   resize,
   changeMapContent,
+  changeResourceBorder,
   addToMap,
   removeFromMap,
 } as const;

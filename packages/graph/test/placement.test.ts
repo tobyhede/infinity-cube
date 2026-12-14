@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { COLLAPSED_RESOURCE_SIZE } from '@project/core';
-import type { ResourceId, ResourcePlacement, Map } from '@project/core';
+import type { ResourceBorder, ResourceId, ResourcePlacement, Map } from '@project/core';
 import { Placement, positionedStrategy } from '../src/index';
 import type { LayoutStrategyResource, LayoutStrategyGraph } from '../src/index';
 import { uuid } from './resource-files';
@@ -131,7 +131,8 @@ describe('Placement.next', () => {
     expect(Placement.next(authored, rendered, [RESOURCE_A, RESOURCE_B])).toBe(authored);
   });
 
-  it('preserves a Resource size and Map content when the renderer reports only its moved position', () => {
+  it('preserves a Resource size, Map content and border when the renderer reports only its moved position', () => {
+    const border = { shown: false, width: 'thin', style: 'dotted', opacity: 25 } as const;
     const authored = Placement.fromEntries([
       [
         RESOURCE_A,
@@ -140,6 +141,7 @@ describe('Placement.next', () => {
           y: 20,
           size: { width: 560, height: 420 },
           content: { shape: 'diamond' },
+          border,
         },
       ],
     ]);
@@ -151,6 +153,7 @@ describe('Placement.next', () => {
         y: 80,
         size: { width: 560, height: 420 },
         content: { shape: 'diamond' },
+        border,
       },
     });
   });
@@ -605,6 +608,19 @@ describe('Placement.equals', () => {
     expect(Placement.equals(withResourceShape('rectangle'), withResourceShape('ellipse'))).toBe(
       false,
     );
+  });
+
+  it('notices a Resource given another border or no authored border', () => {
+    const border = { shown: true, width: 'thick', style: 'dashed', opacity: 0 } as const;
+    const storing = (stored: ResourceBorder) =>
+      Placement.fromEntries([[RESOURCE_A, { x: 10, y: 20, border: stored }]]);
+    const placement = storing(border);
+
+    expect(Placement.equals(placement, storing(border))).toBe(true);
+    expect(Placement.equals(placement, storing({ ...border, shown: false }))).toBe(false);
+    expect(
+      Placement.equals(placement, Placement.fromEntries([[RESOURCE_A, { x: 10, y: 20 }]])),
+    ).toBe(false);
   });
 
   it('notices an entry storing another Edit size, on either axis', () => {
