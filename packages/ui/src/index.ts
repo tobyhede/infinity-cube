@@ -150,6 +150,7 @@ export { PaletteColorPicker } from './PaletteColorPicker';
 export type { PaletteColorEntry, PaletteColorPickerProps } from './PaletteColorPicker';
 export { Popover, PopoverContent, PopoverTrigger } from './Popover';
 export { ResourceBorderMenu } from './ResourceBorderMenu';
+export type { ResourceBorderMenuProps } from './ResourceBorderMenu';
 export {
   DEFAULT_RESOURCE_BORDER,
   RESOURCE_BORDER_OPACITIES,

@@ -126,17 +126,10 @@ export interface StrokeDash {
   readonly strokeLinecap: 'butt' | 'round';
 }
 
-const DASHES = {
-  sample: { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' },
-  glyph: { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' },
-} as const;
+const DASHES = { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' } as const;
 
-/** A style's dash, in a menu swatch's 20-unit line sample or the trigger's 24-unit glyph. */
-export const strokeDash = (
-  style: ResourceBorderStyle,
-  context: keyof typeof DASHES,
-): StrokeDash => ({
-  strokeDasharray: DASHES[context][style],
+const strokeDash = (style: ResourceBorderStyle): StrokeDash => ({
+  strokeDasharray: DASHES[style],
   strokeLinecap: style === 'solid' ? 'butt' : 'round',
 });
 
@@ -158,14 +151,14 @@ export interface LineSampleStroke extends StrokeDash {
 export const widthSampleStroke = (width: ResourceBorderWidth): LineSampleStroke => ({
   strokeWidth: sampleWidth(width),
   strokeOpacity: 1,
-  ...strokeDash('solid', 'sample'),
+  ...strokeDash('solid'),
 });
 
 /** A style choice's line sample, at one width and full strength. */
 export const styleSampleStroke = (style: ResourceBorderStyle): LineSampleStroke => ({
   strokeWidth: STYLE_SAMPLE_STROKE,
   strokeOpacity: 1,
-  ...strokeDash(style, 'sample'),
+  ...strokeDash(style),
 });
 
 /**
@@ -178,18 +171,8 @@ export const opacitySampleStroke = (
 ): LineSampleStroke => {
   const sampled = borderWithOpacity(border, choice);
   return {
-    strokeWidth: sampleWidth(sampled.width),
-    strokeOpacity: previewOpacity(sampled.opacity),
-    ...strokeDash(sampled.style, 'sample'),
+    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width],
+    strokeOpacity: sampled.opacity / 100,
+    ...strokeDash(sampled.style),
   };
 };
-
-/** Off draws a struck-through box. At zero opacity the previews keep a faint stroke. */
-export const resourceBorderGlyphStroke = (border: ResourceBorder): LineSampleStroke | null =>
-  !border.shown
-    ? null
-    : {
-        strokeWidth: 2 * WIDTH_SCALE[border.width],
-        strokeOpacity: previewOpacity(border.opacity),
-        ...strokeDash(border.style, 'glyph'),
-      };

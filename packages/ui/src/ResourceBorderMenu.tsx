@@ -1,3 +1,4 @@
+import { Square } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -19,7 +20,6 @@ import {
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
   resourceBorderAdjustable,
-  resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   styleSampleStroke,
   widthSampleStroke,
@@ -29,30 +29,6 @@ import {
   type ResourceBorderStyle,
   type ResourceBorderWidth,
 } from './resource-border';
-
-/**
- * The rail trigger's face: a Resource's box drawn with its border, or, for
- * none, a faint box struck through, the picker convention for "no stroke".
- */
-function ResourceBorderGlyph({ border }: { readonly border: ResourceBorder }) {
-  const stroke = resourceBorderGlyphStroke(border);
-  return stroke === null ? (
-    <svg
-      aria-hidden
-      data-slot="resource-border-glyph"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-    >
-      <rect x={4} y={4} width={16} height={16} rx={2.5} strokeWidth={1.25} strokeOpacity={0.3} />
-      <line x1={5} y1={19} x2={19} y2={5} strokeWidth={1.5} strokeLinecap="round" />
-    </svg>
-  ) : (
-    <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24" fill="none">
-      <rect x={4} y={4} width={16} height={16} rx={2.5} stroke="currentColor" {...stroke} />
-    </svg>
-  );
-}
 
 /** A horizontal line in a 20-unit frame: a menu row's icon, sized by the row. */
 function LineSample({ stroke }: { readonly stroke: LineSampleStroke }) {
@@ -90,7 +66,7 @@ export function ResourceBorderMenu({
         data-slot="resource-border-trigger"
         render={<ResourceRailAction tooltip="Border" />}
       >
-        <ResourceBorderGlyph border={value} />
+        <Square aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" sideOffset={16} align="start" className="w-72">
         <DropdownMenuCheckboxItem

@@ -70,6 +70,20 @@ const unavailable = (choices: HTMLElement) =>
     .every((item) => item.getAttribute('aria-disabled') === 'true');
 
 describe('the Resource border menu', () => {
+  it('keeps the rail icon fixed when the border changes or is hidden', () => {
+    mount();
+    const icon = () =>
+      screen.getByRole('button', { name: 'Border' }).querySelector('svg')?.outerHTML;
+    const initial = icon();
+    expect(initial).toBeDefined();
+    for (const name of ['Thick', 'Dotted', '0%']) {
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+      expect(icon()).toBe(initial);
+    }
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show border' }));
+    expect(icon()).toBe(initial);
+  });
+
   it('shows the Border checkbox, then Width, Style and Opacity at once, in that order', () => {
     mount();
     expect(screen.getByRole('menuitemcheckbox', { name: 'Show border' })).toHaveAttribute(
