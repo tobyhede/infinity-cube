@@ -47,38 +47,36 @@ const mount = (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
   return { onChange };
 };
 
-/** Open one of the border menu's submenus and answer the choice group it discloses. */
-const openChoices = async (trigger: string, group: string) => {
-  fireEvent.click(screen.getByRole('menuitem', { name: trigger }));
-  return screen.findByRole('group', { name: group });
-};
+const group = (name: string) => screen.getByRole('group', { name });
 
-const checkedNames = (group: HTMLElement) =>
-  within(group)
+const checkedNames = (choices: HTMLElement) =>
+  within(choices)
     .getAllByRole('menuitemradio')
     .filter((item) => item.getAttribute('aria-checked') === 'true')
     .map((item) => item.getAttribute('aria-label'));
 
-const unavailable = (name: string) =>
-  screen.getByRole('menuitem', { name }).getAttribute('aria-disabled') === 'true';
+const unavailable = (choices: HTMLElement) =>
+  within(choices)
+    .getAllByRole('menuitemradio')
+    .every((item) => item.getAttribute('aria-disabled') === 'true');
 
 describe('the Resource border menu', () => {
-  it('offers Width…, Style… and Opacity…, in that order', () => {
+  it('shows Width, Style and Opacity at once, in that order', () => {
     mount();
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Width…',
-      'Style…',
-      'Opacity…',
+    expect(screen.getAllByRole('group').map((choices) => choices.firstChild?.textContent)).toEqual([
+      'Width',
+      'Style',
+      'Opacity',
     ]);
   });
 
   it.each([
-    ['Width…', 'Border width', ['No border', 'Thin', 'Medium', 'Thick'], 'Medium'],
-    ['Style…', 'Border style', ['Solid', 'Dashed', 'Dotted'], 'Solid'],
-    ['Opacity…', 'Border opacity', ['0%', '25%', '50%', '75%', '100%'], '100%'],
-  ])('offers every %s choice, the current one checked', async (trigger, group, names, current) => {
+    ['Width', ['No border', 'Thin', 'Medium', 'Thick'], 'Medium'],
+    ['Style', ['Solid', 'Dashed', 'Dotted'], 'Solid'],
+    ['Opacity', ['0%', '25%', '50%', '75%', '100%'], '100%'],
+  ])('offers every %s choice, the current one checked', (name, names, current) => {
     mount();
-    const choices = await openChoices(trigger, group);
+    const choices = group(name);
     expect(
       within(choices)
         .getAllByRole('menuitemradio')
@@ -87,28 +85,33 @@ describe('the Resource border menu', () => {
     expect(checkedNames(choices)).toEqual([current]);
   });
 
-  it('commits a choice and closes the menu', async () => {
+  it('commits each choice and stays open for the next', () => {
     const { onChange } = mount();
-    const choices = await openChoices('Opacity…', 'Border opacity');
-    fireEvent.click(within(choices).getByRole('menuitemradio', { name: '50%' }));
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_RESOURCE_BORDER, opacity: 50 });
+    fireEvent.click(within(group('Width')).getByRole('menuitemradio', { name: 'Thick' }));
+    fireEvent.click(within(group('Style')).getByRole('menuitemradio', { name: 'Dashed' }));
+    fireEvent.click(within(group('Opacity')).getByRole('menuitemradio', { name: '50%' }));
+    expect(onChange).toHaveBeenLastCalledWith({ width: 'thick', style: 'dashed', opacity: 50 });
+    expect(screen.getByRole('button', { name: 'Border of Resource Notes' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(checkedNames(group('Opacity'))).toEqual(['50%']);
+  });
+
+  it('closes on Escape, choosing nothing', async () => {
+    const { onChange } = mount();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('keeps the other settings when one changes', async () => {
-    const { onChange } = mount({ width: 'thick', style: 'dotted', opacity: 25 });
-    const choices = await openChoices('Style…', 'Border style');
-    fireEvent.click(within(choices).getByRole('menuitemradio', { name: 'Dashed' }));
-    expect(onChange).toHaveBeenLastCalledWith({ width: 'thick', style: 'dashed', opacity: 25 });
-  });
-
-  it('draws Style… and Opacity… unavailable with no border, and keeps their values', async () => {
+  it('draws Style and Opacity unavailable with no border, and keeps their values', () => {
     const { onChange } = mount({ width: 'none', style: 'dotted', opacity: 50 });
-    expect(unavailable('Width…')).toBe(false);
-    expect(unavailable('Style…')).toBe(true);
-    expect(unavailable('Opacity…')).toBe(true);
-    const choices = await openChoices('Width…', 'Border width');
-    fireEvent.click(within(choices).getByRole('menuitemradio', { name: 'Thin' }));
+    expect(unavailable(group('Width'))).toBe(false);
+    expect(unavailable(group('Style'))).toBe(true);
+    expect(unavailable(group('Opacity'))).toBe(true);
+    fireEvent.click(within(group('Width')).getByRole('menuitemradio', { name: 'Thin' }));
     expect(onChange).toHaveBeenLastCalledWith({ width: 'thin', style: 'dotted', opacity: 50 });
+    expect(unavailable(group('Style'))).toBe(false);
   });
 });

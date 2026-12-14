@@ -96,14 +96,14 @@ export const Default: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border"
-      note="The rail's border command shows the Resource's current border as its glyph. It opens a menu of Width…, Style… and Opacity…, each a submenu of swatches, as the Graph menu's Colour… and Shape… are. Each swatch previews the whole border with that one choice taken; choosing one draws it on the Resource and closes the menu."
+      note="The rail's border command shows the Resource's current border as its glyph. It opens one menu of Width, Style and Opacity, each a row of swatches. Each swatch previews the whole border with that one choice taken; choosing one draws it on the Resource and leaves the menu open until Escape or a press outside."
     >
       <BorderedResource initial={DEFAULT_RESOURCE_BORDER} />
     </CatalogueSection>
   </div>
 );
 
-/** The menu open on today's border; its submenus open on a hover or a press. */
+/** The menu open on today's border, for reading the layout without a press. */
 export const Open: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
@@ -115,12 +115,12 @@ export const Open: Story = () => (
   </div>
 );
 
-/** No border: Style… and Opacity… are unavailable but keep their values. */
+/** No border: the Style and Opacity rows are unavailable but keep their values. */
 export const NoBorder: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border — none"
-      note="With no border there is nothing to style, so Style… and Opacity… are unavailable. They keep their values: choosing a width brings the border back dashed at 50%."
+      note="With no border there is nothing to style, so the Style and Opacity rows are unavailable. They keep their values: choosing a width brings the border back dashed at 50%."
     >
       <BorderedResource initial={{ width: 'none', style: 'dashed', opacity: 50 }} defaultOpen />
     </CatalogueSection>

@@ -2,15 +2,12 @@ import { Ban } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './components/dropdown-menu';
 import { railCommandTooltip } from './rail-command-tooltip';
 import { ResourceRailAction } from './ResourceRailActions';
-import { SwatchMenuRadioGroup, swatchPanelClassName } from './SwatchMenu';
+import { SwatchMenuRadioGroup } from './SwatchMenu';
 import {
   borderWithOpacity,
   borderWithStyle,
@@ -71,20 +68,20 @@ export interface ResourceBorderMenuProps {
 }
 
 /**
- * Choose a Resource's border from its rail: Width…, Style… and Opacity…, each
- * a submenu of swatches.
+ * Choose a Resource's border from its rail: one menu showing Width, Style and
+ * Opacity at once, each a captioned row of swatches.
  *
- * The Graph menu's Colour… and Shape… are the pattern (UI-22, UI-24): the
- * trigger is a rail command, as the actions menu's is, and each submenu is
- * `SwatchMenuRadioGroup`, the menu's own radio group, so the keyboard, focus
- * and dismissal are Base UI Menu's. Choosing a swatch commits it and closes
- * the menu.
+ * Each row is `SwatchMenuRadioGroup`, the menu's own radio group, as the Graph
+ * menu's Colour… and Shape… are (UI-24), so the keyboard, focus and dismissal
+ * are Base UI Menu's, and the trigger is a rail command, as the actions menu's
+ * is. Choosing a swatch commits it and leaves the menu open, because the three
+ * settings are changed together; Escape or a press outside closes it.
  *
  * Every swatch draws the whole border as it would be with that one choice
- * taken, so Opacity… shows the current width and style at each strength.
- * With no border there is no style or opacity to draw, so Style… and
- * Opacity… are unavailable while the width is `none`; they keep their values
- * for when a width is chosen again, as Shape… is unavailable with Colour….
+ * taken, so the Opacity row shows the current width and style at each
+ * strength. With no border there is no style or opacity to draw, so those
+ * rows are unavailable while the width is `none`; they keep their values for
+ * when a width is chosen again.
  *
  * Every decision is `resource-border.ts`'s (ADR 0184); this only applies them.
  */
@@ -110,68 +107,62 @@ export function ResourceBorderMenu({
       >
         <ResourceBorderGlyph border={value} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="nokey w-40">
-        <DropdownMenuGroup>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Width…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className={swatchPanelClassName}>
-              <SwatchMenuRadioGroup<ResourceBorderWidth>
-                entries={RESOURCE_BORDER_WIDTHS}
-                value={value.width}
-                onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
-                aria-label="Border width"
-                checkPlacement="corner"
-                renderSwatch={(width) => (
-                  <ResourceBorderGlyph
-                    border={borderWithWidth(value, width)}
-                    use="swatch"
-                    className="size-full"
-                  />
-                )}
-              />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={!styleable}>Style…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className={swatchPanelClassName}>
-              <SwatchMenuRadioGroup<ResourceBorderStyle>
-                entries={RESOURCE_BORDER_STYLES}
-                value={value.style}
-                onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
-                disabled={!styleable}
-                aria-label="Border style"
-                checkPlacement="corner"
-                renderSwatch={(style) => (
-                  <ResourceBorderGlyph
-                    border={borderWithStyle(value, style)}
-                    use="swatch"
-                    className="size-full"
-                  />
-                )}
-              />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={!styleable}>Opacity…</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className={swatchPanelClassName}>
-              <SwatchMenuRadioGroup<ResourceBorderOpacityChoice>
-                entries={RESOURCE_BORDER_OPACITY_CHOICES}
-                value={resourceBorderOpacityChoice(value.opacity)}
-                onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
-                disabled={!styleable}
-                aria-label="Border opacity"
-                checkPlacement="corner"
-                renderSwatch={(choice) => (
-                  <ResourceBorderGlyph
-                    border={borderWithOpacity(value, choice)}
-                    use="swatch"
-                    className="size-full"
-                  />
-                )}
-              />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        </DropdownMenuGroup>
+      <DropdownMenuContent align="end" className="w-auto">
+        <SwatchMenuRadioGroup<ResourceBorderWidth>
+          label="Width"
+          aria-label="Border width"
+          layout="row"
+          closeOnChoose={false}
+          entries={RESOURCE_BORDER_WIDTHS}
+          value={value.width}
+          onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
+          checkPlacement="corner"
+          renderSwatch={(width) => (
+            <ResourceBorderGlyph
+              border={borderWithWidth(value, width)}
+              use="swatch"
+              className="size-full"
+            />
+          )}
+        />
+        <DropdownMenuSeparator />
+        <SwatchMenuRadioGroup<ResourceBorderStyle>
+          label="Style"
+          aria-label="Border style"
+          layout="row"
+          closeOnChoose={false}
+          entries={RESOURCE_BORDER_STYLES}
+          value={value.style}
+          onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
+          disabled={!styleable}
+          checkPlacement="corner"
+          renderSwatch={(style) => (
+            <ResourceBorderGlyph
+              border={borderWithStyle(value, style)}
+              use="swatch"
+              className="size-full"
+            />
+          )}
+        />
+        <DropdownMenuSeparator />
+        <SwatchMenuRadioGroup<ResourceBorderOpacityChoice>
+          label="Opacity"
+          aria-label="Border opacity"
+          layout="row"
+          closeOnChoose={false}
+          entries={RESOURCE_BORDER_OPACITY_CHOICES}
+          value={resourceBorderOpacityChoice(value.opacity)}
+          onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
+          disabled={!styleable}
+          checkPlacement="corner"
+          renderSwatch={(choice) => (
+            <ResourceBorderGlyph
+              border={borderWithOpacity(value, choice)}
+              use="swatch"
+              className="size-full"
+            />
+          )}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
