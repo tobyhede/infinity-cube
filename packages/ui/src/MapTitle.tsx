@@ -3,6 +3,7 @@ import { titleName } from '@project/core';
 import type { TitleProps } from '@project/resource-api/view';
 import { Button } from './Button';
 import { CardTitle } from './components/card';
+import { useSourceEditorDrawer } from './source-editor-drawer';
 import { InlineTitleEditor } from './InlineTitleEditor';
 import { cn } from './lib/utils';
 import { TitleHeading } from './ResourceTitleHeading';
@@ -29,6 +30,7 @@ export interface MapTitle {
 export const MapTitleContext = createContext<MapTitle | null>(null);
 
 export function MapTitleView({ className }: TitleProps) {
+  const drawer = useSourceEditorDrawer();
   const props = useContext(MapTitleContext);
   if (props === null) return null;
   const name = titleName(props.title);
@@ -39,6 +41,7 @@ export function MapTitleView({ className }: TitleProps) {
         title={props.title}
         label="Resource title"
         variant="resource"
+        registerCompletion={drawer?.registerTitleCompletion}
         multiline
         onComplete={props.editor.onComplete}
         onCancel={props.editor.onCancel}

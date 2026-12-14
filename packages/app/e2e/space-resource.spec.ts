@@ -855,6 +855,32 @@ test(
   },
 );
 
+test('outer Edit opens a tab after an embedded Title is accepted and keeps focus on a refused Title', async ({
+  page,
+}) => {
+  const parent = await openSpaceResourceOnItsMap(page);
+  await beginPortalEdit(page, parent);
+  const child = embeddedNodes(page);
+  await child.getByRole('button', { name: 'Edit Title Resource 1' }).click();
+  const title = child.getByRole('textbox', { name: 'Resource title' });
+  await title.fill('  ');
+  const outside = nodeByTitle(page, 'A').first();
+  const edit = (await resourceControls(page, outside)).getByRole('button', {
+    name: 'Edit Resource A',
+    exact: true,
+  });
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(editorDrawer(page, 'A')).toHaveCount(0);
+
+  await title.fill('Revised intake');
+  await edit.click();
+  await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();
+  await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
+});
+
 test(
   'editing inside an Open Space Resource saves the target and refuses cross-Space connections',
   { tag: '@parity:embedded-map-resources-author-target' },

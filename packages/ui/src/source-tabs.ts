@@ -3,15 +3,6 @@ import type { SaveTabSource, SourceTabRequest } from '@project/resource-api/view
 import type { NamedResource, SourceEditorDrawerStore } from './source-editor-drawer';
 
 export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish' | 'withdraw'>) {
-  const tabs = new Map<symbol, () => void>();
-  let selected: symbol | undefined;
-  const select = (id: symbol) => {
-    const previous = selected;
-    selected = id;
-    if (previous !== undefined && previous !== id) tabs.get(previous)?.();
-    tabs.get(id)?.();
-  };
-
   return (
     resource: NamedResource,
     request: SourceTabRequest,
@@ -26,18 +17,10 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
     let refusal: string | null = null;
     const close = () => {
       if (saving) return;
-      const order = [...tabs.keys()];
-      const index = order.indexOf(id);
-      tabs.delete(id);
       drawer.withdraw(id);
-      if (id === selected) {
-        selected = undefined;
-        const beside = order[index + 1] ?? order[index - 1];
-        if (beside !== undefined) select(beside);
-      }
     };
     const save = async () => {
-      if (saving || selected !== id) return;
+      if (saving) return;
       const next = lineFeedText(value);
       saving = true;
       refusal = null;
@@ -64,18 +47,18 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
       value = text;
       publish();
     };
-    const activate = () => select(id);
+    const activate = () => undefined;
     const publish = () =>
       drawer.publish(id, {
         ...resource,
-        selected: selected === id,
+        selected: true,
         select: activate,
         editor: {
           value,
           onValueChange: type,
           ariaLabel: request.ariaLabel,
           name: resource.name,
-          autoFocus: selected === id,
+          autoFocus: true,
           changed: lineFeedText(value) !== base,
           saving,
           refusal,
@@ -85,7 +68,6 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
           onCancel: close,
         },
       });
-    tabs.set(id, publish);
-    select(id);
+    publish();
   };
 }

@@ -37,7 +37,9 @@ export function beginOrResumeSourceEdit(
   ownsDraft: boolean,
   begin: () => void,
   say: (refusal: string | null) => void,
+  completeTitle?: () => boolean,
 ): void {
+  if (completeTitle?.() === false) return;
   if (resume === undefined) begin();
   else if (resume() === 'busy') say(BUSY_REFUSAL);
   // Another drawing's refusal concerned starting this edit. The owning

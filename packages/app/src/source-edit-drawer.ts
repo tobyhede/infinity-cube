@@ -1,4 +1,4 @@
-import { createSourceEditorDrawerStore } from '@project/ui';
+import { createSourceEditorDrawerStore, type SourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName } from '@project/core';
@@ -264,15 +264,16 @@ export function selectedEditorIn(popup: HTMLElement | null): HTMLElement | null 
   );
 }
 
+interface SpaceSourceTabs {
+  readonly replacementEpoch: number;
+  readonly drawer: SourceEditorDrawerStore;
+}
+
 /** A stored Space replacement starts a fresh drawer. Pending saves can only publish to the old one. */
-export function sourceTabsForSpace() {
-  let epoch = 0;
-  let drawer = createSourceEditorDrawerStore();
-  return (replacementEpoch: number) => {
-    if (epoch !== replacementEpoch) {
-      drawer = createSourceEditorDrawerStore();
-      epoch = replacementEpoch;
-    }
-    return drawer;
-  };
+export function sourceTabsForSpace(
+  replacementEpoch: number,
+  previous?: SpaceSourceTabs,
+): SpaceSourceTabs {
+  if (previous?.replacementEpoch === replacementEpoch) return previous;
+  return { replacementEpoch, drawer: createSourceEditorDrawerStore() };
 }

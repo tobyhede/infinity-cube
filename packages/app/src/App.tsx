@@ -92,7 +92,6 @@ export const createApp = (
   // What this Space's plugin surfaces claim on, and where a plugin that throws
   // is reported (ADR 0142).
   const plugins = { gate: composition.pluginGate, report: reportBreak };
-  const drawerFor = sourceTabsForSpace();
   const currentSpaceId = () => currentSpace().id;
   const openingGraphId = opening?.graphId ?? null;
   const openingPresentationResourceId = opening?.presentationResourceId ?? null;
@@ -286,7 +285,10 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const sourceEdits = drawerFor(replacementEpoch);
+    const [lastTabs, setLastTabs] = useState(() => sourceTabsForSpace(replacementEpoch));
+    const tabs = sourceTabsForSpace(replacementEpoch, lastTabs);
+    if (tabs !== lastTabs) setLastTabs(tabs);
+    const sourceEdits = tabs.drawer;
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(

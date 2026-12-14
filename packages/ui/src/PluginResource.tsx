@@ -399,6 +399,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       RenderedMarkdown: HostRenderedMarkdown,
       editor,
       resumeEdits,
+      completeTitleBeforeEdit: drawer?.completeTitle,
       openSourceTab: openTabFor(drawer, drawnResource, props.operations, readOnly),
       railBand: RAIL_BAND,
     }),

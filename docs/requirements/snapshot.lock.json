@@ -445,6 +445,9 @@
     "docs/adr/0175-a-lock-file-records-which-adrs-the-requirements-restate.md": {
       "sha256": "4f92c83d8cc5c8651a2f46e726bb3f7eacb2304a138e3d680807c59620f9b40c",
       "na": "process: how the requirements are kept, owned by docs/agents/workflow.md"
+    },
+    "docs/adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md": {
+      "sha256": "75992d7909ef49032bd94189fcf8acea24d7d61c4e5a7746b4f2e9c717c1a4af"
     }
   },
   "superseded": {}

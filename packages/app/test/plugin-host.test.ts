@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { uuidSchema, type ResourceDocument } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
-import { isStoredAsset, type Answer, type StoreAnswer } from '@project/resource-api/domain';
+import {
+  EMPTY_ASSET,
+  isStoredAsset,
+  type Answer,
+  type StoreAnswer,
+} from '@project/resource-api/domain';
 import type { PluginOperations } from '@project/ui';
 import {
   beginExclusive,
@@ -975,6 +980,18 @@ describe('a plugin surface’s commits on the canvas', () => {
       },
       expect.any(Function),
     );
+  });
+
+  it('explains that changed source cannot be stored when the host has no asset store', async () => {
+    const complete = vi.fn();
+    const operations = pluginSurfaceOperations('markdown', RESOURCE, FACTS, {
+      ...hostWith(complete),
+      document: () => ({ kind: 'markdown', title: 'Note', content: { url: EMPTY_ASSET } }),
+    });
+    await expect(operations.saveTabSource?.(EMPTY_ASSET, new Blob(['draft']))).resolves.toEqual({
+      refused: 'This host cannot store source changes. Your draft is still available to copy.',
+    });
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('offers the store and picker only where the canvas offers them', () => {

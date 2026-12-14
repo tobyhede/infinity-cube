@@ -452,7 +452,8 @@ function sourceEditedView<
     const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
-    const { editor, resumeEdits, openSourceTab } = useResourceHost('SourceEditedView');
+    const { editor, resumeEdits, openSourceTab, completeTitleBeforeEdit } =
+      useResourceHost('SourceEditedView');
     const beginSource = useCallback(
       (text: string) => {
         beginSourceTab(
@@ -498,8 +499,15 @@ function sourceEditedView<
     }, [readable, beginSource, resourceId, url]);
     const runs = editing !== null;
     const beginEdit = useCallback(
-      () => beginOrResumeSourceEdit(resumeEdit, runs, beginNewEdit, setRefusal),
-      [resumeEdit, runs, beginNewEdit],
+      () =>
+        beginOrResumeSourceEdit(
+          resumeEdit,
+          runs,
+          beginNewEdit,
+          setRefusal,
+          completeTitleBeforeEdit,
+        ),
+      [resumeEdit, runs, beginNewEdit, completeTitleBeforeEdit],
     );
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test

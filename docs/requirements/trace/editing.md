@@ -439,3 +439,7 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 ## Selecting the next edit after exclusive work (13 December 2026)
 
 PR #740 settles which source edit is selected when the selected one ends while exclusive work runs (ED-84). [ADR 0193](../../adr/superseded/0193-the-editor-drawer-holds-several-source-edits-and-one-claim.md) selects the edit beside an ended one and refuses to replace the Claim chain while exclusive work (ADR 0126) runs. It does not say what happens when both apply, so ED-84 records that detail: the choice waits until the work ends, then is made by the same rule from the edits still open. Without it, no edit was selected after the work, though drafts were still open. `app/test/plugin-host.test.ts` holds it, in the tests ED-84 names for exclusive work. No ADR changes.
+
+## Independent editor tabs (14 December 2026)
+
+- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → ED-37, ED-80, ED-83 and ED-84. The source tab owns its draft while the canvas remains available for authoring.

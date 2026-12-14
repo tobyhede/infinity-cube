@@ -61,6 +61,8 @@ export interface SourceTabRequest {
 export type SaveTabSource = (base: AssetRef, bytes: Blob | undefined) => Promise<StoreAnswer>;
 
 export interface ResourceHost {
+  /** Complete a live Resource Title rename before Edit takes focus. */
+  readonly completeTitleBeforeEdit?: (() => boolean) | undefined;
   readonly openSourceTab?: ((request: SourceTabRequest) => void) | undefined;
   readonly Title: ComponentType<TitleProps>;
   readonly Own: ComponentType<OwnProps>;

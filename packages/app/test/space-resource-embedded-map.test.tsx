@@ -1150,6 +1150,38 @@ describe('the Map an Open Space Resource draws', () => {
     expect(resource.document.content.framing?.zoom).toBe(1.1);
   });
 
+  it('opens the outer source tab only after the embedded Title rename succeeds', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    fireEvent.click(
+      await within(embeddedNode(DRAWN_A)).findByRole('button', { name: 'Edit Title Intake' }),
+    );
+    const title = await screen.findByRole('textbox', { name: 'Resource title' });
+    const outerEdit = () =>
+      within(controlsOf(containingNode(HOME_RESOURCE_ID))).getByRole('button', {
+        name: /Edit Resource/,
+      });
+    fireEvent.change(title, { target: { value: '  ' } });
+    expect(outerEdit()).toBeEnabled();
+    fireEvent.click(outerEdit());
+    expect(await screen.findByText('A Resource title is required.')).toBeVisible();
+    expect(title).toHaveFocus();
+    expect(screen.queryByRole('tab', { name: /Start here/ })).toBeNull();
+
+    fireEvent.change(title, { target: { value: 'Revised intake' } });
+    fireEvent.click(outerEdit());
+    const source = await screen.findByRole('textbox', { name: 'Markdown source of Start here' });
+    expect(source).toHaveFocus();
+    expect(embeddedNode(DRAWN_A)).toHaveTextContent('Revised intake');
+  });
+
   it('keeps an embedded draft safe while offering Edit on a containing Resource', async () => {
     const value = home({
       title: 'Elsewhere',

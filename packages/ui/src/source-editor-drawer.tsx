@@ -63,13 +63,15 @@ export interface DrawerSourceEdit extends NamedResource {
   readonly id: string;
   /** What the edit hands its host's editor. */
   readonly editor: SourceEditorProps;
-  /** Whether this edit holds the Claim: the drawer's selected tab (ADR 0193). */
+  /** Whether this edit is selected in the Editor Drawer (ADR 0197). */
   readonly selected: boolean;
   /** Select this edit, parking the selected one. */
   readonly select: () => void;
 }
 
 export interface SourceEditorDrawerStore {
+  readonly registerTitleCompletion: (complete: () => boolean) => () => void;
+  readonly completeTitle: () => boolean;
   readonly openTab: ReturnType<typeof createSourceTabs>;
   readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
@@ -109,11 +111,36 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
   const listeners = new Set<() => void>();
   let snapshot: readonly DrawerSourceEdit[] = [];
   let minted = 0;
+  let completeTitle: (() => boolean) | undefined;
+  let selected: symbol | undefined;
   let targets: readonly Pick<DrawerSourceEdit, 'resourceId' | 'id'>[] = [];
   const changed = (targetsChanged: boolean) => {
-    snapshot = [...published.values()];
+    snapshot = [...published].map(([source, edit]) => ({
+      ...edit,
+      selected: selected === source,
+      select: () => select(source),
+      editor: {
+        ...edit.editor,
+        autoFocus: selected === source && edit.editor.autoFocus === true,
+        onSave:
+          edit.editor.onSave &&
+          (() => {
+            if (selected === source) published.get(source)?.editor.onSave?.();
+          }),
+      },
+    }));
     if (targetsChanged) targets = snapshot.map(({ resourceId, id }) => ({ resourceId, id }));
     for (const listener of [...listeners]) listener();
+  };
+  const select = (source: symbol) => {
+    const edit = published.get(source);
+    if (edit === undefined) return;
+    edit.select();
+    // A parked drawing publishes its selection when its host admits the Claim.
+    if (published.get(source)?.selected && selected !== source) {
+      selected = source;
+      changed(false);
+    }
   };
   const operations: Pick<SourceEditorDrawerStore, 'publish' | 'withdraw'> = {
     publish: (source, edit) => {
@@ -131,16 +158,36 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
         sameEditor(was.editor, edit.editor)
       )
         return;
+      if (edit.selected && !was?.selected) selected = source;
+      if (!edit.selected && selected === source) selected = undefined;
       published.set(source, { ...edit, id: was?.id ?? `source-edit-${String((minted += 1))}` });
       changed(was === undefined || was.resourceId !== edit.resourceId);
     },
     withdraw: (source) => {
+      const order = [...published.keys()];
       if (!published.delete(source)) return;
+      if (selected === source) {
+        selected = undefined;
+        const index = order.indexOf(source);
+        const beside = order[index + 1] ?? order[index - 1];
+        if (beside !== undefined) {
+          const adjacent = published.get(beside);
+          if (adjacent?.selected) selected = beside;
+          else adjacent?.select();
+        }
+      }
       changed(true);
     },
   };
   return {
     ...operations,
+    completeTitle: () => completeTitle?.() ?? true,
+    registerTitleCompletion: (complete) => {
+      completeTitle = complete;
+      return () => {
+        if (completeTitle === complete) completeTitle = undefined;
+      };
+    },
     openTab: createSourceTabs(operations),
     edits: () => snapshot,
     editTargets: () => targets,

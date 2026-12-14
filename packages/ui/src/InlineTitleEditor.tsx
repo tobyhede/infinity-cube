@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -27,6 +28,7 @@ type TitleField = HTMLInputElement | HTMLTextAreaElement;
 interface InlineTitleEditorBase {
   readonly title: string;
   readonly label: string;
+  readonly registerCompletion?: ((complete: () => boolean) => () => void) | undefined;
   readonly variant: InlineTitleEditorVariant;
   readonly className?: string;
   /**
@@ -115,6 +117,7 @@ export function InlineTitleEditor({
   variant,
   className,
   multiline = false,
+  registerCompletion,
   errorShownBy,
   draft: controlledDraft,
   error: controlledError,
@@ -163,6 +166,12 @@ export function InlineTitleEditor({
     setError(refusal);
     return refusal;
   };
+  const finish = (): boolean => {
+    if (complete() === null) return true;
+    field.current?.focus();
+    return false;
+  };
+  useLayoutEffect(() => registerCompletion?.(finish));
   const returnFocus = (): void => {
     closingByKey.current = true;
     onReturnFocus();
@@ -183,7 +192,7 @@ export function InlineTitleEditor({
         closingByKey.current = false;
         return;
       }
-      if (complete() !== null) field.current?.focus();
+      finish();
     },
     onClick: (event: MouseEvent<TitleField>) => event.stopPropagation(),
     onPointerDown: (event: PointerEvent<TitleField>) => event.stopPropagation(),

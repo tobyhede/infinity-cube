@@ -23,6 +23,7 @@ import {
   MemorySpaceBackendTestControl,
   type SpaceSession,
 } from '@project/persistence';
+import { createApp } from '../src/App';
 import { mountSpaceApp } from '../src/SpaceApp';
 import { canRetreat } from '../src/navigation';
 import { createBrowserLocation } from '../src/browser-location';
@@ -134,6 +135,31 @@ beforeAll(() => {
 });
 
 afterAll(() => vi.unstubAllGlobals());
+
+it('starts with no source tabs when the same Space app mounts again', async () => {
+  const value = snapshot('Space', 'Note', 0, 0);
+  const stored = { snapshot: value, revision: 0n, exportedRevision: null };
+  const { spaceSession: session, spaceResources } = openTestSpace(
+    MemorySpaceBackend.asMeta(stored),
+    stored,
+  );
+  const app = composeApp({ spaceSession: session });
+  const location = createBrowserLocation(recordingHistory(), { navigationHold: () => 'none' });
+  const App = createApp({ id: SPACE_ID, session, app, spaceResources }, location);
+  const first = render(<App />, { wrapper: TestAssets });
+  act(() => app.adapter.getState().selectResource(RESOURCE_ID));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Note' }));
+  expect(await screen.findByRole('textbox', { name: 'Markdown source of Note' })).toBeVisible();
+
+  first.unmount();
+  render(<App />, { wrapper: TestAssets });
+  await screen.findByRole('heading', { name: 'Note' });
+  expect(screen.queryByRole('tab', { name: 'Note' })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('textbox', { name: 'Markdown source of Note' }),
+  ).not.toBeInTheDocument();
+  await settled(session);
+});
 
 /**
  * **Exit is withheld from the meta Space, and from nothing else.**

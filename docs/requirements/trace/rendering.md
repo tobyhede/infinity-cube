@@ -489,3 +489,7 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Canvas, Anchor, Handle, Rect, Host, Outline, Camera command; Plugin points to Resource plugin, Drawn Map to its existing entry); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule (a Camera command's React Flow calls: the code note under Terms). Where two docs defined a term differently, the entry states both docs' meaning |
+
+## Independent editor tabs (14 December 2026)
+
+- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → RD-87. The source tab owns its draft while the canvas remains available for authoring.

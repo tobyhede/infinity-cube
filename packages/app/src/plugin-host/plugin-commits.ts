@@ -236,15 +236,15 @@ export function pluginSurfaceOperations(
     const content = document.content;
     const source = sourceContentSchema.safeParse(content);
     if (!source.success || source.data.url !== base)
-      return {
-        refused:
-          'The source has changed since this tab was opened. Your draft is still available to copy.',
-      };
+      return { refused: describeAuthoringRefusal({ code: 'source-changed' }) };
     if (replaced() !== null) return GONE;
     if (host.gate.exclusiveRunning()) return BUSY;
     if (bytes === undefined) return base;
     const stored = await host.assets?.store?.(bytes);
-    if (stored === undefined) return BUSY;
+    if (stored === undefined)
+      return {
+        refused: 'This host cannot store source changes. Your draft is still available to copy.',
+      };
     if (!isStoredAsset(stored)) return stored;
     if (replaced() !== null) return GONE;
     const result = await completeAsAnswer(
