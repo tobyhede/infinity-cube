@@ -755,30 +755,29 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
     expect(toolbar()).toBeNull();
   });
 
-  it('draws none while the Resource is resized', () => {
+  it('restores the toolbar when the resize operation is withdrawn mid-gesture', () => {
     flow.selected = [resourceId];
     const resize = {
       minWidth: 260,
       minHeight: 146,
       onResizeStart: () => undefined,
       onResize: () => undefined,
-      onResizeEnd: () => undefined,
+      onResizeEnd: vi.fn(),
       onResizeCancel: () => undefined,
     };
-    render(
-      <ResourceNode
-        {...props({
-          selected: true,
-          open: true,
-          resize,
-          referenceOperations: referenceMap(),
-        })}
-      />,
-    );
+    const selected = { selected: true, open: true, referenceOperations: referenceMap() };
+    const { rerender } = render(<ResourceNode {...props({ ...selected, resize })} />);
     expect(toolbar()).not.toBeNull();
 
     fireEvent.mouseDown(screen.getByTestId('resize-control'));
     expect(toolbar()).toBeNull();
+
+    rerender(<ResourceNode {...props(selected)} />);
+    expect(toolbar()).not.toBeNull();
+
+    rerender(<ResourceNode {...props({ ...selected, resize })} />);
+    fireEvent.pointerUp(window);
+    expect(resize.onResizeEnd).not.toHaveBeenCalled();
   });
 
   /**

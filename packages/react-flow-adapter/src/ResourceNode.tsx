@@ -237,6 +237,7 @@ export function ResourceNode({
   const titleEditor = !data.readOnly ? data.titleEditor : undefined;
 
   const resize = data.resize;
+  const canResize = resize !== undefined;
   const resizeOperation = useRef(resize);
   useEffect(() => {
     resizeOperation.current = resize;
@@ -272,6 +273,7 @@ export function ResourceNode({
    *   tests, plus the application browser's pointer-cancellation assertion.
    */
   useEffect(() => {
+    if (!canResize) return;
     const finish = () => {
       if (!resizing.current) return;
       resizing.current = false;
@@ -293,7 +295,7 @@ export function ResourceNode({
       window.removeEventListener('blur', cancel);
       cancel();
     };
-  }, []);
+  }, [canResize]);
   /*
    * One identity for the life of the node, which is a contract rather than a
    * tidy-up: `NodeResizeControl` lists the resize callbacks among an effect's

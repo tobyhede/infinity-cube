@@ -203,6 +203,7 @@ export interface RenderAdapterState {
    * one.
    */
   readonly resourceResize: ResourceResize;
+  readonly discardResizeDuringSourceEdit: () => void;
   /**
    * The published projection, or `null` before the first layout resolves. Until
    * then there is nothing worth owning — every projected resource sits at the origin
@@ -461,18 +462,25 @@ export type RenderAdapterAuthoring = Pick<
   'mapPlacement' | 'complete' | 'getState' | 'subscribe'
 >;
 
-export function createRenderAdapter(authoring: RenderAdapterAuthoring): RenderAdapter {
+export function createRenderAdapter(
+  authoring: RenderAdapterAuthoring,
+  editingSource: () => boolean = () => false,
+): RenderAdapter {
   const adapter = create<RenderAdapterState>((set, get) => ({
     projection: null,
     dragOrigins: new Map(),
     selection: NO_SELECTION,
     resizeDraft: null,
     editingEmbeddedMap: false,
+    discardResizeDuringSourceEdit: () => {
+      if (editingSource() && get().resizeDraft !== null) set({ resizeDraft: null });
+    },
 
     // Written once, here, and by nothing after: every `set` below merges a
     // partial, so this reference is what the canvas keeps holding.
     resourceResize: {
       beginResize: (resourceId) => {
+        if (editingSource()) return;
         const placement = authoring.mapPlacement();
         if (!placement.has(resourceId)) return;
         set({ resizeDraft: { resourceId, placement } });

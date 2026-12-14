@@ -755,10 +755,39 @@ describe('render adapter', () => {
     resize.beginResize(RESOURCE_A);
     resize.previewResize(RESOURCE_A, { width: 620, height: 440 });
     expect(store.getState().resizeDraft?.requestedSize).toEqual({ width: 620, height: 440 });
-    pluginGate.claim([{ resource: RESOURCE_A, key: Symbol() }], () => null, true);
+    const sourceEdit = true;
+    pluginGate.claim([{ resource: RESOURCE_B, key: Symbol() }], () => null, sourceEdit);
+    expect(store.getState().resizeDraft).toBeNull();
     resize.finishResize(RESOURCE_A);
     expect(session.getState().working).toBe(before);
     expect(store.getState().resizeDraft).toBeNull();
+  });
+
+  it('changes nothing when a stale resize starts after a source edit opens', () => {
+    const { session, store, pluginGate } = sparsePositionedAdapter();
+    const before = session.getState().working;
+    const sourceEdit = true;
+    pluginGate.claim([{ resource: RESOURCE_B, key: Symbol() }], () => null, sourceEdit);
+    const resize = store.getState().resourceResize;
+    resize.beginResize(RESOURCE_A);
+    expect(store.getState().resizeDraft).toBeNull();
+    resize.previewResize(RESOURCE_A, { width: 620, height: 440 });
+    resize.finishResize(RESOURCE_A);
+    expect(session.getState().working).toBe(before);
+    expect(store.getState().resizeDraft).toBeNull();
+  });
+
+  it('accepts a direct resize completion while a plugin holds a non-exclusive Claim', () => {
+    const { authoring, pluginGate } = sparsePositionedAdapter();
+    const sourceEdit = true;
+    pluginGate.claim([{ resource: RESOURCE_B, key: Symbol() }], () => null, sourceEdit);
+    expect(
+      authoring.complete({
+        kind: 'resized-resource',
+        resourceId: RESOURCE_A,
+        size: { width: 620, height: 440 },
+      }),
+    ).toEqual({ kind: 'completed' });
   });
 
   /**

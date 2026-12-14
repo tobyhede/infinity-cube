@@ -139,6 +139,7 @@ export function decorateSharedResourceNode(
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
   }
   if (authorable && !context.editingSource) {
+    // A parked source edit still withdraws resize across the canvas (UI-66, ADR 0193).
     // Every kind resizes (ADR 0122); `ResourceNode` draws the
     // control only while the Resource is selected. The Closed Size is the one
     // floor, and the control's own minimum keeps a proposal at or above it.

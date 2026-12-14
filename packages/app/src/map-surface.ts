@@ -147,12 +147,7 @@ export function createMapSurface(
   const observe = () => {
     if (unsubscribe === null) {
       const stopAuthoring = app.authoring.subscribe(() => observable.publish(state()));
-      const stopGate = app.pluginGate.subscribe(() => {
-        const { resizeDraft, resourceResize } = adapter.getState();
-        if (resizeDraft !== null && app.pluginGate.editingSource()) {
-          resourceResize.cancelResize(resizeDraft.resourceId);
-        }
-      });
+      const stopGate = app.pluginGate.subscribe(adapter.getState().discardResizeDuringSourceEdit);
       unsubscribe = () => {
         stopGate();
         stopAuthoring();
@@ -187,7 +182,7 @@ export function createMapSurface(
       if (!disposed && unsubscribe !== null) ownedContinuation.request(request);
     },
   };
-  const adapter = createRenderAdapter(authoring);
+  const adapter = createRenderAdapter(authoring, app.pluginGate.editingSource);
   const edgeAuthoring = createEdgeAuthoring({
     authoring,
     adapter,
