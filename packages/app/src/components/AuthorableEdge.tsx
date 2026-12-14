@@ -94,7 +94,7 @@ interface EdgeChromeProps {
  *
  * `nopan`/`nodrag` stop a press panning the canvas; `.nokey` keeps the controls
  * out of React Flow's key handling and the canvas delete command. The label
- * layer sits beneath Resources, so `.edge-control-layer` raises revealed chrome.
+ * layer sits beneath Resources, so the revealed Title and toolbar are each raised.
  * Escape returns focus to the Edge, which is the tab stop.
  */
 function EdgeChrome({

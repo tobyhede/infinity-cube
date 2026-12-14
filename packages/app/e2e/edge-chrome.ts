@@ -19,6 +19,7 @@ export async function expectEdgeToolbarAtEveryZoom(
   resource: Locator,
   edge: Locator,
   name: string,
+  title?: Locator,
 ): Promise<void> {
   await selectResource(resource);
   const resourceBar = (await resourceToolbar(page, resource)).getByRole('toolbar');
@@ -38,6 +39,10 @@ export async function expectEdgeToolbarAtEveryZoom(
     const box = await boxOf(toolbar, 'the Edge toolbar');
     expect(Math.abs(box.width - openingBox.width)).toBeLessThan(1);
     expect(Math.abs(box.height - resourceBox.height)).toBeLessThan(1);
+    if (title !== undefined) {
+      const titleBox = await boxOf(title, 'the Edge Title');
+      expect(box.y + box.height).toBeLessThan(titleBox.y);
+    }
     const sizes = await toolbar.getByRole('button').evaluateAll((buttons) =>
       buttons.map((button) => {
         const { width, height } = button.getBoundingClientRect();

@@ -2,7 +2,7 @@ import { useLayoutEffect, useState, type ComponentProps } from 'react';
 import { EdgeToolbar, NodeToolbar } from '@xyflow/react';
 
 type NodePlacement = ComponentProps<typeof NodeToolbar> & { readonly target: 'resource' };
-type EdgePlacement = ComponentProps<typeof EdgeToolbar> & {
+type EdgePlacement = Omit<ComponentProps<typeof EdgeToolbar>, 'alignY'> & {
   readonly target: 'edge';
   readonly above: { readonly element: HTMLDivElement | null; readonly gap: number } | undefined;
 };

@@ -121,6 +121,7 @@ test(
       page.locator('.react-flow__node').first(),
       edgeNamed(page, EDGE.fits),
       EDGE_TITLES.fits,
+      page.getByRole('button', { name: `Edit Title ${EDGE_TITLES.fits}` }),
     );
   },
 );
