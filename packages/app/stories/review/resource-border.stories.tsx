@@ -102,7 +102,6 @@ export const Default: Story = () => (
     </CatalogueSection>
   </div>
 );
-Default.meta = { iframed: true };
 
 /** The panel open on today's border, for reading the layout without a press. */
 export const Open: Story = () => (
@@ -115,7 +114,6 @@ export const Open: Story = () => (
     </CatalogueSection>
   </div>
 );
-Open.meta = { iframed: true };
 
 /** No border: style and opacity are disabled but keep their values. */
 export const NoBorder: Story = () => (
@@ -128,7 +126,6 @@ export const NoBorder: Story = () => (
     </CatalogueSection>
   </div>
 );
-NoBorder.meta = { iframed: true };
 
 /** Every width against every style, then every opacity, as a Resource would draw them. */
 export const Matrix: Story = () => {
@@ -175,4 +172,3 @@ export const Matrix: Story = () => {
     </div>
   );
 };
-Matrix.meta = { iframed: true };
