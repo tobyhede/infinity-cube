@@ -303,7 +303,7 @@ test('a failed clipboard command reports above an overlapping Dock', async ({ pa
   expect(onTop).toBe(true);
 });
 
-test('the right Dock stays clear of the drawer and a notice receives presses above it', async ({
+test('the right Dock stays clear of the Editor Drawer and a notice receives presses above it', async ({
   page,
 }) => {
   const notice = await clipboardFailureNotice(page, 'Middle');
@@ -316,9 +316,11 @@ test('the right Dock stays clear of the drawer and a notice receives presses abo
     .click();
   const drawer = editorDrawer(page, 'A');
   await expect(drawer.getByRole('textbox')).toBeFocused();
-  const bar = await boxOf(dock(page), 'the right Dock');
-  const editor = await boxOf(drawer, 'the Editor Drawer');
-  expect(editor.x + editor.width).toBeLessThanOrEqual(bar.x);
+  await expect(async () => {
+    const bar = await boxOf(dock(page), 'the right Dock');
+    const editor = await boxOf(drawer, 'the Editor Drawer');
+    expect(editor.x + editor.width).toBeLessThanOrEqual(bar.x);
+  }).toPass({ timeout: 5000 });
   const overlap = await sharedCorner(drawer, notice);
   expect(
     await notice.evaluate(

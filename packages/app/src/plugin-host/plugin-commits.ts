@@ -281,8 +281,8 @@ export function pluginSurfaceOperations(
     (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
-    // Beside an open source edit, the one thing offered is another edit,
-    // which parks it, and a parked edit's way back to the Claim (ADR 0193).
+    // A source edit held by a drawing can transfer its Claim. Independent
+    // editor tabs take no Claim (ADR 0197).
     return host.gate.editingSource()
       ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
       : drawn;
@@ -293,11 +293,8 @@ export function pluginSurfaceOperations(
     () => replaced() ?? (host.gate.exclusiveRunning() ? BUSY : null),
     host.complete,
   );
-  // While the Map this Resource draws holds a source edit, its Map content is
-  // not offered: Closing it would unmount the edit's drawing and drop the
-  // draft (ADR 0193), whether that edit is selected or parked. Read again when
-  // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
-  // Space Resource no Close while a source edit runs in the Map it draws").
+  // Closing the embedding would unmount a drawing that owns a source-edit
+  // Claim. Recheck at commit time in case the drawing claimed it later.
   const plainMap = plain.map;
   const commitMap =
     plainMap === undefined || sourceEditInside
