@@ -24,7 +24,11 @@ import { CatalogueSection, Specimen } from '../support/Catalogue';
 import { previewLightTheme } from '../support/catalogue-color-scheme';
 import '../support/inventory.css';
 
-const LightReference = (StoryComponent: Parameters<StoryDecorator>[0]) => {
+/**
+ * Each story keeps the border in local state and draws it around the Resource
+ * with `resourceBorderCss`. The menu sits on the Resource's own rail (UI-13).
+ */
+const LightReference: StoryDecorator = (StoryComponent) => {
   useLayoutEffect(previewLightTheme, []);
   return <StoryComponent />;
 };

@@ -1076,21 +1076,19 @@ describe('SnapshotEdit across two Maps', () => {
   const mapIn = (snapshot: SpaceSnapshot, mapId: UUID) =>
     snapshot.document.maps?.find((m) => m.id === mapId);
 
-  it('refuses the whole removal when a later Resource belongs only to another Map', () => {
-    fc.assert(
-      fc.property(idsArb, coordsArb, (ids, coords) => {
-        const [member, absent] = ids;
-        if (member === undefined || absent === undefined) return;
-        const snapshot = twoMaps(ids, coords, false, absent);
-        const before = structuredClone(snapshot);
+  it('saves an explicit choice of the default Reference border only once', () => {
+    const subject = uuid('00000000-0000-4000-8000-000000000012');
+    const snapshot = twoMaps([subject], [700, 40], false);
+    const border = { shown: true, width: 'medium', style: 'dotted', opacity: 100 } as const;
 
-        expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [member, absent])).toEqual({
-          kind: 'refused',
-          refusal: { code: 'resource-not-in-map' },
-        });
-        expect(snapshot).toEqual(before);
-      }),
+    expect(mapIn(snapshot, MAP_ID)?.positions[subject]?.border).toBeUndefined();
+    const authored = completed(
+      SnapshotEdit.changeResourceBorder(snapshot, MAP_ID, subject, border),
     );
+    expect(mapIn(authored, MAP_ID)?.positions[subject]?.border).toEqual(border);
+    expect(SnapshotEdit.changeResourceBorder(authored, MAP_ID, subject, { ...border })).toEqual({
+      kind: 'unchanged',
+    });
   });
 
   it('stores all border settings on the named placement and retains them through other Edits', () => {

@@ -1,18 +1,12 @@
 import type { CSSProperties } from 'react';
+import type {
+  ResourceBorder,
+  ResourceBorderOpacity,
+  ResourceBorderStyle,
+  ResourceBorderWidth,
+} from '@project/core';
 
-/** The settings for a Resource's border on a Map. */
-export type ResourceBorderWidth = 'thin' | 'medium' | 'thick';
-export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
-/** Opacity in percent, in quarter steps. */
-export type ResourceBorderOpacity = 0 | 25 | 50 | 75 | 100;
-
-export interface ResourceBorder {
-  /** Whether the border is drawn. Turned off, it keeps its width, style and opacity for when it is turned on again. */
-  readonly shown: boolean;
-  readonly width: ResourceBorderWidth;
-  readonly style: ResourceBorderStyle;
-  readonly opacity: ResourceBorderOpacity;
-}
+export type { ResourceBorder, ResourceBorderOpacity, ResourceBorderStyle, ResourceBorderWidth };
 
 /** The ordinary border at rest. Medium is the theme's `--canvas-resource-border-width`. */
 export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
