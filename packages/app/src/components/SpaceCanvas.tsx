@@ -635,6 +635,7 @@ export function SpaceCanvas({
     ],
   );
   const resourceAuthoring = useCanvasResourceAuthoring({
+    mapId,
     continuation: surface.continuation,
     commandOutcomes,
     deleteConfirmation,

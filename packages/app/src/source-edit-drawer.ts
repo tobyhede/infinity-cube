@@ -1,3 +1,4 @@
+import { createSourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName } from '@project/core';
@@ -261,4 +262,17 @@ export function selectedEditorIn(popup: HTMLElement | null): HTMLElement | null 
   return (
     popup?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="textbox"]') ?? null
   );
+}
+
+/** A stored Space replacement starts a fresh drawer. Pending saves can only publish to the old one. */
+export function sourceTabsForSpace() {
+  let epoch = 0;
+  let drawer = createSourceEditorDrawerStore();
+  return (replacementEpoch: number) => {
+    if (epoch !== replacementEpoch) {
+      drawer = createSourceEditorDrawerStore();
+      epoch = replacementEpoch;
+    }
+    return drawer;
+  };
 }

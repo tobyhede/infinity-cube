@@ -215,13 +215,7 @@ const closedFrame: ResourceFrameStyle = {
 /** Every surface on this story may author its Resource. */
 const AUTHORING = { authorOnCanvas: true, editable: true, besideNestedEdit: false };
 
-/**
- * Three Closed Markdown Resources over the application's one Claim chain
- * (`plugin-gate.ts`), each offered what the canvas offers it, with the Editor
- * Drawer after them: Edit on one while another's edit is open opens a second
- * tab, and selecting a tab moves the Claim (ADR 0193). Each Save lands in the
- * story's own state.
- */
+/** Three canvas Resources with independent drafts in one Editor Drawer. */
 export const SeveralEdits: Story = () => {
   const [gate] = useState(createPluginGate);
   const chain = useSyncExternalStore(gate.subscribe, gate.getState, gate.getState);
@@ -236,15 +230,21 @@ export const SeveralEdits: Story = () => {
     claims: chain,
     replacementEpoch: () => 0,
     complete: (completion) => {
-      if (completion.kind !== 'changed-content') return { kind: 'unchanged' };
-      setTexts((before) => ({ ...before, [completion.resourceId]: completion.content }));
+      if (completion.kind !== 'saved-source') return { kind: 'unchanged' };
+      setTexts((before) => ({ ...before, [completion.resourceId]: { url: completion.url } }));
       return { kind: 'completed' };
     },
     report: (error) => {
       console.error(error);
     },
     assets: { store: storeStoryText },
-    document: () => undefined,
+    document: (id) => {
+      const resource = SEVERAL.find((each) => each.id === id);
+      const content = texts[id];
+      return resource && content !== undefined
+        ? { kind: 'markdown', title: resource.title, content }
+        : undefined;
+    },
   };
   const groups = useRef(new Map<string, HTMLDivElement>());
   return (

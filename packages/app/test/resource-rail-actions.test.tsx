@@ -557,11 +557,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     await settled(session);
   });
 
-  /**
-   * A source edit withdraws Full View, so the Stage never covers the edit
-   * (ADR 0192): the rail offers Read in Full View until one is open.
-   */
-  it('withdraws Read in Full View while the Resource’s source is edited, offering no Open and Expand for a Markdown Resource', async () => {
+  it('offers Read in Full View while a Markdown source tab is open', async () => {
     const session = mount(undefined, undefined, openedA());
 
     await selectResource('A');
@@ -577,7 +573,7 @@ describe('a Resource’s commands on the canvas rail', () => {
 
     const menu = await screen.findByRole('menu');
     expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(0);
-    expect(within(menu).queryByRole('menuitem', { name: 'Read in Full View' })).toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: 'Read in Full View' })).toBeVisible();
     await settled(session);
   });
 

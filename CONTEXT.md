@@ -348,7 +348,7 @@ The control conducting an interaction, such as a Title field, an Open Markdown b
 _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 
 **Editing**:
-An authoring interaction in progress: a Title being written, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
+An authoring interaction in progress: a Title being written, a source draft in an editor tab, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
 **Editor Drawer**:
@@ -356,7 +356,7 @@ The surface over the canvas where the open source edits are drawn, each behind a
 _Avoid_: panel, sidebar, sheet, pane, Open, drawer alone.
 
 **Parked edit**:
-An open source edit whose tab is not selected in the Editor Drawer. It keeps its draft and holds no Claim; selecting its tab gives it the Claim.
+An open source edit whose tab is not selected in the Editor Drawer. It keeps its draft and caret. Selecting the tab directs typing and Save to that draft.
 _Avoid_: background edit, inactive edit, suspended edit.
 
 **Source edit**:
@@ -446,7 +446,7 @@ _Avoid_: Graph navigation (moving along Edges).
 A move away from the Map on the canvas. Choosing a different Graph on that Map does not leave it.
 
 **Navigation hold**:
-A temporary limit on navigation while work is in progress. A source edit holds moves that leave the Map, while an image replacement holds navigation in all Spaces.
+A temporary limit on navigation while work is in progress. An image replacement holds navigation in all Spaces.
 _Avoid_: navigation lock, when only leaving the Map is held.
 
 **Address**:

@@ -478,6 +478,7 @@ export function ResourceNode({
         its outline.
       */}
       <PluginResource
+        nodeId={id}
         resourceId={data.resourceId}
         kind={kindOperations.kind}
         title={{

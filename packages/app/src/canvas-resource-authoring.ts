@@ -5,7 +5,7 @@ import {
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ResourceId } from '@project/core';
+import type { MapId, ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -57,6 +57,7 @@ const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>
   console.error('A Resource plugin failed', error);
 
 export interface CanvasResourceAuthoringInput {
+  readonly mapId?: MapId | undefined;
   readonly continuation: Continuation;
   /**
    * The composition's gate and reporter. Absent, the page's gate (or one of
@@ -129,6 +130,7 @@ export function editingPluginBody(chain: ClaimChain, lent: ReadonlySet<DrawingKe
 }
 
 export function useCanvasResourceAuthoring({
+  mapId,
   continuation,
   commandOutcomes,
   deleteConfirmation,
@@ -229,6 +231,7 @@ export function useCanvasResourceAuthoring({
     (): PluginHost => ({
       gate: pluginGate,
       claims: claimChain,
+      mapId,
       parked: parkedEdits,
       replacementEpoch: () => authoring.getState().replacementEpoch,
       complete: (completion, settle) => authoring.complete(completion, settle),
@@ -243,6 +246,7 @@ export function useCanvasResourceAuthoring({
       pluginGate,
       reportPluginFailure,
       claimChain,
+      mapId,
       parkedEdits,
       spaceSession,
       pluginAssets,

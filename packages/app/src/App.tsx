@@ -1,3 +1,4 @@
+import { sourceTabsForSpace } from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -16,7 +17,6 @@ import {
   AlertIcon,
   AlertTitle,
   AppShell,
-  createSourceEditorDrawerStore,
   SourceEditorDrawerProvider,
   type EditorDrawerFrame,
 } from '@project/ui';
@@ -92,6 +92,7 @@ export const createApp = (
   // What this Space's plugin surfaces claim on, and where a plugin that throws
   // is reported (ADR 0142).
   const plugins = { gate: composition.pluginGate, report: reportBreak };
+  const drawerFor = sourceTabsForSpace();
   const currentSpaceId = () => currentSpace().id;
   const openingGraphId = opening?.graphId ?? null;
   const openingPresentationResourceId = opening?.presentationResourceId ?? null;
@@ -285,7 +286,7 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const sourceEdits = useMemo(() => createSourceEditorDrawerStore(), [replacementEpoch]);
+    const sourceEdits = drawerFor(replacementEpoch);
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(

@@ -29,7 +29,6 @@ import { composeApp } from '../src/compose-app';
 import { openTestSpace } from './opened-space';
 import {
   createResource,
-  createResourceControl,
   deleteMapItem,
   deleteGraphItem,
   identityRenameItem,
@@ -654,10 +653,41 @@ describe('authoring an opened Resource', () => {
     const session = mount();
     await openEditor();
     replaceMarkdownSource('Keep my draft');
-    expect(unavailable(createResourceControl())).toBe(false);
-    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
-      'Keep my draft',
+    createResource('Markdown Resource');
+    await waitFor(() => expect(session.getState().working.resources).toHaveLength(3));
+    expect(
+      screen.getByRole('textbox', { name: 'Markdown source of A', hidden: true }),
+    ).toHaveTextContent('Keep my draft');
+    await settled(session);
+  });
+
+  it('keeps both versions when the stored source changes under a dirty tab', async () => {
+    const session = mount();
+    await openEditor();
+    replaceMarkdownSource('Local draft');
+    const current = session.getState().working;
+    act(() =>
+      session.submit({
+        ...current,
+        resources: current.resources.map((resource) =>
+          resource.id === RESOURCE_ID
+            ? {
+                ...resource,
+                document: {
+                  ...resource.document,
+                  content: { url: textAsset('Changed elsewhere') },
+                },
+              }
+            : resource,
+        ),
+      }),
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The source has changed');
+    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
+      'Local draft',
+    );
+    expect(bodyOf(session, RESOURCE_ID)).toBe('Changed elsewhere');
     await settled(session);
   });
 

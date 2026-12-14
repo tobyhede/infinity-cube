@@ -17,6 +17,7 @@ import {
   type JsonValue,
   COLLAPSED_RESOURCE_SIZE,
   resourceSize,
+  resolvedMapContent,
   EDGE_TITLE_ONE_LINE,
   resourceDocumentSchema,
   graphHeadShape,
@@ -174,8 +175,18 @@ export type AuthoringCompletion =
    * is `unchanged`.
    */
   | {
+      readonly kind: 'opened-after-source-save';
+      readonly resourceId: ResourceId;
+      readonly mapId: MapId;
+    }
+  | {
+      readonly kind: 'saved-source';
+      readonly resourceId: ResourceId;
+      readonly expectedContent: JsonValue;
+      readonly url: string;
+    }
+  | {
       readonly kind: 'changed-content';
-      readonly expectedContent?: JsonValue;
       readonly resourceId: ResourceId;
       readonly content: JsonValue;
     }
@@ -760,6 +771,30 @@ function sameValue(left: unknown, right: unknown): boolean {
   );
 }
 
+function saveResourceSource(
+  snapshot: SpaceSnapshot,
+  completion: Extract<DrawnCompletion, { kind: 'saved-source' }>,
+): DerivedCompletion {
+  const resource = snapshot.resources.find(({ id }) => id === completion.resourceId);
+  if (resource === undefined) return refuse({ code: 'resource-not-found' });
+  const content = resource.document.content;
+  if (!sameValue(content, completion.expectedContent)) return refuse({ code: 'source-changed' });
+  if (content === null || typeof content !== 'object' || !('url' in content))
+    return refuse({ code: 'resource-content-invalid' });
+  if (content['url'] === completion.url) return UNCHANGED;
+  const parsed = resourceDocumentSchema.safeParse({
+    ...resource.document,
+    content: { ...content, url: completion.url },
+  });
+  if (!parsed.success) return refuse({ code: 'resource-content-invalid' });
+  const resources = snapshot.resources.map((each) =>
+    each === resource ? { ...each, document: parsed.data } : each,
+  );
+  const next = { ...snapshot, resources };
+  assertValidAuthoredSnapshot(next);
+  return { kind: 'completed', edit: { snapshot: next, install: WRITE_ONLY } };
+}
+
 const sameSnapshot = (left: SpaceSnapshot, right: SpaceSnapshot): boolean => sameValue(left, right);
 
 /** The Graph a Map opens on: its stored Active Graph, or its first. */
@@ -1053,6 +1088,33 @@ export function createSpaceAuthoring({
    */
   const deriveCompletedEdit = ({ target, completion }: ReportedCompletion): DerivedCompletion => {
     const selection = target.kind === 'canvas' ? navigation.getState().selectedMapId : target.mapId;
+    if (completion.kind === 'opened-after-source-save') {
+      const snapshot = session.getState().working;
+      const originMap = snapshot.document.maps?.find((each) => each.id === completion.mapId);
+      const placement = originMap?.positions?.[completion.resourceId];
+      if (placement === undefined) return UNCHANGED;
+      const resource = snapshot.resources.find((each) => each.id === completion.resourceId);
+      if (resource === undefined) return refuse({ code: 'resource-not-found' });
+      const current = resolvedMapContent(resource.document.kind, placement.content);
+      if (
+        current === null ||
+        typeof current !== 'object' ||
+        !('open' in current) ||
+        current['open'] !== false
+      )
+        return UNCHANGED;
+      const outcome = SnapshotEdit.changeMapContent(
+        snapshot,
+        completion.mapId,
+        completion.resourceId,
+        { ...current, open: true },
+      );
+      if (outcome.kind !== 'completed') return notCompleted(outcome);
+      return { kind: 'completed', edit: { snapshot: outcome.snapshot, install: WRITE_ONLY } };
+    }
+    if (completion.kind === 'saved-source') {
+      return saveResourceSource(session.getState().working, completion);
+    }
     if (completion.kind === 'created-map') {
       const snapshot = session.getState().working;
       const mapId = newId();
@@ -1223,11 +1285,6 @@ export function createSpaceAuthoring({
       if (resource === undefined) return refuse({ code: 'resource-not-found' });
       let proposed: ResourceDocument;
       if (completion.kind === 'changed-content') {
-        if (
-          completion.expectedContent !== undefined &&
-          !sameValue(resource.document.content, completion.expectedContent)
-        )
-          return refuse({ code: 'source-changed' });
         // Content a plugin committed is parsed by its kind's schema here, so a
         // value it refuses is answered rather than thrown by intake.
         const parsed = resourceDocumentSchema.safeParse({
@@ -1624,7 +1681,12 @@ export function createSpaceAuthoring({
     if (exclusiveWork?.withdraws() === true) {
       return { kind: 'refused', refusal: { code: 'exclusive-work-running' } };
     }
-    if (target.kind === 'drawn' && currentSpace().lookup.map(target.mapId) === undefined) {
+    if (
+      completion.kind !== 'saved-source' &&
+      completion.kind !== 'opened-after-source-save' &&
+      target.kind === 'drawn' &&
+      currentSpace().lookup.map(target.mapId) === undefined
+    ) {
       return { kind: 'refused', refusal: { code: 'map-not-found' } };
     }
     const reported: ReportedCompletion = { target, completion };

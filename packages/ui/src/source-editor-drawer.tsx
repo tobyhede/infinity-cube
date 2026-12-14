@@ -1,5 +1,6 @@
+import type { PluginOperations } from './plugin-catalog';
 import { createSourceTabs } from './source-tabs';
-import type { ResumeEditCommands } from '@project/resource-api/view/host';
+import type { ResourceHost, ResumeEditCommands } from '@project/resource-api/view/host';
 import {
   createContext,
   useContext,
@@ -9,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { ComponentType } from 'react';
-import type { JsonValue, ResourceKind } from '@project/core';
+import type { ResourceKind } from '@project/core';
 import type { SourceEditorProps } from '@project/resource-api/view';
 
 /**
@@ -246,25 +247,14 @@ export const outletEditorFor = (
 export function openTabFor(
   drawer: SourceEditorDrawerStore | null,
   resource: NamedResource,
-  operations: import('./plugin-catalog').PluginOperations,
-  map: JsonValue,
+  operations: PluginOperations,
   readOnly: boolean,
-  surface: { readonly current: HTMLElement | null },
-): import('@project/resource-api/view/host').ResourceHost['openSourceTab'] {
+): ResourceHost['openSourceTab'] {
   const commit = operations.saveTabSource;
   if (drawer === null || readOnly || commit === undefined) return undefined;
-  const open = async () => {
-    if (map === null || typeof map !== 'object' || !('open' in map) || map['open'] === true)
-      return 'unchanged' as const;
-    return operations.commitMap?.({ ...map, open: true }) ?? ('unchanged' as const);
-  };
   return (request) => {
     const existing = drawer.edits().find((edit) => edit.resourceId === resource.resourceId);
     if (existing !== undefined) existing.select();
-    else {
-      const nodeId =
-        surface.current?.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined;
-      drawer.openTab({ ...resource, nodeId }, request, commit, open);
-    }
+    else drawer.openTab(resource, request, commit, operations.openTabPlacement);
   };
 }

@@ -1,6 +1,6 @@
 import { isStoredAsset } from '@project/resource-api/domain';
 import type { SaveTabSource } from '@project/resource-api/view/host';
-import type { JsonValue, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
+import type { JsonValue, MapId, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
 import { BUSY_REFUSAL, type Assets, type ClaimOptions } from '@project/resource-api/view';
@@ -88,6 +88,7 @@ export function completeAsAnswer(
 
 /** What the canvas hands a plugin surface's commits to. */
 export interface PluginHost {
+  readonly mapId?: MapId | undefined;
   readonly gate: PluginGate;
   /**
    * The gate's chain as last published, which the canvas read to decorate its
@@ -252,9 +253,9 @@ export function pluginSurfaceOperations(
       (settle) =>
         host.complete(
           {
-            kind: 'changed-content',
+            kind: 'saved-source',
             resourceId,
-            content: { ...content, url: stored },
+            url: stored,
             expectedContent: content,
           },
           settle,
@@ -263,12 +264,21 @@ export function pluginSurfaceOperations(
     );
     return typeof result === 'string' ? stored : result;
   };
+  const mapId = host.mapId;
+  const openTabPlacement = (): Promise<Answer> => {
+    if (mapId === undefined) return Promise.resolve('unchanged');
+    if (replaced() !== null) return Promise.resolve(GONE);
+    return completeAsAnswer(
+      (settle) => host.complete({ kind: 'opened-after-source-save', mapId, resourceId }, settle),
+      host.report,
+    );
+  };
   if (
     facts.besideNestedEdit &&
     (canvasWithdrawn || claimedElsewhere(host.claims, resourceId)) &&
     !host.gate.editingSource()
   )
-    return { ...drawn, saveTabSource, selectEdit };
+    return { ...drawn, saveTabSource, openTabPlacement, selectEdit };
   if (
     (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
@@ -311,6 +321,7 @@ export function pluginSurfaceOperations(
   return {
     ...drawn,
     saveTabSource,
+    openTabPlacement,
     commitTitle: plain.title,
     commitContent: plain.content,
     commitMap,

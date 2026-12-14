@@ -16,7 +16,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
     resource: NamedResource,
     request: SourceTabRequest,
     commit: SaveTabSource,
-    open: () => Promise<Answer>,
+    open?: () => Promise<Answer>,
   ) => {
     const id = Symbol('source tab');
     let value = request.text;
@@ -48,7 +48,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
         if (isStoredAsset(result)) {
           url = result;
           base = next;
-          if (request.opensOnSave && lineFeedText(value) === next) {
+          if (open !== undefined && request.opensOnSave && lineFeedText(value) === next) {
             const opened = await open();
             if (typeof opened !== 'string') refusal = opened.refused;
           }
@@ -79,7 +79,9 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
           changed: lineFeedText(value) !== base,
           saving,
           refusal,
-          onSave: save,
+          onSave: () => {
+            void save();
+          },
           onCancel: close,
         },
       });

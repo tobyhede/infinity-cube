@@ -212,6 +212,7 @@ export function EmbeddedMapAuthoring({
     [framingZoom, framingX, framingY],
   );
   const authoring = useCanvasResourceAuthoring({
+    mapId,
     plugins,
     continuation: composition.continuation,
     commandOutcomes: entry.app.commandOutcomes,

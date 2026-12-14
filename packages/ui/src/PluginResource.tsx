@@ -184,6 +184,7 @@ type PluginResourceStyle = CSSProperties & {
 };
 
 export interface PluginResourceProps {
+  readonly nodeId?: string | undefined;
   readonly resourceId: string;
   readonly kind: ResourceKind;
   readonly title: MapTitle;
@@ -366,6 +367,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     (): DrawnResource => ({
       name,
       resourceId: props.resourceId,
+      nodeId: props.nodeId,
       shortTitle: shortTitle(title.title),
       graphColor,
       kind,
@@ -377,6 +379,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     [
       name,
       props.resourceId,
+      props.nodeId,
       title.title,
       graphColor,
       kind,
@@ -396,26 +399,10 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       RenderedMarkdown: HostRenderedMarkdown,
       editor,
       resumeEdits,
-      openSourceTab: openTabFor(
-        drawer,
-        drawnResource,
-        props.operations,
-        props.mapContent,
-        readOnly,
-        surfaceElement,
-      ),
+      openSourceTab: openTabFor(drawer, drawnResource, props.operations, readOnly),
       railBand: RAIL_BAND,
     }),
-    [
-      rail,
-      editor,
-      resumeEdits,
-      drawer,
-      drawnResource,
-      props.operations,
-      props.mapContent,
-      readOnly,
-    ],
+    [rail, editor, resumeEdits, drawer, drawnResource, props.operations, readOnly],
   );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;

@@ -102,9 +102,6 @@ test(
     await expect(source).toBeFocused();
     await markdown.getByRole('heading', { name: 'A', exact: true }).click();
     await expect(source).toBeVisible();
-    await expect(controls.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
-    // Escape discards nothing; Delete on the edit's tab ends it, and a
-    // keyboard exit returns focus to the Resource (ADR 0193).
     await source.press('Escape');
     await expect(source).toBeVisible();
     await closeEdit(page, 'A', false);
