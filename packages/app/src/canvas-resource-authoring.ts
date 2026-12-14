@@ -5,7 +5,7 @@ import {
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ResourceId } from '@project/core';
+import type { ResourceBorder, ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -20,6 +20,7 @@ import type { DeleteConfirmation } from './delete-confirmation';
 import { NO_SPACE_RESOURCE_TARGETS, type SpaceResourceTargets } from './space-resource-targets';
 import {
   applyResourceDataPatch,
+  completeResourceBorder,
   decoratePluginSurface,
   decorateSharedResourceNode,
   type PluginSurfaceDecorationContext,
@@ -264,6 +265,12 @@ export function useCanvasResourceAuthoring({
     [authoring, spaceSession],
   );
 
+  const changeBorder = useCallback(
+    (resourceId: ResourceId, border: ResourceBorder) =>
+      completeResourceBorder(authoring, commandOutcomes, resourceId, border),
+    [authoring, commandOutcomes],
+  );
+
   const beginTitleEditing = useCallback((resourceId: string) => {
     setLastTitle((last) => setCanvasTitleResource(last, resourceId));
   }, []);
@@ -302,6 +309,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      completeResourceBorder: changeBorder,
       clearCaret,
       resourceEntityActions,
     }),
@@ -314,6 +322,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      changeBorder,
       clearCaret,
       resourceEntityActions,
     ],

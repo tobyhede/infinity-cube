@@ -95,10 +95,26 @@ export const implicitResourceBorder = (showsTarget: boolean, bare: boolean): Res
   style: showsTarget ? 'dotted' : 'solid',
 });
 
-export const resourceBorderWidthScale = (width: ResourceBorderWidth): number => WIDTH_SCALE[width];
+export function borderCommand(readOnly: boolean, change?: (border: ResourceBorder) => void) {
+  return readOnly ? undefined : change;
+}
 
-export const resourceBorderPaintOpacity = (border: ResourceBorder): number =>
-  border.shown ? border.opacity / 100 : 0;
+export function resourceBorderMenuLayout(name: string, toggleOnly: boolean) {
+  return toggleOnly
+    ? { label: 'Border', width: 'w-max', toggle: 'Show border' }
+    : { label: `Border of Resource ${name}`, width: 'w-72', toggle: 'Border' };
+}
+
+export function resourceBorderPaint(border: ResourceBorder | undefined) {
+  if (border === undefined) return {};
+  const opacity = border.shown ? border.opacity / 100 : 0;
+  return {
+    '--canvas-resource-border-scale': WIDTH_SCALE[border.width],
+    '--canvas-resource-border-opacity': opacity,
+    '--canvas-resource-ring-gap':
+      opacity === 0 ? '0px' : 'var(--canvas-resource-border-paint-width)',
+  };
+}
 
 /**
  * A border as CSS on a Resource's box, in the Resource's border colour (the

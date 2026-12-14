@@ -1,16 +1,21 @@
-import { isMissingKind, type ResourceId } from '@project/core';
+import { isMissingKind, type ResourceBorder, type ResourceId } from '@project/core';
 import type { ResourceFlowNode, ResourceNodeData } from '@project/react-flow-adapter';
 import type { EntityActionGroup, PluginOperations } from '@project/ui';
+import type { CommandOutcomes } from './command-outcomes';
 import { pluginSurfaceOperations, type PluginHost } from './plugin-host/plugin-commits';
 import type { ResourceResize } from './render-adapter';
 import { RESOURCE_SIZE } from './resource';
+import type { SurfaceAuthoring } from './space-authoring';
 
 /** A value built by assigning what a gate allows. */
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** What the shared decoration adds to a Resource of any kind. */
 export type CanvasResourceDataPatch = Partial<
-  Pick<ResourceNodeData, 'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions'>
+  Pick<
+    ResourceNodeData,
+    'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions' | 'onBorderChange'
+  >
 >;
 
 /**
@@ -26,6 +31,7 @@ export interface CanvasResourceDecorationContext {
   readonly resourceResize: ResourceResize;
   readonly editingTitleResourceId: string | null;
   readonly completeResourceTitle: (resourceId: string, title: string) => string | null;
+  readonly completeResourceBorder: (resourceId: ResourceId, border: ResourceBorder) => void;
   readonly clearCaret: () => void;
   readonly resourceEntityActions?:
     ((resourceId: ResourceId) => readonly EntityActionGroup[]) | undefined;
@@ -37,6 +43,18 @@ export function applyResourceDataPatch(
 ): ResourceFlowNode {
   if (Object.keys(patch).length === 0) return node;
   return { ...node, data: { ...node.data, ...patch } };
+}
+
+export function completeResourceBorder(
+  authoring: Pick<SurfaceAuthoring, 'complete'>,
+  commandOutcomes: CommandOutcomes | undefined,
+  resourceId: ResourceId,
+  border: ResourceBorder,
+): void {
+  const complete = () =>
+    authoring.complete({ kind: 'changed-resource-border', resourceId, border });
+  if (commandOutcomes === undefined) complete();
+  else commandOutcomes.run('resource-border', complete);
 }
 
 /** What the plugin surface decoration reads, the same for every Resource whatever its kind. */
@@ -120,6 +138,7 @@ type SharedResourceDecorationContext = Pick<
   | 'resourceResize'
   | 'editingTitleResourceId'
   | 'completeResourceTitle'
+  | 'completeResourceBorder'
   | 'clearCaret'
   | 'resourceEntityActions'
 >;
@@ -129,13 +148,12 @@ export function decorateSharedResourceNode(
   context: SharedResourceDecorationContext,
 ): CanvasResourceDataPatch {
   const resourceBelongsToWorkingSpace = context.editableResourceIds.has(node.data.resourceId);
-  const patch: Mutable<
-    Pick<ResourceNodeData, 'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions'>
-  > = {};
+  const patch: Mutable<CanvasResourceDataPatch> = {};
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas && !context.bodyEditing) {
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
   }
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas) {
+    patch.onBorderChange = (border) => context.completeResourceBorder(node.data.resourceId, border);
     // Every kind resizes (ADR 0122); `ResourceNode` draws the
     // control only while the Resource is selected. The Closed Size is the one
     // floor, and the control's own minimum keeps a proposal at or above it.

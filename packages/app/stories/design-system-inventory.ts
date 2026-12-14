@@ -55,11 +55,6 @@ export const uncataloguedComponents = [
       "The desktop shell's Start window entry point (`start.html`): one `createRoot` call rendering `StartPage` over the shell's invoke commands, which only the desktop shell answers; `Components/Start Window` renders `StartPage` itself.",
   },
   {
-    module: 'packages/ui/src/ResourceBorderMenu.tsx',
-    reason:
-      'The menu takes a controlled border value with independent visibility, width, style and opacity. No Resource plugin supplies that value.',
-  },
-  {
     module: 'packages/resource-api/src/view/testing.tsx',
     reason:
       "The Resource API's test host (ADR 0142): `renderPlugin` draws a plugin's view in a plugin's own tests, and the lint zone keeps it out of every plugin's source, so no production surface or story renders it.",
@@ -153,7 +148,7 @@ export const handRolledStyles = [
   {
     block: 'edge-control-layer',
     reason:
-      "Placement and pointer events for an Active Graph Edge's Title in the zoomed label layer. The adapter's `CanvasToolbarPlacement` keeps the toolbar and refusal at screen size, and the Edge chrome raises the revealed Title and toolbar above Resources. `EdgeTitle` and `EdgeToolbar` own their appearance.",
+      "Placement, pointer-events and the raised stacking of an Active Graph Edge's Title and toolbar in React Flow's `EdgeLabelRenderer` portal, whose layer disables pointer events by default and is drawn beneath the Resources. `EdgeTitle` and `EdgeToolbar` own how the chrome looks.",
   },
   {
     block: 'canvas-refusal',

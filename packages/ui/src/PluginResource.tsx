@@ -65,9 +65,9 @@ import {
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
 import { ResourceBorderMenu } from './ResourceBorderMenu';
 import {
+  borderCommand,
   implicitResourceBorder,
-  resourceBorderPaintOpacity,
-  resourceBorderWidthScale,
+  resourceBorderPaint,
   type ResourceBorder,
 } from './resource-border';
 import {
@@ -489,8 +489,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const actionable = !readOnly && entityActions?.some((group) => group.length > 0) === true;
   const graphlessBare = props.entry.bareAtRest && props.borderColor === undefined;
   const border = props.border;
-  const borderOpacity = border === undefined ? 1 : resourceBorderPaintOpacity(border);
-  const onBorderChange = readOnly ? undefined : props.onBorderChange;
+  const onBorderChange = borderCommand(readOnly, props.onBorderChange);
   // The Map embedding's own commands are the host's: drawn here beside the
   // plugin's, while the plugin embeds a Map it may choose for (ADR 0142).
   const mapRail = props.readOnly ? undefined : props.operations.mapRail;
@@ -537,14 +536,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
         ? 'var(--canvas-resource-ink-color)'
         : graphPaint(props.borderColor),
     '--canvas-resource-drag-tilt': `${CANVAS_RESOURCE_DRAG_TILT_DEGREES}deg`,
-    ...(border === undefined
-      ? {}
-      : {
-          '--canvas-resource-border-scale': resourceBorderWidthScale(border.width),
-          '--canvas-resource-border-opacity': borderOpacity,
-          '--canvas-resource-ring-gap':
-            borderOpacity === 0 ? '0px' : 'var(--canvas-resource-border-paint-width)',
-        }),
+    ...resourceBorderPaint(border),
   };
   const contextNotice = props.contextNotice ?? null;
   const selected = state === 'selected' || state === 'editing';

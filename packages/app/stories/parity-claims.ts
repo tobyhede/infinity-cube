@@ -16,6 +16,13 @@ export interface ParityClaim {
 
 export const parityClaims: readonly ParityClaim[] = [
   {
+    id: 'resource-border-toggle',
+    storyFile: 'components/resource.stories.tsx',
+    storyExport: 'Border',
+    claim:
+      'Border changes the outline immediately and Escape dismisses the menu, keeping the choice and the selection ring.',
+  },
+  {
     id: 'resource-toolbar-survives-open-and-close',
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'OpenAndClose',

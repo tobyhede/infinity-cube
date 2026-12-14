@@ -797,3 +797,28 @@ test(
     ).toHaveText('Diamond');
   },
 );
+test(
+  'the Border menu changes the outline immediately and Escape keeps the choice',
+  { tag: '@parity:resource-border-toggle' },
+  async ({ page }) => {
+    await page.goto('/?story=components--resource--border&mode=preview');
+    const resource = page.getByRole('article', { name: 'Decision' });
+    const trigger = resource.getByRole('button', { name: 'Border', exact: true });
+    await trigger.click();
+    const toggle = page.getByRole('menuitemcheckbox', { name: 'Show border' });
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    const opacity = () => resource.evaluate((el) => getComputedStyle(el, '::before').opacity);
+    await expect.poll(opacity).toBe('0');
+    await expect(resource).not.toHaveCSS('box-shadow', 'none');
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect.poll(opacity).toBe('0');
+    await trigger.click();
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect.poll(opacity).toBe('1');
+  },
+);

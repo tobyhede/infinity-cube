@@ -7,6 +7,7 @@ import {
   type JsonValue,
   type Map,
   type Resource,
+  type ResourceBorder,
   type ResourceShape,
 } from '@project/core';
 import { referenceMapContentSchema } from '@project/plugin-reference/domain';
@@ -27,6 +28,30 @@ import '../support/inventory.css';
 import { storyText } from '../support/story-assets';
 
 export default { title: 'Components/Resource' };
+
+export const Border: Story = () => {
+  const [border, setBorder] = useState<ResourceBorder>();
+  return (
+    <div className="inv inv-sheet" style={resourceSizeVars}>
+      <CatalogueSection title="Resource border">
+        <PluginResource
+          resourceId={resourceIds.strategies}
+          kind="ur"
+          title={{ title: 'Decision', readOnly: true, onReturnFocus: () => undefined }}
+          content={{}}
+          mapContent={{}}
+          outline="rectangle"
+          state="selected"
+          graphColor="#ffc53d"
+          border={border}
+          onBorderChange={setBorder}
+          readOnly={false}
+          operations={{ kind: 'ur' }}
+        />
+      </CatalogueSection>
+    </div>
+  );
+};
 
 export const States: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
