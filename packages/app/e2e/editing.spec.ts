@@ -402,7 +402,12 @@ test(
     await sourceA.fill('A draft kept while parked');
 
     await resourceB.click();
-    await (await controls(resourceB)).getByRole('button', { name: 'Edit Resource B' }).click();
+    const railB = await controls(resourceB);
+    const borderB = railB.getByRole('button', { name: 'Border', exact: true });
+    const editB = railB.getByRole('button', { name: 'Edit Resource B' });
+    await expect(editB).toBeVisible();
+    await expect(borderB).toHaveCount(0);
+    await editB.click();
     const sourceB = page.getByRole('textbox', { name: 'Markdown source of B' });
     await expect(sourceB).toBeFocused();
     const tabs = page.getByRole('tablist', { name: 'Edits' });
@@ -415,6 +420,8 @@ test(
     await closeEdit(page, 'A', true);
     await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
     await closeEdit(page, 'B', false);
+    await resourceB.click();
+    await expect(borderB).toBeVisible();
   },
 );
 

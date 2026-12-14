@@ -152,12 +152,12 @@ export function decorateSharedResourceNode(
   const patch: Mutable<CanvasResourceDataPatch> = {};
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas && !context.bodyEditing) {
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
-  }
-  if (resourceBelongsToWorkingSpace && context.authorOnCanvas) {
     const { completeResourceBorder } = context;
     if (completeResourceBorder !== undefined) {
       patch.onBorderChange = (border) => completeResourceBorder(node.data.resourceId, border);
     }
+  }
+  if (resourceBelongsToWorkingSpace && context.authorOnCanvas) {
     // Every kind resizes (ADR 0122); `ResourceNode` draws the
     // control only while the Resource is selected. The Closed Size is the one
     // floor, and the control's own minimum keeps a proposal at or above it.

@@ -143,6 +143,14 @@ describe('decorateSharedResourceNode', () => {
     expect(patch.onBeginTitleEditing).toBeUndefined();
   });
 
+  it('withdraws Border on an Ur Resource while another Resource holds the body caret', () => {
+    const node = projectionNode(UR_ID, 'ur');
+    expect(decorateSharedResourceNode(node, context()).onBorderChange).toBeDefined();
+    expect(
+      decorateSharedResourceNode(node, context({ bodyEditing: true })).onBorderChange,
+    ).toBeUndefined();
+  });
+
   it('offers the host Border Edit on an authorable Reference placement', () => {
     const node = projectionNode(REFERENCE_ID, 'reference');
     const completeResourceBorder =
