@@ -22,7 +22,7 @@ import {
   type EdgeTitleProps,
 } from '@project/ui';
 import { describeAuthoringRefusal } from '../authoring-refusal';
-import { edgeChromePlacement } from '../edge-chrome-placement';
+import { edgeChromePlacement, edgeToolbarWithdrawal } from '../edge-chrome-placement';
 import { edgeSelectionOf, sameEdgeSubject, type EdgeSubject } from '../render-adapter';
 import { EdgeAuthoringContext, type EdgeAuthoringCommands } from './edge-authoring-context';
 
@@ -150,10 +150,15 @@ function EdgeChrome({
   };
 
   const withdrawToolbar = (toolbar: HTMLElement): void => {
-    if (toolbar.contains(toolbar.ownerDocument.activeElement)) {
-      edgeElementOf(layer.current, edgeId)?.focus({ preventScroll: true });
-    }
-    if (commands.hovered === edgeId) commands.clearHover(edgeId);
+    const { focusTarget, releaseHover } = edgeToolbarWithdrawal(
+      toolbar.contains(toolbar.ownerDocument.activeElement),
+      edgeElementOf(layer.current, edgeId),
+      commands.hovered,
+      edgeId,
+      commands.clearHover,
+    );
+    focusTarget?.focus({ preventScroll: true });
+    releaseHover?.(edgeId);
   };
 
   const onLine = title === null && !editing;

@@ -3703,7 +3703,7 @@ async function titleEdge(page: Page, label: string, name: string, title: string)
 }
 
 test(
-  'a selected Edge reveals its toolbar over its midpoint, and Delete removes the Edge',
+  'a selected Edge reveals its toolbar near its midpoint, and Delete removes the Edge',
   {
     tag: [
       '@parity:edge-toolbar-offers-edit-title-and-delete',
@@ -3724,11 +3724,12 @@ test(
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName('Hide Title A → B');
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName('Delete Edge A → B');
 
-    // An untitled Edge's toolbar is centred on the drawn path's middle.
+    // This short Edge's toolbar stays centred horizontally and moves above the
+    // midpoint to clear the nearby connection handles.
     const middle = await pointOnEdge(edgeNamed(page, AB), 0.5);
     const box = await boxOf(toolbar, 'the Edge toolbar');
     expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
-    expect(Math.abs(box.y + box.height / 2 - middle.y)).toBeLessThan(8);
+    expect(box.y + box.height).toBeLessThan(middle.y);
 
     // **Gated on the Active Graph, not on selection alone.** Activating another
     // Graph is not an Edit and moves no Edge, but an Edge outside the Active

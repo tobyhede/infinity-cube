@@ -74,3 +74,24 @@ export function observeToolbarSize(
   observer.observe(element);
   return () => observer.disconnect();
 }
+
+export function applyEdgeToolbarVisibility({
+  toolbar,
+  connecting,
+  wasConnecting,
+  measured,
+  idleVisibility,
+  onWithdraw,
+}: {
+  readonly toolbar: HTMLElement | null;
+  readonly connecting: boolean;
+  readonly wasConnecting: boolean;
+  readonly measured: boolean;
+  readonly idleVisibility: CSSProperties['visibility'];
+  readonly onWithdraw: (toolbar: HTMLElement) => void;
+}): boolean {
+  if (toolbar === null) return wasConnecting;
+  if (connecting && !wasConnecting) onWithdraw(toolbar);
+  toolbar.style.visibility = connecting || !measured ? 'hidden' : (idleVisibility ?? '');
+  return connecting;
+}

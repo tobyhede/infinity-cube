@@ -11,3 +11,16 @@ export function edgeChromePlacement(
     toolbarAnchor: onLine ? undefined : titleBox,
   };
 }
+
+export function edgeToolbarWithdrawal(
+  hasFocus: boolean,
+  edge: SVGElement | null,
+  hovered: string | null,
+  edgeId: string,
+  clearHover: (edgeId: string) => void,
+) {
+  return {
+    focusTarget: hasFocus ? edge : null,
+    releaseHover: hovered === edgeId ? clearHover : undefined,
+  };
+}

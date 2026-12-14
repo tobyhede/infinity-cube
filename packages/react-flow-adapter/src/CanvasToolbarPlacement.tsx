@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { EdgeToolbar, NodeToolbar, useConnection, useStore } from '@xyflow/react';
 import {
+  applyEdgeToolbarVisibility,
   clearEdgeToolbarOfHandles,
   edgeToolbarPlacement,
   observeToolbarSize,
@@ -49,18 +50,20 @@ function EdgeToolbarPlacement({
   useLayoutEffect(() => observeToolbarSize(above, setAnchor), [above]);
   useLayoutEffect(() => observeToolbarSize(content, setSize), [content]);
   useLayoutEffect(() => {
-    const toolbar = toolbarRef.current;
-    if (toolbar === null) return;
-    if (connecting && !wasConnecting.current) onWithdraw(toolbar);
-    wasConnecting.current = connecting;
-    toolbar.style.visibility = connecting || size === null ? 'hidden' : (style?.visibility ?? '');
+    wasConnecting.current = applyEdgeToolbarVisibility({
+      toolbar: toolbarRef.current,
+      connecting,
+      wasConnecting: wasConnecting.current,
+      measured: size !== null,
+      idleVisibility: style?.visibility,
+      onWithdraw,
+    });
   }, [connecting, onWithdraw, size, style?.visibility]);
 
   const position = edgeToolbarPlacement(above, anchor?.height ?? null, y, zoom, style);
   const clearY = useStore((state) => clearEdgeToolbarOfHandles(state, x, position, size));
 
-  if (position === null) return null;
-  return (
+  return position === null ? null : (
     <EdgeToolbar {...placement} {...position} x={x} y={clearY ?? position.y}>
       <div ref={attachContent} className="flex flex-col items-center gap-1">
         {children}
