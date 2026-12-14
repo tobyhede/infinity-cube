@@ -111,7 +111,7 @@ export function ResourceBorderMenu({
         <SwatchMenuRadioGroup<ResourceBorderWidth>
           label="Width"
           aria-label="Border width"
-          layout="row"
+          arrangement="row"
           closeOnChoose={false}
           entries={RESOURCE_BORDER_WIDTHS}
           value={value.width}
@@ -129,7 +129,7 @@ export function ResourceBorderMenu({
         <SwatchMenuRadioGroup<ResourceBorderStyle>
           label="Style"
           aria-label="Border style"
-          layout="row"
+          arrangement="row"
           closeOnChoose={false}
           entries={RESOURCE_BORDER_STYLES}
           value={value.style}
@@ -148,7 +148,7 @@ export function ResourceBorderMenu({
         <SwatchMenuRadioGroup<ResourceBorderOpacityChoice>
           label="Opacity"
           aria-label="Border opacity"
-          layout="row"
+          arrangement="row"
           closeOnChoose={false}
           entries={RESOURCE_BORDER_OPACITY_CHOICES}
           value={resourceBorderOpacityChoice(value.opacity)}

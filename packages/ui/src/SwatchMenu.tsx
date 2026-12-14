@@ -32,7 +32,7 @@ export interface SwatchMenuRadioGroupProps<Value extends string> {
    */
   readonly label?: string;
   /** Two columns, as a submenu draws them, or every choice in one row. */
-  readonly layout?: SwatchMenuLayout;
+  readonly arrangement?: SwatchMenuArrangement;
   /**
    * Whether choosing closes the menu. A submenu of one setting closes, as every
    * menu choice does; a menu of several settings changed together stays open
@@ -41,12 +41,12 @@ export interface SwatchMenuRadioGroupProps<Value extends string> {
   readonly closeOnChoose?: boolean;
 }
 
-export type SwatchMenuLayout = 'grid' | 'row';
+export type SwatchMenuArrangement = 'grid' | 'row';
 
-const SWATCH_LAYOUT = {
+const SWATCH_ARRANGEMENT = {
   grid: 'grid grid-cols-2 gap-[0.35rem]',
   row: 'flex gap-[0.35rem]',
-} as const satisfies Record<SwatchMenuLayout, string>;
+} as const satisfies Record<SwatchMenuArrangement, string>;
 
 /**
  * A closed set of choices drawn as square swatches inside a menu, in a
@@ -82,7 +82,7 @@ export function SwatchMenuRadioGroup<Value extends string>({
   'aria-label': ariaLabel,
   checkPlacement = 'over',
   label,
-  layout = 'grid',
+  arrangement = 'grid',
   closeOnChoose = true,
 }: SwatchMenuRadioGroupProps<Value>) {
   return (
@@ -95,7 +95,7 @@ export function SwatchMenuRadioGroup<Value extends string>({
       disabled={disabled}
     >
       {label === undefined ? null : <DropdownMenuLabel>{label}</DropdownMenuLabel>}
-      <div className={SWATCH_LAYOUT[layout]}>
+      <div className={SWATCH_ARRANGEMENT[arrangement]}>
         {entries.map((entry) => (
           <MenuPrimitive.RadioItem
             key={entry.value}
