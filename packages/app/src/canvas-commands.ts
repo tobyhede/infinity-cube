@@ -1,4 +1,5 @@
 import type { ResourceId } from '@project/core';
+import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { keyBelongsElsewhere, OWNS_ITS_KEYS, type CommandId } from './key-bindings';
 import type { KeyAnswer } from './key-dispatcher';
 
@@ -186,6 +187,15 @@ export interface RemovalOccurrence {
   readonly deleteSelectedEdge: () => void;
 }
 
+/** A menu can target a Resource outside the selection. Only a selected target takes its peers. */
+export function selectedAlongside(
+  resourceId: ResourceId,
+  nodes: readonly ResourceFlowNode[],
+): ResourceId[] {
+  const selected = nodes.filter((node) => node.selected).map((node) => node.data.resourceId);
+  return selected.includes(resourceId) ? selected.filter((id) => id !== resourceId) : [];
+}
+
 /** A Resource to remove from its Map, or the selected Edge to delete. */
 export interface RemovalTarget {
   readonly occurrence: RemovalOccurrence;
@@ -194,7 +204,7 @@ export interface RemovalTarget {
         readonly kind: 'resource';
         readonly resourceId: ResourceId;
         /** The Resources selected together with it, removed with it. */
-        readonly alongside?: readonly ResourceId[];
+        readonly alongside?: () => readonly ResourceId[];
       }
     | { readonly kind: 'edge' };
 }
@@ -218,7 +228,7 @@ export const REMOVE_SELECTION: CanvasCommand<RemovalTarget> = {
       occurrence.deleteSelectedEdge();
       return;
     }
-    occurrence.removeFromMap([subject.resourceId, ...(subject.alongside ?? [])]);
+    occurrence.removeFromMap([subject.resourceId, ...(subject.alongside?.() ?? [])]);
   },
 };
 

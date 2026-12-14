@@ -11,8 +11,8 @@ import { placedOnShownMap } from './removal-caret';
 
 /**
  * The Actions trigger on the rail of the node `nodeId` names, while the rail is
- * drawn. The drawing that armed the question names its own node: the Resource's
- * id on the canvas's own Map, and the id `embeddedNodeId` makes in a drawn Map.
+ * drawn. The Occurrence that armed the question names its own node: the Resource's
+ * id on the Canvas Map, and the id `embeddedNodeId` makes in a drawn Map.
  */
 const actionsTriggerOf = (nodeId: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(

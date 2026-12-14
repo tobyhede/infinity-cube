@@ -131,7 +131,7 @@ describe('Remove from Map', () => {
 
     REMOVE_SELECTION.run({
       occurrence: drawn,
-      subject: { kind: 'resource', resourceId: ON_GRAPH, alongside: [OFF_GRAPH] },
+      subject: { kind: 'resource', resourceId: ON_GRAPH, alongside: () => [OFF_GRAPH] },
     });
 
     expect(removed).toEqual([[ON_GRAPH, OFF_GRAPH]]);

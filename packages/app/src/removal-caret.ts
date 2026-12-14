@@ -5,7 +5,7 @@ import type { MapSurface } from './map-surface';
  * Where the caret goes once Remove from Map has taken Resources off a drawing.
  */
 
-/** Whether the Map a drawing shows still places this Resource. */
+/** Whether the Map an Occurrence shows still places this Resource. */
 export const placedOnShownMap = (
   surface: Pick<MapSurface, 'view'>,
   resourceId: ResourceId,
@@ -29,7 +29,7 @@ export const UNDRAWN_WATCH_MS = 2000;
  * on Escape, and to a live element once Remove from Map takes it`) holds this
  * for a drawn Map, and `e2e/editing.spec.ts` (`Delete with a Resource
  * selected asks, then removes it and its Edges from this Map`) for the
- * canvas's own Map.
+ * Canvas Map.
  */
 export const caretToCanvasOnceUndrawn = (
   canvas: HTMLElement | null,

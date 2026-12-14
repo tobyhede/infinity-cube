@@ -24,7 +24,13 @@ import { isOpenIndependently, type SpaceEntity } from './entity-actions';
 import type { OpenSpaces } from './open-spaces';
 import { railOfferings } from './rail-offerings';
 import { RESOURCE_CREATIONS } from './resource-placement';
-import { ABSENT, bindCommand, REMOVE_SELECTION, type BoundCommand } from './canvas-commands';
+import {
+  ABSENT,
+  bindCommand,
+  REMOVE_SELECTION,
+  selectedAlongside,
+  type BoundCommand,
+} from './canvas-commands';
 import { removeFromMapAsking } from './map-removal';
 import { railFocusFallback, railRemovalFocusFallback } from './rail-focus';
 import { referenceTerminal } from './authoring-refusal';
@@ -336,7 +342,12 @@ export function useResourceRailActions(
                 ),
               deleteSelectedEdge: () => undefined,
             },
-            subject: { kind: 'resource', resourceId },
+            subject: {
+              kind: 'resource',
+              resourceId,
+              alongside: () =>
+                selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
+            },
           }),
           deleteFromSpace: deleteResource
             ? () =>

@@ -98,6 +98,7 @@ import {
   NOT_A_CANVAS_COMMAND,
   presentFromHereCommand,
   REMOVE_SELECTION,
+  selectedAlongside,
   RENAME_RESOURCE,
   showFullViewCommand,
   type AuthoringOccurrence,
@@ -1387,13 +1388,7 @@ export function SpaceCanvas({
           subject: {
             kind: 'resource' as const,
             resourceId: node.data.resourceId,
-            // The Resources selected with it go too, when the key lands on one
-            // of the selection rather than on a Resource outside it.
-            alongside: node.selected
-              ? occurrence.nodes.flatMap((each) =>
-                  each.selected && each.id !== node.id ? [each.data.resourceId] : [],
-                )
-              : [],
+            alongside: () => selectedAlongside(node.data.resourceId, occurrence.nodes),
           },
         };
       return occurrence.selection.kind === 'edge'

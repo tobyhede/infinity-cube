@@ -84,6 +84,14 @@ test('Resources selected together by a Shift drag and a Cmd click move and leave
     })
     .toEqual([true, true, true, false]);
 
+  await b.click({ button: 'right' });
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(3);
+  await page.getByRole('menuitem', { name: 'Remove from Map' }).click();
+  const menuQuestion = page.getByRole('alertdialog');
+  await expect(menuQuestion).toHaveAccessibleName('Remove 3 Resources from “Collection 1”?');
+  await menuQuestion.getByRole('button', { name: 'Cancel' }).click();
+  await expect(menuQuestion).toHaveCount(0);
+
   // Delete removes the three from the Map, asking once because Edges go with
   // them, and naming each (UI-85).
   await page.keyboard.press('Delete');
@@ -99,4 +107,26 @@ test('Resources selected together by a Shift drag and a Cmd click move and leave
   await expect(nodeByTitle(page, 'B')).toHaveCount(0);
   await expect(nodeByTitle(page, 'C')).toHaveCount(0);
   await expect(d).toBeVisible();
+});
+
+test('Remove from Map on an unselected Resource leaves the selection on the Map', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  const a = nodeByTitle(page, 'A').first();
+  const b = nodeByTitle(page, 'B').first();
+  const c = nodeByTitle(page, 'C').first();
+  await expect(a).toBeVisible();
+  await settled(page);
+  await b.click();
+  await c.click({ modifiers: ['Meta'] });
+  await expect(page.locator('.react-flow__node.selected')).toHaveCount(2);
+  await a.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove from Map' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Remove “A” from “Collection 1”?' });
+  await question.getByRole('button', { name: 'Remove from Map' }).click();
+  await expect(a).toHaveCount(0);
+  await expect(b).toBeVisible();
+  await expect(c).toBeVisible();
 });

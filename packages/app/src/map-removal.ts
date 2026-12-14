@@ -74,7 +74,7 @@ export const mapRemovalWords = (
 };
 
 /**
- * Remove these Resources from the Map a drawing shows, asking first when Edges
+ * Remove these Resources from the Map an Occurrence shows, asking first when Edges
  * would go. `focusFallback` is where the caret goes when the question closes
  * and the control that armed it has gone; the canvas when none is named.
  */
@@ -84,19 +84,19 @@ export type RemoveFromMap = (
 ) => void;
 
 export interface MapRemovalDependencies {
-  /** The drawing the removal acts on: its Map, read at asking, and where its Edits land. */
+  /** The Occurrence the removal acts on: its Map, read at asking, and where its Edits land. */
   readonly surface: Pick<MapSurface, 'view' | 'authoring'>;
   readonly commandOutcomes: CommandOutcomes;
   /** The one question every destructive command asks through. */
   readonly deleteConfirmation: Pick<DeleteConfirmation, 'arm'>;
-  /** The id of the node the drawing draws for a Resource; its id on the canvas's own Map. */
+  /** The node id for this Resource in this Occurrence; its id on the Canvas Map. */
   readonly nodeIdOf?: (resourceId: ResourceId) => string;
 }
 
 const ownId = (resourceId: ResourceId): string => resourceId;
 
 /**
- * The answer removes only from the Map the question named. When the drawing
+ * The answer removes only from the Map the question named. When the Occurrence
  * shows another Map by then, as a drawn Map following its Space Resource can,
  * it removes nothing. Once a removal it asked for completes, a caret the
  * removed nodes drop on `body` goes to the canvas (`caretToCanvasOnceUndrawn`).
