@@ -355,12 +355,6 @@ body {
   pointer-events: all;
 }
 
-/* The label layer sits beneath the Resources; a revealed Edge's Title is raised
-   above them, including a selected Resource (which React Flow lifts by 1000). */
-.edge-control-layer[data-revealed='true'] {
-  z-index: 2000;
-}
-
 /* The sentence a pointer gesture's refusal leaves behind. Screen-fixed at the
    top of the canvas because the gesture that produced it is over — there is no
    surface left to attach it to. */

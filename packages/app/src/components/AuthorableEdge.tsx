@@ -73,6 +73,8 @@ export function AuthorableEdge(props: EdgeProps<RoutedFlowEdge>) {
   );
 }
 
+const REVEALED_EDGE_Z_INDEX = 2000;
+
 interface EdgeChromeProps {
   readonly edgeId: string;
   readonly subject: EdgeSubject;
@@ -160,8 +162,10 @@ function EdgeChrome({
           ref={layer}
           className="edge-control-layer nodrag nopan nokey"
           data-edge-chrome={edgeId}
-          data-revealed={revealed}
-          style={{ transform: `translate(${labelX}px, ${labelY}px)` }}
+          style={{
+            transform: `translate(${labelX}px, ${labelY}px)`,
+            zIndex: revealed ? REVEALED_EDGE_Z_INDEX : undefined,
+          }}
           onPointerEnter={hover}
           onPointerLeave={unhover}
           onKeyDown={returnToEdge}
@@ -208,10 +212,10 @@ function EdgeChrome({
           edgeId={edgeId}
           x={labelX}
           y={labelY}
-          above={onLine ? undefined : { element: titleBox, gap: 14 }}
+          above={onLine ? undefined : titleBox}
           isVisible
           className="nodrag nopan nokey flex w-max flex-col items-center gap-1"
-          style={{ zIndex: 2000 }}
+          style={{ zIndex: REVEALED_EDGE_Z_INDEX }}
           data-edge-toolbar-for={edgeId}
           onPointerEnter={hover}
           onPointerLeave={unhover}
