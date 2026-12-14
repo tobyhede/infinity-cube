@@ -284,7 +284,7 @@ function EmbeddedSurface({
   const outer = embedding.host;
   const outerRail = embedding.rail;
   const host: ResourceHost = useMemo(
-    () => ({ ...outer, Title: EmbeddedTitle, rail: outerRail }),
+    () => ({ ...outer, openSourceTab: undefined, Title: EmbeddedTitle, rail: outerRail }),
     [outer, outerRail],
   );
   const inner: Embedding = useMemo(

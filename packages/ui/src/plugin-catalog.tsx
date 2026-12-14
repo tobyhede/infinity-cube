@@ -1,3 +1,4 @@
+import type { SaveTabSource } from '@project/resource-api/view/host';
 import {
   createContext,
   useContext,
@@ -79,6 +80,7 @@ export type ClaimHolder = 'this-drawing' | 'another-drawing' | 'none';
 export interface PluginOperations {
   /** The Resource's kind: a plugin's, or one no plugin in this build draws, which the default plugin does. */
   readonly kind: ResourceKind;
+  readonly saveTabSource?: SaveTabSource | undefined;
   readonly commitTitle?: PluginCommits['title'];
   readonly commitContent?: PluginCommits['content'];
   readonly commitMap?: PluginCommits['map'];

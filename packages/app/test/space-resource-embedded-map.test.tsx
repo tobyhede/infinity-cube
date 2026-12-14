@@ -1175,17 +1175,10 @@ describe('the Map an Open Space Resource draws', () => {
     await beginEmbeddedEdit();
     const parent = document.querySelector(`.react-flow__node[data-id="${SPACE_RESOURCE_ID}"]`);
     if (!(parent instanceof HTMLElement)) throw new Error('Space Resource missing');
-    expect(within(controlsOf(parent)).queryByRole('button', { name: /Close Resource/ })).toBeNull();
-    // The Space Resource's own commit is withdrawn, so its chooser is drawn disabled.
-    expect(within(controlsOf(parent)).getByTestId('space-resource-map')).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    const sibling = document.querySelector(`.react-flow__node[data-id="${HOME_RESOURCE_ID}"]`);
-    if (!(sibling instanceof HTMLElement)) throw new Error('Containing Markdown Resource missing');
+    expect(queryCommand(parent, /Close Resource/)).toBeInTheDocument();
+    const sibling = containingNode(HOME_RESOURCE_ID);
     expect(queryCommand(sibling, /Edit Resource/)).toBeInTheDocument();
-    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
-    expect(unavailable(anyPresentControl())).toBe(true);
+    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeInTheDocument();
     // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(
       within(screen.getByRole('region', { name: /^Editing / })).getByLabelText(/^Close /),
@@ -1245,13 +1238,8 @@ describe('the Map an Open Space Resource draws', () => {
     ).toBeVisible();
   }, 15_000);
 
-  /**
-   * Done would release the Space Resource's Claim and draw its Map inert under
-   * an edit still open in it, leaving the draft no Save and, parked, no way back
-   * to its tab. It waits for the last edit inside instead (UI-109).
-   */
   it.each(['selected', 'parked'] as const)(
-    'keeps Done unavailable while an edit inside is %s, so its draft can still be saved',
+    'saves a %s source draft after ending canvas editing in its embedded Map',
     async (state) => {
       await mount(
         home({
@@ -1278,17 +1266,13 @@ describe('the Map an Open Space Resource draws', () => {
         await screen.findByRole('textbox', { name: 'Markdown source of Start here' });
       }
       fireEvent.click(done());
-      expect(unavailable(done())).toBe(true);
+      expect(queryCommand(space, /^Done editing Resource/)).toBeNull();
       if (state === 'parked') {
         fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
         await waitFor(() => expect(intake).toHaveFocus());
       }
       fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
       await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested draft'));
-      // The last edit inside has ended, so Done is offered again and ends Edit.
-      await waitFor(() => expect(unavailable(done())).toBe(false));
-      fireEvent.click(done());
-      await waitFor(() => expect(queryCommand(space, /^Done editing Resource/)).toBeNull());
     },
     15_000,
   );

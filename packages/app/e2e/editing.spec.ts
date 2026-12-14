@@ -25,10 +25,7 @@ import {
   createResource,
   createResourceControl,
   dock,
-  dockNavigation,
   dragBy,
-  expectAvailable,
-  expectWithheld,
   expectMenuGroups,
   expectResourceFillsNode,
   mapChoices,
@@ -324,64 +321,19 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await expect(reopened).toContainText('Authored from the graph');
 });
 
-/**
- * A draft lives with the drawing that began it, so a Map change would drop it
- * with the Resource it unmounts. While the edit runs the Map is held, by the
- * Dock and by Back alike, and the Graph stays live (ADR 0192).
- */
-test('a source edit holds its Map, so an attempted Map change keeps the draft', async ({
-  page,
-}) => {
+test('changing Maps keeps the source draft available in its tab', async ({ page }) => {
   await page.goto('/');
-  // Two entries, so Back from the second would move to another Map.
-  await selectCanvas(page, 'Collection 2');
   await selectCanvas(page, 'Collection 1');
   const resource = nodeByTitle(page, 'A').first();
-  await settled(page);
   await openResource(resource, 'A');
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   const source = page.getByRole('textbox', { name: 'Markdown source of A' });
-  await source.fill('A draft the Map change must not drop');
-  const heldUrl = page.url();
-
-  const [openSpaces, spaceButton, mapButton, graphButton] = dockNavigation(page);
-  if (
-    openSpaces === undefined ||
-    spaceButton === undefined ||
-    mapButton === undefined ||
-    graphButton === undefined
-  ) {
-    throw new Error('the Dock draws its four navigation buttons');
-  }
-  await expectWithheld([openSpaces, spaceButton, mapButton]);
-  await expectAvailable([graphButton]);
-
-  // Each entry the browser arrives at, in order: Back's arrival, then the
-  // held traversal's return to the entry it left.
-  const left = await page.evaluate(() => {
-    const { dataset } = document.documentElement;
-    window.addEventListener('popstate', () => {
-      const at = String(window.navigation.currentEntry?.index);
-      dataset['arrivals'] = dataset['arrivals'] === undefined ? at : `${dataset['arrivals']} ${at}`;
-    });
-    const index = window.navigation.currentEntry?.index;
-    window.history.back();
-    return index;
-  });
-  if (left === undefined) throw new Error('the browser reports the entry it is at');
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.dataset['arrivals']))
-    .toBe(`${left - 1} ${left}`);
-  await settled(page);
-  expect(page.url()).toBe(heldUrl);
-  await expect(selectedCanvas(page)).toHaveText('Collection 1');
-  await expect(source).toContainText('A draft the Map change must not drop');
-
-  await closeEdit(page, 'A', true);
-  await expect(source).toHaveCount(0);
-  await expectAvailable([openSpaces, spaceButton, mapButton]);
+  await source.fill('A draft kept across Maps');
   await selectCanvas(page, 'Collection 2');
   await expect(selectedCanvas(page)).toHaveText('Collection 2');
+  await expect(source).toContainText('A draft kept across Maps');
+  await closeEdit(page, 'A', true);
+  await expect(source).toHaveCount(0);
 });
 
 test(
@@ -435,7 +387,7 @@ test(
     await source.fill('A draft kept while focus is away');
 
     await expect(edit).toBeEnabled();
-    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
+    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeEnabled();
     await edit.focus();
     await expect(source).not.toBeFocused();
     await edit.press('Enter');
@@ -803,7 +755,7 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
   await expect(source).toBeVisible();
   await expect(
     (await controls(resource)).getByRole('button', { name: 'Open Resource A' }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await source.fill('# Edited from Closed\n\nSaved without Opening');
   await editorDrawerSave(page, 'A').click();
   await expect(source).toHaveCount(0);
@@ -863,7 +815,7 @@ for (const open of [true, false]) {
     await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
     await expect(source).toBeFocused();
     await expect(editorDrawer(page, 'Note')).toBeVisible();
-    await expect(await openOrClose()).toBeDisabled();
+    await expect(await openOrClose()).toBeEnabled();
     await expect.poll(rect).toEqual(SIZE);
     await expect(drawnOpen).toHaveCount(open ? 1 : 0);
 
@@ -1030,7 +982,7 @@ for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
     // The Resource's toolbar stays drawn while its source is edited.
     await expect(
       (await controls(resource)).getByRole('button', { name: `Close Resource ${EDITED.title}` }),
-    ).toBeDisabled();
+    ).toBeEnabled();
 
     await textbox.fill(saved);
     await editorDrawerSave(page, EDITED.title).click();

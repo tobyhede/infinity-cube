@@ -1,3 +1,5 @@
+import { isStoredAsset } from '@project/resource-api/domain';
+import type { SaveTabSource } from '@project/resource-api/view/host';
 import type { JsonValue, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
@@ -225,6 +227,48 @@ export function pluginSurfaceOperations(
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
+  const saveTabSource: SaveTabSource = async (base, bytes) => {
+    const document = host.document(resourceId);
+    if (document === undefined) return NOT_FOUND;
+    const content = document.content;
+    if (
+      content === null ||
+      typeof content !== 'object' ||
+      !('url' in content) ||
+      content['url'] !== base
+    )
+      return {
+        refused:
+          'The source has changed since this tab was opened. Your draft is still available to copy.',
+      };
+    if (replaced() !== null) return GONE;
+    if (host.gate.exclusiveRunning()) return BUSY;
+    if (bytes === undefined) return base;
+    const stored = await host.assets?.store?.(bytes);
+    if (stored === undefined) return BUSY;
+    if (!isStoredAsset(stored)) return stored;
+    if (replaced() !== null) return GONE;
+    const result = await completeAsAnswer(
+      (settle) =>
+        host.complete(
+          {
+            kind: 'changed-content',
+            resourceId,
+            content: { ...content, url: stored },
+            expectedContent: content,
+          },
+          settle,
+        ),
+      host.report,
+    );
+    return typeof result === 'string' ? stored : result;
+  };
+  if (
+    facts.besideNestedEdit &&
+    (canvasWithdrawn || claimedElsewhere(host.claims, resourceId)) &&
+    !host.gate.editingSource()
+  )
+    return { ...drawn, saveTabSource, selectEdit };
   if (
     (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
@@ -266,6 +310,7 @@ export function pluginSurfaceOperations(
             : pickFiles(accept);
   return {
     ...drawn,
+    saveTabSource,
     commitTitle: plain.title,
     commitContent: plain.content,
     commitMap,

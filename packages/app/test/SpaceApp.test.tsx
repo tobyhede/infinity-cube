@@ -47,7 +47,7 @@ import {
   waitUntilMapContinuationReady,
 } from './command-dock';
 import { CANVAS } from '../src/space-authoring';
-import { PRESENT_OFF_GRAPH, PRESENT_WHILE_EDITING } from '../src/canvas-commands';
+import { PRESENT_OFF_GRAPH } from '../src/canvas-commands';
 import type { MapSurface } from '../src/map-surface';
 import type { MapView } from '../src/map-view';
 import { refusingFullscreen } from './fullscreen';
@@ -351,7 +351,7 @@ describe('Present from here, by key and on the rail', () => {
     expect(initial.app.navigation.getState().mode).toBe('overview');
   });
 
-  it('greys the item with the reason while an edit is in progress, and leaves the key alone', async () => {
+  it('keeps Present available from a focused Resource while a source tab is open', async () => {
     const { initial } = await openPresentable();
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
     // The Open lands at once and the text is read after it (ADR 0178), so Edit
@@ -361,23 +361,18 @@ describe('Present from here, by key and on the rail', () => {
     await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
 
     const item = await presentItem();
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(within(screen.getByRole('menu')).getByText(PRESENT_WHILE_EDITING)).toBeVisible();
+    expect(unavailable(item)).toBe(false);
     await closeMenu();
     expect(
       screen.getByRole('textbox', { name: 'Markdown source of First Resource' }),
     ).toBeInTheDocument();
     await pressPOnTheResource();
 
-    expect(initial.app.navigation.getState().mode).toBe('overview');
+    expect(initial.app.navigation.getState().mode).toBe('presenting');
   });
 });
 
-/**
- * A source edit's draft lives with its drawing, so the Map that draws it is
- * held and Full View is withdrawn until the edit ends (ADR 0192).
- */
-describe('a source edit holds its Map', () => {
+describe('canvas navigation while a source tab is open', () => {
   const SECOND_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000a');
   /** The presentable Space with a second Graph on its Map and a second Map beside it. */
   const twoMaps = (): SpaceSnapshot => {
@@ -417,13 +412,6 @@ describe('a source edit holds its Map', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
     return item;
   };
-  const pressSpaceOnTheResource = async (): Promise<void> => {
-    const node = focusResource();
-    await act(async () => {
-      fireEvent.keyDown(node, { key: ' ' });
-      await Promise.resolve();
-    });
-  };
   /** A move and the placement it resolves, settled inside the test's boundary. */
   const moved = async (move: () => void): Promise<void> => {
     await act(async () => {
@@ -444,56 +432,17 @@ describe('a source edit holds its Map', () => {
     screen.getByRole('button', { name: /^Spaces\./ }),
   ];
 
-  it('holds leaving the Map and withdraws Full View until the edit ends, and keeps Graphs live', async () => {
+  it('changes Graph and Map while keeping the dirty tab accessible', async () => {
     const { spaces, initial } = await openPresentable([], twoMaps());
-    const { navigation } = initial.app;
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
-    await screen.findByRole('button', { name: 'Close Resource First Resource' });
-    expect(await fullViewItem()).not.toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource First Resource' }));
     await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
-    source().focus();
     fireEvent.paste(source(), { clipboardData: { getData: () => 'A draft' } });
-    expect(source()).toHaveTextContent('A draft');
-
-    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([true, true, true]));
-    expect(unavailable(screen.getByTestId('active-graph'))).toBe(false);
-
-    await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
-    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
-    expect(await fullViewItem()).toBeNull();
-    await pressSpaceOnTheResource();
-    expect(screen.queryByRole('region', { name: 'Full View' })).toBeNull();
-
-    await moved(() => spaces.browserLocation.activateGraph(SECOND_GRAPH_ID));
-    expect(navigation.getState().activeGraphId).toBe(SECOND_GRAPH_ID);
-    expect(source()).toHaveTextContent('A draft');
-
-    await discardDraft();
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('textbox', { name: 'Markdown source of First Resource' }),
-      ).toBeNull(),
-    );
-    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([false, false, false]));
+    expect(leavingControls().map(unavailable)).toEqual([false, false, false]);
     expect(await fullViewItem()).not.toBeNull();
+    await moved(() => spaces.browserLocation.activateGraph(SECOND_GRAPH_ID));
     await moved(() => spaces.browserLocation.chooseMap(OTHER_MAP_ID));
-    expect(navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
-  });
-
-  it('holds leaving the Map from the moment the edit begins', async () => {
-    const { spaces, initial } = await openPresentable([], twoMaps());
-    const { navigation } = initial.app;
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
-    await screen.findByRole('button', { name: 'Close Resource First Resource' });
-    expect(screen.queryByRole('textbox', { name: 'Markdown source of First Resource' })).toBeNull();
-    const edit = await screen.findByRole('button', { name: 'Edit Resource First Resource' });
-    fireEvent.click(edit);
-    expect(spaces.pluginGate.editingSource()).toBe(true);
-    spaces.browserLocation.chooseMap(OTHER_MAP_ID);
-    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
-    await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
-    expect(navigation.getState().selectedMapId).toBe(MAP_ID);
+    expect(initial.app.navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
+    expect(source()).toHaveTextContent('A draft');
   });
 
   it.each([
@@ -506,7 +455,7 @@ describe('a source edit holds its Map', () => {
       },
     ],
     ['the tab’s close control', discardDraft],
-  ])('lifts the hold when %s ends the edit', async (_way, end) => {
+  ])('keeps navigation available when %s ends the edit', async (_way, end) => {
     const { spaces, initial } = await openPresentable([], twoMaps());
     const { navigation } = initial.app;
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource First Resource' }));
@@ -515,7 +464,7 @@ describe('a source edit holds its Map', () => {
     await screen.findByRole('textbox', { name: 'Markdown source of First Resource' });
     source().focus();
     fireEvent.paste(source(), { clipboardData: { getData: () => 'A draft' } });
-    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([true, true, true]));
+    await waitFor(() => expect(leavingControls().map(unavailable)).toEqual([false, false, false]));
 
     await end();
     await waitFor(() =>

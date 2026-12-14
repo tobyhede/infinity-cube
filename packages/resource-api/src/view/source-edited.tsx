@@ -3,7 +3,8 @@ import { useResourceHost } from './host';
 import {
   beginOrResumeSourceEdit,
   createSourceEdit,
-  mayBegin,
+  beginSourceTab,
+  sourceAuthorable,
   type SourceEditOffer,
 } from './source-edit';
 import {
@@ -451,14 +452,31 @@ function sourceEditedView<
     const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
-    const mayAuthor = mayBegin(offered);
+    const { editor, resumeEdits, openSourceTab } = useResourceHost('SourceEditedView');
+    const beginSource = useCallback(
+      (text: string) => {
+        beginSourceTab(
+          openSourceTab,
+          {
+            text,
+            url,
+            mediaType,
+            ariaLabel: `${names.source} of ${name}`,
+            opensOnSave,
+          },
+          edit.begin,
+        );
+      },
+      [edit, openSourceTab, url, name],
+    );
+    const mayAuthor = sourceAuthorable(openSourceTab, offered);
     const answerEdit = useCallback(
       (answer: TextAnswer) => {
         setEditRead(null);
         if (answer.state === 'refused') setRefusal(names.uneditable);
-        else edit.begin(answer.text);
+        else beginSource(answer.text);
       },
-      [edit],
+      [beginSource],
     );
     const resourceId = surface.resource.id;
     const readingForEdit = editRead?.url === url && editRead.resourceId === resourceId && mayAuthor;
@@ -468,17 +486,16 @@ function sourceEditedView<
     // Open content is drawn while it is Open, an edit or none: the editor is
     // the host's to draw, so the Resource stays as the Map stores it (ADR 0192).
     const drawing = useDrawing(open ? readable : null, scheme, drawer, scratch);
-    const { editor, resumeEdits } = useResourceHost('SourceEditedView');
     const resumeEdit = resumeEdits?.get(resourceId);
     const mayEdit = resumeEdit !== undefined || (readable !== null && mayAuthor);
     const mayEditClosed = !open && mayAuthor;
     const beginNewEdit = useCallback(() => {
-      if (readable !== null) edit.begin(readable);
+      if (readable !== null) beginSource(readable);
       else {
         setRefusal(null);
         setEditRead({ resourceId, url });
       }
-    }, [readable, edit, resourceId, url]);
+    }, [readable, beginSource, resourceId, url]);
     const runs = editing !== null;
     const beginEdit = useCallback(
       () => beginOrResumeSourceEdit(resumeEdit, runs, beginNewEdit, setRefusal),

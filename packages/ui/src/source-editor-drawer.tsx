@@ -1,3 +1,4 @@
+import { createSourceTabs } from './source-tabs';
 import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import {
   createContext,
@@ -8,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { ComponentType } from 'react';
-import type { ResourceKind } from '@project/core';
+import type { JsonValue, ResourceKind } from '@project/core';
 import type { SourceEditorProps } from '@project/resource-api/view';
 
 /**
@@ -22,6 +23,7 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 /** The Resource an edit drawn elsewhere names. */
 export interface NamedResource {
   readonly resourceId?: string | undefined;
+  readonly nodeId?: string | undefined;
   /** The Resource's Title as a name. */
   readonly name: string;
   /** The Resource's Title shortened to one line. */
@@ -67,6 +69,7 @@ export interface DrawerSourceEdit extends NamedResource {
 }
 
 export interface SourceEditorDrawerStore {
+  readonly openTab: ReturnType<typeof createSourceTabs>;
   readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
@@ -111,7 +114,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
     if (targetsChanged) targets = snapshot.map(({ resourceId, id }) => ({ resourceId, id }));
     for (const listener of [...listeners]) listener();
   };
-  return {
+  const operations: Pick<SourceEditorDrawerStore, 'publish' | 'withdraw'> = {
     publish: (source, edit) => {
       const was = published.get(source);
       if (
@@ -134,6 +137,10 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       if (!published.delete(source)) return;
       changed(true);
     },
+  };
+  return {
+    ...operations,
+    openTab: createSourceTabs(operations),
     edits: () => snapshot,
     editTargets: () => targets,
     subscribe: (listener) => {
@@ -235,3 +242,29 @@ export const NoSourceEditor: ComponentType<SourceEditorProps> = () => null;
 export const outletEditorFor = (
   store: SourceEditorDrawerStore | null,
 ): ComponentType<SourceEditorProps> => (store === null ? NoSourceEditor : DrawerOutletEditor);
+
+export function openTabFor(
+  drawer: SourceEditorDrawerStore | null,
+  resource: NamedResource,
+  operations: import('./plugin-catalog').PluginOperations,
+  map: JsonValue,
+  readOnly: boolean,
+  surface: { readonly current: HTMLElement | null },
+): import('@project/resource-api/view/host').ResourceHost['openSourceTab'] {
+  const commit = operations.saveTabSource;
+  if (drawer === null || readOnly || commit === undefined) return undefined;
+  const open = async () => {
+    if (map === null || typeof map !== 'object' || !('open' in map) || map['open'] === true)
+      return 'unchanged' as const;
+    return operations.commitMap?.({ ...map, open: true }) ?? ('unchanged' as const);
+  };
+  return (request) => {
+    const existing = drawer.edits().find((edit) => edit.resourceId === resource.resourceId);
+    if (existing !== undefined) existing.select();
+    else {
+      const nodeId =
+        surface.current?.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined;
+      drawer.openTab({ ...resource, nodeId }, request, commit, open);
+    }
+  };
+}

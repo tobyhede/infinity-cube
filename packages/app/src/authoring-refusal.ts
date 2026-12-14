@@ -117,6 +117,8 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
       return 'This Resource is not in this Map.';
     case 'map-content-invalid':
       return 'This Resource cannot be drawn that way on a Map.';
+    case 'source-changed':
+      return 'The source has changed since this tab was opened. Your draft is still available to copy.';
     case 'resource-content-invalid':
       return 'This Resource cannot hold that content.';
     case 'exclusive-work-running':

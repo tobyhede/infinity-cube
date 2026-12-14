@@ -175,6 +175,7 @@ export type AuthoringCompletion =
    */
   | {
       readonly kind: 'changed-content';
+      readonly expectedContent?: JsonValue;
       readonly resourceId: ResourceId;
       readonly content: JsonValue;
     }
@@ -320,6 +321,7 @@ export type AuthoringRefusal =
   | { readonly code: 'map-not-found' }
   | { readonly code: 'map-required'; readonly operation: MapRequiredOperation }
   | { readonly code: 'resource-not-found' }
+  | { readonly code: 'source-changed' }
   | { readonly code: 'resource-kind-immutable' }
   | { readonly code: 'reference-target-immutable' }
   | { readonly code: 'space-resource-target-immutable' }
@@ -1221,6 +1223,11 @@ export function createSpaceAuthoring({
       if (resource === undefined) return refuse({ code: 'resource-not-found' });
       let proposed: ResourceDocument;
       if (completion.kind === 'changed-content') {
+        if (
+          completion.expectedContent !== undefined &&
+          !sameValue(resource.document.content, completion.expectedContent)
+        )
+          return refuse({ code: 'source-changed' });
         // Content a plugin committed is parsed by its kind's schema here, so a
         // value it refuses is answered rather than thrown by intake.
         const parsed = resourceDocumentSchema.safeParse({

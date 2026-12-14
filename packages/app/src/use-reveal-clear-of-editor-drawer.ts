@@ -22,13 +22,18 @@ export function useRevealClearOfEditorDrawer({
   canvas,
   editorDrawer,
   editId,
+  nodeId,
   gate,
   moving,
   getViewport,
   setViewport,
-}: EditorDrawerRevealInputs & { readonly gate: Pick<PluginGate, 'getState' | 'subscribe'> }): void {
-  const resource = useSyncExternalStore(gate.subscribe, () =>
-    nodeIdOfEmbedding(gate.getState().holders.at(-1)),
+}: EditorDrawerRevealInputs & {
+  readonly nodeId?: string | undefined;
+  readonly gate: Pick<PluginGate, 'getState' | 'subscribe'>;
+}): void {
+  const resource = useSyncExternalStore(
+    gate.subscribe,
+    () => nodeId ?? nodeIdOfEmbedding(gate.getState().holders.at(-1)),
   );
   const revealed = useRef<EditorDrawerReveal | undefined>(undefined);
   useEffect(

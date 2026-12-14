@@ -202,5 +202,11 @@ export function scheduleEditorDrawerReveal(
 export const openEditorDrawer = (
   frame: EditorDrawerFrame | null,
   editId: string | undefined,
-): { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined =>
-  frame === null || editId === undefined ? undefined : { frame, editId };
+  nodeId?: string,
+):
+  | {
+      readonly frame: EditorDrawerFrame;
+      readonly editId: string;
+      readonly nodeId?: string | undefined;
+    }
+  | undefined => (frame === null || editId === undefined ? undefined : { frame, editId, nodeId });

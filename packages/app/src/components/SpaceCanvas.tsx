@@ -192,7 +192,12 @@ export interface SpaceCanvasProps {
    * is open.
    */
   readonly editorDrawer?:
-    { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined;
+    | {
+        readonly frame: EditorDrawerFrame;
+        readonly editId: string;
+        readonly nodeId?: string | undefined;
+      }
+    | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**
@@ -1173,6 +1178,7 @@ export function SpaceCanvas({
     canvas: canvasRef,
     editorDrawer: editorDrawer?.frame ?? null,
     editId: editorDrawer?.editId,
+    nodeId: editorDrawer?.nodeId,
     gate,
     moving: cameraMotion.moving,
     getViewport,

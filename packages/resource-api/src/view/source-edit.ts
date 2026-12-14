@@ -1,6 +1,6 @@
 import { isStoredAsset, lineFeedText, type Answer, type AssetRef } from '../domain';
 import type { Claim, ClaimOptions } from './index';
-import type { ResumeSourceEdit } from './host';
+import type { ResourceHost, SourceTabRequest, ResumeSourceEdit } from './host';
 import { BUSY_REFUSAL, refusalOf } from './refusal';
 import { openWhere, opensAfterSave, settledEdit, type SavingEdit } from './source-save';
 
@@ -246,4 +246,19 @@ export function createSourceEdit<
       if (running?.claim !== undefined) set({ ...running, claim: undefined });
     },
   };
+}
+
+export function beginSourceTab(
+  open: ResourceHost['openSourceTab'],
+  request: SourceTabRequest,
+  begin: (source: string) => void,
+): void {
+  if (open === undefined) begin(request.text);
+  else open(request);
+}
+export function sourceAuthorable<C, M>(
+  open: ResourceHost['openSourceTab'],
+  offer: SourceEditOffer<C, M>,
+): boolean {
+  return open !== undefined || mayBegin(offer);
 }

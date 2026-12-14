@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { ResourceId } from '../domain';
+import type { AssetRef, ResourceId, StoreAnswer } from '../domain';
 import type {
   OwnProps,
   RailCommand,
@@ -50,7 +50,18 @@ export type ResumeSourceEdit = () => 'busy' | undefined;
 export type ResumeEditCommands = ReadonlyMap<string, ResumeSourceEdit>;
 
 /** What a host provides the API's components with. */
+export interface SourceTabRequest {
+  readonly text: string;
+  readonly url: AssetRef;
+  readonly mediaType: string;
+  readonly ariaLabel: string;
+  readonly opensOnSave: boolean;
+}
+
+export type SaveTabSource = (base: AssetRef, bytes: Blob | undefined) => Promise<StoreAnswer>;
+
 export interface ResourceHost {
+  readonly openSourceTab?: ((request: SourceTabRequest) => void) | undefined;
   readonly Title: ComponentType<TitleProps>;
   readonly Own: ComponentType<OwnProps>;
   readonly rail: RailOutlet;

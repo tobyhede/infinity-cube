@@ -65,6 +65,7 @@ import {
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
 import {
   DrawnResourceProvider,
+  openTabFor,
   outletEditorFor,
   useSourceEditorDrawer,
   useDrawerResumeCommands,
@@ -347,18 +348,6 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     props.operations,
     props.readOnly,
   );
-  const host: ResourceHost = useMemo(
-    () => ({
-      Title: MapTitleView,
-      Own: MapOwn,
-      rail,
-      RenderedMarkdown: HostRenderedMarkdown,
-      editor,
-      resumeEdits,
-      railBand: RAIL_BAND,
-    }),
-    [rail, editor, resumeEdits],
-  );
   // One set of commits while the operations the surface is handed stay the
   // same, so the plugin's own render, and the rail it publishes, settle.
   const [held, setHeld] = useState(0);
@@ -397,6 +386,35 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       props.operations.claimHolder,
       selectEdit,
       lifetime,
+    ],
+  );
+  const host: ResourceHost = useMemo(
+    () => ({
+      Title: MapTitleView,
+      Own: MapOwn,
+      rail,
+      RenderedMarkdown: HostRenderedMarkdown,
+      editor,
+      resumeEdits,
+      openSourceTab: openTabFor(
+        drawer,
+        drawnResource,
+        props.operations,
+        props.mapContent,
+        readOnly,
+        surfaceElement,
+      ),
+      railBand: RAIL_BAND,
+    }),
+    [
+      rail,
+      editor,
+      resumeEdits,
+      drawer,
+      drawnResource,
+      props.operations,
+      props.mapContent,
+      readOnly,
     ],
   );
   useLayoutEffect(() => {

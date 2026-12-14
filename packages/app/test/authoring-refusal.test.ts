@@ -26,6 +26,7 @@ const EVERY_REFUSAL = {
   'resource-title-required': { code: 'resource-title-required' },
   'map-title-required': { code: 'map-title-required' },
   'space-reference-creation-unsupported': { code: 'space-reference-creation-unsupported' },
+  'source-changed': { code: 'source-changed' },
   'resource-content-invalid': { code: 'resource-content-invalid' },
   'space-title-required': { code: 'space-title-required' },
   'reference-targets-self': { code: 'reference-targets-self', targetId: TARGET_ID },

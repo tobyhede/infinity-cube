@@ -632,25 +632,10 @@ describe('authoring an opened Resource', () => {
     await settled(session);
   });
 
-  /**
-   * Presenting draws the active Resource's content *in place of* the Resource
-   * (`showActiveResourceContent`), so a live editor cannot survive it and its draft
-   * would go with none of ADR 0064's four exits spent. Rather than let a mode
-   * change discard a document, presenting is unavailable while an edit runs and
-   * the author settles it first.
-   *
-   * This is the one control outside the canvas that needs to know an edit is
-   * running.
-   */
-  it('cannot start presenting over a live content edit', async () => {
+  it('offers Present while a source tab is open', async () => {
     const session = mount();
     await openEditor();
-    expect(screen.getByRole('button', { name: 'Save Resource A' })).toBeVisible();
-
-    expect(unavailable(presentControl('Graph'))).toBe(true);
-    fireEvent.click(presentControl('Graph'));
-
-    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toBeVisible();
+    expect(unavailable(presentControl('Graph'))).toBe(false);
     await settled(session);
   });
 
@@ -665,22 +650,34 @@ describe('authoring an opened Resource', () => {
     await settled(session);
   });
 
-  /**
-   * Add Resource finishes by putting a caret in the created Resource's title editor, and
-   * title editing is withdrawn while a content edit owns the keyboard (ADR
-   * 0064). The canvas already withholds the `C` shortcut for that reason; the
-   * toolbar reaches the same operation and had to agree, or one of the two paths
-   * created a Resource the author was never given the editor to name.
-   */
-  it('cannot add a Resource over a live content edit', async () => {
+  it('can create a Resource while a dirty source tab stays open', async () => {
     const session = mount();
     await openEditor();
+    replaceMarkdownSource('Keep my draft');
+    expect(unavailable(createResourceControl())).toBe(false);
+    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
+      'Keep my draft',
+    );
+    await settled(session);
+  });
 
-    const create = createResourceControl();
-    expect(unavailable(create)).toBe(true);
-    fireEvent.click(create);
-
-    expect(session.getState().working.resources).toHaveLength(2);
+  it('keeps the draft available to copy and refuses Save after deleting its Resource', async () => {
+    const session = mount();
+    await openEditor();
+    const text = 'Keep this even after deleting A';
+    replaceMarkdownSource(text);
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete Resource',
+      }),
+    );
+    await waitFor(() => expect(resourceTitleOf(session, RESOURCE_ID)).toBeUndefined());
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
+    expect(await screen.findByText('This Resource is no longer available.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(text);
+    expect(resourceTitleOf(session, RESOURCE_ID)).toBeUndefined();
     await settled(session);
   });
 
@@ -825,12 +822,12 @@ describe('editing source in the Editor Drawer', () => {
     const tab = within(drawer).getByRole('tab', { name: 'A' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
-    // The Resource is drawn as the Map stores it: Closed, its Open unavailable.
+    // Opening a source tab keeps a Closed Resource Closed and its Open command available.
     const article = screen.getByRole('article', { name: 'A' });
     expect(article).not.toContainElement(source);
     expect(screen.getByRole('button', { name: 'Open Resource A' })).toHaveAttribute(
       'aria-disabled',
-      'true',
+      'false',
     );
     expect(within(article).queryByText('A source')).not.toBeInTheDocument();
     await settled(session);
@@ -1214,7 +1211,7 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     await editAThenB();
     await selectResource('A');
     const resume = screen.getByRole('button', { name: 'Edit Resource A' });
-    expect(screen.queryByRole('button', { name: 'Open Resource A' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Resource A' })).toBeEnabled();
     fireEvent.click(resume);
     const source = await screen.findByRole('textbox', { name: 'Markdown source of A' });
     await waitFor(() => expect(source).toHaveFocus());

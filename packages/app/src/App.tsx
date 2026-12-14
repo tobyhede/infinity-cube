@@ -285,7 +285,7 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const [sourceEdits] = useState(createSourceEditorDrawerStore);
+    const sourceEdits = useMemo(() => createSourceEditorDrawerStore(), [replacementEpoch]);
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(
@@ -294,11 +294,13 @@ export const createApp = (
       editorDrawerFrame?.element ?? null,
     );
     const sourceEditOpen = openEdits.length > 0;
-    const editId = useSelectedSourceEdit(openEdits)?.id;
+    const selectedTab = useSelectedSourceEdit(openEdits);
+    const editId = selectedTab?.id;
+    const nodeId = selectedTab?.nodeId;
     // The Editor Drawer stays mounted while it slides out, so it counts only while an edit is open.
     const editorDrawer = useMemo(
-      () => openEditorDrawer(editorDrawerFrame, editId),
-      [editorDrawerFrame, editId],
+      () => openEditorDrawer(editorDrawerFrame, editId, nodeId),
+      [editorDrawerFrame, editId, nodeId],
     );
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application

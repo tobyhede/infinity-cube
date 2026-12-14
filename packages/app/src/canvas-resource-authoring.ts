@@ -325,10 +325,7 @@ export function useCanvasResourceAuthoring({
       ),
     [nodes, sharedContext],
   );
-  const besideNestedEdit =
-    availability.authorInEmbeddedMap &&
-    !pluginHost.embeddedIn?.length &&
-    pluginGate.editingSource();
+  const besideNestedEdit = availability.authorInEmbeddedMap && !pluginHost.embeddedIn?.length;
   const surfaceContext = useMemo(
     (): PluginSurfaceDecorationContext => ({
       authorOnCanvas: availability.authorOnCanvas,
