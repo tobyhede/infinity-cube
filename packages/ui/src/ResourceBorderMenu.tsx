@@ -111,7 +111,7 @@ export function ResourceBorderMenu({
       >
         <ResourceBorderGlyph border={value} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" align="start" className="w-72">
+      <DropdownMenuContent side="right" sideOffset={16} align="start" className="w-72">
         <DropdownMenuCheckboxItem
           checked={value.shown}
           onCheckedChange={(shown) => onValueChange(borderShown(value, shown))}
