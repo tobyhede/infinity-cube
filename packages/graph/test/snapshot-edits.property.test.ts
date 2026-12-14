@@ -18,6 +18,7 @@ import {
   deletionReach,
   loadSpaceSnapshot,
   Placement,
+  removalReach,
   SnapshotEdit,
   type SnapshotEditOutcome,
 } from '../src/index';
@@ -214,7 +215,7 @@ describe('SnapshotEdit.deleteFromSpace properties', () => {
   });
 });
 
-describe('deletionReach properties', () => {
+describe('deletionReach and removalReach properties', () => {
   /**
    * A Space of up to five Resources over up to three Maps, each placing its own
    * subset — some Open and resized — and owning one or two
@@ -327,6 +328,46 @@ describe('deletionReach properties', () => {
           });
         });
       }),
+    );
+  });
+
+  it('names exactly the Graphs Remove from Map loses Edges in', () => {
+    fc.assert(
+      fc.property(
+        multiMapSnapshotArb,
+        fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
+        ({ snapshot }, chosen) => {
+          const before = snapshot.document.maps ?? [];
+          const [removedFrom] = before;
+          if (removedFrom === undefined) return;
+          const resourceIds = snapshot.resources
+            .map(({ id }) => id)
+            .filter((id) => id !== TARGET_ID)
+            .filter((_, r) => chosen[r] === true);
+
+          const reach = new Set(removalReach(removedFrom, resourceIds).map((graph) => graph.id));
+          const removed = resourceIds.reduce((current, resourceId) => {
+            const outcome = SnapshotEdit.removeFromMap(current, removedFrom.id, resourceId);
+            return outcome.kind === 'completed' ? outcome.snapshot : current;
+          }, snapshot);
+
+          const after = removed.document.maps ?? [];
+          before.forEach((original, m) => {
+            if (original.id !== removedFrom.id) {
+              expect(after[m]).toEqual(original);
+              return;
+            }
+            original.graphs.forEach((graph, g) => {
+              const edgesAfter = after[m]?.graphs[g]?.edges ?? [];
+              if (reach.has(graph.id)) {
+                expect(edgesAfter.length).toBeLessThan(graph.edges.length);
+              } else {
+                expect(edgesAfter).toEqual(graph.edges);
+              }
+            });
+          });
+        },
+      ),
     );
   });
 });

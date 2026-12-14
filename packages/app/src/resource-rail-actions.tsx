@@ -255,7 +255,14 @@ export interface ResourceRailInput {
   /** Run the creation of `kind` offered on `resource`. */
   readonly createFromResource: (kind: string, resource: Resource) => EntityActionOutcome;
   readonly spaces: OpenSpaces | null;
+  /**
+   * The id of the node the drawing draws for a Resource, which names its rail;
+   * the Resource's own id on the canvas's own Map.
+   */
+  readonly nodeIdOf?: (resourceId: ResourceId) => string;
 }
+
+const ownId = (resourceId: ResourceId): string => resourceId;
 
 /**
  * A Resource's rail menu, handed its Connect to Resource group and the Canvas
@@ -286,12 +293,13 @@ export function useResourceRailActions(
     editingResourceBody,
     createFromResource,
     spaces,
+    nodeIdOf = ownId,
   }: ResourceRailInput,
 ): ResourceRailActions {
   const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
   const removeFromMap = useMemo(
-    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation }),
-    [surface, commandOutcomes, deleteConfirmation],
+    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation, nodeIdOf }),
+    [surface, commandOutcomes, deleteConfirmation, nodeIdOf],
   );
   return useCallback(
     (
@@ -322,14 +330,20 @@ export function useResourceRailActions(
               authorOnCanvas,
               bodyEditing: editingResourceBody,
               removeFromMap: (resourceIds) =>
-                removeFromMap(resourceIds, railRemovalFocusFallback(surface, resourceId)),
+                removeFromMap(
+                  resourceIds,
+                  railRemovalFocusFallback(surface, resourceId, nodeIdOf(resourceId)),
+                ),
               deleteSelectedEdge: () => undefined,
             },
             subject: { kind: 'resource', resourceId },
           }),
           deleteFromSpace: deleteResource
             ? () =>
-                resourceDeletion.askToDelete(resource, railFocusFallback(currentSpace, resourceId))
+                resourceDeletion.askToDelete(
+                  resource,
+                  railFocusFallback(currentSpace, resourceId, nodeIdOf(resourceId)),
+                )
             : null,
           enter:
             spaces === null || shown === undefined
@@ -368,6 +382,7 @@ export function useResourceRailActions(
       spaces,
       surface,
       removeFromMap,
+      nodeIdOf,
       commandOutcomes,
       currentSpace,
       resourceDeletion,

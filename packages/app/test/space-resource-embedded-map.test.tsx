@@ -1702,6 +1702,64 @@ describe('the Map an Open Space Resource draws', () => {
     ).toBe(true);
   });
 
+  it('returns the caret to the drawn node on Escape, and to a live element once Remove from Map takes it', async () => {
+    const value = home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    });
+    const backend = new MemorySpaceBackend(
+      META_ID,
+      [meta, value, target].map((snapshot) => ({ snapshot, revision: 0n, exportedRevision: null })),
+    );
+    const spaces = createOpenSpaces({
+      fullscreen: refusingFullscreen,
+      presentations: unlinkedPresentations,
+      backend,
+      metaSpaceId: META_ID,
+      metaSpaceTitle: meta.document.title,
+      newId: newUuid,
+      history: recordingHistory(),
+    });
+    const initial = await spaces.open(HOME_ID);
+    render(withTestAssets(<OpenSpacesApplication spaces={spaces} initial={initial} />));
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await waitFor(() =>
+      expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
+    );
+    const placedB = () =>
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions;
+
+    act(() => {
+      embeddedNode(DRAWN_B).focus();
+    });
+    fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
+    fireEvent.keyDown(
+      await screen.findByRole('alertdialog', { name: 'Remove “Storage” from “Collection 1”?' }),
+      { key: 'Escape' },
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(embeddedNode(DRAWN_B)).toHaveFocus());
+
+    fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove from Map',
+      }),
+    );
+    await waitFor(() => expect(placedB()).not.toHaveProperty(DRAWN_B));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).toBeNull());
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.isConnected).toBe(true);
+    });
+  }, 10_000);
+
   it('keeps a second-level Map inert while its containing Map is being edited', async () => {
     await mountNested();
     const nested = () => {

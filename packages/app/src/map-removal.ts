@@ -1,10 +1,11 @@
 import { shortTitle, type Map as SpaceMap, type ResourceId } from '@project/core';
-import { graphColorsByGraphId, type Space } from '@project/graph';
+import { graphColorsByGraphId, removalReach, type Space } from '@project/graph';
 import { graphAppearance } from '@project/ui';
 import { canvasElement } from './canvas-element';
 import type { CommandOutcomes } from './command-outcomes';
 import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
 import type { MapSurface } from './map-surface';
+import { caretToCanvasOnceUndrawn, placedOnShownMap } from './removal-caret';
 
 /**
  * Remove from Map: asks first only when it would delete Edges (UI-85, ADR 0153).
@@ -17,7 +18,9 @@ import type { MapSurface } from './map-surface';
  * loses Edges. Otherwise it removes at once.
  *
  * **What a removal leaves behind is not this module's.** Each removal runs
- * through command outcomes' `resource-remove` channel, which owns the notice.
+ * through command outcomes' `resource-remove` channel, which owns the notice
+ * (`command-outcomes.test.ts`, `publishes a refused Remove from Map under its own
+ * title`).
  */
 
 /** “A”, “A” and “B”, or “A”, “B” and “C”. */
@@ -38,10 +41,7 @@ export const mapRemovalWords = (
   removedFrom: SpaceMap,
   resourceIds: readonly ResourceId[],
 ): DeleteQuestionWords | null => {
-  const removed = new Set<string>(resourceIds);
-  const losing = removedFrom.graphs.filter((graph) =>
-    graph.edges.some((edge) => removed.has(edge.from) || removed.has(edge.to)),
-  );
+  const losing = removalReach(removedFrom, resourceIds);
   if (losing.length === 0) return null;
   const names = resourceIds.flatMap((resourceId) => {
     const resource = space.lookup.resource(resourceId);
@@ -88,22 +88,49 @@ export interface MapRemovalDependencies {
   readonly commandOutcomes: CommandOutcomes;
   /** The one question every destructive command asks through. */
   readonly deleteConfirmation: Pick<DeleteConfirmation, 'arm'>;
+  /** The id of the node the drawing draws for a Resource; its id on the canvas's own Map. */
+  readonly nodeIdOf?: (resourceId: ResourceId) => string;
 }
 
+const ownId = (resourceId: ResourceId): string => resourceId;
+
+/**
+ * The answer removes only from the Map the question named. When the drawing
+ * shows another Map by then, as a drawn Map following its Space Resource can,
+ * it removes nothing. Once a removal it asked for completes, a caret the
+ * removed nodes drop on `body` goes to the canvas (`caretToCanvasOnceUndrawn`).
+ */
 export const removeFromMapAsking =
-  ({ surface, commandOutcomes, deleteConfirmation }: MapRemovalDependencies): RemoveFromMap =>
+  ({
+    surface,
+    commandOutcomes,
+    deleteConfirmation,
+    nodeIdOf = ownId,
+  }: MapRemovalDependencies): RemoveFromMap =>
   (resourceIds, focusFallback = canvasElement) => {
+    const { space, selectedMap } = surface.view();
+    const askedOf = selectedMap.map.id;
     const remove = (): void => {
+      if (surface.view().selectedMap.map.id !== askedOf) return;
       for (const resourceId of resourceIds)
         commandOutcomes.run('resource-remove', () =>
           surface.authoring.complete({ kind: 'removed-resource-from-map', resourceId }),
         );
     };
-    const { space, selectedMap } = surface.view();
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
     if (words === null) {
       remove();
       return;
     }
-    deleteConfirmation.arm({ ...words, run: remove, focusFallback });
+    deleteConfirmation.arm({
+      ...words,
+      run: () => {
+        remove();
+        caretToCanvasOnceUndrawn(
+          canvasElement(),
+          resourceIds.filter((resourceId) => !placedOnShownMap(surface, resourceId)).map(nodeIdOf),
+        );
+      },
+      focusFallback,
+    });
   };

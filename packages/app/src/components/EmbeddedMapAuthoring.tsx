@@ -136,6 +136,10 @@ export function EmbeddedMapAuthoring({
     spaces.browserLocation,
     space,
   );
+  const resourceNodeId = useCallback(
+    (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
+    [parentId],
+  );
   const resourceRailActions = useResourceRailActions(contextual, {
     space,
     map: view.selectedMap.map,
@@ -144,6 +148,7 @@ export function EmbeddedMapAuthoring({
     editingResourceBody,
     createFromResource: placement.createFromResource,
     spaces,
+    nodeIdOf: resourceNodeId,
   });
   const selectResource = state.selectResource;
   const [connecting, setConnecting] = useState<Connecting | null>(null);
@@ -298,10 +303,6 @@ export function EmbeddedMapAuthoring({
       tilt,
     ],
   );
-  const resourceNodeId = useCallback(
-    (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
-    [parentId],
-  );
   const framingOffset = drawnFraming.offset;
   const edgeDrawing = useMemo(
     (): EdgeDrawing => ({
@@ -374,7 +375,12 @@ export function EmbeddedMapAuthoring({
       origin,
       bodyEditing: authoring.bodyEditing,
       titleEditing: authoring.titleEditing,
-      removeFromMap: removeFromMapAsking(contextual),
+      removeFromMap: removeFromMapAsking({
+        surface: contextual.surface,
+        commandOutcomes: contextual.commandOutcomes,
+        deleteConfirmation: contextual.deleteConfirmation,
+        nodeIdOf: resourceNodeId,
+      }),
       mayConnectResources: (from, to) =>
         composition.authoring.edgeEligibility({ kind: 'connect', from, to }).kind === 'eligible',
       connectionAppearance: () =>
@@ -433,6 +439,7 @@ export function EmbeddedMapAuthoring({
     top,
     right,
     bottom,
+    resourceNodeId,
   ]);
   useLayoutEffect(() => {
     if (import.meta.env.MODE === 'benchmark')
