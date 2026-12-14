@@ -9,12 +9,14 @@ import {
 import { EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import {
   CanvasToolbarPlacement,
+  RAISED_CANVAS_CHROME_Z_INDEX,
   RoutedEdgePath,
   routedEdgePathProps,
   useRoutedEdgeGeometry,
   type RoutedFlowEdge,
 } from '@project/react-flow-adapter';
 import {
+  cn,
   CommandSurface,
   EdgeTitle,
   EdgeToolbar,
@@ -162,10 +164,12 @@ function EdgeChrome({
   };
 
   const onLine = title === null && !editing;
-  const { titleZIndex, toolbarZIndex, toolbarAnchor } = edgeChromePlacement(
+  const { titleZIndex, titleRef, toolbarAnchor } = edgeChromePlacement(
     revealed,
     onLine,
     titleBox,
+    setTitleBox,
+    RAISED_CANVAS_CHROME_Z_INDEX,
   );
 
   const hover = authorable ? () => commands.hover(edgeId) : undefined;
@@ -187,7 +191,7 @@ function EdgeChrome({
           onKeyDown={returnToEdge}
         >
           <div
-            ref={setTitleBox}
+            ref={titleRef}
             className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2"
           >
             <EdgeTitle
@@ -232,7 +236,6 @@ function EdgeChrome({
           onWithdraw={withdrawToolbar}
           isVisible
           className="nodrag nopan nokey w-max"
-          style={{ zIndex: toolbarZIndex }}
           data-edge-toolbar-for={edgeId}
           onPointerEnter={hover}
           onPointerLeave={unhover}
@@ -251,11 +254,10 @@ function EdgeChrome({
             <CommandSurface
               id={refusalId}
               role="alert"
-              className={
-                onLine
-                  ? 'absolute top-full mt-1 w-max max-w-60 text-chrome-xs text-destructive'
-                  : 'max-w-60 text-chrome-xs text-destructive'
-              }
+              className={cn(
+                'max-w-60 text-chrome-xs text-destructive',
+                onLine && 'absolute top-full mt-1 w-max',
+              )}
             >
               {sentence}
             </CommandSurface>

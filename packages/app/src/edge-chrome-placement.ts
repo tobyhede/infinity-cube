@@ -1,13 +1,13 @@
-const REVEALED_EDGE_Z_INDEX = 2000;
-
 export function edgeChromePlacement(
   revealed: boolean,
   onLine: boolean,
   titleBox: HTMLDivElement | null,
+  setTitleBox: (box: HTMLDivElement | null) => void,
+  raisedZIndex: number,
 ) {
   return {
-    titleZIndex: revealed ? REVEALED_EDGE_Z_INDEX : undefined,
-    toolbarZIndex: REVEALED_EDGE_Z_INDEX,
+    titleZIndex: revealed ? raisedZIndex : undefined,
+    titleRef: revealed && !onLine ? setTitleBox : undefined,
     toolbarAnchor: onLine ? undefined : titleBox,
   };
 }

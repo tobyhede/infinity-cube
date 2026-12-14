@@ -8,6 +8,8 @@ import {
 } from './edge-toolbar-placement';
 import type { ToolbarSize } from './edge-toolbar-placement';
 
+export const RAISED_CANVAS_CHROME_Z_INDEX = 2000;
+
 type NodePlacement = ComponentProps<typeof NodeToolbar> & { readonly target: 'resource' };
 type EdgePlacement = Omit<ComponentProps<typeof EdgeToolbar>, 'alignX' | 'alignY'> & {
   readonly target: 'edge';
@@ -60,11 +62,22 @@ function EdgeToolbarPlacement({
     });
   }, [connecting, onWithdraw, size, style?.visibility]);
 
-  const position = edgeToolbarPlacement(above, anchor?.height ?? null, y, zoom, style);
+  const position = edgeToolbarPlacement(above, anchor?.height ?? null, y, zoom);
   const clearY = useStore((state) => clearEdgeToolbarOfHandles(state, x, position, size));
+  const toolbarStyle = {
+    ...style,
+    zIndex: RAISED_CANVAS_CHROME_Z_INDEX,
+    paddingBottom: position?.paddingBottom ?? style?.paddingBottom,
+  };
 
   return position === null ? null : (
-    <EdgeToolbar {...placement} {...position} x={x} y={clearY ?? position.y}>
+    <EdgeToolbar
+      {...placement}
+      alignY={position.alignY}
+      x={x}
+      y={clearY ?? position.y}
+      style={toolbarStyle}
+    >
       <div ref={attachContent} className="flex flex-col items-center gap-1">
         {children}
       </div>
