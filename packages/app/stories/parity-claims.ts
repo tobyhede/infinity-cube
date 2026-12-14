@@ -804,6 +804,13 @@ export const parityClaims: readonly ParityClaim[] = [
       'Selecting an Active Graph Edge reveals one toolbar named for the Edge — its Title, or From → To — holding Rename, the Title eye and Delete as one `Edge commands` group; Delete asks first, then removes the Edge from its Graph.',
   },
   {
+    id: 'edge-toolbar-keeps-screen-size',
+    storyFile: 'space/edge-toolbar.stories.tsx',
+    storyExport: 'Default',
+    claim:
+      "An Active Graph Edge's toolbar and its commands hold their screen size at every zoom, as a Resource's toolbar does.",
+  },
+  {
     id: 'edge-toolbar-reveals-on-hover',
     storyFile: 'space/edge-toolbar.stories.tsx',
     storyExport: 'Default',

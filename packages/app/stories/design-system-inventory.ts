@@ -148,7 +148,7 @@ export const handRolledStyles = [
   {
     block: 'edge-control-layer',
     reason:
-      "Placement, pointer-events and the raised stacking of an Active Graph Edge's Title and toolbar in React Flow's `EdgeLabelRenderer` portal, whose layer disables pointer events by default and is drawn beneath the Resources. `EdgeTitle` and `EdgeToolbar` own how the chrome looks.",
+      "Placement and pointer events for an Active Graph Edge's Title in the zoomed label layer. The adapter's `CanvasToolbarPlacement` keeps the toolbar and refusal at screen size, and the Edge chrome raises the revealed Title and toolbar above Resources. `EdgeTitle` and `EdgeToolbar` own their appearance.",
   },
   {
     block: 'canvas-refusal',

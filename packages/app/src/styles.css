@@ -347,18 +347,11 @@ body {
    where the reveal is decided keeps it out of a specificity race the two rules
    would otherwise run against each other. */
 
-/* Placement only for an Edge's Title and toolbar, portalled into React Flow's
-   `EdgeLabelRenderer` layer so they pan and zoom with the canvas. That layer
-   turns `pointer-events` off, so each control restores it. */
+/* The Edge Title receives pointer events in the zoomed label layer, where
+   React Flow disables pointer events by default. */
 .edge-control-layer {
   position: absolute;
   pointer-events: all;
-}
-
-/* The label layer sits beneath the Resources; a revealed Edge's chrome is raised
-   above them, including a selected Resource (which React Flow lifts by 1000). */
-.edge-control-layer[data-revealed='true'] {
-  z-index: 2000;
 }
 
 /* The sentence a pointer gesture's refusal leaves behind. Screen-fixed at the
