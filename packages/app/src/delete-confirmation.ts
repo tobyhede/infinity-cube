@@ -93,6 +93,9 @@ export const deleteQuestionTitle = ({
   return `${verb} ${name} from ${from === 'space' ? 'this Space' : `“${from.map}”`}?`;
 };
 
+export const reachLabel = (kind: DeleteSubjectKind): string =>
+  SUBJECT_WORDING[kind].verb === 'Remove' ? 'Graphs that lose Edges' : 'What the deletion reaches';
+
 /** The confirming answer, naming what it deletes. */
 export const DELETE_ACTION_LABELS = {
   map: 'Delete Map',

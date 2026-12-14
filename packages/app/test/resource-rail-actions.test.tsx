@@ -451,7 +451,7 @@ describe('a Resource’s commands on the canvas rail', () => {
     expect(question).toHaveTextContent(
       'Removes “A” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
     );
-    const reach = within(question).getByRole('region', { name: 'What the deletion reaches' });
+    const reach = within(question).getByRole('region', { name: 'Graphs that lose Edges' });
     expect(within(reach).getByText('Graph')).toBeVisible();
     expect(within(reach).getByText('Second')).toBeVisible();
     expect(within(reach).queryByText('Untouched')).toBeNull();

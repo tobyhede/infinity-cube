@@ -3580,7 +3580,7 @@ for (const key of ['Backspace', 'Delete'] as const) {
     await expect(question).toContainText(
       'Removes “A” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
     );
-    const reach = question.getByRole('region', { name: 'What the deletion reaches' });
+    const reach = question.getByRole('region', { name: 'Graphs that lose Edges' });
     for (const graph of ['Long', 'Mid', 'Short']) await expect(reach).toContainText(graph);
     await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
     await page.keyboard.press('Escape');

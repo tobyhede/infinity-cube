@@ -1674,7 +1674,7 @@ describe('the Map an Open Space Resource draws', () => {
       name: 'Remove “Storage” from “Collection 1”?',
     });
     expect(
-      within(within(question).getByRole('region', { name: 'What the deletion reaches' })).getByText(
+      within(within(question).getByRole('region', { name: 'Graphs that lose Edges' })).getByText(
         'Overview',
       ),
     ).toBeVisible();
@@ -2549,6 +2549,32 @@ it('offers the full entity menu while editing a drawn Map and creates its Refere
       .working.resources.some(({ document }) => document.kind === 'reference'),
   ).toBe(false);
 });
+
+it.each(['Cancel', 'Escape'])(
+  'returns focus to Actions in the drawn Map after %s on Delete from Space',
+  async (answer) => {
+    await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    const trigger = () =>
+      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', {
+        name: 'Actions for Resource Intake',
+      });
+    fireEvent.click(trigger());
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
+    const question = await screen.findByRole('alertdialog');
+    if (answer === 'Escape') fireEvent.keyDown(question, { key: 'Escape' });
+    else fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(trigger()).toHaveFocus());
+  },
+);
 
 it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and removes it there only', async () => {
   const { spaces } = await mountOpenSpaces(

@@ -126,7 +126,7 @@ describe('what Remove from Map asks', () => {
     expect(question).toHaveTextContent(
       'Removes “Opening…” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
     );
-    const reach = within(question).getByRole('region', { name: 'What the deletion reaches' });
+    const reach = within(question).getByRole('region', { name: 'Graphs that lose Edges' });
     expect(within(reach).getByText('Outline…')).toBeVisible();
     expect(within(reach).getByText('Story')).toBeVisible();
     expect(within(reach).getByText('Detour')).toBeVisible();
@@ -147,7 +147,7 @@ describe('what Remove from Map asks', () => {
     expect(question).toHaveTextContent(
       'Removes “Close”, “Aside” and “Middle” from this Map and deletes their Edges in each Graph listed. They stay in the Space.',
     );
-    const reach = within(question).getByRole('region', { name: 'What the deletion reaches' });
+    const reach = within(question).getByRole('region', { name: 'Graphs that lose Edges' });
     expect(within(reach).getByText('Story')).toBeVisible();
     expect(within(reach).getByText('Detour')).toBeVisible();
     expect(within(question).getByRole('button', { name: 'Remove from Map' })).toBeVisible();
@@ -169,6 +169,31 @@ describe('what Remove from Map asks', () => {
 });
 
 describe('answering what Remove from Map asked', () => {
+  it('keeps a refusal visible when the next selected Resource is removed', async () => {
+    const loaded = { snapshot, revision: 0n, exportedRevision: null };
+    const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
+    const app = composeApp({ spaceSession });
+    const { surface, commandOutcomes, deleteConfirmation } = app;
+    const remove = removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation });
+    remove([A, B, C]);
+    expect(deleteConfirmation.getState().pending).not.toBeNull();
+    expect(
+      surface.authoring.complete({ kind: 'removed-resource-from-map', resourceId: B }).kind,
+    ).toBe('completed');
+    deleteConfirmation.confirm();
+    await waitFor(() => expect(deleteConfirmation.getState().pending).toBeNull());
+
+    const positions = spaceSession.getState().working.document.maps?.[0]?.positions;
+    expect(positions).not.toHaveProperty(A);
+    expect(positions).not.toHaveProperty(C);
+    expect(commandOutcomes.getState().notices.get('resource-remove')).toEqual({
+      title: 'Resource not removed',
+      message: 'This Resource is not in this Map.',
+    });
+    remove([LONE]);
+    expect(commandOutcomes.getState().notices.has('resource-remove')).toBe(false);
+  });
+
   /**
    * The question names the Map its drawing showed when it was asked. A drawn
    * Map follows its Space Resource, so the drawing can show another Map by the

@@ -5,6 +5,7 @@ import { canvasElement } from './canvas-element';
 import type { CommandOutcomes } from './command-outcomes';
 import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
 import type { MapSurface } from './map-surface';
+import type { AuthoringResult } from './space-authoring';
 import { caretToCanvasOnceUndrawn, placedOnShownMap } from './removal-caret';
 
 /**
@@ -17,7 +18,7 @@ import { caretToCanvasOnceUndrawn, placedOnShownMap } from './removal-caret';
  * confirmation asks first, naming each Resource, the Map and each Graph that
  * loses Edges. Otherwise it removes at once.
  *
- * **What a removal leaves behind is not this module's.** Each removal runs
+ * **What a removal leaves behind is not this module's.** Each selection runs
  * through command outcomes' `resource-remove` channel, which owns the notice
  * (`command-outcomes.test.ts`, `publishes a refused Remove from Map under its own
  * title`).
@@ -112,10 +113,17 @@ export const removeFromMapAsking =
     const askedOf = selectedMap.map.id;
     const remove = (): void => {
       if (surface.view().selectedMap.map.id !== askedOf) return;
-      for (const resourceId of resourceIds)
-        commandOutcomes.run('resource-remove', () =>
-          surface.authoring.complete({ kind: 'removed-resource-from-map', resourceId }),
-        );
+      commandOutcomes.run('resource-remove', () => {
+        let result: AuthoringResult = { kind: 'unchanged' };
+        for (const resourceId of resourceIds) {
+          const edit = surface.authoring.complete({
+            kind: 'removed-resource-from-map',
+            resourceId,
+          });
+          if (result.kind !== 'refused') result = edit;
+        }
+        return result;
+      });
     };
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
     if (words === null) {
