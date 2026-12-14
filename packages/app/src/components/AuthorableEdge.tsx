@@ -22,6 +22,7 @@ import {
   type EdgeTitleProps,
 } from '@project/ui';
 import { describeAuthoringRefusal } from '../authoring-refusal';
+import { edgeChromePlacement } from '../edge-chrome-placement';
 import { edgeSelectionOf, sameEdgeSubject, type EdgeSubject } from '../render-adapter';
 import { EdgeAuthoringContext, type EdgeAuthoringCommands } from './edge-authoring-context';
 
@@ -72,8 +73,6 @@ export function AuthorableEdge(props: EdgeProps<RoutedFlowEdge>) {
     </>
   );
 }
-
-const REVEALED_EDGE_Z_INDEX = 2000;
 
 interface EdgeChromeProps {
   readonly edgeId: string;
@@ -151,6 +150,11 @@ function EdgeChrome({
   };
 
   const onLine = title === null && !editing;
+  const { titleZIndex, toolbarZIndex, toolbarAnchor } = edgeChromePlacement(
+    revealed,
+    onLine,
+    titleBox,
+  );
 
   const hover = authorable ? () => commands.hover(edgeId) : undefined;
   const unhover = authorable ? () => commands.unhover(edgeId) : undefined;
@@ -164,7 +168,7 @@ function EdgeChrome({
           data-edge-chrome={edgeId}
           style={{
             transform: `translate(${labelX}px, ${labelY}px)`,
-            zIndex: revealed ? REVEALED_EDGE_Z_INDEX : undefined,
+            zIndex: titleZIndex,
           }}
           onPointerEnter={hover}
           onPointerLeave={unhover}
@@ -212,10 +216,10 @@ function EdgeChrome({
           edgeId={edgeId}
           x={labelX}
           y={labelY}
-          above={onLine ? undefined : titleBox}
+          above={toolbarAnchor}
           isVisible
           className="nodrag nopan nokey flex w-max flex-col items-center gap-1"
-          style={{ zIndex: REVEALED_EDGE_Z_INDEX }}
+          style={{ zIndex: toolbarZIndex }}
           data-edge-toolbar-for={edgeId}
           onPointerEnter={hover}
           onPointerLeave={unhover}
