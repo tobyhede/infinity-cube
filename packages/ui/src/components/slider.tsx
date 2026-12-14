@@ -15,6 +15,14 @@ type SliderProps<Value extends number | readonly number[]> = SliderPrimitive.Roo
   getAriaValueText?: SliderPrimitive.Thumb.Props['getAriaValueText'];
 };
 
+/**
+ * The registry's `base-nova` slider, with one InfinityCube extension: the
+ * track is `bg-foreground/15`, not the registry's `bg-muted`. This theme's
+ * `--muted` is a step off `--card`, so on a popover the unfilled track could
+ * not be seen; a tint of the foreground reads on a card, on the zoom control's
+ * `--background` panel and under the dark theme alike. Re-apply it after a
+ * registry update.
+ */
 function Slider<Value extends number | readonly number[]>({
   className,
   defaultValue,
@@ -49,7 +57,7 @@ function Slider<Value extends number | readonly number[]>({
       <SliderPrimitive.Control className="relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col">
         <SliderPrimitive.Track
           data-slot="slider-track"
-          className="relative grow overflow-hidden rounded-full bg-muted select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+          className="relative grow overflow-hidden rounded-full bg-foreground/15 select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"

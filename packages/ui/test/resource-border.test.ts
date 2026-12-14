@@ -8,7 +8,18 @@ import {
   offerResourceBorder,
   resourceBorderCss,
   resourceBorderGlyphStroke,
+  resourceBorderOpacityLabel,
+  resourceBorderStyleLabel,
+  resourceBorderWidthLabel,
 } from '../src/resource-border';
+
+describe('what the panel names a border', () => {
+  it('names each field’s current choice', () => {
+    expect(resourceBorderWidthLabel('none')).toBe('No border');
+    expect(resourceBorderStyleLabel('dashed')).toBe('Dashed');
+    expect(resourceBorderOpacityLabel(75)).toBe('75%');
+  });
+});
 
 describe('clampResourceBorderOpacity', () => {
   it.each([

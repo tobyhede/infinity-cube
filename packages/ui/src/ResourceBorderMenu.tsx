@@ -1,21 +1,22 @@
 import { useId } from 'react';
 import { Ban } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from './Popover';
+import { Field, FieldGroup, FieldTitle } from './components/field';
 import { Slider } from './components/slider';
 import { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
 import { ToolbarButton } from './components/toolbar';
 import { Tooltip, TooltipContent, TooltipTrigger } from './components/tooltip';
-import { cn } from './lib/utils';
 import { railCommandTooltip } from './rail-command-tooltip';
 import {
   borderWithOpacity,
   borderWithStyle,
   borderWithWidth,
   offerResourceBorder,
-  RESOURCE_BORDER_OPACITIES,
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
   resourceBorderGlyphStroke,
+  resourceBorderOpacityLabel,
+  resourceBorderStyleLabel,
   resourceBorderWidthLabel,
   strokeDash,
   WIDTH_SAMPLE_STROKE,
@@ -57,9 +58,9 @@ function LineSample({
 export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorder }) {
   const stroke = resourceBorderGlyphStroke(border);
   return stroke === null ? (
-    <Ban aria-hidden size={16} className="opacity-60" />
+    <Ban aria-hidden />
   ) : (
-    <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24" className="size-4">
+    <svg aria-hidden data-slot="resource-border-glyph" viewBox="0 0 24 24">
       <rect
         x={4}
         y={4}
@@ -77,8 +78,9 @@ export function ResourceBorderGlyph({ border }: { readonly border: ResourceBorde
 const WidthItem = ToggleGroupItem<ResourceBorderWidth>;
 const StyleItem = ToggleGroupItem<ResourceBorderStyle>;
 
-const sectionLabel = 'text-chrome-xs font-medium text-muted-foreground';
-const sectionValue = 'text-chrome-xs text-muted-foreground tabular-nums';
+/** The current choice, beside its field's title: the pressed swatch says it to assistive technology. */
+const fieldValue =
+  'text-sm text-muted-foreground tabular-nums group-data-[disabled=true]/field:opacity-50';
 
 export interface ResourceBorderMenuProps {
   readonly value: ResourceBorder;
@@ -158,103 +160,99 @@ export function ResourceBorderMenu({
         align="end"
         aria-label={label}
         data-slot="resource-border-panel"
-        className="nokey nodrag nopan flex w-[11.5rem] flex-col gap-3 p-3"
+        className="nokey nodrag nopan"
       >
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-baseline justify-between">
-            <span id={widthLabel} className={sectionLabel}>
-              Width
-            </span>
-            <span aria-hidden className={sectionValue}>
-              {resourceBorderWidthLabel(value.width)}
-            </span>
-          </div>
-          <ToggleGroup<ResourceBorderWidth>
-            aria-labelledby={widthLabel}
-            value={[value.width]}
-            onValueChange={(pressed) =>
-              offerResourceBorder(borderWithWidth(value, pressed), onValueChange)
-            }
-            className="grid grid-cols-4 gap-[2px]"
-          >
-            {RESOURCE_BORDER_WIDTHS.map((entry) => (
-              <WidthItem
-                key={entry.value}
-                value={entry.value}
-                aria-label={entry.label}
-                title={entry.label}
-                className="size-8 p-[0.3rem]"
-              >
-                {entry.value === 'none' ? (
-                  <Ban aria-hidden size={14} />
-                ) : (
-                  <LineSample strokeWidth={WIDTH_SAMPLE_STROKE[entry.value]} dash={SOLID} />
-                )}
-              </WidthItem>
-            ))}
-          </ToggleGroup>
-        </div>
+        <FieldGroup className="gap-4">
+          <Field>
+            <div className="flex items-baseline justify-between gap-2">
+              <FieldTitle id={widthLabel}>Width</FieldTitle>
+              <span aria-hidden className={fieldValue}>
+                {resourceBorderWidthLabel(value.width)}
+              </span>
+            </div>
+            <ToggleGroup<ResourceBorderWidth>
+              aria-labelledby={widthLabel}
+              value={[value.width]}
+              onValueChange={(pressed) =>
+                offerResourceBorder(borderWithWidth(value, pressed), onValueChange)
+              }
+              className="gap-[0.35rem]"
+            >
+              {RESOURCE_BORDER_WIDTHS.map((entry) => (
+                <WidthItem
+                  key={entry.value}
+                  value={entry.value}
+                  aria-label={entry.label}
+                  title={entry.label}
+                  className="p-[0.35rem]"
+                >
+                  <span aria-hidden className="flex size-[1.35rem]">
+                    {entry.value === 'none' ? (
+                      <Ban aria-hidden className="size-full p-[0.15rem]" />
+                    ) : (
+                      <LineSample strokeWidth={WIDTH_SAMPLE_STROKE[entry.value]} dash={SOLID} />
+                    )}
+                  </span>
+                </WidthItem>
+              ))}
+            </ToggleGroup>
+          </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <span id={styleLabel} className={sectionLabel}>
-            Style
-          </span>
-          <ToggleGroup<ResourceBorderStyle>
-            aria-labelledby={styleLabel}
-            value={[value.style]}
-            disabled={noBorder}
-            onValueChange={(pressed) =>
-              offerResourceBorder(borderWithStyle(value, pressed), onValueChange)
-            }
-            className="grid grid-cols-3 gap-[2px]"
-          >
-            {RESOURCE_BORDER_STYLES.map((entry) => (
-              <StyleItem
-                key={entry.value}
-                value={entry.value}
-                aria-label={entry.label}
-                title={entry.label}
-                className="h-8 p-[0.3rem]"
-              >
-                <LineSample strokeWidth={2.5} dash={strokeDash(entry.value, 'sample')} />
-              </StyleItem>
-            ))}
-          </ToggleGroup>
-        </div>
+          <Field data-disabled={noBorder}>
+            <div className="flex items-baseline justify-between gap-2">
+              <FieldTitle id={styleLabel}>Style</FieldTitle>
+              <span aria-hidden className={fieldValue}>
+                {resourceBorderStyleLabel(value.style)}
+              </span>
+            </div>
+            <ToggleGroup<ResourceBorderStyle>
+              aria-labelledby={styleLabel}
+              value={[value.style]}
+              disabled={noBorder}
+              onValueChange={(pressed) =>
+                offerResourceBorder(borderWithStyle(value, pressed), onValueChange)
+              }
+              className="gap-[0.35rem]"
+            >
+              {RESOURCE_BORDER_STYLES.map((entry) => (
+                <StyleItem
+                  key={entry.value}
+                  value={entry.value}
+                  aria-label={entry.label}
+                  title={entry.label}
+                  className="p-[0.35rem]"
+                >
+                  <span aria-hidden className="flex size-[1.35rem]">
+                    <LineSample strokeWidth={2.5} dash={strokeDash(entry.value, 'sample')} />
+                  </span>
+                </StyleItem>
+              ))}
+            </ToggleGroup>
+          </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-baseline justify-between">
-            <span className={sectionLabel}>Opacity</span>
-            <span aria-hidden className={sectionValue}>
-              {value.opacity}%
-            </span>
-          </div>
-          <Slider
-            value={value.opacity}
-            min={0}
-            max={100}
-            step={25}
-            largeStep={25}
-            disabled={noBorder}
-            getAriaLabel={() => 'Opacity'}
-            getAriaValueText={(_formatted, raw) => `${raw}%`}
-            onValueChange={(next) =>
-              offerResourceBorder(borderWithOpacity(value, next), onValueChange)
-            }
-            className="py-1"
-          />
-          <div
-            aria-hidden
-            className={cn(
-              'flex justify-between text-chrome-2xs text-muted-foreground tabular-nums',
-              noBorder && 'opacity-50',
-            )}
-          >
-            {RESOURCE_BORDER_OPACITIES.map((step) => (
-              <span key={step}>{step}</span>
-            ))}
-          </div>
-        </div>
+          <Field data-disabled={noBorder}>
+            <div className="flex items-baseline justify-between gap-2">
+              <FieldTitle>Opacity</FieldTitle>
+              <span aria-hidden className={fieldValue}>
+                {resourceBorderOpacityLabel(value.opacity)}
+              </span>
+            </div>
+            <Slider
+              value={value.opacity}
+              min={0}
+              max={100}
+              step={25}
+              largeStep={25}
+              disabled={noBorder}
+              getAriaLabel={() => 'Opacity'}
+              getAriaValueText={(_formatted, raw) => resourceBorderOpacityLabel(raw)}
+              onValueChange={(next) =>
+                offerResourceBorder(borderWithOpacity(value, next), onValueChange)
+              }
+              className="py-1.5"
+            />
+          </Field>
+        </FieldGroup>
       </PopoverContent>
     </Popover>
   );

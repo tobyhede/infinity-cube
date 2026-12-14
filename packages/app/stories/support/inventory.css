@@ -5,7 +5,7 @@
  * Resource visuals come from the same `@project/ui` PluginResource that ResourceNode uses.
  * This stylesheet owns only the paper catalogue and explanatory furniture.
  *
- * Two deliberate departures from the handoff's numbers, both recorded rather
+ * One deliberate departure from the handoff's numbers, recorded rather
  * than silently taken:
  *
  *  - **Resource size is 260x146, not the prototype's 230x129.** The handoff says
@@ -13,14 +13,16 @@
  *    `resource.ts` constant, which placement is authored against and which every
  *    drawn Resource takes its box from. Both are 16:9; taking the prototype's would
  *    mean changing the layout seam to match a drawing.
- *  - **Dark mode is absent.** Three candidates exist and none is chosen, so
- *    there is nothing here to render one from. See `.ladle/components.tsx`.
+ *
+ * The paper and its ink are the theme's own tokens, which hold the handoff's
+ * numbers in the light theme, so a story drawn under `data-theme="dark"` puts
+ * dark Resources and chrome on the dark canvas rather than on light paper.
  */
 
 .inv {
-  --resource-title: #111111;
-  --resource-title-muted: #4d4d4d;
-  --canvas: #dcdcdc;
+  --resource-title: var(--canvas-resource-title-color);
+  --resource-title-muted: var(--canvas-resource-muted-color);
+  --canvas: var(--background);
 }
 
 /*

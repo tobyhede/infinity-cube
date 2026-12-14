@@ -59,6 +59,13 @@ const WIDTH_SCALE = { none: 0, thin: 0.5, medium: 1, thick: 2 } as const satisfi
 export const resourceBorderWidthLabel = (width: ResourceBorderWidth): string =>
   RESOURCE_BORDER_WIDTHS.find((entry) => entry.value === width)?.label ?? width;
 
+/** What the panel names the current style. */
+export const resourceBorderStyleLabel = (style: ResourceBorderStyle): string =>
+  RESOURCE_BORDER_STYLES.find((entry) => entry.value === style)?.label ?? style;
+
+/** What the panel and the slider's thumb say an opacity is. */
+export const resourceBorderOpacityLabel = (opacity: number): string => `${opacity}%`;
+
 /** The nearest quarter step to a slider's value, held within 0–100. */
 export const clampResourceBorderOpacity = (value: number): ResourceBorderOpacity => {
   const step = Math.round(Math.min(100, Math.max(0, value)) / 25);
