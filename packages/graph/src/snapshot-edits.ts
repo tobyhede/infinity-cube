@@ -256,6 +256,20 @@ export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionR
   };
 }
 
+/**
+ * The Graphs of `removedFrom` that Remove from Map loses Edges in when it removes
+ * `resourceIds` from it, in declared order: each holds an Edge connected to one
+ * of them. Every Graph it names loses at least one Edge, and no other Graph of
+ * any Map changes; `snapshot-edits.property.test.ts`'s `removalReach` property
+ * holds this to `SnapshotEdit.removeFromMap`.
+ */
+export function removalReach(removedFrom: Map, resourceIds: readonly UUID[]): readonly Graph[] {
+  const removed = new Set<UUID>(resourceIds);
+  return removedFrom.graphs.filter((graph) =>
+    graph.edges.some((edge) => removed.has(edge.from) || removed.has(edge.to)),
+  );
+}
+
 /** A width and a height together: a Resource's size. */
 type Extent = { readonly width: number; readonly height: number };
 

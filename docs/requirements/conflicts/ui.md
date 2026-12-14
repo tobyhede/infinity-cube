@@ -32,7 +32,7 @@ Closed by the rulings of 12 November 2026 (DECISIONS, Checkpoint 3 rulings). The
 
 ### C2. Whether Remove from Map asks first
 
-**Closed by ruling UI C2 (12 November 2026), recorded as ADR 0153, which refines 0074.** Remove from Map asks first only when it would delete Edges, naming the Graphs that lose them, from the menu and the Delete key, drawn Maps included; otherwise it removes at once (option (a)). This overrules the ticket that said Remove from Map is not a deletion. See UI-85 (bug: code differs) and MG-19.
+**Closed by ruling UI C2 (12 November 2026), recorded as ADR 0153, which refines 0074.** Remove from Map asks first only when it would delete Edges, naming the Graphs that lose them, from the menu and the Delete key, drawn Maps included; otherwise it removes at once (option (a)). This overrules the ticket that said Remove from Map is not a deletion. See UI-85 (built) and MG-19.
 
 **Rules affected:** UI-85; UI-83.
 
