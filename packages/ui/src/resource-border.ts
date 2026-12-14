@@ -49,28 +49,55 @@ export const RESOURCE_BORDER_OPACITIES = [
   0, 25, 50, 75, 100,
 ] as const satisfies readonly ResourceBorderOpacity[];
 
+/** A menu choice's value is text, so each opacity is offered by its own name. */
+export type ResourceBorderOpacityChoice = `${ResourceBorderOpacity}`;
+
+export const RESOURCE_BORDER_OPACITY_CHOICES = [
+  { value: '0', label: '0%', opacity: 0 },
+  { value: '25', label: '25%', opacity: 25 },
+  { value: '50', label: '50%', opacity: 50 },
+  { value: '75', label: '75%', opacity: 75 },
+  { value: '100', label: '100%', opacity: 100 },
+] as const satisfies readonly {
+  value: ResourceBorderOpacityChoice;
+  label: string;
+  opacity: ResourceBorderOpacity;
+}[];
+
+/** The menu choice an opacity is offered as. */
+export const resourceBorderOpacityChoice = (
+  opacity: ResourceBorderOpacity,
+): ResourceBorderOpacityChoice => `${opacity}`;
+
+/** The border with one width, style or opacity choice taken. */
+export const borderWithWidth = (
+  border: ResourceBorder,
+  width: ResourceBorderWidth,
+): ResourceBorder => ({ ...border, width });
+
+export const borderWithStyle = (
+  border: ResourceBorder,
+  style: ResourceBorderStyle,
+): ResourceBorder => ({ ...border, style });
+
+export const borderWithOpacity = (
+  border: ResourceBorder,
+  choice: ResourceBorderOpacityChoice,
+): ResourceBorder => ({
+  ...border,
+  opacity:
+    RESOURCE_BORDER_OPACITY_CHOICES.find((entry) => entry.value === choice)?.opacity ??
+    border.opacity,
+});
+
+/** Style and opacity have nothing to draw while there is no border. */
+export const resourceBorderStyleable = (border: ResourceBorder): boolean => border.width !== 'none';
+
 /** Each width's multiple of the theme's border width, which `medium` is. */
 const WIDTH_SCALE = { none: 0, thin: 0.5, medium: 1, thick: 2 } as const satisfies Record<
   ResourceBorderWidth,
   number
 >;
-
-/** What the panel names the current width. */
-export const resourceBorderWidthLabel = (width: ResourceBorderWidth): string =>
-  RESOURCE_BORDER_WIDTHS.find((entry) => entry.value === width)?.label ?? width;
-
-/** What the panel names the current style. */
-export const resourceBorderStyleLabel = (style: ResourceBorderStyle): string =>
-  RESOURCE_BORDER_STYLES.find((entry) => entry.value === style)?.label ?? style;
-
-/** What the panel and the slider's thumb say an opacity is. */
-export const resourceBorderOpacityLabel = (opacity: number): string => `${opacity}%`;
-
-/** The nearest quarter step to a slider's value, held within 0–100. */
-export const clampResourceBorderOpacity = (value: number): ResourceBorderOpacity => {
-  const step = Math.round(Math.min(100, Math.max(0, value)) / 25);
-  return RESOURCE_BORDER_OPACITIES[step] ?? 100;
-};
 
 /**
  * A border as CSS on a Resource's box, in the Resource's border colour (the
@@ -86,77 +113,40 @@ export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
         borderColor: `color-mix(in srgb, var(--canvas-resource-border, var(--canvas-resource-ink-color)) ${border.opacity}%, transparent)`,
       };
 
-/** How an SVG stroke draws a border style at the scale of a glyph. */
-export interface StrokeDash {
+/** How the glyph's box is stroked: its width, dash and strength. */
+export interface ResourceBorderGlyphStroke {
+  readonly strokeWidth: number;
+  readonly strokeOpacity: number;
   readonly strokeDasharray: string | undefined;
   readonly strokeLinecap: 'butt' | 'round';
 }
 
-const DASHES = {
-  sample: { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' },
-  glyph: { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' },
-} as const;
-
-/** A style's dash, in a 20-unit sample or a 24-unit glyph: dots are round caps on a zero-length dash. */
-export const strokeDash = (style: ResourceBorderStyle, scale: keyof typeof DASHES): StrokeDash => ({
-  strokeDasharray: DASHES[scale][style],
-  strokeLinecap: style === 'solid' ? 'butt' : 'round',
-});
-
-/** The stroke a width's sample line draws in its 20-unit frame. */
-export const WIDTH_SAMPLE_STROKE = { thin: 1.5, medium: 3, thick: 5.5 } as const;
-
-/** The trigger glyph's stroke, or `null` for no border, which draws a no-entry mark instead. */
-export interface ResourceBorderGlyphStroke extends StrokeDash {
-  readonly strokeWidth: number;
-  readonly strokeOpacity: number;
-}
-
 const GLYPH_STROKE = { thin: 1.25, medium: 2, thick: 3.25 } as const;
+const GLYPH_DASH = { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' } as const;
 
 /**
- * The trigger glyph's stroke. A border at 0% still draws faintly, so the rail
- * never shows an empty button.
+ * Where a glyph is drawn: on the rail's trigger, which never draws an empty
+ * button and so shows a 0% border faintly, or as a menu swatch, which previews
+ * the border exactly.
+ */
+export type ResourceBorderGlyphUse = 'trigger' | 'swatch';
+
+const TRIGGER_FLOOR = 15;
+
+/**
+ * The glyph's stroke, or `null` for no border, which draws a no-entry mark
+ * instead. Dots are round caps on a zero-length dash.
  */
 export const resourceBorderGlyphStroke = (
   border: ResourceBorder,
+  use: ResourceBorderGlyphUse,
 ): ResourceBorderGlyphStroke | null =>
   border.width === 'none'
     ? null
     : {
         strokeWidth: GLYPH_STROKE[border.width],
-        strokeOpacity: Math.max(border.opacity, 15) / 100,
-        ...strokeDash(border.style, 'glyph'),
+        strokeOpacity:
+          (use === 'trigger' ? Math.max(border.opacity, TRIGGER_FLOOR) : border.opacity) / 100,
+        strokeDasharray: GLYPH_DASH[border.style],
+        strokeLinecap: border.style === 'solid' ? 'butt' : 'round',
       };
-
-/**
- * The border after a width group press. A single-select group hands back
- * nothing when the current width is pressed again, which keeps it.
- */
-export const borderWithWidth = (
-  border: ResourceBorder,
-  [width]: readonly ResourceBorderWidth[],
-): ResourceBorder | undefined => (width === undefined ? undefined : { ...border, width });
-
-/** The border after a style group press; pressing the current style again keeps it. */
-export const borderWithStyle = (
-  border: ResourceBorder,
-  [style]: readonly ResourceBorderStyle[],
-): ResourceBorder | undefined => (style === undefined ? undefined : { ...border, style });
-
-/** The border after the opacity slider moves, or nothing while it rests on the same step. */
-export const borderWithOpacity = (
-  border: ResourceBorder,
-  value: number,
-): ResourceBorder | undefined => {
-  const opacity = clampResourceBorderOpacity(value);
-  return opacity === border.opacity ? undefined : { ...border, opacity };
-};
-
-/** Hand a changed border on; an unchanged one is not a change. */
-export const offerResourceBorder = (
-  next: ResourceBorder | undefined,
-  apply: (border: ResourceBorder) => void,
-): void => {
-  if (next !== undefined) apply(next);
-};

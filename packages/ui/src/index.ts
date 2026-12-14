@@ -152,7 +152,6 @@ export { Popover, PopoverContent, PopoverTrigger } from './Popover';
 export { ResourceBorderGlyph, ResourceBorderMenu } from './ResourceBorderMenu';
 export type { ResourceBorderMenuProps } from './ResourceBorderMenu';
 export {
-  clampResourceBorderOpacity,
   DEFAULT_RESOURCE_BORDER,
   RESOURCE_BORDER_OPACITIES,
   RESOURCE_BORDER_STYLES,

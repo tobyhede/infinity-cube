@@ -1,30 +1,17 @@
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ResourceBorderMenu } from '../src/ResourceBorderMenu';
 import { DEFAULT_RESOURCE_BORDER, type ResourceBorder } from '../src/resource-border';
 import { Toolbar } from '../src/components/toolbar';
+import { TooltipProvider } from '../src/components/tooltip';
 
 beforeAll(() => {
   vi.stubGlobal('PointerEvent', MouseEvent);
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => undefined;
   HTMLElement.prototype.releasePointerCapture = () => undefined;
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe(): void {
-        return undefined;
-      }
-      unobserve(): void {
-        return undefined;
-      }
-      disconnect(): void {
-        return undefined;
-      }
-    },
-  );
 });
 
 afterAll(() => vi.unstubAllGlobals());
@@ -38,94 +25,90 @@ function Harness({
 }) {
   const [border, setBorder] = useState(initial);
   return (
-    <Toolbar aria-label="Resource Notes">
-      <ResourceBorderMenu
-        name="Notes"
-        value={border}
-        onValueChange={(next) => {
-          setBorder(next);
-          onChange(next);
-        }}
-        defaultOpen
-      />
-    </Toolbar>
+    <TooltipProvider>
+      <Toolbar aria-label="Resource Notes">
+        <ResourceBorderMenu
+          name="Notes"
+          value={border}
+          onValueChange={(next) => {
+            setBorder(next);
+            onChange(next);
+          }}
+        />
+      </Toolbar>
+    </TooltipProvider>
   );
 }
 
-/**
- * Rendered inside an asynchronous `act`: Base UI's slider thumb measures itself
- * on a microtask its mount queues (`packages/app/test/settled-mount.ts`).
- */
-const mount = async (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
+const mount = (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
   const onChange = vi.fn<(border: ResourceBorder) => void>();
-  await act(async () => {
-    render(<Harness initial={initial} onChange={onChange} />);
-    await Promise.resolve();
-  });
-  const panel = screen.getByRole('dialog', { name: 'Border of Resource Notes' });
-  return { onChange, panel };
+  render(<Harness initial={initial} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Border of Resource Notes' }));
+  return { onChange };
 };
 
-/**
- * The opacity range, found by its label rather than its role: jsdom measures
- * nothing, so Base UI keeps the thumb `visibility: hidden` and out of the
- * accessibility tree here, as `SpaceCanvas.test.tsx` explains for the zoom slider.
- */
-const opacity = (panel: HTMLElement) => within(panel).getByLabelText('Opacity');
+/** Open one of the border menu's submenus and answer the choice group it discloses. */
+const openChoices = async (trigger: string, group: string) => {
+  fireEvent.click(screen.getByRole('menuitem', { name: trigger }));
+  return screen.findByRole('group', { name: group });
+};
+
+const checkedNames = (group: HTMLElement) =>
+  within(group)
+    .getAllByRole('menuitemradio')
+    .filter((item) => item.getAttribute('aria-checked') === 'true')
+    .map((item) => item.getAttribute('aria-label'));
+
+const unavailable = (name: string) =>
+  screen.getByRole('menuitem', { name }).getAttribute('aria-disabled') === 'true';
 
 describe('the Resource border menu', () => {
-  it('opens on today’s border: medium, solid and fully opaque', async () => {
-    const { panel } = await mount();
-    const width = within(panel).getByRole('group', { name: 'Width' });
-    expect(within(width).getByRole('button', { name: 'Medium' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    const style = within(panel).getByRole('group', { name: 'Style' });
-    expect(within(style).getByRole('button', { name: 'Solid' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(opacity(panel)).toHaveAttribute('aria-valuetext', '100%');
+  it('offers Width…, Style… and Opacity…, in that order', () => {
+    mount();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Width…',
+      'Style…',
+      'Opacity…',
+    ]);
   });
 
-  it('keeps the panel open while width and style change', async () => {
-    const { panel, onChange } = await mount();
-    act(() => {
-      fireEvent.click(within(panel).getByRole('button', { name: 'Thick' }));
-    });
-    act(() => {
-      fireEvent.click(within(panel).getByRole('button', { name: 'Dashed' }));
-    });
-    expect(onChange).toHaveBeenLastCalledWith({ width: 'thick', style: 'dashed', opacity: 100 });
-    expect(screen.getByRole('dialog', { name: 'Border of Resource Notes' })).toBeVisible();
+  it.each([
+    ['Width…', 'Border width', ['No border', 'Thin', 'Medium', 'Thick'], 'Medium'],
+    ['Style…', 'Border style', ['Solid', 'Dashed', 'Dotted'], 'Solid'],
+    ['Opacity…', 'Border opacity', ['0%', '25%', '50%', '75%', '100%'], '100%'],
+  ])('offers every %s choice, the current one checked', async (trigger, group, names, current) => {
+    mount();
+    const choices = await openChoices(trigger, group);
+    expect(
+      within(choices)
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual(names);
+    expect(checkedNames(choices)).toEqual([current]);
   });
 
-  it('keeps the current width when it is pressed again', async () => {
-    const { panel, onChange } = await mount();
-    act(() => {
-      fireEvent.click(within(panel).getByRole('button', { name: 'Medium' }));
-    });
-    expect(onChange).not.toHaveBeenCalled();
+  it('commits a choice and closes the menu', async () => {
+    const { onChange } = mount();
+    const choices = await openChoices('Opacity…', 'Border opacity');
+    fireEvent.click(within(choices).getByRole('menuitemradio', { name: '50%' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_RESOURCE_BORDER, opacity: 50 });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   });
 
-  it('steps opacity by a quarter from the keyboard', async () => {
-    const { panel, onChange } = await mount();
-    const slider = opacity(panel);
-    act(() => {
-      fireEvent.keyDown(slider, { key: 'ArrowLeft' });
-    });
-    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_RESOURCE_BORDER, opacity: 75 });
+  it('keeps the other settings when one changes', async () => {
+    const { onChange } = mount({ width: 'thick', style: 'dotted', opacity: 25 });
+    const choices = await openChoices('Style…', 'Border style');
+    fireEvent.click(within(choices).getByRole('menuitemradio', { name: 'Dashed' }));
+    expect(onChange).toHaveBeenLastCalledWith({ width: 'thick', style: 'dashed', opacity: 25 });
   });
 
-  it('disables style and opacity with no border, keeping their values', async () => {
-    const { panel, onChange } = await mount({ width: 'none', style: 'dotted', opacity: 50 });
-    expect(within(panel).getByRole('button', { name: 'Dotted' })).toBeDisabled();
-    expect(opacity(panel)).toBeDisabled();
-    act(() => {
-      fireEvent.click(within(panel).getByRole('button', { name: 'Thin' }));
-    });
+  it('draws Style… and Opacity… unavailable with no border, and keeps their values', async () => {
+    const { onChange } = mount({ width: 'none', style: 'dotted', opacity: 50 });
+    expect(unavailable('Width…')).toBe(false);
+    expect(unavailable('Style…')).toBe(true);
+    expect(unavailable('Opacity…')).toBe(true);
+    const choices = await openChoices('Width…', 'Border width');
+    fireEvent.click(within(choices).getByRole('menuitemradio', { name: 'Thin' }));
     expect(onChange).toHaveBeenLastCalledWith({ width: 'thin', style: 'dotted', opacity: 50 });
-    expect(within(panel).getByRole('button', { name: 'Dotted' })).toBeEnabled();
   });
 });

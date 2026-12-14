@@ -96,31 +96,31 @@ export const Default: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border"
-      note="The rail's border command shows the Resource's current border as its glyph. It opens a panel of width, style and opacity; each change draws on the Resource at once and the panel stays open until Escape, a press outside or the trigger closes it."
+      note="The rail's border command shows the Resource's current border as its glyph. It opens a menu of Width…, Style… and Opacity…, each a submenu of swatches, as the Graph menu's Colour… and Shape… are. Each swatch previews the whole border with that one choice taken; choosing one draws it on the Resource and closes the menu."
     >
       <BorderedResource initial={DEFAULT_RESOURCE_BORDER} />
     </CatalogueSection>
   </div>
 );
 
-/** The panel open on today's border, for reading the layout without a press. */
+/** The menu open on today's border; its submenus open on a hover or a press. */
 export const Open: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border — open"
-      note="Width: none and three steps, medium being today's border. Style: solid, dashed, dotted. Opacity: a slider stepped in quarters."
+      note="Width: none and three steps, medium being today's border. Style: solid, dashed, dotted. Opacity: 0, 25, 50, 75 and 100%, each drawn in the current width and style."
     >
       <BorderedResource initial={DEFAULT_RESOURCE_BORDER} defaultOpen />
     </CatalogueSection>
   </div>
 );
 
-/** No border: style and opacity are disabled but keep their values. */
+/** No border: Style… and Opacity… are unavailable but keep their values. */
 export const NoBorder: Story = () => (
   <div className="inv inv-sheet" style={resourceSizeVars}>
     <CatalogueSection
       title="Resource border — none"
-      note="With no border there is nothing to style, so style and opacity are disabled. They keep their values: choosing a width brings the border back dashed at 50%."
+      note="With no border there is nothing to style, so Style… and Opacity… are unavailable. They keep their values: choosing a width brings the border back dashed at 50%."
     >
       <BorderedResource initial={{ width: 'none', style: 'dashed', opacity: 50 }} defaultOpen />
     </CatalogueSection>

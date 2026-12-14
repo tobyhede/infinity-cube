@@ -1,73 +1,41 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   borderWithOpacity,
   borderWithStyle,
   borderWithWidth,
-  clampResourceBorderOpacity,
   DEFAULT_RESOURCE_BORDER,
-  offerResourceBorder,
   resourceBorderCss,
   resourceBorderGlyphStroke,
-  resourceBorderOpacityLabel,
-  resourceBorderStyleLabel,
-  resourceBorderWidthLabel,
+  resourceBorderOpacityChoice,
+  resourceBorderStyleable,
 } from '../src/resource-border';
 
-describe('what the panel names a border', () => {
-  it('names each field’s current choice', () => {
-    expect(resourceBorderWidthLabel('none')).toBe('No border');
-    expect(resourceBorderStyleLabel('dashed')).toBe('Dashed');
-    expect(resourceBorderOpacityLabel(75)).toBe('75%');
-  });
-});
-
-describe('clampResourceBorderOpacity', () => {
-  it.each([
-    [-10, 0],
-    [12, 0],
-    [13, 25],
-    [62, 50],
-    [63, 75],
-    [140, 100],
-  ])('holds %d to %d', (value, expected) => {
-    expect(clampResourceBorderOpacity(value)).toBe(expected);
-  });
-});
-
 describe('a border change', () => {
-  it('takes the pressed width and keeps the current one when nothing is pressed', () => {
-    expect(borderWithWidth(DEFAULT_RESOURCE_BORDER, ['thick'])).toEqual({
-      ...DEFAULT_RESOURCE_BORDER,
-      width: 'thick',
-    });
-    expect(borderWithWidth(DEFAULT_RESOURCE_BORDER, [])).toBeUndefined();
+  it('takes one choice and keeps the other two settings', () => {
+    const border = { width: 'thick', style: 'dotted', opacity: 25 } as const;
+    expect(borderWithWidth(border, 'thin')).toEqual({ ...border, width: 'thin' });
+    expect(borderWithStyle(border, 'dashed')).toEqual({ ...border, style: 'dashed' });
+    expect(borderWithOpacity(border, '75')).toEqual({ ...border, opacity: 75 });
   });
 
-  it('takes the pressed style and keeps the current one when nothing is pressed', () => {
-    expect(borderWithStyle(DEFAULT_RESOURCE_BORDER, ['dotted'])?.style).toBe('dotted');
-    expect(borderWithStyle(DEFAULT_RESOURCE_BORDER, [])).toBeUndefined();
+  it('offers each opacity as the choice it is named by', () => {
+    expect(resourceBorderOpacityChoice(50)).toBe('50');
+    expect(borderWithOpacity(DEFAULT_RESOURCE_BORDER, resourceBorderOpacityChoice(0)).opacity).toBe(
+      0,
+    );
   });
 
-  it('moves opacity only when the slider reaches another step', () => {
-    expect(borderWithOpacity(DEFAULT_RESOURCE_BORDER, 70)?.opacity).toBe(75);
-    expect(borderWithOpacity(DEFAULT_RESOURCE_BORDER, 95)).toBeUndefined();
-  });
-
-  it('hands on a changed border and nothing for an unchanged one', () => {
-    const apply = vi.fn();
-    offerResourceBorder(undefined, apply);
-    expect(apply).not.toHaveBeenCalled();
-    offerResourceBorder(DEFAULT_RESOURCE_BORDER, apply);
-    expect(apply).toHaveBeenCalledWith(DEFAULT_RESOURCE_BORDER);
+  it('has a style and opacity to choose only while there is a border', () => {
+    expect(resourceBorderStyleable(DEFAULT_RESOURCE_BORDER)).toBe(true);
+    expect(resourceBorderStyleable({ ...DEFAULT_RESOURCE_BORDER, width: 'none' })).toBe(false);
   });
 });
 
 describe('a drawn border', () => {
   it('draws no border at all with no width, whatever its style', () => {
-    expect(resourceBorderCss({ width: 'none', style: 'dashed', opacity: 50 })).toEqual({
-      borderStyle: 'none',
-    });
-    expect(resourceBorderGlyphStroke({ width: 'none', style: 'dashed', opacity: 50 })).toBeNull();
+    const none = { width: 'none', style: 'dashed', opacity: 50 } as const;
+    expect(resourceBorderCss(none)).toEqual({ borderStyle: 'none' });
+    expect(resourceBorderGlyphStroke(none, 'swatch')).toBeNull();
   });
 
   it('scales the theme border width and fades its colour', () => {
@@ -79,9 +47,23 @@ describe('a drawn border', () => {
     });
   });
 
-  it('keeps a 0% border faintly visible on the trigger glyph', () => {
+  it('previews each opacity exactly in a swatch, and keeps a 0% border faint on the trigger', () => {
+    const clear = { ...DEFAULT_RESOURCE_BORDER, opacity: 0 } as const;
+    expect(resourceBorderGlyphStroke(clear, 'swatch')?.strokeOpacity).toBe(0);
+    expect(resourceBorderGlyphStroke(clear, 'trigger')?.strokeOpacity).toBe(0.15);
     expect(
-      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, opacity: 0 })?.strokeOpacity,
-    ).toBe(0.15);
+      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, opacity: 50 }, 'swatch')
+        ?.strokeOpacity,
+    ).toBe(0.5);
+  });
+
+  it('draws each style’s dash in the glyph', () => {
+    expect(
+      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, style: 'dotted' }, 'swatch'),
+    ).toMatchObject({ strokeDasharray: '0.01 3', strokeLinecap: 'round' });
+    expect(resourceBorderGlyphStroke(DEFAULT_RESOURCE_BORDER, 'swatch')).toMatchObject({
+      strokeDasharray: undefined,
+      strokeLinecap: 'butt',
+    });
   });
 });
