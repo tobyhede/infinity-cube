@@ -202,8 +202,9 @@ function elementDropTargetOf(target: EventTarget | null): ElementDropTarget {
  * Flow's label layer, not inside the Edge.
  */
 const toolbarOf = (from: Element, edgeId: string): Element | null =>
-  from.closest('.react-flow')?.querySelector(`[data-edge-chrome="${edgeId}"] [role="toolbar"]`) ??
-  null;
+  from
+    .closest('.react-flow')
+    ?.querySelector(`[data-edge-toolbar-for="${edgeId}"] [role="toolbar"]`) ?? null;
 
 /**
  * How long an Edge's commands outlast the pointer, so crossing the gap from the

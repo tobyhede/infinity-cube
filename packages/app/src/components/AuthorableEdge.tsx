@@ -8,13 +8,13 @@ import {
 } from 'react';
 import { EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import {
+  CanvasToolbarPlacement,
   RoutedEdgePath,
   routedEdgePathProps,
   useRoutedEdgeGeometry,
   type RoutedFlowEdge,
 } from '@project/react-flow-adapter';
 import {
-  cn,
   CommandSurface,
   EdgeTitle,
   EdgeToolbar,
@@ -111,6 +111,7 @@ function EdgeChrome({
   commands,
 }: EdgeChromeProps) {
   const layer = useRef<HTMLDivElement>(null);
+  const [titleBox, setTitleBox] = useState<HTMLDivElement | null>(null);
   const titleControl = useRef<HTMLButtonElement>(null);
   const refusalId = useId();
   const editing = commands.editingTitle !== null && sameEdgeSubject(commands.editingTitle, subject);
@@ -149,85 +150,97 @@ function EdgeChrome({
 
   const onLine = title === null && !editing;
 
+  const hover = authorable ? () => commands.hover(edgeId) : undefined;
+  const unhover = authorable ? () => commands.unhover(edgeId) : undefined;
+
   return (
-    <EdgeLabelRenderer>
-      <div
-        ref={layer}
-        className="edge-control-layer nodrag nopan nokey"
-        data-edge-chrome={edgeId}
-        data-revealed={revealed}
-        style={{ transform: `translate(${labelX}px, ${labelY}px)` }}
-        onPointerEnter={authorable ? () => commands.hover(edgeId) : undefined}
-        onPointerLeave={authorable ? () => commands.unhover(edgeId) : undefined}
-        onKeyDown={returnToEdge}
-      >
-        <div className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2">
-          <EdgeTitle
-            ref={titleControl}
-            title={title}
+    <>
+      <EdgeLabelRenderer>
+        <div
+          ref={layer}
+          className="edge-control-layer nodrag nopan nokey"
+          data-edge-chrome={edgeId}
+          data-revealed={revealed}
+          style={{ transform: `translate(${labelX}px, ${labelY}px)` }}
+          onPointerEnter={hover}
+          onPointerLeave={unhover}
+          onKeyDown={returnToEdge}
+        >
+          <div
+            ref={setTitleBox}
+            className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2"
+          >
+            <EdgeTitle
+              ref={titleControl}
+              title={title}
+              name={name}
+              hidden={titleHidden}
+              revealed={revealed}
+              room={edgeTitleRoom(span)}
+              stroke={stroke}
+              editor={
+                editing
+                  ? {
+                      onComplete: (draft) => {
+                        const refused = commands.completeTitle(draft);
+                        // An empty draft clears the Title.
+                        if (refused === null)
+                          endedWith.current = draft.trim() === '' ? 'edge' : 'title';
+                        return refused;
+                      },
+                      onCancel: () => {
+                        endedWith.current = title === null ? 'edge' : 'title';
+                        commands.cancelTitleEdit();
+                      },
+                      onReturnFocus: () => setReturning(true),
+                      errorShownBy: refusalId,
+                    }
+                  : undefined
+              }
+              onBeginEdit={() => commands.beginTitleEdit(subject)}
+            />
+          </div>
+        </div>
+      </EdgeLabelRenderer>
+      {revealed && (
+        <CanvasToolbarPlacement
+          target="edge"
+          edgeId={edgeId}
+          x={labelX}
+          y={labelY}
+          above={onLine ? undefined : { element: titleBox, gap: 14 }}
+          isVisible
+          className="nodrag nopan nokey flex w-max flex-col items-center gap-1"
+          style={{ zIndex: 2000 }}
+          data-edge-toolbar-for={edgeId}
+          onPointerEnter={hover}
+          onPointerLeave={unhover}
+        >
+          <EdgeToolbar
             name={name}
-            hidden={titleHidden}
-            revealed={revealed}
-            room={edgeTitleRoom(span)}
-            stroke={stroke}
-            editor={
-              editing
-                ? {
-                    onComplete: (draft) => {
-                      const refused = commands.completeTitle(draft);
-                      // An empty draft clears the Title.
-                      if (refused === null)
-                        endedWith.current = draft.trim() === '' ? 'edge' : 'title';
-                      return refused;
-                    },
-                    onCancel: () => {
-                      endedWith.current = title === null ? 'edge' : 'title';
-                      commands.cancelTitleEdit();
-                    },
-                    onReturnFocus: () => setReturning(true),
-                    errorShownBy: refusalId,
-                  }
-                : undefined
-            }
-            onBeginEdit={() => commands.beginTitleEdit(subject)}
+            title={title === null ? 'none' : titleHidden ? 'hidden' : 'shown'}
+            writingTitle={editing}
+            onEdit={() => commands.beginTitleEdit(subject)}
+            onToggleTitle={() => commands.setTitleHidden(subject, !titleHidden)}
+            onDelete={() => commands.deleteEdge(subject)}
+            // Capture Escape before an open command tooltip handles it.
+            onKeyDownCapture={returnToEdge}
           />
-          {revealed && (
-            // With no Title or field the toolbar sits on the midpoint and a refusal
-            // hangs below it; otherwise it floats above the Title.
-            <div
+          {sentence !== null && (
+            <CommandSurface
+              id={refusalId}
+              role="alert"
               className={
                 onLine
-                  ? 'absolute top-0 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 flex-col items-center'
-                  : 'absolute bottom-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1 pb-3.5'
+                  ? 'absolute top-full mt-1 w-max max-w-60 text-chrome-xs text-destructive'
+                  : 'max-w-60 text-chrome-xs text-destructive'
               }
             >
-              <EdgeToolbar
-                name={name}
-                title={title === null ? 'none' : titleHidden ? 'hidden' : 'shown'}
-                writingTitle={editing}
-                onEdit={() => commands.beginTitleEdit(subject)}
-                onToggleTitle={() => commands.setTitleHidden(subject, !titleHidden)}
-                onDelete={() => commands.deleteEdge(subject)}
-                // Captured: a command's open tooltip takes Escape to close
-                // itself, so it would never bubble up to the toolbar.
-                onKeyDownCapture={returnToEdge}
-              />
-              {sentence !== null && (
-                <CommandSurface
-                  id={refusalId}
-                  role="alert"
-                  className={cn(
-                    'max-w-60 text-chrome-xs text-destructive',
-                    onLine && 'absolute top-full mt-1 w-max',
-                  )}
-                >
-                  {sentence}
-                </CommandSurface>
-              )}
-            </div>
+              {sentence}
+            </CommandSurface>
           )}
-        </div>
-      </div>
-    </EdgeLabelRenderer>
+        </CanvasToolbarPlacement>
+      )}
+    </>
   );
 }

@@ -1,4 +1,5 @@
 import { COLLAPSED_RESOURCE_SIZE } from '@project/core';
+import { expectEdgeToolbarAtEveryZoom } from './edge-chrome';
 import { expect, test, type Page } from './fixtures';
 import {
   activateGraph,
@@ -717,3 +718,19 @@ test('a selected Edge draws its controls on the geometry it moved to', async ({ 
   expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
   expect(Math.abs(box.y + box.height / 2 - middle.y)).toBeLessThan(8);
 });
+
+test(
+  'an Edge toolbar keeps the screen size of a Resource toolbar through zoom',
+  { tag: '@parity:edge-toolbar-keeps-screen-size' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    await settled(page);
+    await expectEdgeToolbarAtEveryZoom(
+      page,
+      nodeByTitle(page, 'A').first(),
+      page.locator(`.react-flow__edge[data-id="${A_TO_B}"]`),
+      'A → B',
+    );
+  },
+);

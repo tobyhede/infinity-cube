@@ -347,7 +347,7 @@ body {
    where the reveal is decided keeps it out of a specificity race the two rules
    would otherwise run against each other. */
 
-/* Placement only for an Edge's Title and toolbar, portalled into React Flow's
+/* Placement for an Edge's Title, portalled into React Flow's
    `EdgeLabelRenderer` layer so they pan and zoom with the canvas. That layer
    turns `pointer-events` off, so each control restores it. */
 .edge-control-layer {
@@ -355,7 +355,7 @@ body {
   pointer-events: all;
 }
 
-/* The label layer sits beneath the Resources; a revealed Edge's chrome is raised
+/* The label layer sits beneath the Resources; a revealed Edge's Title is raised
    above them, including a selected Resource (which React Flow lifts by 1000). */
 .edge-control-layer[data-revealed='true'] {
   z-index: 2000;

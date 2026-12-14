@@ -6,6 +6,7 @@ import {
   edgeNamed,
   edgeSpan,
   edgeToolbar,
+  expectEdgeToolbarAtEveryZoom,
   isEllipsed,
   pointOnEdge,
   restingTitle,
@@ -110,6 +111,20 @@ test(
   },
 );
 
+test(
+  'an Edge toolbar keeps the screen size of a Resource toolbar through zoom',
+  { tag: '@parity:edge-toolbar-keeps-screen-size' },
+  async ({ page }) => {
+    await open(page);
+    await expectEdgeToolbarAtEveryZoom(
+      page,
+      page.locator('.react-flow__node').first(),
+      edgeNamed(page, EDGE.fits),
+      EDGE_TITLES.fits,
+    );
+  },
+);
+
 test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's floats above its Title", async ({
   page,
 }) => {
@@ -146,7 +161,9 @@ test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's f
   expect(gap).toBeLessThanOrEqual(15);
 });
 
-test('a Title being written is drawn as tall as the toolbar above it', async ({ page }) => {
+test('a Title being written scales with the canvas while its toolbar keeps its size', async ({
+  page,
+}) => {
   await open(page);
   await edgeNamed(page, EDGE.fits).focus();
   const toolbar = edgeToolbar(page, EDGE_TITLES.fits);
@@ -154,11 +171,11 @@ test('a Title being written is drawn as tall as the toolbar above it', async ({ 
   const field = page.getByRole('textbox', { name: 'Edge Title' });
   await expect(field).toBeFocused();
 
-  // While written, the Title's box matches the toolbar's height, so the two read as one set.
+  // At unit scale the Title field and toolbar share the same height.
   const box = await page.locator('.edge-title--editing').boundingBox();
   const bar = await toolbar.boundingBox();
   if (box === null || bar === null) throw new Error('No box to compare.');
-  expect(Math.abs(box.height - bar.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height / (await canvasZoom(page)) - bar.height)).toBeLessThanOrEqual(1);
 });
 
 test(

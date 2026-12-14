@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { boxOf, resourceToolbar, selectResource, zoomCamera } from './graph';
 
 /**
  * Reading an Edge's Title and toolbar, shared by the application and Ladle
@@ -12,7 +13,55 @@ export const edgeNamed = (page: Page, label: string): Locator =>
 export const edgeToolbar = (page: Page, name: string): Locator =>
   page.getByRole('toolbar', { name: `Edge ${name}`, exact: true });
 
-/** The layer an Edge's Title and toolbar are drawn in. */
+/** Prove screen-size parity at the opening, smaller and larger canvas scales. */
+export async function expectEdgeToolbarAtEveryZoom(
+  page: Page,
+  resource: Locator,
+  edge: Locator,
+  name: string,
+): Promise<void> {
+  await selectResource(resource);
+  const resourceBar = (await resourceToolbar(page, resource)).getByRole('toolbar');
+  const resourceBox = await boxOf(resourceBar, 'the Resource toolbar');
+  const resourceCommand = await boxOf(
+    resourceBar.getByRole('button').first(),
+    'a Resource command',
+  );
+
+  const toolbar = edgeToolbar(page, name);
+  await edge.focus();
+  const openingBox = await boxOf(toolbar, 'the Edge toolbar');
+  const openingZoom = await canvasZoom(page);
+
+  async function checkSize(): Promise<void> {
+    await edge.focus();
+    const box = await boxOf(toolbar, 'the Edge toolbar');
+    expect(Math.abs(box.width - openingBox.width)).toBeLessThan(1);
+    expect(Math.abs(box.height - resourceBox.height)).toBeLessThan(1);
+    const sizes = await toolbar.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { width, height } = button.getBoundingClientRect();
+        return { width, height };
+      }),
+    );
+    expect(sizes).toHaveLength(3);
+    for (const { width, height } of sizes) {
+      expect(Math.abs(width - resourceCommand.width)).toBeLessThan(1);
+      expect(Math.abs(height - resourceCommand.height)).toBeLessThan(1);
+    }
+  }
+
+  await checkSize();
+  await zoomCamera(page, 'Zoom out');
+  expect(await canvasZoom(page)).toBeLessThan(openingZoom);
+  await checkSize();
+  await zoomCamera(page, 'Zoom in');
+  await zoomCamera(page, 'Zoom in');
+  expect(await canvasZoom(page)).toBeGreaterThan(openingZoom);
+  await checkSize();
+}
+
+/** The anchor an Edge's Title is drawn on. */
 export async function edgeChrome(page: Page, edge: Locator): Promise<Locator> {
   const id = await edge.getAttribute('data-id');
   if (id === null) throw new Error('The Edge carries no React Flow id.');
