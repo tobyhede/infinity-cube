@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import type { Story } from '@ladle/react';
+import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Story, StoryDecorator } from '@ladle/react';
 import { resolvedMapContent } from '@project/core';
 import {
   DEFAULT_RESOURCE_BORDER,
@@ -18,6 +18,7 @@ import { authoredSpace } from '../support/spaces';
 import { resourceSizeVars } from '#src/resource';
 import { CanvasResourceSpecimen } from '../support/CanvasResourceSpecimen';
 import { CatalogueSection, Specimen } from '../support/Catalogue';
+import { previewLightTheme } from '../support/catalogue-color-scheme';
 import '../support/inventory.css';
 
 /**
@@ -27,7 +28,12 @@ import '../support/inventory.css';
  * through `resourceBorderCss`, the CSS a Resource would take. The menu sits on
  * the Resource's own rail, where the host's commands go (UI-13).
  */
-export default { title: 'Review/Resource Border' };
+const LightReference: StoryDecorator = (StoryComponent) => {
+  useLayoutEffect(previewLightTheme, []);
+  return <StoryComponent />;
+};
+
+export default { title: 'Review/Resource Border', decorators: [LightReference] };
 
 const NAME = 'Quarterly plan';
 
@@ -65,7 +71,8 @@ function BorderedResource({
   const [border, setBorder] = useState(initial);
   const resource = authoredSpace.resources[0];
   const firstMap = authoredSpace.maps[0];
-  if (!resource || !firstMap) throw new Error('Resource border story requires a Resource and a Map');
+  if (!resource || !firstMap)
+    throw new Error('Resource border story requires a Resource and a Map');
   const actions = spaceEntityActions({
     spaceId: authoredSpace.id,
     spaceTitle: authoredSpace.title,

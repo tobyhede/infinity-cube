@@ -15,12 +15,27 @@ export const catalogueColorScheme = createBrowserColorScheme(window);
  */
 const root = window.document.documentElement;
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let previewTheme: ColorSchemeTheme | undefined;
 const decided = (): ColorSchemeTheme => {
   const preference = catalogueColorScheme.getPreference();
   if (preference !== 'system') return preference;
   return systemDark.matches ? 'dark' : 'light';
 };
-new MutationObserver(() => {
-  const theme = decided();
+const applyTheme = (): void => {
+  const theme = previewTheme ?? decided();
   if (root.dataset['theme'] !== theme) root.dataset['theme'] = theme;
-}).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+};
+new MutationObserver(applyTheme).observe(root, {
+  attributes: true,
+  attributeFilter: ['data-theme'],
+});
+
+/** Keep a review and its portalled menus in one theme for the duration of the story. */
+export function previewLightTheme(): () => void {
+  previewTheme = 'light';
+  applyTheme();
+  return () => {
+    previewTheme = undefined;
+    applyTheme();
+  };
+}
