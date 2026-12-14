@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { Check } from 'lucide-react';
 import { DropdownMenuLabel, DropdownMenuRadioGroup } from './components/dropdown-menu';
+import { cn } from './lib/utils';
 
 /** Panel sizing shared by every surface that hosts swatches: the Graph menu's submenus and `PaletteColorPicker`'s popover. */
 export const swatchPanelClassName = 'nokey w-[6.75rem] p-[0.6rem]';
@@ -39,7 +40,21 @@ export interface SwatchMenuRadioGroupProps<Value extends string> {
    * until Escape or a press outside.
    */
   readonly closeOnChoose?: boolean;
+  /**
+   * Whether each swatch draws its edge at rest (`framed`) or only on hover
+   * and when chosen (`bare`). A swatch whose mark can be
+   * faint or absent, such as a border at 0%, needs its own edge to read as a
+   * choice and not as a gap; a colour fill draws its own.
+   */
+  readonly edge?: SwatchMenuEdge;
 }
+
+export type SwatchMenuEdge = 'framed' | 'bare';
+
+const SWATCH_EDGE = {
+  framed: 'border-border',
+  bare: 'border-transparent hover:border-border',
+} as const satisfies Record<SwatchMenuEdge, string>;
 
 export type SwatchMenuArrangement = 'grid' | 'row';
 
@@ -84,6 +99,7 @@ export function SwatchMenuRadioGroup<Value extends string>({
   label,
   arrangement = 'grid',
   closeOnChoose = true,
+  edge = 'bare',
 }: SwatchMenuRadioGroupProps<Value>) {
   return (
     <DropdownMenuRadioGroup<Value | null>
@@ -105,7 +121,10 @@ export function SwatchMenuRadioGroup<Value extends string>({
             title={entry.label}
             closeOnClick={closeOnChoose}
             data-slot="swatch-menu-radio-item"
-            className="relative flex cursor-pointer items-center justify-center rounded-chrome-md border border-transparent p-[0.35rem] outline-hidden transition-[background-color,border-color] select-none hover:border-border hover:bg-secondary data-checked:border-border data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:outline-2 data-highlighted:outline-offset-2 data-highlighted:outline-ring"
+            className={cn(
+              'relative flex cursor-pointer items-center justify-center rounded-chrome-md border p-[0.35rem] outline-hidden transition-[background-color,border-color] select-none hover:bg-secondary data-checked:border-border data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:opacity-50 data-highlighted:outline-2 data-highlighted:outline-offset-2 data-highlighted:outline-ring',
+              SWATCH_EDGE[edge],
+            )}
           >
             <span aria-hidden className="relative flex size-[1.35rem]">
               {renderSwatch(entry.value)}

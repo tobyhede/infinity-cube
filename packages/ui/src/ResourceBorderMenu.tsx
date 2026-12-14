@@ -105,6 +105,7 @@ export function ResourceBorderMenu({
           aria-label="Border width"
           arrangement="row"
           closeOnChoose={false}
+          edge="framed"
           entries={RESOURCE_BORDER_WIDTHS}
           value={value.width}
           onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
@@ -123,6 +124,7 @@ export function ResourceBorderMenu({
           aria-label="Border style"
           arrangement="row"
           closeOnChoose={false}
+          edge="framed"
           entries={RESOURCE_BORDER_STYLES}
           value={value.style}
           onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
@@ -136,6 +138,7 @@ export function ResourceBorderMenu({
           aria-label="Border opacity"
           arrangement="row"
           closeOnChoose={false}
+          edge="framed"
           entries={RESOURCE_BORDER_OPACITY_CHOICES}
           value={resourceBorderOpacityChoice(value.opacity)}
           onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
