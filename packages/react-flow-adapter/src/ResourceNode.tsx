@@ -35,6 +35,7 @@ import {
   resizeProposal,
   type ProportionalResizeStart,
 } from './proportional-resize';
+import { observeResizeRelease } from './resize-gesture';
 
 type GesturePoint = { readonly x: number; readonly y: number };
 
@@ -273,7 +274,6 @@ export function ResourceNode({
    *   tests, plus the application browser's pointer-cancellation assertion.
    */
   useEffect(() => {
-    if (!canResize) return;
     const finish = () => {
       if (!resizing.current) return;
       resizing.current = false;
@@ -286,15 +286,7 @@ export function ResourceNode({
       setResizeActive(false);
       resizeOperation.current?.onResizeCancel();
     };
-    window.addEventListener('pointerup', finish);
-    window.addEventListener('pointercancel', cancel);
-    window.addEventListener('blur', cancel);
-    return () => {
-      window.removeEventListener('pointerup', finish);
-      window.removeEventListener('pointercancel', cancel);
-      window.removeEventListener('blur', cancel);
-      cancel();
-    };
+    return observeResizeRelease(canResize, finish, cancel);
   }, [canResize]);
   /*
    * One identity for the life of the node, which is a contract rather than a
