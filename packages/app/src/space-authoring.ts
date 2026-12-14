@@ -1091,7 +1091,7 @@ export function createSpaceAuthoring({
     if (completion.kind === 'opened-after-source-save') {
       const snapshot = session.getState().working;
       const originMap = snapshot.document.maps?.find((each) => each.id === completion.mapId);
-      const placement = originMap?.positions?.[completion.resourceId];
+      const placement = originMap?.positions[completion.resourceId];
       if (placement === undefined) return UNCHANGED;
       const resource = snapshot.resources.find((each) => each.id === completion.resourceId);
       if (resource === undefined) return refuse({ code: 'resource-not-found' });

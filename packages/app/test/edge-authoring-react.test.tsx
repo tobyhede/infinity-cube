@@ -1159,7 +1159,7 @@ describe('spending a continuation on the canvas', () => {
     // Owed rather than spent: the canvas is not drawing this Resource yet.
     expect(continuation.getState().pending).not.toBeNull();
 
-    await act(async () => {
+    await act(() => {
       adapter.getState().mergeProjected([...NODES, resourceNode(RESOURCE_D, 1200, 'D')]);
     });
 
