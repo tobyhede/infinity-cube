@@ -347,9 +347,8 @@ body {
    where the reveal is decided keeps it out of a specificity race the two rules
    would otherwise run against each other. */
 
-/* Placement for an Edge's Title, portalled into React Flow's
-   `EdgeLabelRenderer` layer so they pan and zoom with the canvas. That layer
-   turns `pointer-events` off, so each control restores it. */
+/* The Edge Title receives pointer events in the zoomed label layer, where
+   React Flow disables pointer events by default. */
 .edge-control-layer {
   position: absolute;
   pointer-events: all;

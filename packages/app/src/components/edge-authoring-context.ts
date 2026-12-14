@@ -30,6 +30,7 @@ export interface EdgeAuthoringCommands {
   readonly hovered: string | null;
   readonly hover: (edgeId: string) => void;
   readonly unhover: (edgeId: string) => void;
+  readonly clearHover: (edgeId: string) => void;
   /** The one-line name of a Resource, for an untitled Edge's `From → To`. */
   readonly resourceName: (resourceId: ResourceId) => string;
   readonly beginTitleEdit: (subject: EdgeSubject) => void;

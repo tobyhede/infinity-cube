@@ -500,9 +500,8 @@ export function useEdgeAuthoring({
 
   /**
    * Which Edge the pointer is over, released {@link HOVER_RELEASE_MS} after it
-   * leaves. One value for the canvas, because the line reports through React
-   * Flow's canvas-level `onEdgeMouseEnter` and the Title and toolbar through the
-   * Edge's own layer, and both must move the same fact.
+   * leaves. One release timer lets a pointer enter cancel a pending leave
+   * for the same Edge when moving between its line, Title and toolbar.
    */
   const [hovered, setHovered] = useState<string | null>(null);
   const hoverRelease = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -518,15 +517,19 @@ export function useEdgeAuthoring({
     },
     [holdHover],
   );
+  const clearHover = useCallback(
+    (edgeId: string) => {
+      holdHover();
+      setHovered((current) => (current === edgeId ? null : current));
+    },
+    [holdHover],
+  );
   const unhover = useCallback(
     (edgeId: string) => {
       holdHover();
-      hoverRelease.current = setTimeout(() => {
-        hoverRelease.current = null;
-        setHovered((current) => (current === edgeId ? null : current));
-      }, HOVER_RELEASE_MS);
+      hoverRelease.current = setTimeout(() => clearHover(edgeId), HOVER_RELEASE_MS);
     },
-    [holdHover],
+    [clearHover, holdHover],
   );
   const handleEdgeMouseEnter = useCallback<EdgeMouseHandler>((_, edge) => hover(edge.id), [hover]);
   const handleEdgeMouseLeave = useCallback<EdgeMouseHandler>(
@@ -569,6 +572,7 @@ export function useEdgeAuthoring({
       refusal: state.refusal,
       hover,
       unhover,
+      clearHover,
       resourceName,
       beginTitleEdit: authoring.beginTitleEdit,
       completeTitle,
@@ -589,6 +593,7 @@ export function useEdgeAuthoring({
       hovered,
       hover,
       unhover,
+      clearHover,
       resourceName,
       authoring,
       completeTitle,

@@ -149,6 +149,13 @@ function EdgeChrome({
     edgeElementOf(layer.current, edgeId)?.focus();
   };
 
+  const withdrawToolbar = (toolbar: HTMLElement): void => {
+    if (toolbar.contains(toolbar.ownerDocument.activeElement)) {
+      edgeElementOf(layer.current, edgeId)?.focus({ preventScroll: true });
+    }
+    if (commands.hovered === edgeId) commands.clearHover(edgeId);
+  };
+
   const onLine = title === null && !editing;
   const { titleZIndex, toolbarZIndex, toolbarAnchor } = edgeChromePlacement(
     revealed,
@@ -217,8 +224,9 @@ function EdgeChrome({
           x={labelX}
           y={labelY}
           above={toolbarAnchor}
+          onWithdraw={withdrawToolbar}
           isVisible
-          className="nodrag nopan nokey flex w-max flex-col items-center gap-1"
+          className="nodrag nopan nokey w-max"
           style={{ zIndex: toolbarZIndex }}
           data-edge-toolbar-for={edgeId}
           onPointerEnter={hover}

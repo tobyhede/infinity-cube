@@ -1,3 +1,4 @@
+import type { ReactFlowState } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 
 const EDGE_TOOLBAR_GAP = 14;
@@ -20,14 +21,56 @@ export function edgeToolbarPlacement(
   };
 }
 
-export function observeToolbarAnchorHeight(
-  anchor: HTMLDivElement | null | undefined,
-  report: (height: number) => void,
+export interface ToolbarSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export function clearEdgeToolbarOfHandles(
+  state: ReactFlowState,
+  x: number,
+  position: ReturnType<typeof edgeToolbarPlacement>,
+  size: ToolbarSize | null,
+): number | null {
+  if (position === null || size === null || !state.nodesConnectable) return null;
+  const zoom = state.transform[2];
+  const halfWidth = size.width / zoom / 2;
+  const contentHeight = size.height / zoom;
+  const height = contentHeight + (position.alignY === 'bottom' ? EDGE_TOOLBAR_GAP : 0);
+  const initialBottom = position.y + (position.alignY === 'center' ? height / 2 : 0);
+  const handles = startHandlesAcross(state, x - halfWidth, x + halfWidth);
+  let bottom = initialBottom;
+  for (const handle of handles) {
+    if (handle.top < bottom && handle.bottom > bottom - height) {
+      bottom = handle.top - 1 / zoom;
+    }
+  }
+  return position.y + bottom - initialBottom;
+}
+
+function startHandlesAcross(state: ReactFlowState, left: number, right: number) {
+  const handles: { top: number; bottom: number }[] = [];
+  for (const node of state.nodeLookup.values()) {
+    if (node.hidden || node.connectable === false || node.type !== 'resource') continue;
+    const { positionAbsolute, handleBounds } = node.internals;
+    for (const handle of handleBounds?.source ?? []) {
+      const x = positionAbsolute.x + handle.x;
+      if (x >= right || x + handle.width <= left) continue;
+      const top = positionAbsolute.y + handle.y;
+      handles.push({ top, bottom: top + handle.height });
+    }
+  }
+  return handles.sort((a, b) => b.top - a.top);
+}
+
+export function observeToolbarSize(
+  element: HTMLDivElement | null | undefined,
+  report: (size: ToolbarSize) => void,
 ): (() => void) | undefined {
-  if (anchor == null) return;
-  const measure = () => report(anchor.offsetHeight);
+  if (element == null) return;
+  const measure = () => report({ width: element.offsetWidth, height: element.offsetHeight });
   measure();
   const observer = new ResizeObserver(measure);
-  observer.observe(anchor);
+  observer.observe(element);
   return () => observer.disconnect();
 }
