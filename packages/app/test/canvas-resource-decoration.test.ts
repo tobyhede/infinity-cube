@@ -146,7 +146,7 @@ describe('decorateSharedResourceNode', () => {
   it('offers the host Border Edit on an authorable Reference placement', () => {
     const node = projectionNode(REFERENCE_ID, 'reference');
     const completeResourceBorder =
-      vi.fn<CanvasResourceDecorationContext['completeResourceBorder']>();
+      vi.fn<NonNullable<CanvasResourceDecorationContext['completeResourceBorder']>>();
     const border = { shown: false, width: 'medium', style: 'dotted', opacity: 100 } as const;
     const patch = decorateSharedResourceNode(node, context({ completeResourceBorder }));
 

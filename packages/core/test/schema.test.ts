@@ -597,6 +597,19 @@ describe('space file maps', () => {
     });
 
     it.each([
+      { opacity: undefined, message: 'required: expected number' },
+      { opacity: 10, message: 'must be 0, 25, 50, 75 or 100' },
+      { opacity: '25', message: 'must be 0, 25, 50, 75 or 100' },
+    ])('explains the opacity fault for $opacity', ({ opacity, message }) => {
+      const result = resourcePlacementSchema.safeParse({
+        x: 0,
+        y: 0,
+        border: { ...border, opacity },
+      });
+      expect(result.error?.issues).toMatchObject([{ path: ['border', 'opacity'], message }]);
+    });
+
+    it.each([
       null,
       { shown: false },
       { ...border, shown: 'false' },

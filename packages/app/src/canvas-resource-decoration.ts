@@ -31,7 +31,8 @@ export interface CanvasResourceDecorationContext {
   readonly resourceResize: ResourceResize;
   readonly editingTitleResourceId: string | null;
   readonly completeResourceTitle: (resourceId: string, title: string) => string | null;
-  readonly completeResourceBorder: (resourceId: ResourceId, border: ResourceBorder) => void;
+  readonly completeResourceBorder:
+    ((resourceId: ResourceId, border: ResourceBorder) => void) | undefined;
   readonly clearCaret: () => void;
   readonly resourceEntityActions?:
     ((resourceId: ResourceId) => readonly EntityActionGroup[]) | undefined;
@@ -45,16 +46,16 @@ export function applyResourceDataPatch(
   return { ...node, data: { ...node.data, ...patch } };
 }
 
-export function completeResourceBorder(
+export function resourceBorderHandler(
   authoring: Pick<SurfaceAuthoring, 'complete'>,
   commandOutcomes: CommandOutcomes | undefined,
-  resourceId: ResourceId,
-  border: ResourceBorder,
-): void {
-  const complete = () =>
-    authoring.complete({ kind: 'changed-resource-border', resourceId, border });
-  if (commandOutcomes === undefined) complete();
-  else commandOutcomes.run('resource-border', complete);
+): CanvasResourceDecorationContext['completeResourceBorder'] {
+  if (commandOutcomes === undefined) return undefined;
+  return (resourceId, border) => {
+    commandOutcomes.run('resource-border', () =>
+      authoring.complete({ kind: 'changed-resource-border', resourceId, border }),
+    );
+  };
 }
 
 /** What the plugin surface decoration reads, the same for every Resource whatever its kind. */
@@ -153,7 +154,10 @@ export function decorateSharedResourceNode(
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
   }
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas) {
-    patch.onBorderChange = (border) => context.completeResourceBorder(node.data.resourceId, border);
+    const { completeResourceBorder } = context;
+    if (completeResourceBorder !== undefined) {
+      patch.onBorderChange = (border) => completeResourceBorder(node.data.resourceId, border);
+    }
     // Every kind resizes (ADR 0122); `ResourceNode` draws the
     // control only while the Resource is selected. The Closed Size is the one
     // floor, and the control's own minimum keeps a proposal at or above it.

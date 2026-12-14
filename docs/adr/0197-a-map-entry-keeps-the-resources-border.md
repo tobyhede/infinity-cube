@@ -9,9 +9,9 @@ An author can emphasise a Resource on one Map and leave it quiet on another. Sto
 
 ## Decision
 
-**The Map entry may carry a complete `border`.** It holds `shown` (a boolean), `width` (thin, medium or thick), `style` (solid, dashed or dotted) and `opacity` (0, 25, 50, 75 or 100 percent). Graph membership still determines colour. An Edit changes only that entry and applies immediately. Escape dismisses the menu and keeps the Edit.
+**The Map entry may carry a complete `border`.** It holds `shown` (a boolean), `width` (thin, medium or thick), `style` (solid, dashed or dotted) and `opacity` (0, 25, 50, 75 or 100 percent). Graph membership still determines colour. An Edit changes only that entry and applies immediately.
 
-**Absence keeps the existing drawing rules.** Opening the menu reads the unselected appearance at rest without writing anything. The initial width is medium and opacity is 100%. A Reference starts shown and dotted, a graphless Image hidden and solid, and other placements shown and solid. The first explicit choice saves all four values, even when they match the defaults at rest. Graph membership changes leave those values alone. For example, an explicitly dotted Reference stays dotted on hover or selection. Choosing the same four stored values again is unchanged and writes nothing. A graphless Image can show a border and keep its transparent face.
+**Absence keeps the existing drawing rules.** The initial width is medium and opacity is 100%. A Reference starts shown and dotted, a graphless Image hidden and solid, and other placements shown and solid. The first explicit choice saves all four values, even when they match the defaults at rest. Graph membership changes leave those values alone. For example, an explicitly dotted Reference stays dotted on hover or selection. Choosing the same four stored values again is unchanged and writes nothing. A graphless Image can show a border and keep its transparent face.
 
 **Hiding the border changes only its paint.** When hidden, effective opacity is zero. Storing zero in place of the chosen opacity would lose the value to restore. A shown border at zero opacity stays shown through a save and reload. The host keeps the rect, content inset, hit area, handles and attached Edge endpoints fixed across all choices.
 

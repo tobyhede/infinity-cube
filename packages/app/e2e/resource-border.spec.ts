@@ -37,12 +37,12 @@ async function drawingGeometry(page: Page, node: Locator) {
   };
 }
 
-async function borderMap(page: Page, opacity: 0 | 50) {
+async function borderMap(page: Page, opacity: 0 | 50, thickRectangle = false) {
   const seeded = await seedPositionedMap(
     page,
     'Borders',
     () => ({
-      [RECTANGLE]: { x: 0, y: 0 },
+      [RECTANGLE]: { x: 0, y: 0, ...(thickRectangle && { border: DASHED_BORDER }) },
       [DIAMOND]: {
         x: 380,
         y: 100,
@@ -152,4 +152,28 @@ test('a shown border at 0% stays checked and transparent after save and reload',
   await expect(await openBorder(page, diamond)).toBeChecked();
   await expect(outline).toHaveCSS('stroke-opacity', '0');
   await expect(outline).not.toHaveCSS('stroke-dasharray', 'none');
+});
+
+test('a thick rectangle border leaves the plugin content clear', async ({ page }) => {
+  await borderMap(page, 50, true);
+  const rect = nodeByTitle(page, 'Rectangle').getByTestId('resource');
+  const paint = await rect.evaluate((el) => {
+    const stroke = getComputedStyle(el, '::before');
+    return {
+      width: parseFloat(stroke.borderLeftWidth),
+      innerEdge: parseFloat(stroke.left) + parseFloat(stroke.borderLeftWidth),
+    };
+  });
+  const inset = await rect
+    .locator('.canvas-resource__plugin')
+    .evaluate((el) => parseFloat(getComputedStyle(el).left));
+  expect(paint.width).toBe(8);
+  expect(paint.innerEdge).toBeLessThanOrEqual(inset);
+  await expect(rect).toHaveCSS('overflow', 'visible');
+  const toggle = await openBorder(page, nodeByTitle(page, 'Rectangle'));
+  await expect(rect).toHaveCSS('outline-offset', '4px');
+  await toggle.click();
+  await expect.poll(() => rectPaint(rect)).toBe('0');
+  await expect(rect).toHaveCSS('outline-style', 'solid');
+  await expect(rect).toHaveCSS('outline-width', '3px');
 });

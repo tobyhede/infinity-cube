@@ -311,7 +311,12 @@ export const resourceBorderSchema = z
     shown: z.boolean(),
     width: z.enum(['thin', 'medium', 'thick']),
     style: z.enum(['solid', 'dashed', 'dotted']),
-    opacity: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75), z.literal(100)]),
+    opacity: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75), z.literal(100)], {
+      errorMap: (_, context) => ({
+        message:
+          context.data === undefined ? 'required: expected number' : 'must be 0, 25, 50, 75 or 100',
+      }),
+    }),
   })
   .strict();
 

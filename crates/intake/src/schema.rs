@@ -303,6 +303,7 @@ fn resource_border<'a>(checker: &mut Checker<'a>, value: &'a JsonValue) -> Parse
     });
     let style = object.take(style);
     let opacity = checker.key("opacity", |c| match object.get("opacity") {
+        None => c.wrong_type("number", None),
         Some(JsonValue::Number(value)) if ResourceBorder::OPACITIES.contains(value) => {
             Parsed::Valid(*value)
         }
@@ -824,6 +825,24 @@ mod tests {
     }
 
     const RESOURCE: &str = "00000000-0000-4000-8000-000000000101";
+
+    #[test]
+    fn a_missing_border_opacity_requires_a_number() {
+        let json = parse(r#"{"shown":true,"width":"thin","style":"solid"}"#).unwrap();
+        let mut checker = Checker::new();
+        let parsed = resource_border(&mut checker, &json);
+        let issues = into_result(parsed, checker).unwrap_err();
+        assert_eq!(
+            issues,
+            vec![Issue {
+                field: Some("opacity".into()),
+                problem: ShapeProblem::InvalidType {
+                    expected: "number",
+                    received: "undefined",
+                },
+            }]
+        );
+    }
 
     mod given_aggregate_files {
         use super::*;

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { resourceBorderSchema } from '@project/core';
 import type {
   ResourceBorder,
   ResourceBorderOpacity,
@@ -16,24 +17,23 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
-export const resourceBorderDescription = (value: ResourceBorder): string =>
-  value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
+const borderOption = <T extends ResourceBorderWidth | ResourceBorderStyle>(value: T) => ({
+  value,
+  label: value.charAt(0).toUpperCase() + value.slice(1),
+});
 
-export const RESOURCE_BORDER_WIDTHS = [
-  { value: 'thin', label: 'Thin' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'thick', label: 'Thick' },
-] as const satisfies readonly { value: ResourceBorderWidth; label: string }[];
+export const RESOURCE_BORDER_WIDTHS = resourceBorderSchema.shape.width.options.map(borderOption);
 
-export const RESOURCE_BORDER_STYLES = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'dashed', label: 'Dashed' },
-  { value: 'dotted', label: 'Dotted' },
-] as const satisfies readonly { value: ResourceBorderStyle; label: string }[];
+/**
+ * Solid, dashed and dotted only: a shaped Resource's outline is an SVG stroke
+ * (`canvas-resource.css`), which draws these three through `stroke-dasharray`
+ * and has no `double` or `groove` to match a CSS border's.
+ */
+export const RESOURCE_BORDER_STYLES = resourceBorderSchema.shape.style.options.map(borderOption);
 
-export const RESOURCE_BORDER_OPACITIES = [
-  0, 25, 50, 75, 100,
-] as const satisfies readonly ResourceBorderOpacity[];
+export const RESOURCE_BORDER_OPACITIES = resourceBorderSchema.shape.opacity.options.map(
+  (option) => option.value,
+);
 
 /** A menu choice's value is text, so each opacity is offered by its own name. */
 export type ResourceBorderOpacityChoice = `${ResourceBorderOpacity}`;

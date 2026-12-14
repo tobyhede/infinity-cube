@@ -162,6 +162,32 @@
   opacity: var(--canvas-resource-border-opacity);
 }
 
+/* The extra width extends outwards, between the rect and the selection ring. */
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick'] {
+  --border-outset: calc(
+    var(--canvas-resource-border-paint-width) - var(--canvas-resource-border-width)
+  );
+  overflow: visible;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']
+  > .canvas-resource__plugin {
+  overflow: clip;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']::before {
+  inset: calc(-1 * var(--border-outset));
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']:is(
+    [data-state='selected'],
+    [data-state='editing']
+  ) {
+  box-shadow: none;
+  outline: var(--canvas-resource-selected-ring-width) solid var(--canvas-resource-border);
+  outline-offset: var(--border-outset);
+}
+
 .canvas-resource[data-resource-shape='rectangle'][data-border-style='dotted']::before {
   border-style: dotted;
 }

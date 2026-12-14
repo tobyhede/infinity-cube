@@ -554,6 +554,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       // Dotted at rest where its plugin shows another's content (`target-canvas.css`).
       data-shows-target={props.entry.showsTarget || undefined}
       data-border-style={border?.style}
+      data-border-width={border?.width}
       data-state={state}
       // A surface holding a Claim is being worked in, which keeps its active
       // face as an edit does (`canvas-resource.css`).
