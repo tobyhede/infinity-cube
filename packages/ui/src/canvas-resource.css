@@ -21,7 +21,7 @@
   --canvas-resource-border-paint-width: calc(
     var(--canvas-resource-border-width) * var(--canvas-resource-border-scale)
   );
-  --canvas-resource-ring-gap: var(--canvas-resource-border-width);
+  --canvas-resource-ring-gap: var(--canvas-resource-border-paint-width);
   /* Selection uses the resolved border colour at full strength (ADR 0139). */
   --canvas-resource-shadow-selected: 0 0 0 var(--canvas-resource-selected-ring-width)
     var(--canvas-resource-border);
@@ -158,7 +158,7 @@
   z-index: 1;
   pointer-events: none;
   border: var(--canvas-resource-border-paint-width) solid var(--canvas-resource-border-drawn);
-  border-radius: inherit;
+  border-radius: var(--canvas-resource-radius);
   opacity: var(--canvas-resource-border-opacity);
 }
 

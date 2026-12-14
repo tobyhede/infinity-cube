@@ -477,9 +477,9 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
 
   it.each(['rectangle', 'diamond'] as const)(
     'passes authored %s border paint to the drawing',
-    (shape) => {
+    (resourceShape) => {
       const border: ResourceBorder = { shown: true, width: 'thick', style: 'dotted', opacity: 50 };
-      const { rerender } = render(<PluginResource {...props(shape, { border })} />);
+      const { rerender } = render(<PluginResource {...props(resourceShape, { border })} />);
       const resource = screen.getByRole('article', { name: 'Decide' });
       const drawing = outline(resource);
       expect(resource).toHaveAttribute('data-border-style', 'dotted');
@@ -487,7 +487,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
       expect(resource.style.getPropertyValue('--canvas-resource-border-opacity')).toBe('0.5');
       rerender(
         <PluginResource
-          {...props(shape, { border: { ...border, shown: false }, state: 'selected' })}
+          {...props(resourceShape, { border: { ...border, shown: false }, state: 'selected' })}
         />,
       );
       expect(screen.getByRole('article', { name: 'Decide' })).toBe(resource);

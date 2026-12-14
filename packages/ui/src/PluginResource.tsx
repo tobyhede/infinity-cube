@@ -511,7 +511,6 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           render={<ResourceRailAction tooltip="Actions" />}
         />
       )}
-      {mapRail}
       {onBorderChange !== undefined && (
         <ResourceBorderMenu
           name={name}
@@ -520,6 +519,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           toggleOnly
         />
       )}
+      {mapRail}
       {commands.length > 0 && (
         <ResourceRailKindActions kind={kind}>
           <PluginRailCommands name={name} commands={commands} />

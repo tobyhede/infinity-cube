@@ -99,7 +99,7 @@ export function borderCommand(readOnly: boolean, change?: (border: ResourceBorde
   return readOnly ? undefined : change;
 }
 
-export function resourceBorderMenuLayout(name: string, toggleOnly: boolean) {
+export function resourceBorderMenuOptions(name: string, toggleOnly: boolean) {
   return toggleOnly
     ? { label: 'Border', width: 'w-max', toggle: 'Show border' }
     : { label: `Border of Resource ${name}`, width: 'w-72', toggle: 'Border' };
@@ -108,12 +108,11 @@ export function resourceBorderMenuLayout(name: string, toggleOnly: boolean) {
 export function resourceBorderPaint(border: ResourceBorder | undefined) {
   if (border === undefined) return {};
   const opacity = border.shown ? border.opacity / 100 : 0;
-  return {
+  const paint = {
     '--canvas-resource-border-scale': WIDTH_SCALE[border.width],
     '--canvas-resource-border-opacity': opacity,
-    '--canvas-resource-ring-gap':
-      opacity === 0 ? '0px' : 'var(--canvas-resource-border-paint-width)',
   };
+  return opacity === 0 ? { ...paint, '--canvas-resource-ring-gap': '0px' } : paint;
 }
 
 /**

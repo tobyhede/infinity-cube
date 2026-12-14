@@ -20,7 +20,7 @@ import {
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
   resourceBorderAdjustable,
-  resourceBorderMenuLayout,
+  resourceBorderMenuOptions,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   styleSampleStroke,
@@ -102,7 +102,7 @@ export function ResourceBorderMenu({
   defaultOpen,
   toggleOnly = false,
 }: ResourceBorderMenuProps) {
-  const { label, width, toggle } = resourceBorderMenuLayout(name, toggleOnly);
+  const { label, width, toggle } = resourceBorderMenuOptions(name, toggleOnly);
   const adjustable = resourceBorderAdjustable(value);
 
   return (

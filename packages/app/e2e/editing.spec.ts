@@ -471,7 +471,7 @@ test(
       // the Space's command surface does not draw them at all (ADR 0082). The
       // list is asserted whole rather than by presence, so a control appearing
       // here is a decision rather than a drift.
-    ).toEqual(['Actions for Resource A', 'Edit Resource A', 'Close Resource A']);
+    ).toEqual(['Actions for Resource A', 'Border', 'Edit Resource A', 'Close Resource A']);
     await bodyTarget.click();
     const source = page.getByRole('textbox', { name: 'Markdown source of A' });
     await expect(source).toBeFocused();
