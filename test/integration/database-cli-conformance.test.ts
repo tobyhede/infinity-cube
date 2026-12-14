@@ -298,6 +298,15 @@ const CASES: readonly Case[] = [
     sameWords: true,
   },
   {
+    name: 'round-trips authored and implicit placement borders without rewriting the files',
+    start: join(CORPUS, 'accepted-placement-borders/aggregate'),
+    arrange: [['import', DIRECTORY]],
+    args: ['export', DIRECTORY],
+    status: 0,
+    sameWords: true,
+    written: [],
+  },
+  {
     name: 'exports again over an unchanged directory, writing no file',
     arrange: [
       ['import', FIXTURE],

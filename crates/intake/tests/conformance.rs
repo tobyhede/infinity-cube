@@ -246,6 +246,12 @@ fn placement_json(placement: &Placement) -> Value {
             }),
         ),
         ("content", placement.content.as_ref().map(from_intake)),
+        (
+            "border",
+            placement
+                .border
+                .map(|border| from_intake(&border.to_json())),
+        ),
     ])
 }
 

@@ -5,7 +5,8 @@
 use crate::ids::SpaceId;
 use crate::json::{JsonObject, JsonValue};
 use crate::model::{
-    DOCUMENT_VERSION, Edge, Graph, Map, Placement, Resource, Size, SpaceDocument, SpaceSnapshot,
+    DOCUMENT_VERSION, Edge, Graph, Map, Placement, Resource, ResourceBorder, Size, SpaceDocument,
+    SpaceSnapshot,
 };
 use crate::refusal::{Refusal, Refusals, ShapeProblem};
 use crate::schema::{locate_snapshot_issue, space_snapshot};
@@ -190,7 +191,21 @@ fn placement_json(placement: &Placement) -> JsonValue {
         ("size", placement.size.map(size_json)),
         ("editSize", placement.edit_size.map(size_json)),
         ("content", placement.content.clone()),
+        ("border", placement.border.map(ResourceBorder::to_json)),
     ])
+}
+
+impl ResourceBorder {
+    /// The authored settings as JSON, in Export's key order.
+    #[must_use]
+    pub fn to_json(self) -> JsonValue {
+        object([
+            ("shown", Some(JsonValue::Bool(self.shown))),
+            ("width", string(self.width)),
+            ("style", string(self.style)),
+            ("opacity", Some(JsonValue::Number(self.opacity))),
+        ])
+    }
 }
 
 fn graph_json(graph: &Graph) -> JsonValue {

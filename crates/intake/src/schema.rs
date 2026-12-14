@@ -6,7 +6,7 @@ use crate::ids::{GraphId, Kind, MapId, ResourceId, SpaceId, is_kind_id};
 use crate::json::JsonValue;
 use crate::model::{
     DOCUMENT_VERSION, DraftGraph, DraftMap, DraftSpaceFile, Edge, Graph, HeadShape, Map, MapKind,
-    Placement, Resource, Size, SpaceDocument, SpaceSnapshot,
+    Placement, Resource, ResourceBorder, Size, SpaceDocument, SpaceSnapshot,
 };
 use crate::plugins::listed;
 use crate::refusal::ShapeProblem;
@@ -238,11 +238,11 @@ fn positions_record<'a>(
     status.parsed(positions)
 }
 
-/// A placement: a strict `{ x, y, size?, editSize?, content? }`.
+/// A placement: a strict `{ x, y, size?, editSize?, content?, border? }`.
 fn placement<'a>(checker: &mut Checker<'a>, value: &'a JsonValue) -> Parsed<Placement> {
     let Some(mut object) = checker.object(
         Some(value),
-        &["x", "y", "size", "editSize", "content"],
+        &["x", "y", "size", "editSize", "content", "border"],
         Strictness::Strict,
     ) else {
         return Parsed::Aborted;
@@ -266,6 +266,9 @@ fn placement<'a>(checker: &mut Checker<'a>, value: &'a JsonValue) -> Parsed<Plac
         })
     });
     let content = object.take(parsed);
+    let border = object.get("border");
+    let parsed = checker.key("border", |c| optional(c, border, resource_border));
+    let border = object.take(parsed);
     object.finish(|| {
         Some(Placement {
             x: x?,
@@ -273,6 +276,50 @@ fn placement<'a>(checker: &mut Checker<'a>, value: &'a JsonValue) -> Parsed<Plac
             size: size?,
             edit_size: edit_size?,
             content: content?,
+            border: border?,
+        })
+    })
+}
+
+/// A border stores all four settings, even when its visibility is off.
+fn resource_border<'a>(checker: &mut Checker<'a>, value: &'a JsonValue) -> Parsed<ResourceBorder> {
+    let Some(mut object) = checker.object(
+        Some(value),
+        &["shown", "width", "style", "opacity"],
+        Strictness::Strict,
+    ) else {
+        return Parsed::Aborted;
+    };
+    let shown = checker.key("shown", |c| c.boolean(object.get("shown")));
+    let shown = object.take(shown);
+    let width = checker.key("width", |c| {
+        c.one_of(object.get("width"), ResourceBorder::WIDTHS)
+            .map(|index| ResourceBorder::WIDTHS[index])
+    });
+    let width = object.take(width);
+    let style = checker.key("style", |c| {
+        c.one_of(object.get("style"), ResourceBorder::STYLES)
+            .map(|index| ResourceBorder::STYLES[index])
+    });
+    let style = object.take(style);
+    let opacity = checker.key("opacity", |c| match object.get("opacity") {
+        Some(JsonValue::Number(value)) if ResourceBorder::OPACITIES.contains(value) => {
+            Parsed::Valid(*value)
+        }
+        _ => {
+            c.issue(ShapeProblem::InvalidLiteral {
+                expected: "0, 25, 50, 75 or 100",
+            });
+            Parsed::Aborted
+        }
+    });
+    let opacity = object.take(opacity);
+    object.finish(|| {
+        Some(ResourceBorder {
+            shown: shown?,
+            width: width?,
+            style: style?,
+            opacity: opacity?,
         })
     })
 }
