@@ -38,7 +38,6 @@ function Harness({
     <TooltipProvider>
       <Toolbar aria-label="Resource Notes">
         <ResourceBorderMenu
-          name="Notes"
           value={border}
           onValueChange={(next) => {
             setBorder(next);
@@ -53,7 +52,7 @@ function Harness({
 const mount = (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
   const onChange = vi.fn<(border: ResourceBorder) => void>();
   render(<Harness initial={initial} onChange={onChange} />);
-  fireEvent.click(screen.getByRole('button', { name: /^Border of Resource Notes/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Border' }));
   return { onChange };
 };
 
@@ -73,7 +72,7 @@ const unavailable = (choices: HTMLElement) =>
 describe('the Resource border menu', () => {
   it('shows the Border checkbox, then Width, Style and Opacity at once, in that order', () => {
     mount();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Border' })).toHaveAttribute(
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show border' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -110,9 +109,7 @@ describe('the Resource border menu', () => {
       style: 'dashed',
       opacity: 50,
     });
-    expect(
-      screen.getByRole('button', { name: 'Border of Resource Notes: thick, dashed, 50%' }),
-    ).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Border' })).toHaveAttribute('aria-expanded', 'true');
     expect(checkedNames(group('Opacity'))).toEqual(['50%']);
   });
 
@@ -125,7 +122,7 @@ describe('the Resource border menu', () => {
 
   it('turns the border off and on, keeping the menu open and every setting', () => {
     const { onChange } = mount({ shown: true, width: 'thin', style: 'dotted', opacity: 50 });
-    const border = screen.getByRole('menuitemcheckbox', { name: 'Border' });
+    const border = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
     fireEvent.click(border);
     expect(onChange).toHaveBeenLastCalledWith({
       shown: false,

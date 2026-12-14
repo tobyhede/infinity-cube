@@ -807,9 +807,13 @@ test(
     await trigger.click();
     const toggle = page.getByRole('menuitemcheckbox', { name: 'Show border' });
     await expect(toggle).toBeChecked();
+    for (const name of ['Thin', 'Dotted', '50%']) {
+      await page.getByRole('menuitemradio', { name, exact: true }).click();
+    }
+    const opacity = () => resource.evaluate((el) => getComputedStyle(el, '::before').opacity);
+    await expect.poll(opacity).toBe('0.5');
     await toggle.click();
     await expect(toggle).not.toBeChecked();
-    const opacity = () => resource.evaluate((el) => getComputedStyle(el, '::before').opacity);
     await expect.poll(opacity).toBe('0');
     await expect(resource).not.toHaveCSS('box-shadow', 'none');
     await page.keyboard.press('Escape');
@@ -819,6 +823,6 @@ test(
     await trigger.click();
     await expect(toggle).not.toBeChecked();
     await toggle.click();
-    await expect.poll(opacity).toBe('1');
+    await expect.poll(opacity).toBe('0.5');
   },
 );

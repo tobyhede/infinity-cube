@@ -82,11 +82,28 @@ function BorderedResource({
   });
   return (
     <div className="min-h-screen bg-background p-8" style={resourceSizeVars}>
-      <ResourceRailActions aria-label={`Resource ${resource.title}`}>
-        <EntityActionsTrigger
-          groups={actions({ kind: 'resource', resource, map: firstMap })}
-          label={`Actions for Resource ${resource.title}`}
-          render={<ResourceRailAction tooltip="Actions" />}
+      <Bordered border={border}>
+        <PluginResource
+          resourceId={resource.id}
+          kind={resource.kind}
+          title={{ title: resource.title, readOnly: true, onReturnFocus: () => undefined }}
+          content={resource.content}
+          mapContent={resolvedMapContent(resource.kind, undefined)}
+          outline="rectangle"
+          state="rest"
+          graphColor="#ffc53d"
+          readOnly={false}
+          entityActions={actions({ kind: 'resource', resource, map: firstMap })}
+          operations={{
+            kind: resource.kind,
+            mapRail: (
+              <ResourceBorderMenu
+                value={border}
+                onValueChange={setBorder}
+                defaultOpen={defaultOpen}
+              />
+            ),
+          }}
         />
         <ResourceRailKindActions kind={resource.kind}>
           <ResourceBorderMenu

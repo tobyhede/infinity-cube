@@ -96,21 +96,6 @@ export function borderCommand(readOnly: boolean, change?: (border: ResourceBorde
   return readOnly ? undefined : change;
 }
 
-export function resourceBorderMenuOptions(
-  name: string,
-  toggleOnly: boolean,
-  value: ResourceBorder,
-) {
-  return toggleOnly
-    ? { label: 'Border', accessibleLabel: 'Border', width: 'w-max', toggle: 'Show border' }
-    : {
-        label: `Border of Resource ${name}`,
-        accessibleLabel: `Border of Resource ${name}: ${resourceBorderDescription(value)}`,
-        width: 'w-72',
-        toggle: 'Border',
-      };
-}
-
 export function resourceBorderPaint(border: ResourceBorder | undefined) {
   if (border === undefined) return {};
   const opacity = border.shown ? border.opacity / 100 : 0;

@@ -1,12 +1,15 @@
-import { encodeCompactUuid, spaceSnapshotSchema, uuidSchema } from '@project/core';
+import { EMPTY_ASSET_REF, encodeCompactUuid, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { z } from 'zod';
 import { expect, test, type Locator, type Page } from './fixtures';
 import {
   authoringHandle,
+  connectHandles,
+  dragBy,
   nodeByTitle,
   persistedAt,
   persistedRevision,
   resourceControls,
+  selectCanvas,
   settled,
 } from './graph';
 import { seedPositionedMap } from './seed';
@@ -26,6 +29,9 @@ async function openBorder(page: Page, node: Locator): Promise<Locator> {
 
 const rectPaint = (face: Locator) =>
   face.evaluate((el) => getComputedStyle(el, '::before').opacity);
+
+const setting = (page: Page, name: string) =>
+  page.getByRole('menuitemradio', { name, exact: true });
 
 async function drawingGeometry(page: Page, node: Locator) {
   return {
@@ -82,7 +88,7 @@ test(
     const rectToggle = await openBorder(page, rectangle);
     await expect(rectToggle).toBeChecked();
     await persistedAt(page, revision);
-    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+    await expect(page.getByRole('menuitemradio', { name: 'Medium' })).toBeChecked();
     await rectToggle.click();
     await expect(rectToggle).not.toBeChecked();
     await expect.poll(() => rectPaint(rect)).toBe('0');
@@ -120,6 +126,116 @@ test(
     await expect.poll(() => drawingGeometry(page, diamond)).toEqual(diamondBox);
   },
 );
+
+for (const title of ['Rectangle', 'Diamond']) {
+  test(`the Border menu edits ${title} without moving content, handles or Edge`, async ({
+    page,
+  }) => {
+    await borderMap(page, 50);
+    const node = nodeByTitle(page, title);
+    const before = await drawingGeometry(page, node);
+    const toggle = await openBorder(page, node);
+    for (const name of ['Thin', 'Solid', '100%', 'Dotted', 'Thick', 'Dashed', '0%']) {
+      const option = setting(page, name);
+      await option.click();
+      await expect(option).toBeChecked();
+      await expect(toggle).toBeChecked();
+      await expect.poll(() => drawingGeometry(page, node)).toEqual(before);
+    }
+    await toggle.click();
+    for (const name of ['Thick', 'Dashed', '0%']) {
+      await expect(setting(page, name)).toBeDisabled();
+    }
+    await toggle.click();
+    await setting(page, '25%').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
+    await page.reload();
+    await settled(page);
+    await openBorder(page, node);
+    for (const name of ['Thick', 'Dashed', '25%']) {
+      await expect(setting(page, name)).toBeChecked();
+    }
+  });
+}
+
+test('a Resource keeps independent border settings on two Maps', async ({ page }) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  const node = nodeByTitle(page, 'B');
+  await openBorder(page, node);
+  await setting(page, 'Dashed').click();
+  await page.keyboard.press('Escape');
+  await selectCanvas(page, 'Collection 2');
+  await page.getByRole('button', { name: 'Resources', exact: true }).click();
+  await page.getByRole('button', { name: 'Add B to Map' }).click();
+  await page.keyboard.press('Escape');
+  await settled(page);
+  await openBorder(page, node);
+  await expect(setting(page, 'Solid')).toBeChecked();
+  await setting(page, 'Dotted').click();
+  await page.keyboard.press('Escape');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  await openBorder(page, node);
+  await expect(setting(page, 'Dashed')).toBeChecked();
+});
+
+test('a Reference keeps its authored style through interaction and Graph membership changes', async ({
+  page,
+}) => {
+  const seeded = await seedPositionedMap(
+    page,
+    'References',
+    () => ({
+      [RECTANGLE]: { x: 0, y: 0 },
+      [DIAMOND]: { x: 380, y: 0 },
+    }),
+    [
+      {
+        id: RECTANGLE,
+        document: { title: 'Target', kind: 'markdown', content: { url: EMPTY_ASSET_REF } },
+      },
+      {
+        id: DIAMOND,
+        document: { title: 'Pointer', kind: 'reference', content: { target: RECTANGLE } },
+      },
+    ],
+  );
+  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+  const node = nodeByTitle(page, 'Pointer');
+  await expect(node).toBeVisible();
+  await settled(page);
+  await openBorder(page, node);
+  await expect(setting(page, 'Dotted')).toBeChecked();
+  await setting(page, 'Dashed').click();
+  await page.keyboard.press('Escape');
+  const paint = () =>
+    node.getByTestId('resource').evaluate((el) => {
+      const stroke = getComputedStyle(el, '::before');
+      return { style: stroke.borderLeftStyle, color: stroke.borderLeftColor };
+    });
+  await node.hover();
+  await expect.poll(paint).toMatchObject({ style: 'dashed' });
+  const initial = await paint();
+  await dragBy(page, node, 0, 40, async () => expect(await paint()).toEqual(initial));
+  await settled(page);
+  const source = nodeByTitle(page, 'Target');
+  await source.click();
+  const handle = authoringHandle(source, 'source', 'right');
+  await expect(handle).toHaveCSS('opacity', '1');
+  await connectHandles(page, handle, authoringHandle(node, 'target', 'left'));
+  const edge = page.locator('.react-flow__edge[tabindex]');
+  await expect(edge).toBeVisible();
+  await expect.poll(paint).not.toEqual(initial);
+  expect((await paint()).style).toBe('dashed');
+  await edge.focus();
+  await page.keyboard.press('Delete');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete Edge' }).click();
+  await expect(edge).toHaveCount(0);
+  await expect.poll(paint).toEqual(initial);
+});
 
 test('a shown border at 0% stays checked and transparent after save and reload', async ({
   page,

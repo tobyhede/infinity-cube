@@ -20,7 +20,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'Border',
     claim:
-      'Border changes the outline immediately and Escape dismisses the menu, keeping the choice and the selection ring.',
+      'Border applies visibility, width, style and opacity immediately and Escape dismisses the menu, keeping the choice and the selection ring.',
   },
   {
     id: 'resource-toolbar-survives-open-and-close',

@@ -428,7 +428,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
       const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
       expect(toggle).toHaveAttribute('aria-checked', String(shown));
       expect(onBorderChange).not.toHaveBeenCalled();
-      expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+      expect(screen.getByRole('menuitemradio', { name: 'Medium' })).toBeChecked();
       fireEvent.click(toggle);
       expect(onBorderChange).toHaveBeenCalledTimes(1);
       expect(onBorderChange).toHaveBeenCalledWith({
