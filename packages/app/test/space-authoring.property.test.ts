@@ -349,7 +349,7 @@ function resolve(
     case 'added-resource-to-map':
       return { kind: 'added-resource-to-map', resourceId, anchor: generated.anchor };
     case 'removed-resource-from-map':
-      return { kind: 'removed-resource-from-map', resourceId };
+      return { kind: 'removed-resource-from-map', resourceIds: [resourceId] };
     case 'deleted-resource':
       return { kind: 'deleted-resource', resourceId };
     case 'added-graph':

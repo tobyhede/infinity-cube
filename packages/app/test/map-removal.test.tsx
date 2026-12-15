@@ -168,24 +168,58 @@ describe('what Remove from Map asks', () => {
   });
 });
 
+function removalSession() {
+  const loaded = { snapshot, revision: 0n, exportedRevision: null };
+  const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
+  const app = composeApp({ spaceSession });
+  return { spaceSession, app };
+}
+
 describe('answering what Remove from Map asked', () => {
-  it('keeps a refusal visible when the next selected Resource is removed', async () => {
-    const loaded = { snapshot, revision: 0n, exportedRevision: null };
-    const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
-    const app = composeApp({ spaceSession });
+  it('commits once per selection, with confirmation only when Edges are lost', async () => {
+    const { spaceSession, app } = removalSession();
+    const { deleteConfirmation } = app;
+    const remove = removeFromMapAsking(app);
+    const working = () => spaceSession.getState().working;
+    const members = () => Object.keys(working().document.maps?.[0]?.positions ?? {});
+    const states = [working()];
+    spaceSession.subscribe(() => {
+      if (working() !== states.at(-1)) states.push(working());
+    });
+
+    remove([A, B]);
+    deleteConfirmation.cancel();
+    expect(states).toHaveLength(1);
+    remove([A, B]);
+    expect(deleteConfirmation.getState().pending).not.toBeNull();
+    deleteConfirmation.confirm();
+    await waitFor(() => expect(deleteConfirmation.getState().pending).toBeNull());
+    expect(states).toHaveLength(2);
+    expect(members()).toEqual([C, LONE]);
+    expect(working().document.maps?.[0]?.graphs.map((graph) => graph.edges)).toEqual([[], [], []]);
+
+    remove([C, LONE]);
+    expect(deleteConfirmation.getState().pending).toBeNull();
+    expect(members()).toEqual([]);
+    expect(states).toHaveLength(3);
+    expect(working().document.maps?.[1]).toEqual(snapshot.document.maps?.[1]);
+    expect(working().resources).toEqual(snapshot.resources);
+  });
+
+  it('refuses the whole selection when its second Resource has left the Map', async () => {
+    const { spaceSession, app } = removalSession();
     const { surface, commandOutcomes, deleteConfirmation } = app;
     const remove = removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation });
-    remove([A, B, C]);
+    remove([A, C, B]);
     expect(deleteConfirmation.getState().pending).not.toBeNull();
     expect(
-      surface.authoring.complete({ kind: 'removed-resource-from-map', resourceId: B }).kind,
+      surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds: [C] }).kind,
     ).toBe('completed');
+    const before = spaceSession.getState().working;
     deleteConfirmation.confirm();
     await waitFor(() => expect(deleteConfirmation.getState().pending).toBeNull());
 
-    const positions = spaceSession.getState().working.document.maps?.[0]?.positions;
-    expect(positions).not.toHaveProperty(A);
-    expect(positions).not.toHaveProperty(C);
+    expect(spaceSession.getState().working).toBe(before);
     expect(commandOutcomes.getState().notices.get('resource-remove')).toEqual({
       title: 'Resource not removed',
       message: 'This Resource is not in this Map.',
@@ -200,9 +234,7 @@ describe('answering what Remove from Map asked', () => {
    * time the question is answered; the answer still removes from the Map named.
    */
   it('removes nothing from a Map the question never named', async () => {
-    const loaded = { snapshot, revision: 0n, exportedRevision: null };
-    const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
-    const app = composeApp({ spaceSession });
+    const { spaceSession, app } = removalSession();
     const drawn = (mapId: typeof MAP_ID): DrawnSurfaceContext => ({
       kind: 'drawn',
       mapId,

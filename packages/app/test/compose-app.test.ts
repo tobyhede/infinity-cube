@@ -206,7 +206,7 @@ describe('tearing the composition down', () => {
       composed.commandOutcomes.run('resource-remove', () =>
         composed.authoring.complete(CANVAS, {
           kind: 'removed-resource-from-map',
-          resourceId: uuidSchema.parse('00000000-0000-4000-8000-000000000099'),
+          resourceIds: [uuidSchema.parse('00000000-0000-4000-8000-000000000099')],
         }),
       ),
     ).toBe(COMMAND_DISCARDED);

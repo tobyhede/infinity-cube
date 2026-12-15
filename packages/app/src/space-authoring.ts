@@ -210,7 +210,7 @@ export type AuthoringCompletion =
       readonly anchor: MapPosition;
     }
   /** Remove from Map: membership, position and incident Edges, in this Map only. */
-  | { readonly kind: 'removed-resource-from-map'; readonly resourceId: ResourceId }
+  | { readonly kind: 'removed-resource-from-map'; readonly resourceIds: readonly ResourceId[] }
   /** Delete Resource from Space: the same removal, cascaded through every Map. */
   | { readonly kind: 'deleted-resource'; readonly resourceId: ResourceId }
   | { readonly kind: 'renamed-map'; readonly mapId: UUID; readonly title: string }
@@ -1310,7 +1310,7 @@ export function createSpaceAuthoring({
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'removed-resource-from-map') {
-      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, completion.resourceId);
+      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, completion.resourceIds);
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'deleted-resource') {

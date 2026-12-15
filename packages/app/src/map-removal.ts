@@ -5,7 +5,6 @@ import { canvasElement } from './canvas-element';
 import type { CommandOutcomes } from './command-outcomes';
 import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
 import type { MapSurface } from './map-surface';
-import type { AuthoringResult } from './space-authoring';
 import { caretToCanvasOnceUndrawn, placedOnShownMap } from './removal-caret';
 
 /**
@@ -84,7 +83,7 @@ export type RemoveFromMap = (
 ) => void;
 
 export interface MapRemovalDependencies {
-  /** The Occurrence the removal acts on: its Map, read at asking, and where its Edits land. */
+  /** The Occurrence the removal acts on: its Map, read at asking, and where its Edit lands. */
   readonly surface: Pick<MapSurface, 'view' | 'authoring'>;
   readonly commandOutcomes: CommandOutcomes;
   /** The one question every destructive command asks through. */
@@ -113,17 +112,9 @@ export const removeFromMapAsking =
     const askedOf = selectedMap.map.id;
     const remove = (): void => {
       if (surface.view().selectedMap.map.id !== askedOf) return;
-      commandOutcomes.run('resource-remove', () => {
-        let result: AuthoringResult = { kind: 'unchanged' };
-        for (const resourceId of resourceIds) {
-          const edit = surface.authoring.complete({
-            kind: 'removed-resource-from-map',
-            resourceId,
-          });
-          if (result.kind !== 'refused') result = edit;
-        }
-        return result;
-      });
+      commandOutcomes.run('resource-remove', () =>
+        surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds }),
+      );
     };
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
     if (words === null) {

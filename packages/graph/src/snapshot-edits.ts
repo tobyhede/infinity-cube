@@ -168,10 +168,10 @@ function createInMap(
  * applies it to the one Map, and Delete from Space to every Map. The Graphs
  * themselves stay, empty ones included: deleting a Graph is its own action.
  */
-const withoutIncidentEdges = (graphs: readonly Graph[], resourceId: UUID): Graph[] =>
+const withoutIncidentEdges = (graphs: readonly Graph[], removed: ReadonlySet<UUID>): Graph[] =>
   graphs.map((graph) => ({
     ...graph,
-    edges: graph.edges.filter((edge) => edge.from !== resourceId && edge.to !== resourceId),
+    edges: graph.edges.filter((edge) => !removed.has(edge.from) && !removed.has(edge.to)),
   }));
 
 /**
@@ -206,6 +206,7 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
       },
     };
   }
+  const removed = new Set([resourceId]);
   const maps = snapshot.document.maps ?? [];
   return {
     kind: 'completed',
@@ -216,8 +217,8 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
         ...snapshot.document,
         maps: maps.map((m) => ({
           ...m,
-          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), resourceId)),
-          graphs: withoutIncidentEdges(m.graphs, resourceId),
+          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), removed)),
+          graphs: withoutIncidentEdges(m.graphs, removed),
         })),
       },
     },
@@ -399,8 +400,8 @@ function addToMap(
 }
 
 /**
- * Remove a Resource from one Map: its position gone, and every Edge incident to
- * it gone from **this Map's** Graphs. No other Resource moves.
+ * Remove the selection from one Map in one Edit, including every incident Edge
+ * in its Graphs. No other Resource moves.
  *
  * The Resource stays in the Space and in every other Map. Never blocked by a
  * Reference Resource targeting it: a Target that has left one Map is still a
@@ -409,11 +410,15 @@ function addToMap(
 function removeFromMap(
   snapshot: SpaceSnapshot,
   mapId: UUID,
-  resourceId: UUID,
+  resourceIds: readonly UUID[],
 ): SnapshotEditOutcome {
   const placed = placedIn(snapshot, mapId);
   if ('code' in placed) return refused(placed);
-  if (!placed.placement.has(resourceId)) return refused({ code: 'resource-not-in-map' });
+  if (resourceIds.length === 0) return UNCHANGED;
+  if (resourceIds.some((id) => !placed.placement.has(id))) {
+    return refused({ code: 'resource-not-in-map' });
+  }
+  const removed = new Set(resourceIds);
   return {
     kind: 'completed',
     snapshot: {
@@ -424,8 +429,8 @@ function removeFromMap(
           m.id === mapId
             ? {
                 ...m,
-                positions: Placement.toPositions(Placement.remove(placed.placement, resourceId)),
-                graphs: withoutIncidentEdges(m.graphs, resourceId),
+                positions: Placement.toPositions(Placement.remove(placed.placement, removed)),
+                graphs: withoutIncidentEdges(m.graphs, removed),
               }
             : m,
         ),

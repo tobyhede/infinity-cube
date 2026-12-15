@@ -298,7 +298,7 @@ describe('Placement.remove', () => {
       '00000000-0000-4000-8000-000000000003': [300, 40],
     });
 
-    expect(asObject(Placement.remove(authored, RESOURCE_A))).toEqual({
+    expect(asObject(Placement.remove(authored, new Set([RESOURCE_A])))).toEqual({
       [RESOURCE_B]: { x: 300, y: 40 },
     });
   });
@@ -308,7 +308,7 @@ describe('Placement.remove', () => {
     // so a projection that reports it does not re-arrange a settled graph.
     const authored = at({ '00000000-0000-4000-8000-000000000002': [10, 20] });
 
-    expect(Placement.remove(authored, RESOURCE_C)).toBe(authored);
+    expect(Placement.remove(authored, new Set([RESOURCE_C]))).toBe(authored);
   });
 });
 
@@ -529,7 +529,7 @@ describe('Placement immutability', () => {
 
     Placement.next(authored, rendered, [RESOURCE_A, RESOURCE_B]);
     Placement.place(authored, RESOURCE_C, { x: 1, y: 2 });
-    Placement.remove(authored, RESOURCE_A);
+    Placement.remove(authored, new Set([RESOURCE_A]));
 
     expect(asObject(authored)).toEqual({ [RESOURCE_A]: { x: 10, y: 20 } });
     expect(asObject(rendered)).toEqual({
