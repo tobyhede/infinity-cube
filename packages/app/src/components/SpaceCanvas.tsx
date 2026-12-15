@@ -40,7 +40,6 @@ import {
   GraphIcon,
   graphPaint,
   HostMapProvider,
-  type EditorDrawerFrame,
   type EntityActionGroup,
   type MapEmbedRequest,
 } from '@project/ui';
@@ -118,6 +117,7 @@ import {
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
 import { useRevealClearOfEditorDrawer } from '../use-reveal-clear-of-editor-drawer';
+import type { OpenEditorDrawer } from '../reveal-clear-of-editor-drawer';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -192,13 +192,7 @@ export interface SpaceCanvasProps {
    * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
    * is open.
    */
-  readonly editorDrawer?:
-    | {
-        readonly frame: EditorDrawerFrame;
-        readonly editId: string;
-        readonly nodeId?: string | undefined;
-      }
-    | undefined;
+  readonly editorDrawer?: OpenEditorDrawer | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**

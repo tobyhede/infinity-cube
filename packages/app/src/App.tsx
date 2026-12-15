@@ -1,4 +1,4 @@
-import { endReplacedEdits, offerUnsavedDrafts, sourceTabsForSpace } from './source-edit-drawer';
+import { endReplacedEdits, offerUnsavedDrafts } from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -18,6 +18,7 @@ import {
   AlertTitle,
   AppShell,
   SourceEditorDrawerProvider,
+  createSourceEditorDrawerStore,
   type EditorDrawerFrame,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
@@ -285,19 +286,24 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const [lastTabs, setLastTabs] = useState(() => sourceTabsForSpace(replacementEpoch));
-    const tabs = sourceTabsForSpace(replacementEpoch, lastTabs);
-    if (tabs !== lastTabs) setLastTabs(tabs);
+    // A stored replacement starts a fresh drawer, so pending saves can only
+    // publish to the old one.
+    const [tabs, setTabs] = useState(() => ({
+      replacementEpoch,
+      drawer: createSourceEditorDrawerStore(),
+    }));
+    if (tabs.replacementEpoch !== replacementEpoch)
+      setTabs({ replacementEpoch, drawer: createSourceEditorDrawerStore() });
     const sourceEdits = tabs.drawer;
     const ownSpaceId = sessionState.working.id;
-    useEffect(
-      () => endReplacedEdits(spaces, ownSpaceId, sourceEdits),
-      [spaces, ownSpaceId, sourceEdits],
-    );
-    useEffect(
-      () => offerUnsavedDrafts(spaces, ownSpaceId, sourceEdits),
-      [spaces, ownSpaceId, sourceEdits],
-    );
+    useEffect(() => {
+      const unfollow = endReplacedEdits(spaces, ownSpaceId, sourceEdits);
+      const unoffer = offerUnsavedDrafts(spaces, ownSpaceId, sourceEdits);
+      return () => {
+        unfollow?.();
+        unoffer?.();
+      };
+    }, [spaces, ownSpaceId, sourceEdits]);
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(

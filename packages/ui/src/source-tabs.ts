@@ -1,5 +1,6 @@
 import { isStoredAsset, lineFeedText, type Answer } from '@project/resource-api/domain';
 import type { SaveTabSource, SourceTabRequest } from '@project/resource-api/view/host';
+import { refusalOf } from '@project/resource-api/view';
 import type { NamedResource, SourceEditorDrawerStore } from './source-editor-drawer';
 
 export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish' | 'withdraw'>) {
@@ -34,8 +35,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
           savedUrl = result;
           base = next;
           if (open !== undefined && request.opensOnSave && lineFeedText(value) === next) {
-            const opened = await open();
-            if (opened !== 'completed' && opened !== 'unchanged') refusal = opened.refused;
+            refusal = refusalOf(await open());
           }
         } else {
           if (result.workingUrl !== undefined) {

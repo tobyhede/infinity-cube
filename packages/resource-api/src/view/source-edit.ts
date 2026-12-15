@@ -47,11 +47,6 @@ export function beginOrResumeSourceEdit(
   else if (!ownsDraft) say(null);
 }
 
-/** Begin, unless completing a live Title rename first is refused. */
-export function beginOnceTitleCompletes(begin: () => void, completeTitle?: () => boolean): void {
-  if (completeTitle?.() !== false) begin();
-}
-
 /**
  * Whether `offer` lets an edit begin: it offers a content commit, storing and
  * a Claim, or, beside another open edit, a Claim to edit, which parks that

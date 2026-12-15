@@ -1,4 +1,4 @@
-import { createSourceEditorDrawerStore, type SourceEditorDrawerStore } from '@project/ui';
+import type { SourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName, type UUID } from '@project/core';
@@ -265,20 +265,6 @@ export function selectedEditorIn(popup: HTMLElement | null): HTMLElement | null 
   );
 }
 
-interface SpaceSourceTabs {
-  readonly replacementEpoch: number;
-  readonly drawer: SourceEditorDrawerStore;
-}
-
-/** A stored Space replacement starts a fresh drawer. Pending saves can only publish to the old one. */
-export function sourceTabsForSpace(
-  replacementEpoch: number,
-  previous?: SpaceSourceTabs,
-): SpaceSourceTabs {
-  if (previous?.replacementEpoch === replacementEpoch) return previous;
-  return { replacementEpoch, drawer: createSourceEditorDrawerStore() };
-}
-
 /** Whether any of these edits holds a draft whose changes are not saved. */
 export const holdsUnsavedDraft = (edits: readonly DrawerSourceEdit[]): boolean =>
   edits.some(({ editor }) => editor.changed === true);
@@ -312,16 +298,15 @@ export function endReplacedEdits(
   const followed = new Map<OpenSpace, () => void>();
   const follow = (space: OpenSpace): (() => void) => {
     const { authoring } = space.app;
-    const resourceIds = () =>
-      authoring.getState().session.working.resources.map(({ id }): string => id);
     let epoch = authoring.getState().replacementEpoch;
-    let known = resourceIds();
+    let working = authoring.getState().session.working;
     return authoring.subscribe(() => {
-      const now = authoring.getState().replacementEpoch;
-      const ids = resourceIds();
-      if (now !== epoch) drawer.end(new Set([...known, ...ids]));
-      epoch = now;
-      known = ids;
+      const state = authoring.getState();
+      const now = state.session.working;
+      if (state.replacementEpoch !== epoch)
+        drawer.end(new Set([...working.resources, ...now.resources].map(({ id }): string => id)));
+      epoch = state.replacementEpoch;
+      working = now;
     });
   };
   const sync = () => {

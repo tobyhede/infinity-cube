@@ -49,7 +49,7 @@ export interface SourceEditorOutlet {
 export type ResumeSourceEdit = () => 'busy' | undefined;
 export type ResumeEditCommands = ReadonlyMap<string, ResumeSourceEdit>;
 
-/** What a host provides the API's components with. */
+/** What a source-edited view asks the host for to open its source in a tab. */
 export interface SourceTabRequest {
   readonly text: string;
   readonly url: AssetRef;
@@ -63,6 +63,7 @@ export type SaveTabSource = (
   bytes: Blob | undefined,
 ) => Promise<AssetRef | { readonly refused: string; readonly workingUrl?: AssetRef }>;
 
+/** What a host provides the API's components with. */
 export interface ResourceHost {
   /** Complete a live Resource Title rename before Edit takes focus. */
   readonly completeTitleBeforeEdit?: (() => boolean) | undefined;

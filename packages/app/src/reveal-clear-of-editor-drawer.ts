@@ -198,15 +198,17 @@ export function scheduleEditorDrawerReveal(
   };
 }
 
+/** The open Editor Drawer: where it is docked, the selected edit, and the drawing it edits. */
+export interface OpenEditorDrawer {
+  readonly frame: EditorDrawerFrame;
+  readonly editId: string;
+  readonly nodeId?: string | undefined;
+}
+
 /** The Editor Drawer the canvas pans clear of while an edit is open. */
 export const openEditorDrawer = (
   frame: EditorDrawerFrame | null,
   editId: string | undefined,
   nodeId?: string,
-):
-  | {
-      readonly frame: EditorDrawerFrame;
-      readonly editId: string;
-      readonly nodeId?: string | undefined;
-    }
-  | undefined => (frame === null || editId === undefined ? undefined : { frame, editId, nodeId });
+): OpenEditorDrawer | undefined =>
+  frame === null || editId === undefined ? undefined : { frame, editId, nodeId };
