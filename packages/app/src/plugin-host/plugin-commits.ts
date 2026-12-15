@@ -368,8 +368,8 @@ export function pluginSurfaceOperations(
     (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
-    // A source edit held by a drawing can transfer its Claim. Independent
-    // editor tabs take no Claim (ADR 0197).
+    // A source edit held by a drawing can transfer its Claim. Source tabs
+    // take no Claim (ADR 0197).
     return host.gate.editingSource()
       ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
       : drawn;

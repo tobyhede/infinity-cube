@@ -237,7 +237,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 | [0192](0192-a-source-edit-is-drawn-in-the-editor-drawer-not-in-its-resource.md) | Markdown and Mermaid source editors appear in the Editor Drawer over the canvas. The Resource keeps its Map size. The browser owns the drawer’s side and width. ADR 0197 refines draft lifetime and keeps Map navigation, Entering, switching Space and Full View available, and Exit asks before discarding unsaved drafts (supersedes 0182; refines 0064, 0142, 0178). |
 | [0195](0195-an-open-reference-can-return-to-its-targets-existing-source-edit.md) | An authorable Open Reference Resource can return to its Target’s existing source tab. Under ADR 0197 the tab owns the draft and handles Save. The Reference cannot start a Target draft. |
 | [0196](0196-a-plugin-marks-the-claim-it-takes-for-a-source-edit.md) | Introduced the source-edit Claim mark for plugin interactions (refines 0192). ADR 0197 refines this rule for source tabs. They take no Claim, keep their drafts when another tab is selected, and leave canvas authoring available. |
-| [0197](0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) | Editor tabs take no Claim and leave canvas gestures available. Save preserves canvas edits and refuses deleted Resources and stale source while retaining the draft (supersedes 0193; refines 0192, 0195, 0196). |
+| [0197](0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) | Source tabs take no Claim and leave canvas gestures available. Save preserves canvas edits and refuses deleted Resources and stale source while retaining the draft (supersedes 0193; refines 0192, 0195, 0196). |
 
 ## Toolchain
 
