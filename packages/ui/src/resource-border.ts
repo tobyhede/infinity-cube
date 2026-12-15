@@ -1,19 +1,15 @@
 import type { CSSProperties } from 'react';
+import { resourceBorderSchema } from '@project/core';
+import type {
+  ResourceBorder,
+  ResourceBorderOpacity,
+  ResourceBorderStyle,
+  ResourceBorderWidth,
+} from '@project/core';
 
-export type ResourceBorderWidth = 'thin' | 'medium' | 'thick';
-export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
-/** Opacity in percent, in quarter steps. */
-export type ResourceBorderOpacity = 0 | 25 | 50 | 75 | 100;
+export type { ResourceBorder, ResourceBorderOpacity, ResourceBorderStyle, ResourceBorderWidth };
 
-export interface ResourceBorder {
-  /** Whether the border is drawn. Turned off, it keeps its width, style and opacity for when it is turned on again. */
-  readonly shown: boolean;
-  readonly width: ResourceBorderWidth;
-  readonly style: ResourceBorderStyle;
-  readonly opacity: ResourceBorderOpacity;
-}
-
-/** Every Resource's border today: `medium` is the theme's `--canvas-resource-border-width`. */
+/** The ordinary border at rest. Medium is the theme's `--canvas-resource-border-width`. */
 export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   shown: true,
   width: 'medium',
@@ -21,24 +17,26 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
-export const resourceBorderDescription = (value: ResourceBorder): string =>
+const resourceBorderDescription = (value: ResourceBorder): string =>
   value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
 
-export const RESOURCE_BORDER_WIDTHS = [
-  { value: 'thin', label: 'Thin' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'thick', label: 'Thick' },
-] as const satisfies readonly { value: ResourceBorderWidth; label: string }[];
+const borderOption = <T extends ResourceBorderWidth | ResourceBorderStyle>(value: T) => ({
+  value,
+  label: value.charAt(0).toUpperCase() + value.slice(1),
+});
 
-export const RESOURCE_BORDER_STYLES = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'dashed', label: 'Dashed' },
-  { value: 'dotted', label: 'Dotted' },
-] as const satisfies readonly { value: ResourceBorderStyle; label: string }[];
+export const RESOURCE_BORDER_WIDTHS = resourceBorderSchema.shape.width.options.map(borderOption);
 
-export const RESOURCE_BORDER_OPACITIES = [
-  0, 25, 50, 75, 100,
-] as const satisfies readonly ResourceBorderOpacity[];
+/**
+ * Solid, dashed and dotted only: a shaped Resource's outline is an SVG stroke
+ * (`canvas-resource.css`), which draws these three through `stroke-dasharray`
+ * and has no `double` or `groove` to match a CSS border's.
+ */
+export const RESOURCE_BORDER_STYLES = resourceBorderSchema.shape.style.options.map(borderOption);
+
+export const RESOURCE_BORDER_OPACITIES = resourceBorderSchema.shape.opacity.options.map(
+  (option) => option.value,
+);
 
 /** A menu choice's value is text, so each opacity is offered by its own name. */
 export type ResourceBorderOpacityChoice = `${ResourceBorderOpacity}`;
@@ -86,6 +84,42 @@ const WIDTH_SCALE = { thin: 0.5, medium: 1, thick: 2 } as const satisfies Record
   ResourceBorderWidth,
   number
 >;
+
+/** The settings the first edit takes from the Resource as drawn at rest. */
+export const implicitResourceBorder = (showsTarget: boolean, bare: boolean): ResourceBorder => ({
+  ...DEFAULT_RESOURCE_BORDER,
+  shown: !bare,
+  style: showsTarget ? 'dotted' : 'solid',
+});
+
+export function borderCommand(readOnly: boolean, change?: (border: ResourceBorder) => void) {
+  return readOnly ? undefined : change;
+}
+
+export function resourceBorderMenuOptions(
+  name: string,
+  toggleOnly: boolean,
+  value: ResourceBorder,
+) {
+  return toggleOnly
+    ? { label: 'Border', accessibleLabel: 'Border', width: 'w-max', toggle: 'Show border' }
+    : {
+        label: `Border of Resource ${name}`,
+        accessibleLabel: `Border of Resource ${name}: ${resourceBorderDescription(value)}`,
+        width: 'w-72',
+        toggle: 'Border',
+      };
+}
+
+export function resourceBorderPaint(border: ResourceBorder | undefined) {
+  if (border === undefined) return {};
+  const opacity = border.shown ? border.opacity / 100 : 0;
+  const paint = {
+    '--canvas-resource-border-scale': WIDTH_SCALE[border.width],
+    '--canvas-resource-border-opacity': opacity,
+  };
+  return opacity === 0 ? { ...paint, '--canvas-resource-ring-gap': '0px' } : paint;
+}
 
 /**
  * A border as CSS on a Resource's box, in the Resource's border colour (the

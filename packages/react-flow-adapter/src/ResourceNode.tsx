@@ -504,6 +504,8 @@ export function ResourceNode({
         }
         graphColor={data.activeGraphColor}
         borderColor={data.borderColor ?? undefined}
+        border={data.border}
+        onBorderChange={data.onBorderChange}
         within={data.drawnWithin}
         readOnly={data.readOnly}
         operations={kindOperations}

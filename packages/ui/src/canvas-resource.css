@@ -1,5 +1,4 @@
 .canvas-resource {
-  --canvas-resource-ink: var(--canvas-resource-ink-color);
   --canvas-resource-face: var(--canvas-resource-face-rest);
   --canvas-resource-active-face: var(--canvas-resource-face-active);
   --canvas-resource-title: var(--canvas-resource-title-color);
@@ -17,12 +16,15 @@
     var(--canvas-resource-border) calc(var(--canvas-resource-strength, 1) * 100%),
     var(--canvas-resource-face)
   );
-  /* The selection ring is the Resource's border drawn again outside it, in the
-     border's own colour, so a selected Resource carries a double-width border
-     in its Graph's colour, or in ink when it is in no Graph (ADR 0139). A
-     selected Resource is at full strength, so the drawn border is its colour. */
+  --canvas-resource-border-scale: 1;
+  --canvas-resource-border-opacity: 1;
+  --canvas-resource-border-paint-width: calc(
+    var(--canvas-resource-border-width) * var(--canvas-resource-border-scale)
+  );
+  --canvas-resource-ring-gap: var(--canvas-resource-border-paint-width);
+  /* Selection uses the resolved border colour at full strength (ADR 0139). */
   --canvas-resource-shadow-selected: 0 0 0 var(--canvas-resource-selected-ring-width)
-    var(--canvas-resource-border-drawn);
+    var(--canvas-resource-border);
 
   /* The Title ladder (ADR 0083). One size and one leading are authored — the
      `title` role's — and the two
@@ -136,6 +138,62 @@
 .canvas-resource[data-state='dragging'] {
   box-shadow: var(--canvas-resource-shadow-dragging);
   transform: rotate(var(--canvas-resource-drag-tilt));
+}
+
+/* The authored rectangular border is paint over a fixed content inset. */
+.canvas-resource[data-resource-shape='rectangle'][data-border-style] {
+  border: 0;
+  padding: var(--canvas-resource-border-width);
+  background-clip: border-box;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-style] > .canvas-resource__plugin {
+  inset: var(--canvas-resource-border-width);
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-style]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border: var(--canvas-resource-border-paint-width) solid var(--canvas-resource-border-drawn);
+  border-radius: var(--canvas-resource-radius);
+  opacity: var(--canvas-resource-border-opacity);
+}
+
+/* The extra width extends outwards, between the rect and the selection ring. */
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick'] {
+  --border-outset: calc(
+    var(--canvas-resource-border-paint-width) - var(--canvas-resource-border-width)
+  );
+  overflow: visible;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']
+  > .canvas-resource__plugin {
+  overflow: clip;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']::before {
+  inset: calc(-1 * var(--border-outset));
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-width='thick']:is(
+    [data-state='selected'],
+    [data-state='editing']
+  ) {
+  box-shadow: none;
+  outline: var(--canvas-resource-selected-ring-width) solid var(--canvas-resource-border);
+  outline-offset: var(--border-outset);
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-style='dotted']::before {
+  border-style: dotted;
+}
+
+.canvas-resource[data-resource-shape='rectangle'][data-border-style='dashed']::before {
+  border-style: dashed;
 }
 
 /* The rail has no colour at all. **When the commands show is not decided here.** On the canvas `ResourceNode` floats the toolbar
@@ -372,8 +430,9 @@
   pointer-events: none;
 }
 
-.canvas-resource__outline > * {
-  stroke: var(--canvas-resource-ink);
+.canvas-resource__outline-edge,
+.canvas-resource__outline-ring,
+.canvas-resource__outline-ring-cutout {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
@@ -383,21 +442,37 @@
   /* The Shape's outline is its border, so it takes the Graph's colour, as the
      selection ring beneath it does (ADR 0135, ADR 0139). */
   stroke: var(--canvas-resource-border-drawn);
-  stroke-width: var(--canvas-resource-border-width);
+  stroke-width: var(--canvas-resource-border-paint-width);
+  stroke-opacity: var(--canvas-resource-border-opacity);
   transition:
     fill var(--resource-hover-duration, 120ms) var(--resource-hover-easing, ease),
     stroke var(--resource-hover-duration, 120ms) var(--resource-hover-easing, ease);
 }
 
-/* The selection ring follows the outline (ADR 0121): the edge's geometry
-   stroked wider beneath it, so it stands the ring width beyond the edge as the
-   rectangle's shadow does. */
+.canvas-resource[data-border-style='dotted'] .canvas-resource__outline-edge {
+  stroke-dasharray: 0.01px calc(1.5 * var(--canvas-resource-border-paint-width));
+  stroke-linecap: round;
+}
+
+.canvas-resource[data-border-style='dashed'] .canvas-resource__outline-edge {
+  stroke-dasharray: calc(2 * var(--canvas-resource-border-paint-width))
+    var(--canvas-resource-border-paint-width);
+}
+
+/* The mask cuts away the inner stroke up to the Shape's painted edge.
+   The difference between the stroke widths leaves one ring width outside it. */
+.canvas-resource__outline-ring-cutout {
+  fill: black;
+  stroke: black;
+  stroke-width: var(--canvas-resource-ring-gap);
+}
+
 .canvas-resource__outline-ring {
   display: none;
   fill: none;
-  stroke: var(--canvas-resource-border-drawn);
+  stroke: var(--canvas-resource-border);
   stroke-width: calc(
-    var(--canvas-resource-border-width) + 2 * var(--canvas-resource-selected-ring-width)
+    var(--canvas-resource-ring-gap) + 2 * var(--canvas-resource-selected-ring-width)
   );
 }
 
@@ -439,11 +514,14 @@
   opacity: var(--canvas-resource-strength, 1);
 }
 
-/* A plugin drawn bare at rest, as a picture is: no border and no face of its
-   own until it is selected or drawn in a Graph's colour (ADR 0142). */
+/* A bare plugin has a transparent face. Its implicit border is hidden. */
 .canvas-resource.canvas-resource--plugin[data-bare='true'] {
+  --canvas-resource-face: transparent;
+}
+
+.canvas-resource.canvas-resource--plugin[data-bare='true']:not([data-border-style]) {
   border-color: transparent;
-  background: transparent;
+  --canvas-resource-border-opacity: 0;
 }
 
 /* The host's Title editor, over a plugin that draws no Title (ADR 0142). */

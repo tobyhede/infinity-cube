@@ -63,6 +63,13 @@ import {
   type SurfaceLifetime,
 } from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
+import { ResourceBorderMenu } from './ResourceBorderMenu';
+import {
+  borderCommand,
+  implicitResourceBorder,
+  resourceBorderPaint,
+  type ResourceBorder,
+} from './resource-border';
 import {
   DrawnResourceProvider,
   outletEditorFor,
@@ -180,6 +187,9 @@ type PluginResourceStyle = CSSProperties & {
   readonly '--canvas-resource-graph': string;
   readonly '--canvas-resource-border': string;
   readonly '--canvas-resource-drag-tilt': string;
+  readonly '--canvas-resource-border-scale'?: number;
+  readonly '--canvas-resource-border-opacity'?: number;
+  readonly '--canvas-resource-ring-gap'?: string;
 };
 
 export interface PluginResourceProps {
@@ -203,6 +213,10 @@ export interface PluginResourceProps {
   readonly graphColor: string;
   /** The colour of the Graph this Resource is drawn in, which its border takes (ADR 0135). */
   readonly borderColor?: string | undefined;
+  /** The border authored on this Map entry; when absent the plugin's default treatment applies. */
+  readonly border?: ResourceBorder | undefined;
+  /** Author the Map entry's complete border settings. */
+  readonly onBorderChange?: ((border: ResourceBorder) => void) | undefined;
   /** The Title of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
   readonly within?: string | undefined;
   readonly readOnly: boolean;
@@ -473,13 +487,16 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
 
   const entityActions = props.entityActions;
   const actionable = !readOnly && entityActions?.some((group) => group.length > 0) === true;
+  const graphlessBare = props.entry.bareAtRest && props.borderColor === undefined;
+  const border = props.border;
+  const onBorderChange = borderCommand(readOnly, props.onBorderChange);
   // The Map embedding's own commands are the host's: drawn here beside the
   // plugin's, while the plugin embeds a Map it may choose for (ADR 0142).
   const mapRail = props.readOnly ? undefined : props.operations.mapRail;
   const showActions =
     state !== 'dragging' &&
     state !== 'editing' &&
-    (actionable || commands.length > 0 || mapRail !== undefined);
+    (actionable || commands.length > 0 || mapRail !== undefined || onBorderChange !== undefined);
   const toolbar = showActions ? (
     <ResourceRailActions
       aria-label={`Resource ${name}`}
@@ -492,6 +509,14 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           label={`Actions for Resource ${name}`}
           icon={<EntityActionsIcon />}
           render={<ResourceRailAction tooltip="Actions" />}
+        />
+      )}
+      {onBorderChange !== undefined && (
+        <ResourceBorderMenu
+          name={name}
+          value={border ?? implicitResourceBorder(props.entry.showsTarget, graphlessBare)}
+          onValueChange={onBorderChange}
+          toggleOnly
         />
       )}
       {mapRail}
@@ -511,12 +536,12 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
         ? 'var(--canvas-resource-ink-color)'
         : graphPaint(props.borderColor),
     '--canvas-resource-drag-tilt': `${CANVAS_RESOURCE_DRAG_TILT_DEGREES}deg`,
+    ...resourceBorderPaint(border),
   };
   const contextNotice = props.contextNotice ?? null;
   const selected = state === 'selected' || state === 'editing';
-  // A plugin drawn bare at rest has no border until it is selected or drawn in
-  // a Graph's colour (ADR 0142); the ring and that colour are the canvas's.
-  const bare = props.entry.bareAtRest && props.borderColor === undefined && !selected;
+  // An authored outline on a graphless picture can paint over its transparent face.
+  const bare = graphlessBare && (border !== undefined || !selected);
   const resource = (
     <Card
       ref={surfaceElement}
@@ -528,6 +553,8 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       data-content-kind={kind}
       // Dotted at rest where its plugin shows another's content (`target-canvas.css`).
       data-shows-target={props.entry.showsTarget || undefined}
+      data-border-style={border?.style}
+      data-border-width={border?.width}
       data-state={state}
       // A surface holding a Claim is being worked in, which keeps its active
       // face as an edit does (`canvas-resource.css`).

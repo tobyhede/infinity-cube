@@ -8,6 +8,8 @@ import { sqliteSqlStore } from '../../src/sqlite/sql-store';
 import { clearSqliteContent } from '../support/clear-sqlite-content';
 import {
   dragResourceAndCapturePosition,
+  enableResourceBorder,
+  expectResourceBorderEnabled,
   expectRestartProofExport,
   expectResourceRestoredAt,
   openStoredSpace,
@@ -80,8 +82,11 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
+  const otherMapId = newUuid();
   const graphId = newUuid();
+  const otherGraphId = newUuid();
   const title = `SQLite restart ${spaceId}`;
+  const fixtureInput = { spaceId, resourceId, mapId, otherMapId, graphId, otherGraphId, title };
   let firstHost: StartedRestartProofHost | undefined;
   let secondHost: StartedRestartProofHost | undefined;
   let firstContext: BrowserContext | undefined;
@@ -109,7 +114,7 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
       // comment in `postgres-persistence.spec.ts`, which this mirrors exactly:
       // a mapless Space's first working load would mint an *empty*
       // Map (ADR 0079), stranding the fixture's Resource off every canvas.
-      const fixture = restartProofFixture({ spaceId, resourceId, mapId, graphId, title });
+      const fixture = restartProofFixture(fixtureInput);
       const initialized = await seedRepository.initializeAggregate({
         metaSpaceId: spaceId,
         spaces: [fixture],
@@ -133,6 +138,7 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
       220,
       '1',
     );
+    await enableResourceBorder(openedFirst.page, 'Restart resource');
 
     await firstContext.close();
     firstContext = undefined;
@@ -153,7 +159,7 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
       const stored = await new SqlSpaceRepository(sqliteSqlStore(afterFirstDatabase)).loadSpace(
         spaceId,
       );
-      expect(stored?.revision).toBe(1n);
+      expect(stored?.revision).toBe(2n);
     } finally {
       await afterFirstDatabase.close();
     }
@@ -162,25 +168,20 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     secondHost = second;
     const openedSecond = await openStoredSpace(browser, second.baseURL, spaceId, title);
     secondContext = openedSecond.context;
-    await expectResourceRestoredAt(openedSecond.page, 'Restart resource', durablePosition, '1');
+    await expectResourceRestoredAt(openedSecond.page, 'Restart resource', durablePosition, '2');
+    await expectResourceBorderEnabled(openedSecond.page, 'Restart resource');
 
     await secondContext.close();
     secondContext = undefined;
     secondHost = undefined;
     await second.stop();
 
-    // Durability is only half of what the aggregate owes; the other half is
-    // that it can leave again, at the revision the drag actually reached. An
-    // export taken at revision 0 would still write a directory that reads back
-    // and still record *something*, so the assertion that matters is the
-    // projected revision: `markExported` runs after the bytes land, and 1n is
-    // what says it recorded the edit rather than the fixture.
     const exportDatabase = createSqliteDatabase(path);
     try {
       const exportRepository = new SqlSpaceRepository(sqliteSqlStore(exportDatabase));
       await expectRestartProofExport(
         exportRepository,
-        restartProofFixture({ spaceId, resourceId, mapId, graphId, title }),
+        restartProofFixture(fixtureInput, durablePosition, true),
       );
     } finally {
       await exportDatabase.close();

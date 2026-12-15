@@ -54,8 +54,8 @@ pub use directory::{
 };
 pub use ids::{GraphId, Kind, MapId, ResourceId, SpaceId, Uuid, is_kind_id};
 pub use model::{
-    DOCUMENT_VERSION, Edge, Graph, HeadShape, Map, MapKind, Placement, Resource, Size,
-    SpaceDocument, SpaceSnapshot,
+    DOCUMENT_VERSION, Edge, Graph, HeadShape, Map, MapKind, Placement, Resource, ResourceBorder,
+    Size, SpaceDocument, SpaceSnapshot,
 };
 pub use plugins::{ContentKey, is_plugin_kind, plugin_content_keys, plugin_kinds};
 pub use refusal::{

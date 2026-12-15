@@ -842,6 +842,40 @@ describe('Exclusive work begun while Edits are queued (ADR 0142)', () => {
   });
 });
 
+describe('Change Resource border', () => {
+  it('writes the full border to one Map entry, including a shown border at zero opacity', () => {
+    const otherMap = {
+      id: OTHER_MAP_ID,
+      kind: 'positioned',
+      title: 'Map 2',
+      positions: { [RESOURCE_A]: { x: 20, y: 30 } },
+      graphs: [{ id: OTHER_GRAPH_ID, title: 'Other', edges: [] }],
+    } satisfies NonNullable<SpaceSnapshot['document']['maps']>[number];
+    const original = {
+      ...positionedSnapshot,
+      document: {
+        ...positionedSnapshot.document,
+        maps: [...(positionedSnapshot.document.maps ?? []), otherMap],
+      },
+    };
+    const { authoring, session } = open(original);
+    const completion = {
+      kind: 'changed-resource-border',
+      resourceId: RESOURCE_A,
+      border: { shown: true, width: 'thick', style: 'dashed', opacity: 0 },
+    } as const;
+
+    expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'completed' });
+    const working = session.getState().working;
+    expect(mapOf(working, MAP_ID)?.positions).toEqual({
+      [RESOURCE_A]: { x: 10, y: 20, border: completion.border },
+      [RESOURCE_B]: { x: 300, y: 40 },
+    });
+    expect(mapOf(working, OTHER_MAP_ID)).toEqual(otherMap);
+    expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'unchanged' });
+  });
+});
+
 describe('Change Map content (ADR 0142)', () => {
   /** `positionedSnapshot` with Resource A as `document`, every other entry as it was. */
   const withA = (document: SpaceSnapshot['resources'][number]['document']): SpaceSnapshot => ({

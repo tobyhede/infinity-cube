@@ -19,7 +19,7 @@ import {
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
-  resourceBorderDescription,
+  resourceBorderMenuOptions,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   styleSampleStroke,
@@ -68,6 +68,7 @@ interface ResourceBorderMenuProps {
   readonly value: ResourceBorder;
   readonly onValueChange: (border: ResourceBorder) => void;
   readonly name: string;
+  readonly toggleOnly?: boolean;
   readonly defaultOpen?: boolean;
 }
 
@@ -106,51 +107,60 @@ export function ResourceBorderMenu({
   value,
   onValueChange,
   name,
+  toggleOnly = false,
   defaultOpen,
 }: ResourceBorderMenuProps) {
-  const label = `Border of Resource ${name}`;
-  const description = resourceBorderDescription(value);
+  const { label, accessibleLabel, width, toggle } = resourceBorderMenuOptions(
+    name,
+    toggleOnly,
+    value,
+  );
 
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
-        aria-label={`${label}: ${description}`}
+        aria-label={accessibleLabel}
         data-slot="resource-border-trigger"
         render={<ResourceRailAction tooltip={railCommandTooltip(label, name)} />}
       >
         <ResourceBorderGlyph border={value} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="right" sideOffset={16} align="start" className="w-72">
+      <DropdownMenuContent side="right" sideOffset={16} align="start" className={width}>
         <DropdownMenuCheckboxItem
           checked={value.shown}
           onCheckedChange={(shown) => onValueChange(borderShown(value, shown))}
         >
-          Border
+          {toggle}
         </DropdownMenuCheckboxItem>
-        <BorderChoices<ResourceBorderWidth>
-          label="Width"
-          value={value.width}
-          choices={RESOURCE_BORDER_WIDTHS}
-          disabled={!value.shown}
-          onChange={(width) => onValueChange(borderWithWidth(value, width))}
-          stroke={widthSampleStroke}
-        />
-        <BorderChoices<ResourceBorderStyle>
-          label="Style"
-          value={value.style}
-          choices={RESOURCE_BORDER_STYLES}
-          disabled={!value.shown}
-          onChange={(style) => onValueChange(borderWithStyle(value, style))}
-          stroke={styleSampleStroke}
-        />
-        <BorderChoices<ResourceBorderOpacityChoice>
-          label="Opacity"
-          value={resourceBorderOpacityChoice(value.opacity)}
-          choices={RESOURCE_BORDER_OPACITY_CHOICES}
-          disabled={!value.shown}
-          onChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
-          stroke={(choice) => opacitySampleStroke(value, choice)}
-        />
+        {!toggleOnly && (
+          <>
+            {' '}
+            <BorderChoices<ResourceBorderWidth>
+              label="Width"
+              value={value.width}
+              choices={RESOURCE_BORDER_WIDTHS}
+              disabled={!value.shown}
+              onChange={(width) => onValueChange(borderWithWidth(value, width))}
+              stroke={widthSampleStroke}
+            />
+            <BorderChoices<ResourceBorderStyle>
+              label="Style"
+              value={value.style}
+              choices={RESOURCE_BORDER_STYLES}
+              disabled={!value.shown}
+              onChange={(style) => onValueChange(borderWithStyle(value, style))}
+              stroke={styleSampleStroke}
+            />
+            <BorderChoices<ResourceBorderOpacityChoice>
+              label="Opacity"
+              value={resourceBorderOpacityChoice(value.opacity)}
+              choices={RESOURCE_BORDER_OPACITY_CHOICES}
+              disabled={!value.shown}
+              onChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
+              stroke={(choice) => opacitySampleStroke(value, choice)}
+            />
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

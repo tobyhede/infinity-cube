@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type {
+  resourceBorderSchema,
   resourcePlacementSchema,
   resourceShapeSchema,
   importSpaceFileSchema,
@@ -42,6 +43,10 @@ export type Graph = z.infer<typeof graphSchema>;
 /** One of the four shapes a Graph's Edges draw at their heads (ADR 0105). */
 export type GraphHeadShape = z.infer<typeof graphHeadShapeSchema>;
 export type MapPosition = z.infer<typeof mapPositionSchema>;
+export type ResourceBorder = Readonly<z.infer<typeof resourceBorderSchema>>;
+export type ResourceBorderWidth = ResourceBorder['width'];
+export type ResourceBorderStyle = ResourceBorder['style'];
+export type ResourceBorderOpacity = ResourceBorder['opacity'];
 export type ResourcePlacement = z.infer<typeof resourcePlacementSchema>;
 /** One of the four outlines an Ur Resource is drawn in on a Map, Open or Closed. */
 export type ResourceShape = z.infer<typeof resourceShapeSchema>;

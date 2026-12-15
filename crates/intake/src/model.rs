@@ -82,8 +82,23 @@ pub struct Size {
     pub height: f64,
 }
 
+/// The authored border of one Resource on a Map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResourceBorder {
+    pub(crate) shown: bool,
+    pub(crate) width: &'static str,
+    pub(crate) style: &'static str,
+    pub(crate) opacity: f64,
+}
+
+impl ResourceBorder {
+    pub(crate) const WIDTHS: &'static [&'static str] = &["thin", "medium", "thick"];
+    pub(crate) const STYLES: &'static [&'static str] = &["solid", "dashed", "dotted"];
+    pub(crate) const OPACITIES: [f64; 5] = [0.0, 25.0, 50.0, 75.0, 100.0];
+}
+
 /// What a Map stores for one Resource: its origin and optional Display size,
-/// retired Edit size and plugin Map content.
+/// retired Edit size, border and plugin Map content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
     /// Its origin's x.
@@ -102,6 +117,8 @@ pub struct Placement {
     pub edit_size: Option<Size>,
     /// Its plugin's Map content, absent for the plugin's default.
     pub content: Option<JsonValue>,
+    /// Its authored border, absent when the placement uses implicit paint.
+    pub border: Option<ResourceBorder>,
 }
 
 /// What a Graph's Edges draw at their heads (ADR 0105).

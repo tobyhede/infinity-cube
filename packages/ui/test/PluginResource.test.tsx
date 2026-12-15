@@ -10,6 +10,7 @@ import {
   PluginAssetsProvider,
   PluginResource,
   PresentedPluginResource,
+  type ResourceBorder,
   type PluginHostClaim,
   type PluginResourceProps,
 } from '../src';
@@ -407,6 +408,117 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     rerender(<PluginSurface {...probeProps()} entry={probeEntry} />);
     expect(article()).toHaveAttribute('data-bare', 'false');
   });
+
+  it.each([
+    ['ordinary', probeEntry, undefined, true, 'solid'],
+    ['Reference', { ...probeEntry, showsTarget: true }, undefined, true, 'dotted'],
+    ['graphless Image', { ...probeEntry, bareAtRest: true }, undefined, false, 'solid'],
+    ['Image in a Graph', { ...probeEntry, bareAtRest: true }, '#ffc53d', true, 'solid'],
+  ] as const)(
+    'uses the %s at rest to seed the first border edit',
+    (_, entry, borderColor, shown, style) => {
+      const onBorderChange = vi.fn();
+      render(
+        <PluginSurface
+          {...probeProps({ state: 'selected', onBorderChange, borderColor })}
+          entry={entry}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Border' }));
+      const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
+      expect(toggle).toHaveAttribute('aria-checked', String(shown));
+      expect(onBorderChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(onBorderChange).toHaveBeenCalledTimes(1);
+      expect(onBorderChange).toHaveBeenCalledWith({
+        shown: !shown,
+        width: 'medium',
+        style,
+        opacity: 100,
+      });
+    },
+  );
+
+  it('applies an authored toggle immediately and keeps its settings on Escape', async () => {
+    const initial: ResourceBorder = { shown: true, width: 'thick', style: 'dashed', opacity: 0 };
+    function Resource() {
+      const [border, setBorder] = useState(initial);
+      return (
+        <PluginResource
+          {...props('rectangle', { state: 'selected', border, onBorderChange: setBorder })}
+        />
+      );
+    }
+    render(<Resource />);
+    const button = screen.getByRole('button', { name: 'Border' });
+    fireEvent.click(button);
+    const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    fireEvent.click(button);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show border' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show border' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show border' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const resource = screen.getByRole('article', { name: 'Decide' });
+    expect(resource).toHaveAttribute('data-border-style', 'dashed');
+    expect(resource.style.getPropertyValue('--canvas-resource-border-scale')).toBe('2');
+    expect(resource.style.getPropertyValue('--canvas-resource-border-opacity')).toBe('0');
+  });
+
+  it.each(['rectangle', 'diamond'] as const)(
+    'passes authored %s border paint to the drawing',
+    (resourceShape) => {
+      const border: ResourceBorder = { shown: true, width: 'thick', style: 'dotted', opacity: 50 };
+      const { rerender } = render(<PluginResource {...props(resourceShape, { border })} />);
+      const resource = screen.getByRole('article', { name: 'Decide' });
+      const drawing = outline(resource);
+      expect(resource).toHaveAttribute('data-border-style', 'dotted');
+      expect(resource.style.getPropertyValue('--canvas-resource-border-scale')).toBe('2');
+      expect(resource.style.getPropertyValue('--canvas-resource-border-opacity')).toBe('0.5');
+      rerender(
+        <PluginResource
+          {...props(resourceShape, { border: { ...border, shown: false }, state: 'selected' })}
+        />,
+      );
+      expect(screen.getByRole('article', { name: 'Decide' })).toBe(resource);
+      expect(outline(resource)).toBe(drawing);
+      expect(resource.style.getPropertyValue('--canvas-resource-border-scale')).toBe('2');
+      expect(resource.style.getPropertyValue('--canvas-resource-border-opacity')).toBe('0');
+      expect(resource.style.getPropertyValue('--canvas-resource-ring-gap')).toBe('0px');
+    },
+  );
+
+  it('keeps a graphless Image face bare with an authored border on and selected', () => {
+    const entry = { ...probeEntry, bareAtRest: true };
+    const border: ResourceBorder = { shown: true, width: 'thin', style: 'solid', opacity: 100 };
+    render(<PluginSurface {...probeProps({ state: 'selected', border })} entry={entry} />);
+    const resource = screen.getByRole('article');
+    expect(resource).toHaveAttribute('data-bare', 'true');
+    expect(resource.style.getPropertyValue('--canvas-resource-border-opacity')).toBe('1');
+  });
+
+  it.each([{ readOnly: true }, { operations: { kind: 'ur', withdrawn: true } }] as const)(
+    'withholds the Border command when authoring is unavailable',
+    (overrides) => {
+      render(
+        <PluginSurface
+          {...probeProps({ ...overrides, onBorderChange: vi.fn() })}
+          entry={probeEntry}
+        />,
+      );
+      expect(screen.queryByRole('button', { name: 'Border' })).not.toBeInTheDocument();
+    },
+  );
 
   it('offers no store or pick where the host offers none, whatever the application supplies', () => {
     surfaces.length = 0;
