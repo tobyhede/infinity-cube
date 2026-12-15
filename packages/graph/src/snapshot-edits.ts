@@ -6,6 +6,7 @@ import {
   resourceSize,
   sameJsonValue,
   type Graph,
+  type GraphEdge,
   type JsonValue,
   type Map,
   type MapPosition,
@@ -160,18 +161,21 @@ function createInMap(
   );
 }
 
+const incidentTo = (edge: GraphEdge, resourceIds: ReadonlySet<UUID>): boolean =>
+  resourceIds.has(edge.from) || resourceIds.has(edge.to);
+
 /**
- * The Graphs a Resource has left, with every Edge incident to it gone.
+ * The Graphs without any Edges incident to the removed Resources.
  *
  * A Resource that is not a member of a Map cannot be an endpoint of a Graph
  * that Map owns (ADR 0040), so this is what both removals owe: Remove from Map
  * applies it to the one Map, and Delete from Space to every Map. The Graphs
  * themselves stay, empty ones included: deleting a Graph is its own action.
  */
-const withoutIncidentEdges = (graphs: readonly Graph[], resourceId: UUID): Graph[] =>
+const withoutIncidentEdges = (graphs: readonly Graph[], removed: ReadonlySet<UUID>): Graph[] =>
   graphs.map((graph) => ({
     ...graph,
-    edges: graph.edges.filter((edge) => edge.from !== resourceId && edge.to !== resourceId),
+    edges: graph.edges.filter((edge) => !incidentTo(edge, removed)),
   }));
 
 /**
@@ -206,6 +210,7 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
       },
     };
   }
+  const removed = new Set([resourceId]);
   const maps = snapshot.document.maps ?? [];
   return {
     kind: 'completed',
@@ -216,8 +221,8 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
         ...snapshot.document,
         maps: maps.map((m) => ({
           ...m,
-          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), resourceId)),
-          graphs: withoutIncidentEdges(m.graphs, resourceId),
+          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), removed)),
+          graphs: withoutIncidentEdges(m.graphs, removed),
         })),
       },
     },
@@ -244,13 +249,12 @@ export interface DeletionReach {
  * `deletionReach properties` holds the two together.
  */
 export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionReach {
+  const removed = new Set([resourceId]);
   return {
     maps: maps.filter((m) => Object.hasOwn(m.positions, resourceId)),
     graphs: maps.flatMap((m) =>
       m.graphs
-        .filter((graph) =>
-          graph.edges.some((edge) => edge.from === resourceId || edge.to === resourceId),
-        )
+        .filter((graph) => graph.edges.some((edge) => incidentTo(edge, removed)))
         .map((graph) => ({ map: m, graph })),
     ),
   };
@@ -266,7 +270,7 @@ export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionR
 export function removalReach(removedFrom: Map, resourceIds: readonly UUID[]): readonly Graph[] {
   const removed = new Set<UUID>(resourceIds);
   return removedFrom.graphs.filter((graph) =>
-    graph.edges.some((edge) => removed.has(edge.from) || removed.has(edge.to)),
+    graph.edges.some((edge) => incidentTo(edge, removed)),
   );
 }
 
@@ -399,21 +403,24 @@ function addToMap(
 }
 
 /**
- * Remove a Resource from one Map: its position gone, and every Edge incident to
- * it gone from **this Map's** Graphs. No other Resource moves.
+ * Remove the given Resources from one Map in one Edit, including every incident Edge
+ * in its Graphs. No other Resource moves.
  *
- * The Resource stays in the Space and in every other Map. Never blocked by a
- * Reference Resource targeting it: a Target that has left one Map is still a
- * Resource of the Space, which is all a Reference Resource needs (ADR 0070).
+ * The Resources stay in the Space and in every other Map. References to them
+ * remain valid because each Target still belongs to the Space (ADR 0070).
  */
 function removeFromMap(
   snapshot: SpaceSnapshot,
   mapId: UUID,
-  resourceId: UUID,
+  resourceIds: readonly UUID[],
 ): SnapshotEditOutcome {
   const placed = placedIn(snapshot, mapId);
   if ('code' in placed) return refused(placed);
-  if (!placed.placement.has(resourceId)) return refused({ code: 'resource-not-in-map' });
+  if (resourceIds.length === 0) return UNCHANGED;
+  if (resourceIds.some((id) => !placed.placement.has(id))) {
+    return refused({ code: 'resource-not-in-map' });
+  }
+  const removed = new Set(resourceIds);
   return {
     kind: 'completed',
     snapshot: {
@@ -424,8 +431,8 @@ function removeFromMap(
           m.id === mapId
             ? {
                 ...m,
-                positions: Placement.toPositions(Placement.remove(placed.placement, resourceId)),
-                graphs: withoutIncidentEdges(m.graphs, resourceId),
+                positions: Placement.toPositions(Placement.remove(placed.placement, removed)),
+                graphs: withoutIncidentEdges(m.graphs, removed),
               }
             : m,
         ),

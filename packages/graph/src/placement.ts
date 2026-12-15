@@ -236,21 +236,21 @@ function place(placement: Placement, resourceId: ResourceId, at: ResourcePlaceme
 }
 
 /**
- * The placement without one resource.
+ * The placement without the given Resources.
  *
  * A map's position keys **are** its resource membership (ADR 0040), so removing a
  * resource from a map is exactly this — and, like `place`, it is authorship
  * rather than a report, which is why it belongs here beside the closed
  * constructors rather than being done with a `new Map` at the call site.
  *
- * Answers the placement it was given when the resource was not in it, so an
+ * Answers the placement it was given when none were in it, so an
  * unchanged placement keeps its identity and the positioned strategy is not
  * rebuilt for an edit that moved nothing.
  */
-function remove(placement: Placement, resourceId: ResourceId): Placement {
-  if (!placement.has(resourceId)) return placement;
+function remove(placement: Placement, resourceIds: ReadonlySet<ResourceId>): Placement {
+  if (![...resourceIds].some((id) => placement.has(id))) return placement;
   const remaining = new Map(placement);
-  remaining.delete(resourceId);
+  for (const id of resourceIds) remaining.delete(id);
   return brand(remaining);
 }
 

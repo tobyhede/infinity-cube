@@ -124,6 +124,12 @@ const closedPlacement = (ids: readonly UUID[], coords: readonly number[]): Place
     ids.map((id, i) => [id, { x: coords[i * 2] ?? 0, y: coords[i * 2 + 1] ?? 0 }]),
   );
 
+const completed = (outcome: SnapshotEditOutcome): SpaceSnapshot => {
+  if (outcome.kind !== 'completed') throw new Error(`Expected completed, got ${outcome.kind}`);
+  expect(loadSpaceSnapshot(outcome.snapshot).ok).toBe(true);
+  return outcome.snapshot;
+};
+
 describe('SnapshotEdit.deleteFromSpace properties', () => {
   it('leaves a snapshot intake accepts after deleting any un-referenced Resource', () => {
     fc.assert(
@@ -342,14 +348,16 @@ describe('deletionReach and removalReach properties', () => {
           if (removedFrom === undefined) return;
           const resourceIds = snapshot.resources
             .map(({ id }) => id)
-            .filter((id) => id !== TARGET_ID)
+            .filter((id) => removedFrom.positions[id] !== undefined)
             .filter((_, r) => chosen[r] === true);
 
           const reach = new Set(removalReach(removedFrom, resourceIds).map((graph) => graph.id));
-          const removed = resourceIds.reduce((current, resourceId) => {
-            const outcome = SnapshotEdit.removeFromMap(current, removedFrom.id, resourceId);
-            return outcome.kind === 'completed' ? outcome.snapshot : current;
-          }, snapshot);
+          const outcome = SnapshotEdit.removeFromMap(snapshot, removedFrom.id, resourceIds);
+          if (resourceIds.length === 0) {
+            expect(outcome.kind).toBe('unchanged');
+            return;
+          }
+          const removed = completed(outcome);
 
           const after = removed.document.maps ?? [];
           before.forEach((original, m) => {
@@ -359,6 +367,11 @@ describe('deletionReach and removalReach properties', () => {
             }
             original.graphs.forEach((graph, g) => {
               const edgesAfter = after[m]?.graphs[g]?.edges ?? [];
+              expect(edgesAfter).toEqual(
+                graph.edges.filter(
+                  ({ from, to }) => !resourceIds.includes(from) && !resourceIds.includes(to),
+                ),
+              );
               if (reach.has(graph.id)) {
                 expect(edgesAfter.length).toBeLessThan(graph.edges.length);
               } else {
@@ -757,13 +770,6 @@ describe('SnapshotEdit.resize and Map content properties', () => {
     };
   };
 
-  /** A completed outcome's snapshot, which intake must accept. */
-  const completed = (outcome: SnapshotEditOutcome): SpaceSnapshot => {
-    if (outcome.kind !== 'completed') throw new Error(`Expected completed, got ${outcome.kind}`);
-    expect(loadSpaceSnapshot(outcome.snapshot).ok).toBe(true);
-    return outcome.snapshot;
-  };
-
   /** A completed snapshot, or the one given back when the Edit changed nothing. */
   const settled = (snapshot: SpaceSnapshot, outcome: SnapshotEditOutcome): SpaceSnapshot =>
     outcome.kind === 'unchanged' ? snapshot : completed(outcome);
@@ -1067,14 +1073,25 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
     };
   };
 
-  const completed = (outcome: SnapshotEditOutcome): SpaceSnapshot => {
-    if (outcome.kind !== 'completed') throw new Error(`Expected completed, got ${outcome.kind}`);
-    expect(loadSpaceSnapshot(outcome.snapshot).ok).toBe(true);
-    return outcome.snapshot;
-  };
-
   const mapIn = (snapshot: SpaceSnapshot, mapId: UUID) =>
     snapshot.document.maps?.find((m) => m.id === mapId);
+
+  it('refuses the whole removal when a later Resource belongs only to another Map', () => {
+    fc.assert(
+      fc.property(idsArb, coordsArb, (ids, coords) => {
+        const [member, absent] = ids;
+        if (member === undefined || absent === undefined) return;
+        const snapshot = twoMaps(ids, coords, false, absent);
+        const before = structuredClone(snapshot);
+
+        expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [member, absent])).toEqual({
+          kind: 'refused',
+          refusal: { code: 'resource-not-in-map' },
+        });
+        expect(snapshot).toEqual(before);
+      }),
+    );
+  });
 
   it('removes a Resource from the one Map only, with every Edge incident to it there', () => {
     fc.assert(
@@ -1088,7 +1105,7 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
           if (subject === undefined) return;
           const snapshot = twoMaps(ids, coords, open);
 
-          const removed = completed(SnapshotEdit.removeFromMap(snapshot, MAP_ID, subject));
+          const removed = completed(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [subject]));
 
           const after = mapIn(removed, MAP_ID);
           expect(after?.positions[subject]).toBeUndefined();
@@ -1156,7 +1173,7 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
         const opened = completed(
           SnapshotEdit.resize(closed, OTHER_MAP_ID, subject, { width: 560, height: 420 }),
         );
-        const removed = completed(SnapshotEdit.removeFromMap(opened, MAP_ID, subject));
+        const removed = completed(SnapshotEdit.removeFromMap(opened, MAP_ID, [subject]));
         const deleted = completed(SnapshotEdit.deleteFromSpace(opened, subject));
         const othersIn = (snapshot: SpaceSnapshot, mapId: UUID) => {
           const { [subject]: _subject, ...others } = mapIn(snapshot, mapId)?.positions ?? {};
@@ -1195,11 +1212,11 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
           kind: 'refused',
           refusal: { code: 'resource-already-in-map' },
         });
-        expect(SnapshotEdit.removeFromMap(snapshot, stranger, member)).toEqual({
+        expect(SnapshotEdit.removeFromMap(snapshot, stranger, [member])).toEqual({
           kind: 'refused',
           refusal: { code: 'map-not-found' },
         });
-        expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, stranger)).toEqual({
+        expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [stranger])).toEqual({
           kind: 'refused',
           refusal: { code: 'resource-not-in-map' },
         });
@@ -1230,7 +1247,7 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
             ],
           };
 
-          expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, subject).kind).toBe('completed');
+          expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [subject]).kind).toBe('completed');
         },
       ),
     );
