@@ -98,6 +98,9 @@ _Avoid_: heading, label, caption, description, subtitle as separate fields.
 **Short Title**:
 The first Title Line, followed by “…” when more lines follow, used when a sentence quotes a Title, including questions, notices and Edge labels. Controls, list rows and chrome use the first line alone.
 
+**Resource border**:
+The line around a Resource. Its width, style and opacity describe how it is drawn when visible.
+
 **Resource kind**:
 A name that selects a Resource plugin. The plugin defines the Resource's content and behaviour. The six bundled kinds are Markdown, Space, Image, Ur, Reference, and Mermaid. See [Space and Resources](docs/requirements/space-and-resources.md#kinds).
 _Avoid_: MIME type, content type, file type, format; a bare "kind" where another sort of kind could be meant.

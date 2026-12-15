@@ -20,7 +20,29 @@ const decided = (): ColorSchemeTheme => {
   if (preference !== 'system') return preference;
   return systemDark.matches ? 'dark' : 'light';
 };
-new MutationObserver(() => {
-  const theme = decided();
-  if (root.dataset['theme'] !== theme) root.dataset['theme'] = theme;
-}).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+function followTheme(resolve: () => ColorSchemeTheme) {
+  const apply = () => {
+    const theme = resolve();
+    if (root.dataset['theme'] !== theme) root.dataset['theme'] = theme;
+  };
+  const observer = new MutationObserver(apply);
+  const start = () => {
+    apply();
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  };
+  return { start, stop: () => observer.disconnect() };
+}
+
+const catalogue = followTheme(decided);
+catalogue.start();
+
+/** Portals share the document theme with the story that opens them. */
+export function previewLightTheme(): () => void {
+  catalogue.stop();
+  const preview = followTheme(() => 'light');
+  preview.start();
+  return () => {
+    preview.stop();
+    catalogue.start();
+  };
+}
