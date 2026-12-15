@@ -236,7 +236,7 @@ function place(placement: Placement, resourceId: ResourceId, at: ResourcePlaceme
 }
 
 /**
- * The placement without the selected resources.
+ * The placement without the given Resources.
  *
  * A map's position keys **are** its resource membership (ADR 0040), so removing a
  * resource from a map is exactly this — and, like `place`, it is authorship
@@ -248,9 +248,10 @@ function place(placement: Placement, resourceId: ResourceId, at: ResourcePlaceme
  * rebuilt for an edit that moved nothing.
  */
 function remove(placement: Placement, resourceIds: ReadonlySet<ResourceId>): Placement {
+  if (![...resourceIds].some((id) => placement.has(id))) return placement;
   const remaining = new Map(placement);
   for (const id of resourceIds) remaining.delete(id);
-  return remaining.size === placement.size ? placement : brand(remaining);
+  return brand(remaining);
 }
 
 /** The record a Map stores. Keys are already resource ids; this only widens them. */

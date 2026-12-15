@@ -259,7 +259,10 @@ interface CommandSignatures {
     readonly result: SpaceResourceDeletionResult;
     readonly options: [];
   };
-  readonly 'resource-remove': { readonly result: AuthoringResult; readonly options: [] };
+  readonly 'resource-remove': {
+    readonly result: AuthoringResult;
+    readonly options: [resourceCount?: number];
+  };
   readonly 'resource-create': { readonly result: CreationOutcome; readonly options: [] };
   readonly 'space-enter': {
     readonly result: OpenSpace;
@@ -339,6 +342,8 @@ const authoringCommand = (channel: DescribedChannel): CommandDefinition<Authorin
   broke: brokeOn(channel),
 });
 
+const singleRemoval = authoringCommand('resource-remove');
+
 const COMMANDS: CommandDefinitions = {
   'map-create': {
     ...reportedCommand('map-create'),
@@ -368,7 +373,22 @@ const COMMANDS: CommandDefinitions = {
         : CLEAR,
     broke: brokeOn('resource-delete'),
   },
-  'resource-remove': authoringCommand('resource-remove'),
+  'resource-remove': {
+    ...singleRemoval,
+    settle: (result, resourceCount = 1) => {
+      if (
+        resourceCount > 1 &&
+        result.kind === 'refused' &&
+        result.refusal.code === 'resource-not-in-map'
+      ) {
+        return notice({
+          title: 'No Resources removed',
+          message: 'A selected Resource is no longer in this Map. Nothing was removed.',
+        });
+      }
+      return singleRemoval.settle(result);
+    },
+  },
   // Where the caret goes after a creation is the creation host's, which
   // continues on the surface the gesture was made on.
   'resource-create': {

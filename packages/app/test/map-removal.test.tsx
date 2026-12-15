@@ -221,6 +221,11 @@ describe('answering what Remove from Map asked', () => {
 
     expect(spaceSession.getState().working).toBe(before);
     expect(commandOutcomes.getState().notices.get('resource-remove')).toEqual({
+      title: 'No Resources removed',
+      message: 'A selected Resource is no longer in this Map. Nothing was removed.',
+    });
+    remove([C]);
+    expect(commandOutcomes.getState().notices.get('resource-remove')).toEqual({
       title: 'Resource not removed',
       message: 'This Resource is not in this Map.',
     });

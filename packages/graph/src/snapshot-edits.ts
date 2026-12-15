@@ -6,6 +6,7 @@ import {
   resourceSize,
   sameJsonValue,
   type Graph,
+  type GraphEdge,
   type JsonValue,
   type Map,
   type MapPosition,
@@ -160,8 +161,11 @@ function createInMap(
   );
 }
 
+const incidentTo = (edge: GraphEdge, resourceIds: ReadonlySet<UUID>): boolean =>
+  resourceIds.has(edge.from) || resourceIds.has(edge.to);
+
 /**
- * The Graphs a Resource has left, with every Edge incident to it gone.
+ * The Graphs without any Edges incident to the removed Resources.
  *
  * A Resource that is not a member of a Map cannot be an endpoint of a Graph
  * that Map owns (ADR 0040), so this is what both removals owe: Remove from Map
@@ -171,7 +175,7 @@ function createInMap(
 const withoutIncidentEdges = (graphs: readonly Graph[], removed: ReadonlySet<UUID>): Graph[] =>
   graphs.map((graph) => ({
     ...graph,
-    edges: graph.edges.filter((edge) => !removed.has(edge.from) && !removed.has(edge.to)),
+    edges: graph.edges.filter((edge) => !incidentTo(edge, removed)),
   }));
 
 /**
@@ -245,13 +249,12 @@ export interface DeletionReach {
  * `deletionReach properties` holds the two together.
  */
 export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionReach {
+  const removed = new Set([resourceId]);
   return {
     maps: maps.filter((m) => Object.hasOwn(m.positions, resourceId)),
     graphs: maps.flatMap((m) =>
       m.graphs
-        .filter((graph) =>
-          graph.edges.some((edge) => edge.from === resourceId || edge.to === resourceId),
-        )
+        .filter((graph) => graph.edges.some((edge) => incidentTo(edge, removed)))
         .map((graph) => ({ map: m, graph })),
     ),
   };
@@ -267,7 +270,7 @@ export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionR
 export function removalReach(removedFrom: Map, resourceIds: readonly UUID[]): readonly Graph[] {
   const removed = new Set<UUID>(resourceIds);
   return removedFrom.graphs.filter((graph) =>
-    graph.edges.some((edge) => removed.has(edge.from) || removed.has(edge.to)),
+    graph.edges.some((edge) => incidentTo(edge, removed)),
   );
 }
 
@@ -400,12 +403,11 @@ function addToMap(
 }
 
 /**
- * Remove the selection from one Map in one Edit, including every incident Edge
+ * Remove the given Resources from one Map in one Edit, including every incident Edge
  * in its Graphs. No other Resource moves.
  *
- * The Resource stays in the Space and in every other Map. Never blocked by a
- * Reference Resource targeting it: a Target that has left one Map is still a
- * Resource of the Space, which is all a Reference Resource needs (ADR 0070).
+ * The Resources stay in the Space and in every other Map. References to them
+ * remain valid because each Target still belongs to the Space (ADR 0070).
  */
 function removeFromMap(
   snapshot: SpaceSnapshot,

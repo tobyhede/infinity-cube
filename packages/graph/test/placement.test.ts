@@ -303,6 +303,16 @@ describe('Placement.remove', () => {
     });
   });
 
+  it('drops every given member and ignores absent Resources', () => {
+    const authored = at({
+      '00000000-0000-4000-8000-000000000002': [10, 20],
+      '00000000-0000-4000-8000-000000000003': [300, 40],
+    });
+
+    expect(Placement.remove(authored, new Set([RESOURCE_C, RESOURCE_A, RESOURCE_B])).size).toBe(0);
+    expect(authored.size).toBe(2);
+  });
+
   it('answers the placement it was given when the Resource was never in it', () => {
     // Identity, not just equality: an unchanged placement keeps the one it has,
     // so a projection that reports it does not re-arrange a settled graph.

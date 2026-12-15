@@ -112,8 +112,10 @@ export const removeFromMapAsking =
     const askedOf = selectedMap.map.id;
     const remove = (): void => {
       if (surface.view().selectedMap.map.id !== askedOf) return;
-      commandOutcomes.run('resource-remove', () =>
-        surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds }),
+      commandOutcomes.run(
+        'resource-remove',
+        () => surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds }),
+        resourceIds.length,
       );
     };
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
