@@ -299,14 +299,16 @@ export function endReplacedEdits(
   const follow = (space: OpenSpace): (() => void) => {
     const { authoring } = space.app;
     let epoch = authoring.getState().replacementEpoch;
-    let working = authoring.getState().session.working;
+    let previous = authoring.getState().session.working;
     return authoring.subscribe(() => {
       const state = authoring.getState();
-      const now = state.session.working;
+      const current = state.session.working;
       if (state.replacementEpoch !== epoch)
-        drawer.end(new Set([...working.resources, ...now.resources].map(({ id }): string => id)));
+        drawer.end(
+          new Set([...previous.resources, ...current.resources].map(({ id }): string => id)),
+        );
       epoch = state.replacementEpoch;
-      working = now;
+      previous = current;
     });
   };
   const sync = () => {

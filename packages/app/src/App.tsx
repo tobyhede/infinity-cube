@@ -286,22 +286,24 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    // A stored replacement starts a fresh drawer, so pending saves can only
-    // publish to the old one.
-    const [tabs, setTabs] = useState(() => ({
+    // A stored replacement starts a fresh drawer.
+    const [drawerState, setDrawerState] = useState(() => ({
       replacementEpoch,
       drawer: createSourceEditorDrawerStore(),
     }));
-    if (tabs.replacementEpoch !== replacementEpoch)
-      setTabs({ replacementEpoch, drawer: createSourceEditorDrawerStore() });
-    const sourceEdits = tabs.drawer;
+    if (drawerState.replacementEpoch !== replacementEpoch)
+      setDrawerState({ replacementEpoch, drawer: createSourceEditorDrawerStore() });
+    const sourceEdits = drawerState.drawer;
     const ownSpaceId = sessionState.working.id;
     useEffect(() => {
       const unfollow = endReplacedEdits(spaces, ownSpaceId, sourceEdits);
       const unoffer = offerUnsavedDrafts(spaces, ownSpaceId, sourceEdits);
       return () => {
-        unfollow?.();
-        unoffer?.();
+        try {
+          unfollow?.();
+        } finally {
+          unoffer?.();
+        }
       };
     }, [spaces, ownSpaceId, sourceEdits]);
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
