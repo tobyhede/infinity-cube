@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ResourceBorderMenu } from '../src/ResourceBorderMenu';
 import { DEFAULT_RESOURCE_BORDER, type ResourceBorder } from '../src/resource-border';
 import { Toolbar } from '../src/components/toolbar';
@@ -9,12 +9,22 @@ import { TooltipProvider } from '../src/components/tooltip';
 
 beforeAll(() => {
   vi.stubGlobal('PointerEvent', MouseEvent);
+  const methods = ['hasPointerCapture', 'setPointerCapture', 'releasePointerCapture'] as const;
+  const originals = methods.map((name) => ({
+    name,
+    descriptor: Object.getOwnPropertyDescriptor(HTMLElement.prototype, name),
+  }));
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => undefined;
   HTMLElement.prototype.releasePointerCapture = () => undefined;
+  return () => {
+    for (const { name, descriptor } of originals) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, name);
+    }
+    vi.unstubAllGlobals();
+  };
 });
-
-afterAll(() => vi.unstubAllGlobals());
 
 function Harness({
   initial,
@@ -43,7 +53,7 @@ function Harness({
 const mount = (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
   const onChange = vi.fn<(border: ResourceBorder) => void>();
   render(<Harness initial={initial} onChange={onChange} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Border of Resource Notes' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Border of Resource Notes/ }));
   return { onChange };
 };
 
@@ -100,10 +110,9 @@ describe('the Resource border menu', () => {
       style: 'dashed',
       opacity: 50,
     });
-    expect(screen.getByRole('button', { name: 'Border of Resource Notes' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(
+      screen.getByRole('button', { name: 'Border of Resource Notes: thick, dashed, 50%' }),
+    ).toHaveAttribute('aria-expanded', 'true');
     expect(checkedNames(group('Opacity'))).toEqual(['50%']);
   });
 
@@ -124,6 +133,9 @@ describe('the Resource border menu', () => {
       style: 'dotted',
       opacity: 50,
     });
+    expect(
+      screen.getByRole('button', { name: 'Border of Resource Notes: off' }),
+    ).toBeInTheDocument();
     expect(border).toHaveAttribute('aria-checked', 'false');
     expect(['Width', 'Style', 'Opacity'].map((name) => unavailable(group(name)))).toEqual([
       true,

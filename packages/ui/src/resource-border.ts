@@ -1,14 +1,5 @@
 import type { CSSProperties } from 'react';
 
-/**
- * A Resource's border: how wide, how drawn and how strong, and the decisions
- * `ResourceBorderMenu` applies (ADR 0184).
- *
- * Staged for review (`Review/Resource Border`): no Resource stores a border
- * yet, so these types live beside the control that chooses one. Storing it is
- * a decision for an ADR, which would move them to `@project/core` as
- * `GraphHeadShape` is.
- */
 export type ResourceBorderWidth = 'thin' | 'medium' | 'thick';
 export type ResourceBorderStyle = 'solid' | 'dashed' | 'dotted';
 /** Opacity in percent, in quarter steps. */
@@ -36,11 +27,6 @@ export const RESOURCE_BORDER_WIDTHS = [
   { value: 'thick', label: 'Thick' },
 ] as const satisfies readonly { value: ResourceBorderWidth; label: string }[];
 
-/**
- * Solid, dashed and dotted only: a shaped Resource's outline is an SVG stroke
- * (`canvas-resource.css`), which draws these three through `stroke-dasharray`
- * and has no `double` or `groove` to match a CSS border's.
- */
 export const RESOURCE_BORDER_STYLES = [
   { value: 'solid', label: 'Solid' },
   { value: 'dashed', label: 'Dashed' },
@@ -54,22 +40,16 @@ export const RESOURCE_BORDER_OPACITIES = [
 /** A menu choice's value is text, so each opacity is offered by its own name. */
 export type ResourceBorderOpacityChoice = `${ResourceBorderOpacity}`;
 
-export const RESOURCE_BORDER_OPACITY_CHOICES = [
-  { value: '0', label: '0%', opacity: 0 },
-  { value: '25', label: '25%', opacity: 25 },
-  { value: '50', label: '50%', opacity: 50 },
-  { value: '75', label: '75%', opacity: 75 },
-  { value: '100', label: '100%', opacity: 100 },
-] as const satisfies readonly {
-  value: ResourceBorderOpacityChoice;
-  label: string;
-  opacity: ResourceBorderOpacity;
-}[];
-
 /** The menu choice an opacity is offered as. */
 export const resourceBorderOpacityChoice = (
   opacity: ResourceBorderOpacity,
 ): ResourceBorderOpacityChoice => `${opacity}`;
+
+export const RESOURCE_BORDER_OPACITY_CHOICES = RESOURCE_BORDER_OPACITIES.map((opacity) => ({
+  value: resourceBorderOpacityChoice(opacity),
+  label: `${opacity}%`,
+  opacity,
+}));
 
 /** The border turned on or off, keeping its other settings. */
 export const borderShown = (border: ResourceBorder, shown: boolean): ResourceBorder => ({
@@ -98,9 +78,6 @@ export const borderWithOpacity = (
     border.opacity,
 });
 
-/** Width, style and opacity have nothing to draw while the border is off. */
-export const resourceBorderAdjustable = (border: ResourceBorder): boolean => border.shown;
-
 /** Each width's multiple of the theme's border width, which `medium` is. */
 const WIDTH_SCALE = { thin: 0.5, medium: 1, thick: 2 } as const satisfies Record<
   ResourceBorderWidth,
@@ -118,7 +95,7 @@ export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
     : {
         borderWidth: `calc(var(--canvas-resource-border-width) * ${WIDTH_SCALE[border.width]})`,
         borderStyle: border.style,
-        borderColor: `color-mix(in srgb, var(--canvas-resource-border, var(--canvas-resource-ink-color)) ${border.opacity}%, transparent)`,
+        borderColor: `color-mix(in srgb, var(--canvas-resource-border-drawn, var(--canvas-resource-ink-color)) ${border.opacity}%, var(--canvas-resource-face, var(--canvas-resource-face-rest)))`,
       };
 
 /** How an SVG stroke draws a border style: dots are round caps on a zero-length dash. */
@@ -133,13 +110,18 @@ const DASHES = {
 } as const;
 
 /** A style's dash, in a menu swatch's 20-unit line sample or the trigger's 24-unit glyph. */
-export const strokeDash = (style: ResourceBorderStyle, scale: keyof typeof DASHES): StrokeDash => ({
-  strokeDasharray: DASHES[scale][style],
+export const strokeDash = (
+  style: ResourceBorderStyle,
+  context: keyof typeof DASHES,
+): StrokeDash => ({
+  strokeDasharray: DASHES[context][style],
   strokeLinecap: style === 'solid' ? 'butt' : 'round',
 });
 
 /** The stroke a width's line sample draws in its 20-unit frame. */
-const WIDTH_SAMPLE_STROKE = { thin: 1.5, medium: 3, thick: 5.5 } as const;
+const sampleWidth = (width: ResourceBorderWidth) => 3 * WIDTH_SCALE[width];
+
+const previewOpacity = (opacity: ResourceBorderOpacity) => Math.max(opacity, 15) / 100;
 
 /** The stroke each style's line sample draws, the same for every style. */
 const STYLE_SAMPLE_STROKE = 2.5;
@@ -152,7 +134,7 @@ export interface LineSampleStroke extends StrokeDash {
 
 /** A width choice's line sample: solid, at full strength. */
 export const widthSampleStroke = (width: ResourceBorderWidth): LineSampleStroke => ({
-  strokeWidth: WIDTH_SAMPLE_STROKE[width],
+  strokeWidth: sampleWidth(width),
   strokeOpacity: 1,
   ...strokeDash('solid', 'sample'),
 });
@@ -174,31 +156,18 @@ export const opacitySampleStroke = (
 ): LineSampleStroke => {
   const sampled = borderWithOpacity(border, choice);
   return {
-    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width],
-    strokeOpacity: sampled.opacity / 100,
+    strokeWidth: sampleWidth(sampled.width),
+    strokeOpacity: previewOpacity(sampled.opacity),
     ...strokeDash(sampled.style, 'sample'),
   };
 };
 
-/** The trigger glyph's stroke, or `null` for a border turned off, which draws a struck-through box instead. */
-export interface ResourceBorderGlyphStroke extends StrokeDash {
-  readonly strokeWidth: number;
-  readonly strokeOpacity: number;
-}
-
-const GLYPH_STROKE = { thin: 1.25, medium: 2, thick: 3.25 } as const;
-
-/**
- * The trigger glyph's stroke. A border at 0% still draws faintly, so the rail
- * never shows an empty button.
- */
-export const resourceBorderGlyphStroke = (
-  border: ResourceBorder,
-): ResourceBorderGlyphStroke | null =>
+/** Off draws a struck-through box. At zero opacity the previews keep a faint stroke. */
+export const resourceBorderGlyphStroke = (border: ResourceBorder): LineSampleStroke | null =>
   !border.shown
     ? null
     : {
-        strokeWidth: GLYPH_STROKE[border.width],
-        strokeOpacity: Math.max(border.opacity, 15) / 100,
+        strokeWidth: 2 * WIDTH_SCALE[border.width],
+        strokeOpacity: previewOpacity(border.opacity),
         ...strokeDash(border.style, 'glyph'),
       };

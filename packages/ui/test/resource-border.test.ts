@@ -9,7 +9,6 @@ import {
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   opacitySampleStroke,
-  resourceBorderAdjustable,
   styleSampleStroke,
   widthSampleStroke,
 } from '../src/resource-border';
@@ -29,11 +28,6 @@ describe('a border change', () => {
       0,
     );
   });
-
-  it('has a width, style and opacity to choose only while the border is on', () => {
-    expect(resourceBorderAdjustable(DEFAULT_RESOURCE_BORDER)).toBe(true);
-    expect(resourceBorderAdjustable(borderShown(DEFAULT_RESOURCE_BORDER, false))).toBe(false);
-  });
 });
 
 describe('a drawn border', () => {
@@ -50,8 +44,18 @@ describe('a drawn border', () => {
       borderWidth: 'calc(var(--canvas-resource-border-width) * 2)',
       borderStyle: 'dotted',
       borderColor:
-        'color-mix(in srgb, var(--canvas-resource-border, var(--canvas-resource-ink-color)) 25%, transparent)',
+        'color-mix(in srgb, var(--canvas-resource-border-drawn, var(--canvas-resource-ink-color)) 25%, var(--canvas-resource-face, var(--canvas-resource-face-rest)))',
     });
+  });
+
+  it('draws the glyph at half, normal and double width, or struck through when off', () => {
+    const widths = ['thin', 'medium', 'thick'] as const;
+    expect(
+      widths.map(
+        (width) => resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, width })?.strokeWidth,
+      ),
+    ).toEqual([1, 2, 4]);
+    expect(resourceBorderGlyphStroke(borderShown(DEFAULT_RESOURCE_BORDER, false))).toBeNull();
   });
 
   it('keeps a 0% border faintly visible on the trigger glyph', () => {
@@ -67,7 +71,7 @@ describe('a drawn border', () => {
 describe('a menu swatch', () => {
   it('draws each width solid and each style at one width, both at full strength', () => {
     expect(widthSampleStroke('thick')).toEqual({
-      strokeWidth: 5.5,
+      strokeWidth: 6,
       strokeOpacity: 1,
       strokeDasharray: undefined,
       strokeLinecap: 'butt',
@@ -89,6 +93,6 @@ describe('a menu swatch', () => {
       strokeDasharray: '0.01 4',
       strokeLinecap: 'round',
     });
-    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0);
+    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0.15);
   });
 });

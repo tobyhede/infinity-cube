@@ -57,7 +57,7 @@ export const uncataloguedComponents = [
   {
     module: 'packages/ui/src/ResourceBorderMenu.tsx',
     reason:
-      'Staged in `Review/Resource Border`: no Resource stores a border until an ADR decides one, so no production surface draws this control and a stable story would claim parity with nothing.',
+      'The menu takes a controlled border value with independent visibility, width, style and opacity. No Resource plugin supplies that value.',
   },
   {
     module: 'packages/resource-api/src/view/testing.tsx',

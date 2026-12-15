@@ -149,8 +149,7 @@ export type { ImageDisplay } from './image-display';
 export { PaletteColorPicker } from './PaletteColorPicker';
 export type { PaletteColorEntry, PaletteColorPickerProps } from './PaletteColorPicker';
 export { Popover, PopoverContent, PopoverTrigger } from './Popover';
-export { ResourceBorderGlyph, ResourceBorderMenu } from './ResourceBorderMenu';
-export type { ResourceBorderMenuProps } from './ResourceBorderMenu';
+export { ResourceBorderMenu } from './ResourceBorderMenu';
 export {
   DEFAULT_RESOURCE_BORDER,
   RESOURCE_BORDER_OPACITIES,
@@ -158,12 +157,7 @@ export {
   RESOURCE_BORDER_WIDTHS,
   resourceBorderCss,
 } from './resource-border';
-export type {
-  ResourceBorder,
-  ResourceBorderOpacity,
-  ResourceBorderStyle,
-  ResourceBorderWidth,
-} from './resource-border';
+export type { ResourceBorder } from './resource-border';
 export { EditorDrawer } from './EditorDrawer';
 export type {
   EditorDrawerFrame,

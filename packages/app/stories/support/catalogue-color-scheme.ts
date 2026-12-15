@@ -15,27 +15,34 @@ export const catalogueColorScheme = createBrowserColorScheme(window);
  */
 const root = window.document.documentElement;
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-let previewTheme: ColorSchemeTheme | undefined;
 const decided = (): ColorSchemeTheme => {
   const preference = catalogueColorScheme.getPreference();
   if (preference !== 'system') return preference;
   return systemDark.matches ? 'dark' : 'light';
 };
-const applyTheme = (): void => {
-  const theme = previewTheme ?? decided();
-  if (root.dataset['theme'] !== theme) root.dataset['theme'] = theme;
-};
-new MutationObserver(applyTheme).observe(root, {
-  attributes: true,
-  attributeFilter: ['data-theme'],
-});
+function followTheme(resolve: () => ColorSchemeTheme) {
+  const apply = () => {
+    const theme = resolve();
+    if (root.dataset['theme'] !== theme) root.dataset['theme'] = theme;
+  };
+  const observer = new MutationObserver(apply);
+  const start = () => {
+    apply();
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  };
+  return { start, stop: () => observer.disconnect() };
+}
 
-/** Keep a review and its portalled menus in one theme for the duration of the story. */
+const catalogue = followTheme(decided);
+catalogue.start();
+
+/** Portals share the document theme with the story that opens them. */
 export function previewLightTheme(): () => void {
-  previewTheme = 'light';
-  applyTheme();
+  catalogue.stop();
+  const preview = followTheme(() => 'light');
+  preview.start();
   return () => {
-    previewTheme = undefined;
-    applyTheme();
+    preview.stop();
+    catalogue.start();
   };
 }

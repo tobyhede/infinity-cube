@@ -4,6 +4,10 @@ import { resolvedMapContent } from '@project/core';
 import {
   DEFAULT_RESOURCE_BORDER,
   PluginResource,
+  EntityActionsTrigger,
+  ResourceRailAction,
+  ResourceRailActions,
+  ResourceRailKindActions,
   RESOURCE_BORDER_OPACITIES,
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
@@ -12,7 +16,6 @@ import {
   type ResourceBorder,
 } from '@project/ui';
 import { productDestinationPath } from '@project/http';
-import { copyLink } from '#src/clipboard';
 import { spaceEntityActions } from '#src/entity-actions';
 import { authoredSpace } from '../support/spaces';
 import { resourceSizeVars } from '#src/resource';
@@ -21,14 +24,7 @@ import { CatalogueSection, Specimen } from '../support/Catalogue';
 import { previewLightTheme } from '../support/catalogue-color-scheme';
 import '../support/inventory.css';
 
-/**
- * The Resource border control, staged for review: no Resource stores a border
- * yet, so `PluginResource` draws only today's. Each story draws a real
- * Resource with its own border taken away, and the chosen border around it
- * through `resourceBorderCss`, the CSS a Resource would take. The menu sits on
- * the Resource's own rail, where the host's commands go (UI-13).
- */
-const LightReference: StoryDecorator = (StoryComponent) => {
+const LightReference = (StoryComponent: Parameters<StoryDecorator>[0]) => {
   useLayoutEffect(previewLightTheme, []);
   return <StoryComponent />;
 };
@@ -60,7 +56,7 @@ function Bordered({
   );
 }
 
-/** A Closed Markdown Resource whose rail carries the border control. */
+/** A Markdown command group above the Resource whose border it changes. */
 function BorderedResource({
   initial,
   defaultOpen = false,
@@ -69,6 +65,7 @@ function BorderedResource({
   readonly defaultOpen?: boolean;
 }) {
   const [border, setBorder] = useState(initial);
+  const [copied, setCopied] = useState<string | null>(null);
   const resource = authoredSpace.resources[0];
   const firstMap = authoredSpace.maps[0];
   if (!resource || !firstMap)
@@ -76,40 +73,65 @@ function BorderedResource({
   const actions = spaceEntityActions({
     spaceId: authoredSpace.id,
     spaceTitle: authoredSpace.title,
-    onCopy: async (destination) =>
-      (await copyLink(
-        new URL(productDestinationPath(destination), window.location.origin).href,
-      )) === null,
+    onCopy: (destination) => {
+      setCopied(productDestinationPath(destination));
+      return true;
+    },
     onOpenIndependently: null,
     onRename: null,
   });
   return (
     <div className="min-h-screen bg-background p-8" style={resourceSizeVars}>
-      <Bordered border={border}>
-        <PluginResource
-          resourceId={resource.id}
-          kind={resource.kind}
-          title={{ title: resource.title, readOnly: true, onReturnFocus: () => undefined }}
-          content={resource.content}
-          mapContent={resolvedMapContent(resource.kind, undefined)}
-          outline="rectangle"
-          state="rest"
-          graphColor="#ffc53d"
-          readOnly={false}
-          entityActions={actions({ kind: 'resource', resource, map: firstMap })}
-          operations={{
-            kind: resource.kind,
-            mapRail: (
-              <ResourceBorderMenu
-                name={resource.title}
-                value={border}
-                onValueChange={setBorder}
-                defaultOpen={defaultOpen}
-              />
-            ),
-          }}
+      <ResourceRailActions aria-label={`Resource ${resource.title}`}>
+        <EntityActionsTrigger
+          groups={actions({ kind: 'resource', resource, map: firstMap })}
+          label={`Actions for Resource ${resource.title}`}
+          render={<ResourceRailAction tooltip="Actions" />}
         />
-      </Bordered>
+        <ResourceRailKindActions kind={resource.kind}>
+          <ResourceBorderMenu
+            name={resource.title}
+            value={border}
+            onValueChange={setBorder}
+            defaultOpen={defaultOpen}
+          />
+        </ResourceRailKindActions>
+      </ResourceRailActions>
+      <div className="mt-3 flex flex-wrap items-start gap-6">
+        <Bordered border={border}>
+          <PluginResource
+            resourceId={resource.id}
+            kind={resource.kind}
+            title={{ title: resource.title, readOnly: true, onReturnFocus: () => undefined }}
+            content={resource.content}
+            mapContent={resolvedMapContent(resource.kind, undefined)}
+            outline="rectangle"
+            state="rest"
+            graphColor="#ffc53d"
+            readOnly={false}
+            operations={{ kind: resource.kind }}
+          />
+        </Bordered>
+        {authoredSpace.resources.slice(1, 2).map((selected) => (
+          <PluginResource
+            key={selected.id}
+            resourceId={selected.id}
+            kind={selected.kind}
+            title={{ title: selected.title, readOnly: true, onReturnFocus: () => undefined }}
+            content={selected.content}
+            mapContent={resolvedMapContent(selected.kind, undefined)}
+            outline="rectangle"
+            state="selected"
+            graphColor="#ffc53d"
+            readOnly={false}
+            operations={{ kind: selected.kind }}
+            entityActions={actions({ kind: 'resource', resource: selected, map: firstMap })}
+          />
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {copied === null ? 'Nothing copied.' : `Copied ${copied}`}
+      </p>
     </div>
   );
 }
@@ -125,13 +147,16 @@ export const NoBorder: Story = () => (
   />
 );
 
-/** Every width against every style, then every opacity, as a Resource would draw them. */
+Default.meta = { iframed: true };
+Open.meta = { iframed: true };
+NoBorder.meta = { iframed: true };
+
 export const Matrix: Story = () => {
   return (
     <div className="inv inv-sheet" style={resourceSizeVars}>
       <CatalogueSection
         title="Resource border — every width and style"
-        note="Drawn through resourceBorderCss in the theme's ink, at multiples of its border width."
+        note="The preview draws widths outside the Resource rect. A Resource normally draws its border inside the rect."
       >
         <div className="grid grid-cols-3 justify-items-start gap-6">
           {RESOURCE_BORDER_WIDTHS.flatMap((width) =>
