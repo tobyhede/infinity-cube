@@ -799,11 +799,14 @@ test(
 );
 test(
   'the Border menu changes the outline immediately and Escape keeps the choice',
-  { tag: '@parity:resource-border-toggle' },
+  { tag: '@parity:resource-border-settings' },
   async ({ page }) => {
     await page.goto('/?story=components--resource--border&mode=preview');
     const resource = page.getByRole('article', { name: 'Decision' });
-    const trigger = resource.getByRole('button', { name: 'Border', exact: true });
+    const trigger = resource.getByRole('button', {
+      name: 'Border of Resource Decision',
+      exact: true,
+    });
     await trigger.click();
     const toggle = page.getByRole('menuitemcheckbox', { name: 'Show border' });
     await expect(toggle).toBeChecked();

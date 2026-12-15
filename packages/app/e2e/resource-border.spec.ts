@@ -23,7 +23,7 @@ async function openBorder(page: Page, node: Locator): Promise<Locator> {
   await (
     await resourceControls(page, node)
   )
-    .getByRole('button', { name: 'Border', exact: true })
+    .getByRole('button', { name: /^Border of Resource .+/u })
     .click();
   return page.getByRole('menuitemcheckbox', { name: 'Show border' });
 }
@@ -71,8 +71,8 @@ async function borderMap(page: Page, opacity: 0 | 50, thickRectangle = false) {
 }
 
 test(
-  'Border toggles immediately while a rectangle and a diamond keep their drawing geometry and attached Edge',
-  { tag: '@parity:resource-border-toggle' },
+  'Border settings apply immediately while a rectangle and a diamond keep their drawing geometry and attached Edge',
+  { tag: '@parity:resource-border-settings' },
   async ({ page }) => {
     await borderMap(page, 50);
     const rectangle = nodeByTitle(page, 'Rectangle');
@@ -123,11 +123,27 @@ test(
     await expect(outline).toHaveCSS('stroke-opacity', '0.5');
     await expect(outline).toHaveCSS('stroke-width', '8px');
     await expect(outline).not.toHaveCSS('stroke-dasharray', 'none');
+    await setting(page, 'Thin').click();
+    await expect(outline).toHaveCSS('stroke-width', '2px');
+    await setting(page, 'Solid').click();
+    await expect(outline).toHaveCSS('stroke-dasharray', 'none');
+    await setting(page, '25%').click();
+    await expect(outline).toHaveCSS('stroke-opacity', '0.25');
+    await expect(ring).toHaveCSS('stroke-opacity', '1');
     await page.keyboard.press('Escape');
+    await expect(outline).toHaveCSS('stroke-opacity', '0.25');
     await expect(diamondToggle).toHaveCount(0);
     await expect.poll(() => drawingGeometry(page, diamond)).toEqual(diamondBox);
   },
 );
+
+async function hitArea(node: Locator) {
+  return node.evaluate((element) => {
+    const { left, top, width } = element.getBoundingClientRect();
+    const x = left + width / 4;
+    return [-2, 2].map((offset) => element.contains(document.elementFromPoint(x, top + offset)));
+  });
+}
 
 for (const title of ['Rectangle', 'Diamond']) {
   test(`the Border menu edits ${title} without moving content, handles or Edge`, async ({
@@ -136,22 +152,38 @@ for (const title of ['Rectangle', 'Diamond']) {
     await borderMap(page, 50);
     const node = nodeByTitle(page, title);
     const before = await drawingGeometry(page, node);
+    const hits = await hitArea(node);
+    expect(hits).toEqual([false, true]);
     const toggle = await openBorder(page, node);
     for (const name of ['Thin', 'Solid', '100%', 'Dotted', 'Thick', 'Dashed', '0%']) {
       const option = setting(page, name);
       await option.click();
       await expect(option).toBeChecked();
       await expect(toggle).toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(toggle).toHaveCount(0);
+      await expect.poll(() => hitArea(node)).toEqual(hits);
+      await openBorder(page, node);
       await expect.poll(() => drawingGeometry(page, node)).toEqual(before);
     }
     await toggle.click();
-    for (const name of ['Thick', 'Dashed', '0%']) {
-      await expect(setting(page, name)).toBeDisabled();
+    for (const [other, current] of [
+      ['Thin', 'Thick'],
+      ['Solid', 'Dashed'],
+      ['50%', '0%'],
+    ] as const) {
+      const disabled = setting(page, other);
+      await expect(disabled).toHaveAttribute('aria-disabled', 'true');
+      await disabled.dispatchEvent('click');
+      await expect(setting(page, current)).toBeChecked();
+      await expect(toggle).not.toBeChecked();
     }
     await toggle.click();
+    await expect(toggle).toBeChecked();
+    const revision = await persistedRevision(page);
     await setting(page, '25%').click();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
+    await persistedAt(page, revision + 1);
     await page.reload();
     await settled(page);
     await openBorder(page, node);
@@ -212,30 +244,49 @@ test('a Reference keeps its authored style through interaction and Graph members
   await openBorder(page, node);
   await expect(setting(page, 'Dotted')).toBeChecked();
   await setting(page, 'Dashed').click();
+  await setting(page, 'Thick').click();
+  await setting(page, '50%').click();
   await page.keyboard.press('Escape');
+  const face = node.getByTestId('resource');
+  await expect(face).toHaveAttribute('data-state', 'selected');
   const paint = () =>
-    node.getByTestId('resource').evaluate((el) => {
+    face.evaluate((el) => {
       const stroke = getComputedStyle(el, '::before');
-      return { style: stroke.borderLeftStyle, color: stroke.borderLeftColor };
+      return {
+        style: stroke.borderLeftStyle,
+        color: stroke.borderLeftColor,
+        width: stroke.borderLeftWidth,
+        opacity: stroke.opacity,
+      };
     });
+  const settings = { style: 'dashed', width: '8px', opacity: '0.5' };
+  await expect.poll(paint).toMatchObject(settings);
   await node.hover();
-  await expect.poll(paint).toMatchObject({ style: 'dashed' });
-  const initial = await paint();
-  await dragBy(page, node, 0, 40, async () => expect(await paint()).toEqual(initial));
+  await expect.poll(paint).toMatchObject(settings);
+  const selected = await paint();
+  await dragBy(page, node, 0, 40, async () => expect(await paint()).toEqual(selected));
   await settled(page);
   const source = nodeByTitle(page, 'Target');
-  await source.click();
+  const restPaint = async () => {
+    await source.click();
+    await expect(face).toHaveAttribute('data-state', 'rest');
+    return paint();
+  };
+  const initial = await restPaint();
+  expect(initial).toMatchObject(settings);
   const handle = authoringHandle(source, 'source', 'right');
   await expect(handle).toHaveCSS('opacity', '1');
   await connectHandles(page, handle, authoringHandle(node, 'target', 'left'));
   const edge = page.locator('.react-flow__edge[tabindex]');
   await expect(edge).toBeVisible();
-  await expect.poll(paint).not.toEqual(initial);
-  expect((await paint()).style).toBe('dashed');
+  await restPaint();
+  await expect.poll(async () => (await paint()).color).not.toBe(initial.color);
+  expect(await paint()).toMatchObject(settings);
   await edge.focus();
   await page.keyboard.press('Delete');
   await confirmDeletion(page, 'Delete Edge Target → Pointer?');
   await expect(edge).toHaveCount(0);
+  await restPaint();
   await expect.poll(paint).toEqual(initial);
 });
 

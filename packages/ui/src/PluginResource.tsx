@@ -513,6 +513,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       )}
       {onBorderChange !== undefined && (
         <ResourceBorderMenu
+          name={name}
           value={border ?? implicitResourceBorder(props.entry.showsTarget, graphlessBare)}
           onValueChange={onBorderChange}
         />

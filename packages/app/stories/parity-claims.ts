@@ -16,7 +16,7 @@ export interface ParityClaim {
 
 export const parityClaims: readonly ParityClaim[] = [
   {
-    id: 'resource-border-toggle',
+    id: 'resource-border-settings',
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'Border',
     claim:

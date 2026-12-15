@@ -1,4 +1,5 @@
-import { Square } from 'lucide-react';
+import { BorderIcon } from './icons';
+import { railCommandTooltip } from './rail-command-tooltip';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -32,6 +33,9 @@ function LineSample({ stroke }: { readonly stroke: LineSampleStroke }) {
   return (
     <svg aria-hidden viewBox="0 0 20 20">
       <line x1={3} y1={10} x2={17} y2={10} stroke="currentColor" {...stroke} />
+      {stroke.strokeOpacity === 0 && (
+        <path d="M4 16 16 4" stroke="currentColor" strokeWidth={1.5} />
+      )}
     </svg>
   );
 }
@@ -66,6 +70,7 @@ function BorderChoiceGroup<T extends string>({
 }
 
 export interface ResourceBorderMenuProps {
+  readonly name: string;
   readonly value: ResourceBorder;
   readonly onValueChange: (border: ResourceBorder) => void;
   readonly disabled?: boolean;
@@ -75,6 +80,7 @@ export interface ResourceBorderMenuProps {
 }
 
 export function ResourceBorderMenu({
+  name,
   value,
   onValueChange,
   disabled = false,
@@ -82,17 +88,18 @@ export function ResourceBorderMenu({
   onOpenChange,
   defaultOpen,
 }: ResourceBorderMenuProps) {
+  const label = `Border of Resource ${name}`;
   const adjustable = resourceBorderAdjustable(value);
 
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
         disabled={disabled}
-        aria-label="Border"
+        aria-label={label}
         data-slot="resource-border-trigger"
-        render={<ResourceRailAction tooltip="Border" />}
+        render={<ResourceRailAction tooltip={railCommandTooltip(label, name)} />}
       >
-        <Square aria-hidden />
+        <BorderIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" sideOffset={16} align="start" className="w-72">
         <DropdownMenuCheckboxItem
