@@ -1,14 +1,24 @@
 import { COLLAPSED_RESOURCE_SIZE } from '@project/core';
-import { expect, test, type Page } from './fixtures';
+import {
+  canvasZoom,
+  edgeToolbar,
+  expectEdgeToolbarAtEveryZoom,
+  pointOnEdge,
+  topmostIsWithin,
+} from './edge-chrome';
+import { expect, test, type Locator, type Page } from './fixtures';
 import {
   activateGraph,
   authoringHandle,
+  boxOf,
   connectHandles,
   dragBy,
   nodeByTitle,
   positionOf,
   selectCanvas,
+  selectResource,
   settled,
+  zoomCamera,
 } from './graph';
 
 /**
@@ -716,4 +726,116 @@ test('a selected Edge draws its controls on the geometry it moved to', async ({ 
   const box = (await toolbar.boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
   expect(Math.abs(box.y + box.height / 2 - middle.y)).toBeLessThan(8);
+});
+
+test(
+  'an Edge toolbar keeps the screen size of a Resource toolbar through zoom',
+  { tag: '@parity:edge-toolbar-keeps-screen-size' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    await settled(page);
+    await expectEdgeToolbarAtEveryZoom(
+      page,
+      nodeByTitle(page, 'A').first(),
+      page.locator(`.react-flow__edge[data-id="${A_TO_B}"]`),
+      'A → B',
+    );
+  },
+);
+
+test('a revealed Edge toolbar leaves nearby handles reachable and withdraws during a drag', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  while ((await canvasZoom(page)) > 0.2) {
+    await zoomCamera(page, 'Zoom out');
+  }
+
+  const a = nodeByTitle(page, 'A').first();
+  const b = nodeByTitle(page, 'B').first();
+  await page.locator(`.react-flow__edge[data-id="${A_TO_B}"]`).focus();
+  const toolbar = edgeToolbar(page, 'A → B');
+  await expect(toolbar).toBeVisible();
+
+  const bounds = await boxOf(b, 'Resource B');
+  await b.hover({ position: { x: bounds.width - 3, y: bounds.height / 2 } });
+  const source = authoringHandle(b, 'source', 'left');
+  await expect(source).toHaveCSS('opacity', '1');
+  expect(await topmostIsWithin(page, source)).toBe(true);
+  await connectHandles(page, source, authoringHandle(a, 'target', 'right'), async () => {
+    await expect(toolbar).toBeHidden();
+  });
+  await expect(page.getByLabel('Edge from B to A in Long')).toBeAttached();
+});
+
+test.describe('drawing an Edge by touch while its toolbar is revealed', () => {
+  test.use({ hasTouch: true });
+
+  async function touchConnection(page: Page, source: Locator, check: () => Promise<void>) {
+    const box = await boxOf(source, 'the source handle');
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    try {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ ...point, x: point.x + 30 }],
+      });
+      await expect(page.locator('.react-flow__connection-path')).toBeAttached();
+      await check();
+    } finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+    }
+    await expect(page.locator('.react-flow__connection-path')).toHaveCount(0);
+  }
+
+  test('a touch connection returns toolbar focus to its Edge', async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    await settled(page);
+    const edge = page.locator(`.react-flow__edge[data-id="${A_TO_B}"]`);
+    await edge.press('Enter');
+    const toolbar = edgeToolbar(page, 'A → B');
+    const command = toolbar.getByRole('button', { name: 'Rename Edge A → B' });
+    await expect(command).toBeFocused();
+
+    const b = nodeByTitle(page, 'B').first();
+    await b.hover();
+    const source = authoringHandle(b, 'source', 'right');
+    await expect(source).toHaveCSS('opacity', '1');
+    await expect(command).toBeFocused();
+    await touchConnection(page, source, async () => {
+      await expect(toolbar).toBeHidden();
+      await expect(edge).toBeFocused();
+    });
+  });
+
+  test('a touch connection releases hover from the Edge toolbar', async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    await settled(page);
+    // Selecting B makes its handles available even while the mouse is over the
+    // Edge toolbar. A second input can then start a connection from B.
+    const b = nodeByTitle(page, 'B').first();
+    await selectResource(b);
+    const edge = page.locator(`.react-flow__edge[data-id="${A_TO_B}"]`);
+    const midpoint = await pointOnEdge(edge, 0.5);
+    await page.mouse.move(midpoint.x, midpoint.y);
+    const toolbar = edgeToolbar(page, 'A → B');
+    await toolbar.getByRole('button', { name: 'Rename Edge A → B' }).hover();
+    const source = authoringHandle(b, 'source', 'right');
+    await expect(source).toHaveCSS('opacity', '1');
+    await touchConnection(page, source, async () => {
+      await expect(toolbar).toBeHidden();
+    });
+    await expect(toolbar).toBeHidden();
+    // Moving back onto the Edge can reveal it again after the drag.
+    const point = await pointOnEdge(edge, 0.25);
+    await page.mouse.move(point.x, point.y);
+    await expect(toolbar).toBeVisible();
+  });
 });

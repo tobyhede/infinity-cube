@@ -67,6 +67,7 @@ const OFFERED_VALUES = [
   'deletionReach',
   'declaredSpaceReferences',
   'releasedSpaces',
+  'removalReach',
 ] as const;
 
 const OFFERED_TYPES = [

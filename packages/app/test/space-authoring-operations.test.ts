@@ -984,7 +984,7 @@ describe('Change Map content (ADR 0142)', () => {
       resourceId: RESOURCE_A,
       content: { shape: 'diamond' },
     });
-    authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A });
+    authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_A] });
 
     authoring.complete(CANVAS, {
       kind: 'added-resource-to-map',
@@ -2137,7 +2137,10 @@ describe('Edge Title', () => {
       const { authoring, session } = open(withEdges([{ ...AB, title: 'Goes' }, survivor]));
 
       expect(
-        authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A }),
+        authoring.complete(CANVAS, {
+          kind: 'removed-resource-from-map',
+          resourceIds: [RESOURCE_A],
+        }),
       ).toEqual({ kind: 'completed' });
       expect(edgesOf(session.getState().working)).toEqual([survivor]);
     });
@@ -2310,7 +2313,7 @@ describe('Map membership', () => {
     const { authoring } = open(sparse);
 
     expect(
-      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_C }),
+      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_C] }),
     ).toEqual({
       kind: 'refused',
       refusal: { code: 'resource-not-in-map' },
@@ -2502,7 +2505,7 @@ describe('Delete Resource from Space', () => {
     const { authoring, session } = open(referenced);
 
     expect(
-      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A }),
+      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_A] }),
     ).toEqual({
       kind: 'completed',
     });

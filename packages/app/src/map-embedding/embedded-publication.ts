@@ -28,8 +28,12 @@ export interface EmbeddedPublication extends EmbeddedPublicationSnapshot {
   readonly origin: { readonly x: number; readonly y: number };
   readonly edges: readonly Edge[];
   readonly changeNodes: (changes: NodeChange<ResourceFlowNode>[]) => void;
-  /** Remove a Resource from this Map, reporting a refusal through command outcomes. */
-  readonly removeFromMap: (resourceId: ResourceId) => void;
+  /**
+   * Remove these Resources from this Map together, asking first when Edges
+   * would go with them (`map-removal.ts`), reporting a refusal through command
+   * outcomes.
+   */
+  readonly removeFromMap: (resourceIds: readonly ResourceId[]) => void;
   readonly mayConnectResources: (from: ResourceId, to: ResourceId) => boolean;
   /** How a connection between this embedding's Resources is previewed: as the Graph it joins. */
   readonly connectionAppearance: () => GraphAppearance;

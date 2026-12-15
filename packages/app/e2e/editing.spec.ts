@@ -2640,6 +2640,11 @@ test(
     )
       .getByRole('menuitem', { name: 'Remove from Map' })
       .click();
+    // B ends Edges in this Map's Graphs, so the removal asks first (UI-85).
+    await page
+      .getByRole('alertdialog', { name: 'Remove “B” from “Collection 1”?' })
+      .getByRole('button', { name: 'Remove from Map' })
+      .click();
     await expect(nodeByTitle(page, 'B')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Resources' }).click();
@@ -3500,10 +3505,12 @@ for (const key of ['Backspace', 'Delete'] as const) {
 /**
  * The app-owned canvas key removes a selected Resource from this Map through the
  * completed Space Edit lifecycle. The Resource still belongs to the Space; the
- * projection loses it and the Map-owned Edges incident to it together.
+ * projection loses it and the Map-owned Edges incident to it together. Because
+ * Edges would go, it asks first, naming each Graph that loses them, and Escape
+ * keeps everything and returns the caret to the Resource (UI-85).
  */
 for (const key of ['Backspace', 'Delete'] as const) {
-  test(`${key} with a Resource selected removes it and its Edges from this Map`, async ({
+  test(`${key} with a Resource selected asks, then removes it and its Edges from this Map`, async ({
     page,
   }) => {
     await page.goto('/');
@@ -3527,6 +3534,25 @@ for (const key of ['Backspace', 'Delete'] as const) {
     await expect(resource).toHaveClass(/selected/);
 
     await page.keyboard.press(key);
+    const question = page.getByRole('alertdialog', { name: 'Remove “A” from “Collection 1”?' });
+    await expect(question).toContainText(
+      'Removes “A” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
+    );
+    const reach = question.getByRole('region', { name: 'Graphs that lose Edges' });
+    for (const graph of ['Long', 'Mid', 'Short']) await expect(reach).toContainText(graph);
+    await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(page.locator('.react-flow__node')).toHaveCount(drawnResources);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(drawn);
+    await expect(resource).toBeFocused();
+    await expect(page.getByTestId('persistence-status')).toHaveAttribute('data-revision', '0');
+
+    await page.keyboard.press(key);
+    await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    await expect(page.locator('.react-flow')).toBeFocused();
     await quiescent(page);
 
     await expect(page.locator('.react-flow__node')).toHaveCount(drawnResources - 1);
@@ -3661,7 +3687,7 @@ async function titleEdge(page: Page, label: string, name: string, title: string)
 }
 
 test(
-  'a selected Edge reveals its toolbar over its midpoint, and Delete removes the Edge',
+  'a selected Edge reveals its toolbar near its midpoint, and Delete removes the Edge',
   {
     tag: [
       '@parity:edge-toolbar-offers-edit-title-and-delete',
@@ -3682,11 +3708,12 @@ test(
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName('Hide Title A → B');
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName('Delete Edge A → B');
 
-    // An untitled Edge's toolbar is centred on the drawn path's middle.
+    // This short Edge's toolbar stays centred horizontally and moves above the
+    // midpoint to clear the nearby connection handles.
     const middle = await pointOnEdge(edgeNamed(page, AB), 0.5);
     const box = await boxOf(toolbar, 'the Edge toolbar');
     expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
-    expect(Math.abs(box.y + box.height / 2 - middle.y)).toBeLessThan(8);
+    expect(box.y + box.height).toBeLessThan(middle.y);
 
     // **Gated on the Active Graph, not on selection alone.** Activating another
     // Graph is not an Edit and moves no Edge, but an Edge outside the Active

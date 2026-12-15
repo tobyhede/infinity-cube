@@ -10,9 +10,11 @@ import type { MapGraphListMap } from '@project/ui';
  *
  * A delete command arms it by naming what it deletes and handing over the
  * deletion to run; the dialog at the App root answers it. This module owns the
- * interaction's lifetime — arming, cancellation and the busy state — and knows
- * nothing about any kind of subject: what is deleted, what the question says
- * about it and where its outcome is reported are all the arming command's.
+ * interaction's lifetime — arming, cancellation and the busy state — and, for
+ * each kind of subject, only the words the question and its confirming answer
+ * are asked in (`SUBJECT_WORDING`, `DELETE_ACTION_LABELS`). What is deleted,
+ * what the question says about it beyond those words and where its outcome is
+ * reported are all the arming command's.
  */
 
 /**
@@ -22,10 +24,18 @@ import type { MapGraphListMap } from '@project/ui';
  */
 export type FocusFallback = () => HTMLElement | SVGElement | null;
 
-/** The kinds of subject a delete question asks about; several Edges are asked about as one. */
-export type DeleteSubjectKind = 'map' | 'graph' | 'resource' | 'edge' | 'edges';
+/**
+ * The kinds of subject a delete question asks about; several Edges are asked
+ * about as one. `removal` and `removals` are Remove from Map's question about
+ * one Resource or several, asked only when Edges would go with them (UI-85).
+ */
+export type DeleteSubjectKind =
+  'map' | 'graph' | 'resource' | 'edge' | 'edges' | 'removal' | 'removals';
 
-/** What the question is about: its kind, and the short Title or name it is asked by. */
+/**
+ * What the question is about: its kind, and the short Title or name it is
+ * asked by. Several Resources are asked about by a count, which is not quoted.
+ */
 export interface DeleteSubject {
   readonly kind: DeleteSubjectKind;
   readonly name: string;
@@ -49,18 +59,42 @@ export interface DeleteQuestionWords {
 }
 
 /**
- * The question itself. A question that names what the subject is deleted from
- * quotes both names, so a Title that reads as a sentence still reads as a name.
- * An Edge question names no scope, and its subject already says Edge, so it
- * quotes nothing.
+ * How a question asks about each kind of subject: its verb, and whether it
+ * quotes the subject's name. Remove from Map's question asks to remove rather
+ * than delete, because the Resource stays in the Space. An Edge question's
+ * subject already says Edge, and a count of Resources is no name, so neither
+ * is quoted.
+ */
+const SUBJECT_WORDING = {
+  map: { verb: 'Delete', quoted: true },
+  graph: { verb: 'Delete', quoted: true },
+  resource: { verb: 'Delete', quoted: true },
+  edge: { verb: 'Delete', quoted: false },
+  edges: { verb: 'Delete', quoted: false },
+  removal: { verb: 'Remove', quoted: true },
+  removals: { verb: 'Remove', quoted: false },
+} as const satisfies Record<
+  DeleteSubjectKind,
+  { readonly verb: 'Delete' | 'Remove'; readonly quoted: boolean }
+>;
+
+/**
+ * The question itself, in its subject's wording (`SUBJECT_WORDING`). A
+ * question that names what the subject is deleted from quotes that scope's
+ * name too, so a Title that reads as a sentence still reads as a name.
  */
 export const deleteQuestionTitle = ({
   subject,
   from,
-}: Pick<DeleteQuestionWords, 'subject' | 'from'>): string =>
-  from === null
-    ? `Delete ${subject.name}?`
-    : `Delete “${subject.name}” from ${from === 'space' ? 'this Space' : `“${from.map}”`}?`;
+}: Pick<DeleteQuestionWords, 'subject' | 'from'>): string => {
+  const { verb, quoted } = SUBJECT_WORDING[subject.kind];
+  const name = quoted ? `“${subject.name}”` : subject.name;
+  if (from === null) return `${verb} ${name}?`;
+  return `${verb} ${name} from ${from === 'space' ? 'this Space' : `“${from.map}”`}?`;
+};
+
+export const reachLabel = (kind: DeleteSubjectKind): string =>
+  SUBJECT_WORDING[kind].verb === 'Remove' ? 'Graphs that lose Edges' : 'What the deletion reaches';
 
 /** The confirming answer, naming what it deletes. */
 export const DELETE_ACTION_LABELS = {
@@ -69,6 +103,8 @@ export const DELETE_ACTION_LABELS = {
   resource: 'Delete Resource',
   edge: 'Delete Edge',
   edges: 'Delete Edges',
+  removal: 'Remove from Map',
+  removals: 'Remove from Map',
 } as const satisfies Record<DeleteSubjectKind, string>;
 
 export interface DeleteQuestion extends DeleteQuestionWords {
