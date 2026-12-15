@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { BorderIcon } from './icons';
 import { railCommandTooltip } from './rail-command-tooltip';
 import {
@@ -20,7 +21,7 @@ import {
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
-  resourceBorderAdjustable,
+  resourceBorderDescription,
   resourceBorderOpacityChoice,
   styleSampleStroke,
   widthSampleStroke,
@@ -69,41 +70,53 @@ function BorderChoiceGroup<T extends string>({
   );
 }
 
-export interface ResourceBorderMenuProps {
+interface ResourceBorderMenuProps {
   readonly name: string;
   readonly value: ResourceBorder;
   readonly onValueChange: (border: ResourceBorder) => void;
-  readonly disabled?: boolean;
-  readonly open?: boolean;
-  readonly onOpenChange?: (open: boolean) => void;
   readonly defaultOpen?: boolean;
 }
 
+/**
+ * Choose a Resource's border from its rail.
+ *
+ * Built as the app's other menus are: a checkbox item turns the border on and
+ * off, and Width, Style and Opacity are each a captioned radio group of icon
+ * and title rows, as the Dock's position menu and `ChoiceMenu` draw a set
+ * (UI-26). Each row's icon is a line sample; Opacity's draws the current width
+ * and style at that strength. Choosing a row leaves the menu open, because
+ * the settings are changed together; Escape or a press outside closes it.
+ * While the border is off the three groups are unavailable and keep their
+ * values for when it is turned on again.
+ *
+ * Every decision is `resource-border.ts`'s (ADR 0184); this only applies them.
+ */
 export function ResourceBorderMenu({
   name,
   value,
   onValueChange,
-  disabled = false,
-  open,
-  onOpenChange,
   defaultOpen,
 }: ResourceBorderMenuProps) {
+  const descriptionId = useId();
   const label = `Border of Resource ${name}`;
-  const adjustable = resourceBorderAdjustable(value);
 
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger
-        disabled={disabled}
         aria-label={label}
+        aria-describedby={descriptionId}
         data-slot="resource-border-trigger"
         render={<ResourceRailAction tooltip={railCommandTooltip(label, name)} />}
       >
         <BorderIcon aria-hidden />
+        <span hidden id={descriptionId}>
+          {resourceBorderDescription(value)}
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" sideOffset={16} align="start" className="w-72">
         <DropdownMenuCheckboxItem
           checked={value.shown}
+          closeOnClick={false}
           onCheckedChange={(shown) => onValueChange(borderShown(value, shown))}
         >
           Show border
@@ -115,7 +128,7 @@ export function ResourceBorderMenu({
           value={value.width}
           onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
           sample={widthSampleStroke}
-          disabled={!adjustable}
+          disabled={!value.shown}
         />
         <DropdownMenuSeparator />
         <BorderChoiceGroup
@@ -124,7 +137,7 @@ export function ResourceBorderMenu({
           value={value.style}
           onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
           sample={styleSampleStroke}
-          disabled={!adjustable}
+          disabled={!value.shown}
         />
         <DropdownMenuSeparator />
         <BorderChoiceGroup
@@ -133,7 +146,7 @@ export function ResourceBorderMenu({
           value={resourceBorderOpacityChoice(value.opacity)}
           onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
           sample={(choice) => opacitySampleStroke(value, choice)}
-          disabled={!adjustable}
+          disabled={!value.shown}
         />
       </DropdownMenuContent>
     </DropdownMenu>

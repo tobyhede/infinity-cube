@@ -72,6 +72,6 @@ describe('a menu swatch', () => {
       strokeDasharray: '0.01 4',
       strokeLinecap: 'round',
     });
-    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0.15);
+    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0);
   });
 });

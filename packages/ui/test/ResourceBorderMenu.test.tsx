@@ -134,10 +134,12 @@ describe('the Resource border menu', () => {
       style: 'dashed',
       opacity: 50,
     });
-    expect(screen.getByRole('button', { name: 'Border of Resource Notes' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Border of Resource Notes',
+        description: 'thick, dashed, 50%',
+      }),
+    ).toHaveAttribute('aria-expanded', 'true');
     expect(checkedNames(group('Opacity'))).toEqual(['50%']);
   });
 
@@ -159,7 +161,7 @@ describe('the Resource border menu', () => {
       opacity: 50,
     });
     expect(
-      screen.getByRole('button', { name: 'Border of Resource Notes: off' }),
+      screen.getByRole('button', { name: 'Border of Resource Notes', description: 'off' }),
     ).toBeInTheDocument();
     expect(border).toHaveAttribute('aria-checked', 'false');
     expect(['Width', 'Style', 'Opacity'].map((name) => unavailable(group(name)))).toEqual([

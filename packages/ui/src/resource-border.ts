@@ -17,7 +17,7 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
-const resourceBorderDescription = (value: ResourceBorder): string =>
+export const resourceBorderDescription = (value: ResourceBorder): string =>
   value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
 
 const borderOption = <T extends ResourceBorderWidth | ResourceBorderStyle>(value: T) => ({
@@ -136,8 +136,6 @@ const strokeDash = (style: ResourceBorderStyle): StrokeDash => ({
 /** The stroke a width's line sample draws in its 20-unit frame. */
 const sampleWidth = (width: ResourceBorderWidth) => 3 * WIDTH_SCALE[width];
 
-const previewOpacity = (opacity: ResourceBorderOpacity) => Math.max(opacity, 15) / 100;
-
 /** The stroke each style's line sample draws, the same for every style. */
 const STYLE_SAMPLE_STROKE = 2.5;
 
@@ -171,7 +169,7 @@ export const opacitySampleStroke = (
 ): LineSampleStroke => {
   const sampled = borderWithOpacity(border, choice);
   return {
-    strokeWidth: WIDTH_SAMPLE_STROKE[sampled.width],
+    strokeWidth: sampleWidth(sampled.width),
     strokeOpacity: sampled.opacity / 100,
     ...strokeDash(sampled.style),
   };
