@@ -17,6 +17,9 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
+const resourceBorderDescription = (value: ResourceBorder): string =>
+  value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
+
 const borderOption = <T extends ResourceBorderWidth | ResourceBorderStyle>(value: T) => ({
   value,
   label: value.charAt(0).toUpperCase() + value.slice(1),
@@ -93,10 +96,19 @@ export function borderCommand(readOnly: boolean, change?: (border: ResourceBorde
   return readOnly ? undefined : change;
 }
 
-export function resourceBorderMenuOptions(name: string, toggleOnly: boolean) {
+export function resourceBorderMenuOptions(
+  name: string,
+  toggleOnly: boolean,
+  value: ResourceBorder,
+) {
   return toggleOnly
-    ? { label: 'Border', width: 'w-max', toggle: 'Show border' }
-    : { label: `Border of Resource ${name}`, width: 'w-72', toggle: 'Border' };
+    ? { label: 'Border', accessibleLabel: 'Border', width: 'w-max', toggle: 'Show border' }
+    : {
+        label: `Border of Resource ${name}`,
+        accessibleLabel: `Border of Resource ${name}: ${resourceBorderDescription(value)}`,
+        width: 'w-72',
+        toggle: 'Border',
+      };
 }
 
 export function resourceBorderPaint(border: ResourceBorder | undefined) {

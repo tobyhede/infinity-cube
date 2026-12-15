@@ -1076,6 +1076,23 @@ describe('SnapshotEdit across two Maps', () => {
   const mapIn = (snapshot: SpaceSnapshot, mapId: UUID) =>
     snapshot.document.maps?.find((m) => m.id === mapId);
 
+  it('refuses the whole removal when a later Resource belongs only to another Map', () => {
+    fc.assert(
+      fc.property(idsArb, coordsArb, (ids, coords) => {
+        const [member, absent] = ids;
+        if (member === undefined || absent === undefined) return;
+        const snapshot = twoMaps(ids, coords, false, absent);
+        const before = structuredClone(snapshot);
+
+        expect(SnapshotEdit.removeFromMap(snapshot, MAP_ID, [member, absent])).toEqual({
+          kind: 'refused',
+          refusal: { code: 'resource-not-in-map' },
+        });
+        expect(snapshot).toEqual(before);
+      }),
+    );
+  });
+
   it('saves an explicit choice of the default Reference border only once', () => {
     const subject = uuid('00000000-0000-4000-8000-000000000012');
     const snapshot = twoMaps([subject], [700, 40], false);
