@@ -121,7 +121,7 @@ export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
       };
 
 /** How an SVG stroke draws a border style: dots are round caps on a zero-length dash. */
-export interface StrokeDash {
+interface StrokeDash {
   readonly strokeDasharray: string | undefined;
   readonly strokeLinecap: 'butt' | 'round';
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { expect, test, type Locator, type Page } from './fixtures';
 import {
   authoringHandle,
+  confirmDeletion,
   connectHandles,
   dragBy,
   nodeByTitle,
@@ -34,13 +35,14 @@ const setting = (page: Page, name: string) =>
   page.getByRole('menuitemradio', { name, exact: true });
 
 async function drawingGeometry(page: Page, node: Locator) {
-  return {
-    rect: await node.getByTestId('resource').boundingBox(),
-    content: await node.locator('.canvas-resource__plugin').boundingBox(),
-    left: await authoringHandle(node, 'target', 'left').boundingBox(),
-    right: await authoringHandle(node, 'source', 'right').boundingBox(),
-    edge: await page.locator('.react-flow__edge-path').getAttribute('d'),
-  };
+  const [rect, content, left, right, edge] = await Promise.all([
+    node.getByTestId('resource').boundingBox(),
+    node.locator('.canvas-resource__plugin').boundingBox(),
+    authoringHandle(node, 'target', 'left').boundingBox(),
+    authoringHandle(node, 'source', 'right').boundingBox(),
+    page.locator('.react-flow__edge-path').getAttribute('d'),
+  ]);
+  return { rect, content, left, right, edge };
 }
 
 async function borderMap(page: Page, opacity: 0 | 50, thickRectangle = false) {
@@ -88,7 +90,7 @@ test(
     const rectToggle = await openBorder(page, rectangle);
     await expect(rectToggle).toBeChecked();
     await persistedAt(page, revision);
-    await expect(page.getByRole('menuitemradio', { name: 'Medium' })).toBeChecked();
+    await expect(setting(page, 'Medium')).toBeChecked();
     await rectToggle.click();
     await expect(rectToggle).not.toBeChecked();
     await expect.poll(() => rectPaint(rect)).toBe('0');
@@ -232,7 +234,7 @@ test('a Reference keeps its authored style through interaction and Graph members
   expect((await paint()).style).toBe('dashed');
   await edge.focus();
   await page.keyboard.press('Delete');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete Edge' }).click();
+  await confirmDeletion(page, 'Delete Edge Target → Pointer?');
   await expect(edge).toHaveCount(0);
   await expect.poll(paint).toEqual(initial);
 });

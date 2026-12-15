@@ -25,9 +25,6 @@ import {
   widthSampleStroke,
   type LineSampleStroke,
   type ResourceBorder,
-  type ResourceBorderOpacityChoice,
-  type ResourceBorderStyle,
-  type ResourceBorderWidth,
 } from './resource-border';
 
 /** A horizontal line in a 20-unit frame: a menu row's icon, sized by the row. */
@@ -39,7 +36,36 @@ function LineSample({ stroke }: { readonly stroke: LineSampleStroke }) {
   );
 }
 
-interface ResourceBorderMenuProps {
+/** One captioned radio group of the menu: a line sample and title per choice. */
+function BorderChoiceGroup<T extends string>({
+  label,
+  choices,
+  value,
+  onValueChange,
+  sample,
+  disabled,
+}: {
+  readonly label: string;
+  readonly choices: readonly { readonly value: T; readonly label: string }[];
+  readonly value: T;
+  readonly onValueChange: (value: T) => void;
+  readonly sample: (value: T) => LineSampleStroke;
+  readonly disabled: boolean;
+}) {
+  return (
+    <DropdownMenuRadioGroup<T> value={value} onValueChange={onValueChange} disabled={disabled}>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      {choices.map((entry) => (
+        <DropdownMenuRadioItem<T> key={entry.value} value={entry.value} className="gap-2">
+          <LineSample stroke={sample(entry.value)} />
+          {entry.label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
+}
+
+export interface ResourceBorderMenuProps {
   readonly value: ResourceBorder;
   readonly onValueChange: (border: ResourceBorder) => void;
   readonly disabled?: boolean;
@@ -76,59 +102,32 @@ export function ResourceBorderMenu({
           Show border
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup<ResourceBorderWidth>
+        <BorderChoiceGroup
+          label="Width"
+          choices={RESOURCE_BORDER_WIDTHS}
           value={value.width}
           onValueChange={(width) => onValueChange(borderWithWidth(value, width))}
+          sample={widthSampleStroke}
           disabled={!adjustable}
-        >
-          <DropdownMenuLabel>Width</DropdownMenuLabel>
-          {RESOURCE_BORDER_WIDTHS.map((entry) => (
-            <DropdownMenuRadioItem<ResourceBorderWidth>
-              key={entry.value}
-              value={entry.value}
-              className="gap-2"
-            >
-              <LineSample stroke={widthSampleStroke(entry.value)} />
-              {entry.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        />
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup<ResourceBorderStyle>
+        <BorderChoiceGroup
+          label="Style"
+          choices={RESOURCE_BORDER_STYLES}
           value={value.style}
           onValueChange={(style) => onValueChange(borderWithStyle(value, style))}
+          sample={styleSampleStroke}
           disabled={!adjustable}
-        >
-          <DropdownMenuLabel>Style</DropdownMenuLabel>
-          {RESOURCE_BORDER_STYLES.map((entry) => (
-            <DropdownMenuRadioItem<ResourceBorderStyle>
-              key={entry.value}
-              value={entry.value}
-              className="gap-2"
-            >
-              <LineSample stroke={styleSampleStroke(entry.value)} />
-              {entry.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        />
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup<ResourceBorderOpacityChoice>
+        <BorderChoiceGroup
+          label="Opacity"
+          choices={RESOURCE_BORDER_OPACITY_CHOICES}
           value={resourceBorderOpacityChoice(value.opacity)}
           onValueChange={(choice) => onValueChange(borderWithOpacity(value, choice))}
+          sample={(choice) => opacitySampleStroke(value, choice)}
           disabled={!adjustable}
-        >
-          <DropdownMenuLabel>Opacity</DropdownMenuLabel>
-          {RESOURCE_BORDER_OPACITY_CHOICES.map((entry) => (
-            <DropdownMenuRadioItem<ResourceBorderOpacityChoice>
-              key={entry.value}
-              value={entry.value}
-              className="gap-2"
-            >
-              <LineSample stroke={opacitySampleStroke(value, entry.value)} />
-              {entry.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );
