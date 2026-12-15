@@ -1,6 +1,7 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { useResourceHost } from './host';
 import {
+  beginOnceTitleCompletes,
   beginOrResumeSourceEdit,
   createSourceEdit,
   beginSourceTab,
@@ -475,7 +476,7 @@ function sourceEditedView<
       (answer: TextAnswer) => {
         setEditRead(null);
         if (answer.state === 'refused') setRefusal(names.uneditable);
-        else if (completeTitleBeforeEdit?.() !== false) beginSource(answer.text);
+        else beginOnceTitleCompletes(() => beginSource(answer.text), completeTitleBeforeEdit);
       },
       [beginSource, completeTitleBeforeEdit],
     );

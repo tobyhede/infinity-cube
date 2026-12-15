@@ -1,4 +1,4 @@
-import { endReplacedEdits, offerUnsavedDrafts } from './source-edit-drawer';
+import { drawerForReplacement, endReplacedEdits, offerUnsavedDrafts } from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -18,7 +18,6 @@ import {
   AlertTitle,
   AppShell,
   SourceEditorDrawerProvider,
-  createSourceEditorDrawerStore,
   type EditorDrawerFrame,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
@@ -286,13 +285,9 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    // A stored replacement starts a fresh drawer.
-    const [drawerState, setDrawerState] = useState(() => ({
-      replacementEpoch,
-      drawer: createSourceEditorDrawerStore(),
-    }));
-    if (drawerState.replacementEpoch !== replacementEpoch)
-      setDrawerState({ replacementEpoch, drawer: createSourceEditorDrawerStore() });
+    const [lastDrawer, setLastDrawer] = useState(() => drawerForReplacement(replacementEpoch));
+    const drawerState = drawerForReplacement(replacementEpoch, lastDrawer);
+    if (drawerState !== lastDrawer) setLastDrawer(drawerState);
     const sourceEdits = drawerState.drawer;
     const ownSpaceId = sessionState.working.id;
     useEffect(() => {

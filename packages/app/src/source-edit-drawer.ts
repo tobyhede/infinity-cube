@@ -1,4 +1,4 @@
-import type { SourceEditorDrawerStore } from '@project/ui';
+import { createSourceEditorDrawerStore, type SourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName, type UUID } from '@project/core';
@@ -263,6 +263,20 @@ export function selectedEditorIn(popup: HTMLElement | null): HTMLElement | null 
   return (
     popup?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="textbox"]') ?? null
   );
+}
+
+interface ReplacementDrawer {
+  readonly replacementEpoch: number;
+  readonly drawer: SourceEditorDrawerStore;
+}
+
+/** A stored Space replacement starts a fresh drawer; until then, `previous` stands. */
+export function drawerForReplacement(
+  replacementEpoch: number,
+  previous?: ReplacementDrawer,
+): ReplacementDrawer {
+  if (previous?.replacementEpoch === replacementEpoch) return previous;
+  return { replacementEpoch, drawer: createSourceEditorDrawerStore() };
 }
 
 /** Whether any of these edits holds a draft whose changes are not saved. */
