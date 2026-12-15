@@ -13,6 +13,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
     let value = request.text;
     let base = lineFeedText(value);
     let url = request.url;
+    let savedUrl = url;
     let saving = false;
     let refusal: string | null = null;
     const close = () => {
@@ -30,12 +31,19 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
         const result = await commit(url, bytes);
         if (isStoredAsset(result)) {
           url = result;
+          savedUrl = result;
           base = next;
           if (open !== undefined && request.opensOnSave && lineFeedText(value) === next) {
             const opened = await open();
             if (opened !== 'completed' && opened !== 'unchanged') refusal = opened.refused;
           }
-        } else refusal = result.refused;
+        } else {
+          if (result.workingUrl !== undefined) {
+            url = result.workingUrl;
+            base = next;
+          }
+          refusal = result.refused;
+        }
       } catch {
         refusal = 'Save failed. Your draft is still available.';
       }
@@ -59,7 +67,7 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
           ariaLabel: request.ariaLabel,
           name: resource.name,
           autoFocus: true,
-          changed: lineFeedText(value) !== base,
+          changed: url !== savedUrl || lineFeedText(value) !== base,
           saving,
           refusal,
           onSave: () => {

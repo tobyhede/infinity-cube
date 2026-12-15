@@ -185,28 +185,53 @@ async function openEmbeddedTab() {
 }
 
 describe('a source tab whose drawing is removed', () => {
-  it('saves through the registered owning session, where its failure is recoverable', async () => {
-    const { control, spaces, initial } = await openEmbeddedTab();
+  it.each(['failed', 'conflicted'] as const)(
+    'keeps the draft and reports a %s write after the drawing is removed',
+    async (failure) => {
+      const { control, spaces, initial } = await openEmbeddedTab();
 
-    act(() => {
-      initial.app.authoring.complete(CANVAS, {
-        kind: 'changed-map-content',
-        resourceId: SPACE_RESOURCE_ID,
-        content: { open: false },
+      act(() => {
+        initial.app.authoring.complete(CANVAS, {
+          kind: 'changed-map-content',
+          resourceId: SPACE_RESOURCE_ID,
+          content: { open: false },
+        });
       });
-    });
-    await waitFor(() => expect(spaces.entry(TARGET_ID)).toBeUndefined());
-    expect(screen.getByRole('textbox', { name: 'Markdown source of Intake' })).toHaveTextContent(
-      'kept draft',
-    );
+      await waitFor(() => expect(spaces.entry(TARGET_ID)).toBeUndefined());
+      expect(screen.getByRole('textbox', { name: 'Markdown source of Intake' })).toHaveTextContent(
+        'kept draft',
+      );
 
-    control.queueResult({ kind: 'retryable-failure', code: 'network' });
-    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+      control.queueResult(
+        failure === 'failed'
+          ? { kind: 'retryable-failure', code: 'network' }
+          : {
+              kind: 'conflict',
+              conflicts: [
+                {
+                  spaceId: TARGET_ID,
+                  current: { snapshot: target, revision: 1n, exportedRevision: null },
+                },
+              ],
+            },
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
 
-    await waitFor(() =>
-      expect(spaces.entry(TARGET_ID)?.session.getState().persistence.kind).toBe('failed'),
-    );
-  }, 20_000);
+      await waitFor(() =>
+        expect(spaces.entry(TARGET_ID)?.session.getState().persistence.kind).toBe(failure),
+      );
+      const tab = screen.getByRole('region', { name: 'Editing Intake' });
+      expect(await within(tab).findByRole('alert')).toHaveTextContent(
+        failure === 'failed' ? 'Your device could not reach the server.' : /conflict/i,
+      );
+      expect(within(tab).getByRole('textbox')).toHaveTextContent('kept draft');
+      if (failure === 'failed') {
+        fireEvent.click(within(tab).getByRole('button', { name: /^Save Resource/ }));
+        await waitFor(() => expect(tab).not.toBeInTheDocument());
+      }
+    },
+    20_000,
+  );
 });
 
 describe('a source tab of a Space drawn inside another', () => {

@@ -2,11 +2,15 @@ import { z } from 'zod';
 import { assetRefSchema, isStoredAsset } from '@project/resource-api/domain';
 import type { SaveTabSource } from '@project/resource-api/view/host';
 import type { JsonValue, MapId, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
-import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
+import { canRetry, type ObserverErrorReporter, type SpaceSession } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
 import { BUSY_REFUSAL, type Assets, type ClaimOptions } from '@project/resource-api/view';
 import type { ClaimHolder, PluginCommits, PluginHostClaim, PluginOperations } from '@project/ui';
-import { describeAuthoringRefusal } from '../authoring-refusal';
+import {
+  describeAggregateRefusal,
+  describeAuthoringRefusal,
+  describePersistenceFailure,
+} from '../authoring-refusal';
 import {
   CANVAS,
   type AuthoringResult,
@@ -137,7 +141,9 @@ export interface PluginHost {
 }
 
 /** What a source tab's Save reads and completes through in its owning Space. */
-export type SpaceOwner = Pick<PluginHost, 'document' | 'complete'>;
+export type SpaceOwner = Pick<PluginHost, 'document' | 'complete'> & {
+  readonly persist?: (unchanged: boolean) => Promise<Refusal | undefined>;
+};
 
 /**
  * What a Save completes through in a Space as it is registered now: the
@@ -146,11 +152,24 @@ export type SpaceOwner = Pick<PluginHost, 'document' | 'complete'>;
  */
 const registeredOwner = (
   entry: OpenSpace,
+  spaces: Pick<OpenSpaces, 'waitForPersistence'>,
   drawn: SpaceSession,
   authoring: Pick<SurfaceAuthoring, 'complete'>,
 ): SpaceOwner => {
   const session = entry.session;
   return {
+    persist: async (unchanged) => {
+      if (unchanged && canRetry(session.getState().persistence)) session.retry();
+      if (await spaces.waitForPersistence(entry.id)) return undefined;
+      const state = session.getState().persistence;
+      if (state.kind === 'failed' || state.kind === 'rejected')
+        return { refused: describePersistenceFailure(state.failure) };
+      if (state.kind === 'refused')
+        return { refused: describeAggregateRefusal(state.failure.errors) };
+      if (state.kind === 'conflicted')
+        return { refused: 'Resolve the conflict in the owning Space before saving this draft.' };
+      return { refused: 'The Space has not finished saving. Your draft is still available.' };
+    },
     document: (resourceId) =>
       session.getState().working.resources.find(({ id }) => id === resourceId)?.document,
     complete:
@@ -166,7 +185,7 @@ const registeredOwner = (
  * Open Spaces.
  */
 export const spaceOwning = (
-  spaces: Pick<OpenSpaces, 'hold'> | null,
+  spaces: Pick<OpenSpaces, 'hold' | 'waitForPersistence'> | null,
   drawn: SpaceSession,
   authoring: Pick<SurfaceAuthoring, 'complete'>,
 ): PluginHost['owning'] =>
@@ -175,7 +194,7 @@ export const spaceOwning = (
     : async (work) => {
         const held = await spaces.hold(drawn.getState().working.id);
         try {
-          return await work(registeredOwner(held.entry, drawn, authoring));
+          return await work(registeredOwner(held.entry, spaces, drawn, authoring));
         } finally {
           void held.release();
         }
@@ -301,7 +320,7 @@ export function pluginSurfaceOperations(
         return { refused: describeAuthoringRefusal({ code: 'source-changed' }) };
       if (replaced() !== null) return GONE;
       if (host.gate.exclusiveRunning()) return BUSY;
-      if (bytes === undefined) return base;
+      if (bytes === undefined) return (await owner.persist?.(true)) ?? base;
       const stored = await host.assets?.store?.(bytes);
       if (stored === undefined)
         return {
@@ -322,18 +341,22 @@ export function pluginSurfaceOperations(
           ),
         host.report,
       );
-      return result === 'completed' || result === 'unchanged' ? stored : result;
+      if (result !== 'completed' && result !== 'unchanged') return result;
+      const failure = await owner.persist?.(result === 'unchanged');
+      return failure === undefined ? stored : { ...failure, workingUrl: stored };
     });
   const mapId = host.mapId;
   const openTabPlacement = (): Promise<Answer> => {
     if (mapId === undefined) return Promise.resolve('unchanged');
     if (replaced() !== null) return Promise.resolve(GONE);
-    return owning((owner) =>
-      completeAsAnswer(
+    return owning(async (owner) => {
+      const result = await completeAsAnswer(
         (settle) => owner.complete({ kind: 'opened-after-source-save', mapId, resourceId }, settle),
         host.report,
-      ),
-    );
+      );
+      if (result !== 'completed' && result !== 'unchanged') return result;
+      return (await owner.persist?.(result === 'unchanged')) ?? result;
+    });
   };
   if (
     facts.besideNestedEdit &&

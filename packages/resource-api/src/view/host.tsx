@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
-import type { AssetRef, ResourceId, StoreAnswer } from '../domain';
+import type { AssetRef, ResourceId } from '../domain';
 import type {
   OwnProps,
   RailCommand,
@@ -58,7 +58,10 @@ export interface SourceTabRequest {
   readonly opensOnSave: boolean;
 }
 
-export type SaveTabSource = (base: AssetRef, bytes: Blob | undefined) => Promise<StoreAnswer>;
+export type SaveTabSource = (
+  base: AssetRef,
+  bytes: Blob | undefined,
+) => Promise<AssetRef | { readonly refused: string; readonly workingUrl?: AssetRef }>;
 
 export interface ResourceHost {
   /** Complete a live Resource Title rename before Edit takes focus. */
