@@ -348,7 +348,7 @@ The control conducting an interaction, such as a Title field, an Open Markdown b
 _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 
 **Editing**:
-An authoring interaction in progress: a Title being written, a source draft in an editor tab, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
+An authoring interaction in progress: a Title being written, a source draft in a source tab, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
 **Editor Drawer**:
@@ -358,6 +358,10 @@ _Avoid_: panel, sidebar, sheet, pane, Open, drawer alone.
 **Parked edit**:
 An open source edit whose tab is not selected in the Editor Drawer. It keeps its draft and caret. Selecting the tab directs typing and Save to that draft.
 _Avoid_: background edit, inactive edit, suspended edit.
+
+**Source tab**:
+The tab in the Editor Drawer that holds one source edit: it owns the source draft for one Resource in its Space, names that Resource, and takes no Claim. Opening, selecting or closing it leaves canvas authoring available, including on that Resource (ADR 0197).
+_Avoid_: editor tab, edit tab, panel.
 
 **Source edit**:
 Editing a Resource's source text, as a Markdown or Mermaid Resource does. Its source tab owns the Interaction draft independently of the drawing and takes no Claim. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
