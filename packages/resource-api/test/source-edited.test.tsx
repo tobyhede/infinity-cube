@@ -8,10 +8,12 @@ import {
 } from '@project/resource-api/domain';
 import {
   defineSourceEditedView,
+  type PluginViewProps,
   type SourceDrawAt,
   type SourceDrawnProps,
   type SourceScheme,
 } from '@project/resource-api/view';
+import { ResourceHostProvider, useResourceHost } from '@project/resource-api/view/host';
 import { renderPlugin, type RenderPluginOptions } from '@project/resource-api/view/testing';
 
 const TEXT_REF: AssetRef = '/assets/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -1053,6 +1055,49 @@ describe('editing a Closed source-edited view', () => {
       });
     });
   });
+
+  it.each([
+    { completes: true, opened: ['Read source'] },
+    { completes: false, opened: [] },
+  ])(
+    'completes a Title rename begun during its read before opening the source tab (completes: $completes, ADR 0197)',
+    async ({ completes, opened }) => {
+      const pending = Promise.withResolvers<Blob>();
+      const tabs: string[] = [];
+      let titleCompletes = true;
+      function TitledHost({ surface }: PluginViewProps<NoteContent, NoteMapContent>) {
+        const host = useResourceHost('TitledHost');
+        return (
+          <ResourceHostProvider
+            host={{
+              ...host,
+              completeTitleBeforeEdit: () => titleCompletes,
+              openSourceTab: (request) => {
+                tabs.push(request.text);
+              },
+            }}
+          >
+            <plainView.View surface={surface} />
+          </ResourceHostProvider>
+        );
+      }
+      renderPlugin<NoteContent, NoteMapContent>(TitledHost, {
+        content,
+        map: closed,
+        title: 'Notes',
+        grants: editable,
+        assets: { read: () => pending.promise },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+      titleCompletes = completes;
+      await act(async () => {
+        pending.resolve(new Blob(['Read source']));
+        await pending.promise;
+      });
+      await settle();
+      expect(tabs).toEqual(opened);
+    },
+  );
 
   it('begins no edit from Closed, and commits nothing, when its text cannot be read', async () => {
     const rendered = renderPlugin(plainView.View, {

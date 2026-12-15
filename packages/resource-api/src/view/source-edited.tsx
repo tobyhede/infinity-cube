@@ -1,6 +1,7 @@
 import { sourceDrawingState, type Drawn } from './source-drawing-state';
 import { useResourceHost } from './host';
 import {
+  beginOnceTitleCompletes,
   beginOrResumeSourceEdit,
   createSourceEdit,
   beginSourceTab,
@@ -475,9 +476,9 @@ function sourceEditedView<
       (answer: TextAnswer) => {
         setEditRead(null);
         if (answer.state === 'refused') setRefusal(names.uneditable);
-        else beginSource(answer.text);
+        else beginOnceTitleCompletes(() => beginSource(answer.text), completeTitleBeforeEdit);
       },
-      [beginSource],
+      [beginSource, completeTitleBeforeEdit],
     );
     const resourceId = surface.resource.id;
     const readingForEdit = editRead?.url === url && editRead.resourceId === resourceId && mayAuthor;
