@@ -391,6 +391,22 @@ const buildListing = (
   return [closedMeta, ...openRows];
 };
 
+/** Whether a session holds work only its Retry or conflict resolution recovers. */
+const needsRecovery = (session: SpaceSession): boolean => {
+  const { persistence } = session.getState();
+  return canRetry(persistence) || persistence.kind === 'conflicted';
+};
+
+/** Resolve once a session no longer needs recovery. */
+const recovered = (session: SpaceSession): Promise<void> =>
+  new Promise((resolve) => {
+    const unsubscribe = session.subscribe(() => {
+      if (needsRecovery(session)) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+
 /** Own every live Space composition and the one registry they all share. */
 export function createOpenSpaces({
   backend,
@@ -934,6 +950,11 @@ export function createOpenSpaces({
         return;
       await registry.waitUntilRetirable(target.id);
       if (drawingHolds.has(target.id) || observable.getState().entries.includes(target)) return;
+      // Its recovery is offered only while its session is registered.
+      if (needsRecovery(target.session)) {
+        await recovered(target.session);
+        continue;
+      }
       if (registry.release(target.id)) {
         disposeComposition(target);
         return;

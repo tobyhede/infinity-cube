@@ -75,6 +75,12 @@ export interface SourceEditorDrawerStore {
   readonly openTab: ReturnType<typeof createSourceTabs>;
   readonly publish: (source: symbol, edit: Omit<DrawerSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
+  /**
+   * End every edit of these Resources and discard its draft, as accepting a
+   * stored replacement of their Space does (ADR 0197): an ended edit
+   * publishes nothing more.
+   */
+  readonly end: (resourceIds: ReadonlySet<string>) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
   readonly edits: () => readonly DrawerSourceEdit[];
   /** Resource and edit ids for resume commands. Typing and tab selection preserve this snapshot. */
@@ -108,6 +114,7 @@ function sameEditor(a: SourceEditorProps, b: SourceEditorProps): boolean {
 /** A store for the source edits a Space's surfaces draw in its Editor Drawer. */
 export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
   const published = new Map<symbol, DrawerSourceEdit>();
+  const ended = new WeakSet<symbol>();
   const listeners = new Set<() => void>();
   let snapshot: readonly DrawerSourceEdit[] = [];
   let minted = 0;
@@ -144,6 +151,7 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
   };
   const operations: Pick<SourceEditorDrawerStore, 'publish' | 'withdraw'> = {
     publish: (source, edit) => {
+      if (ended.has(source)) return;
       const was = published.get(source);
       if (
         was?.name === edit.name &&
@@ -189,6 +197,13 @@ export function createSourceEditorDrawerStore(): SourceEditorDrawerStore {
       };
     },
     openTab: createSourceTabs(operations),
+    end: (resourceIds) => {
+      for (const [source, edit] of [...published]) {
+        if (edit.resourceId === undefined || !resourceIds.has(edit.resourceId)) continue;
+        ended.add(source);
+        operations.withdraw(source);
+      }
+    },
     edits: () => snapshot,
     editTargets: () => targets,
     subscribe: (listener) => {

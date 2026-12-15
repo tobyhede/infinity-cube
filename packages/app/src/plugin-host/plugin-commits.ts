@@ -2,12 +2,20 @@ import { z } from 'zod';
 import { assetRefSchema, isStoredAsset } from '@project/resource-api/domain';
 import type { SaveTabSource } from '@project/resource-api/view/host';
 import type { JsonValue, MapId, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
-import type { ObserverErrorReporter } from '@project/persistence';
+import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
 import { BUSY_REFUSAL, type Assets, type ClaimOptions } from '@project/resource-api/view';
 import type { ClaimHolder, PluginCommits, PluginHostClaim, PluginOperations } from '@project/ui';
 import { describeAuthoringRefusal } from '../authoring-refusal';
-import type { AuthoringResult, DrawnCompletion, Settle, SettledResult } from '../space-authoring';
+import {
+  CANVAS,
+  type AuthoringResult,
+  type DrawnCompletion,
+  type Settle,
+  type SettledResult,
+  type SurfaceAuthoring,
+} from '../space-authoring';
+import type { OpenSpace, OpenSpaces } from '../open-spaces';
 import {
   claimedElsewhere,
   heldByAnotherDrawing,
@@ -119,7 +127,59 @@ export interface PluginHost {
    * they hold (ADR 0142). Empty, or absent, on a canvas drawn in no embedding.
    */
   readonly embeddedIn?: Embedding | undefined;
+  /**
+   * Run `work` against this canvas's Space as Open Spaces registers it now,
+   * holding the Space while it runs, so a source tab that outlived its drawing
+   * saves through the Space's registered session (ADR 0197). Absent, `work`
+   * runs against this host.
+   */
+  readonly owning?: (<T>(work: (owner: SpaceOwner) => Promise<T>) => Promise<T>) | undefined;
 }
+
+/** What a source tab's Save reads and completes through in its owning Space. */
+export type SpaceOwner = Pick<PluginHost, 'document' | 'complete'>;
+
+/**
+ * What a Save completes through in a Space as it is registered now: the
+ * drawing canvas's own Authoring while it draws that session, and otherwise
+ * the registered composition's.
+ */
+const registeredOwner = (
+  entry: OpenSpace,
+  drawn: SpaceSession,
+  authoring: Pick<SurfaceAuthoring, 'complete'>,
+): SpaceOwner => {
+  const session = entry.session;
+  return {
+    document: (resourceId) =>
+      session.getState().working.resources.find(({ id }) => id === resourceId)?.document,
+    complete:
+      session === drawn
+        ? (completion, settle) => authoring.complete(completion, settle)
+        : (completion, settle) => entry.app.authoring.complete(CANVAS, completion, settle),
+  };
+};
+
+/**
+ * A canvas's `owning`: hold the Space `drawn` belongs to for the length of the
+ * work, and run it through that Space's registered composition. Absent off
+ * Open Spaces.
+ */
+export const spaceOwning = (
+  spaces: Pick<OpenSpaces, 'hold'> | null,
+  drawn: SpaceSession,
+  authoring: Pick<SurfaceAuthoring, 'complete'>,
+): PluginHost['owning'] =>
+  spaces === null
+    ? undefined
+    : async (work) => {
+        const held = await spaces.hold(drawn.getState().working.id);
+        try {
+          return await work(registeredOwner(held.entry, drawn, authoring));
+        } finally {
+          void held.release();
+        }
+      };
 
 /** Who holds a Claim on a drawing's Resource, as that drawing reads it. */
 export const claimHolderOf = (chain: ClaimChain, drawing: Drawing): ClaimHolder => {
@@ -230,45 +290,49 @@ export function pluginSurfaceOperations(
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
-  const saveTabSource: SaveTabSource = async (base, bytes) => {
-    const document = host.document(resourceId);
-    if (document === undefined) return NOT_FOUND;
-    const content = document.content;
-    const source = sourceContentSchema.safeParse(content);
-    if (!source.success || source.data.url !== base)
-      return { refused: describeAuthoringRefusal({ code: 'source-changed' }) };
-    if (replaced() !== null) return GONE;
-    if (host.gate.exclusiveRunning()) return BUSY;
-    if (bytes === undefined) return base;
-    const stored = await host.assets?.store?.(bytes);
-    if (stored === undefined)
-      return {
-        refused: 'This host cannot store source changes. Your draft is still available to copy.',
-      };
-    if (!isStoredAsset(stored)) return stored;
-    if (replaced() !== null) return GONE;
-    const result = await completeAsAnswer(
-      (settle) =>
-        host.complete(
-          {
-            kind: 'saved-source',
-            resourceId,
-            url: stored,
-            expectedContent: content,
-          },
-          settle,
-        ),
-      host.report,
-    );
-    return result === 'completed' || result === 'unchanged' ? stored : result;
-  };
+  const owning = host.owning ?? (<T>(work: (owner: SpaceOwner) => Promise<T>) => work(host));
+  const saveTabSource: SaveTabSource = (base, bytes) =>
+    owning(async (owner) => {
+      const document = owner.document(resourceId);
+      if (document === undefined) return NOT_FOUND;
+      const content = document.content;
+      const source = sourceContentSchema.safeParse(content);
+      if (!source.success || source.data.url !== base)
+        return { refused: describeAuthoringRefusal({ code: 'source-changed' }) };
+      if (replaced() !== null) return GONE;
+      if (host.gate.exclusiveRunning()) return BUSY;
+      if (bytes === undefined) return base;
+      const stored = await host.assets?.store?.(bytes);
+      if (stored === undefined)
+        return {
+          refused: 'This host cannot store source changes. Your draft is still available to copy.',
+        };
+      if (!isStoredAsset(stored)) return stored;
+      if (replaced() !== null) return GONE;
+      const result = await completeAsAnswer(
+        (settle) =>
+          owner.complete(
+            {
+              kind: 'saved-source',
+              resourceId,
+              url: stored,
+              expectedContent: content,
+            },
+            settle,
+          ),
+        host.report,
+      );
+      return result === 'completed' || result === 'unchanged' ? stored : result;
+    });
   const mapId = host.mapId;
   const openTabPlacement = (): Promise<Answer> => {
     if (mapId === undefined) return Promise.resolve('unchanged');
     if (replaced() !== null) return Promise.resolve(GONE);
-    return completeAsAnswer(
-      (settle) => host.complete({ kind: 'opened-after-source-save', mapId, resourceId }, settle),
-      host.report,
+    return owning((owner) =>
+      completeAsAnswer(
+        (settle) => owner.complete({ kind: 'opened-after-source-save', mapId, resourceId }, settle),
+        host.report,
+      ),
     );
   };
   if (

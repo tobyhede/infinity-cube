@@ -26,7 +26,7 @@ import {
 } from './canvas-resource-decoration';
 import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-commands';
 import type { ClaimChain, DrawingKey, Embedding } from './plugin-host/claim-chain';
-import type { PluginHost } from './plugin-host/plugin-commits';
+import { spaceOwning, type PluginHost } from './plugin-host/plugin-commits';
 import type { PluginGate } from './plugin-host/plugin-gate';
 import { usePluginGate } from './plugin-host/plugin-gate-context';
 import type { MapEmbedEntry } from './map-embedding/map-embeddings';
@@ -240,8 +240,10 @@ export function useCanvasResourceAuthoring({
         spaceSession.getState().working.resources.find(({ id }) => id === resourceId)?.document,
       assets: { store: pluginAssets.store, pick: pluginAssets.pick },
       embeddedIn: plugins?.embeddedIn,
+      owning: spaceOwning(spaces, spaceSession, authoring),
     }),
     [
+      spaces,
       authoring,
       pluginGate,
       reportPluginFailure,

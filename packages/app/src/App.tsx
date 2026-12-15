@@ -1,4 +1,4 @@
-import { sourceTabsForSpace } from './source-edit-drawer';
+import { endReplacedEdits, sourceTabsForSpace } from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -289,6 +289,11 @@ export const createApp = (
     const tabs = sourceTabsForSpace(replacementEpoch, lastTabs);
     if (tabs !== lastTabs) setLastTabs(tabs);
     const sourceEdits = tabs.drawer;
+    const ownSpaceId = sessionState.working.id;
+    useEffect(
+      () => endReplacedEdits(spaces, ownSpaceId, sourceEdits),
+      [spaces, ownSpaceId, sourceEdits],
+    );
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(

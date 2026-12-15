@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { z } from 'zod';
 import { shortTitle, titleName } from '@project/core';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
+import type { OpenSpace, OpenSpaces } from './open-spaces';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
 
 /**
@@ -276,4 +277,50 @@ export function sourceTabsForSpace(
 ): SpaceSourceTabs {
   if (previous?.replacementEpoch === replacementEpoch) return previous;
   return { replacementEpoch, drawer: createSourceEditorDrawerStore() };
+}
+
+/**
+ * End the edits in `drawer` of each Resource of a composed Space other than
+ * `ownSpaceId` when that Space accepts a stored replacement (ADR 0197),
+ * wherever its edits are drawn. A Resource id names one Resource in the
+ * whole aggregate (SR-6), so its edits are that Space's. Answers the
+ * unsubscribe, and nothing off Open Spaces.
+ */
+export function endReplacedEdits(
+  spaces: Pick<OpenSpaces, 'getState' | 'subscribe'> | null,
+  ownSpaceId: string,
+  drawer: Pick<SourceEditorDrawerStore, 'end'>,
+): (() => void) | undefined {
+  if (spaces === null) return undefined;
+  const followed = new Map<OpenSpace, () => void>();
+  const follow = (space: OpenSpace): (() => void) => {
+    const { authoring } = space.app;
+    const resourceIds = () =>
+      authoring.getState().session.working.resources.map(({ id }): string => id);
+    let epoch = authoring.getState().replacementEpoch;
+    let known = resourceIds();
+    return authoring.subscribe(() => {
+      const now = authoring.getState().replacementEpoch;
+      const ids = resourceIds();
+      if (now !== epoch) drawer.end(new Set([...known, ...ids]));
+      epoch = now;
+      known = ids;
+    });
+  };
+  const sync = () => {
+    const composed = spaces.getState().composed.filter(({ id }) => id !== ownSpaceId);
+    for (const [space, unfollow] of followed) {
+      if (composed.includes(space)) continue;
+      unfollow();
+      followed.delete(space);
+    }
+    for (const space of composed) if (!followed.has(space)) followed.set(space, follow(space));
+  };
+  sync();
+  const unsubscribe = spaces.subscribe(sync);
+  return () => {
+    unsubscribe();
+    for (const unfollow of followed.values()) unfollow();
+    followed.clear();
+  };
 }
