@@ -161,6 +161,7 @@ describe('opening framing on a mounted canvas', () => {
       enter: unused,
       switchTo: unused,
       exit: unused,
+      registerUnsavedDrafts: () => () => undefined,
       spaceResources,
       browserLocation: {
         getState: () => ({ addressedResourceId: null, destinationNotFound: false }),
@@ -265,6 +266,7 @@ describe('opening framing on a mounted canvas', () => {
       enter: unused,
       switchTo: unused,
       exit: unused,
+      registerUnsavedDrafts: () => () => undefined,
       spaceResources,
       browserLocation: {
         getState: () => ({ addressedResourceId: null, destinationNotFound: false }),

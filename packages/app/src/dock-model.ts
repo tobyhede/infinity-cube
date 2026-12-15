@@ -1,7 +1,7 @@
 import { openSpaceStatusLabel, type OpenSpaceStatus } from '@project/ui';
 import type { SpaceSessionState } from '@project/persistence';
 import type { UUID } from '@project/core';
-import type { ExitSpaceResult, ListingRow } from './open-spaces';
+import type { ExitSpaceResult, ExitWarning, ListingRow } from './open-spaces';
 
 /**
  * The Command Dock's model: what it derives, with no React and no DOM.
@@ -138,16 +138,18 @@ type ExitRefusal = Extract<ExitSpaceResult, { kind: 'refused' }>['refusal'];
  * the recovery, not the code, is the key wherever there is one.
  */
 type ExitReportKey =
-  | Extract<ExitSpaceResult, { kind: 'warning' }>['warning']
+  | ExitWarning
   | Extract<ExitRefusal, { code: 'meta-space-permanent' }>['code']
   | Extract<ExitRefusal, { code: 'persistence-recovery-required' }>['recovery'];
 
-const exitReportKey = (outcome: ExitOutcome): ExitReportKey =>
+const exitReportKeys = (outcome: ExitOutcome): readonly ExitReportKey[] =>
   outcome.kind === 'warning'
-    ? outcome.warning
-    : outcome.refusal.code === 'meta-space-permanent'
-      ? outcome.refusal.code
-      : outcome.refusal.recovery;
+    ? outcome.warnings
+    : [
+        outcome.refusal.code === 'meta-space-permanent'
+          ? outcome.refusal.code
+          : outcome.refusal.recovery,
+      ];
 
 /**
  * **A total record, for the reason `UNWELL_STATUS` above is one.** A chain of
@@ -159,6 +161,8 @@ const exitReportKey = (outcome: ExitOutcome): ExitReportKey =>
 const EXIT_REPORT = {
   'persistence-rejected': (title) =>
     `${title} has changes the server refused, and there is no way to save them. Exiting discards them.`,
+  'unsaved-drafts': (title) =>
+    `${title} has source tabs with changes that are not saved. Exiting discards them.`,
   'meta-space-permanent': (title) =>
     `${title} is where navigation starts, so it stays open for the whole session.`,
   retry: (title) => `${title}’s last save failed. Retry the save in that Space, then exit it.`,
@@ -166,6 +170,11 @@ const EXIT_REPORT = {
     `${title} has changes that conflict with the stored Space. Resolve the conflict in that Space, then exit it.`,
 } as const satisfies Record<ExitReportKey, (title: string) => string>;
 
-/** What an exit that did not happen owes the reader: which Space, and what to do about it. */
+/**
+ * What an exit that did not happen owes the reader: which Space, and what to
+ * do about it, with one sentence for each warning a question covers.
+ */
 export const exitReportSentence = (title: string, outcome: ExitOutcome): string =>
-  EXIT_REPORT[exitReportKey(outcome)](title);
+  exitReportKeys(outcome)
+    .map((key) => EXIT_REPORT[key](title))
+    .join(' ');

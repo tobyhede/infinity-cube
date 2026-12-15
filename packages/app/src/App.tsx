@@ -1,4 +1,4 @@
-import { endReplacedEdits, sourceTabsForSpace } from './source-edit-drawer';
+import { endReplacedEdits, offerUnsavedDrafts, sourceTabsForSpace } from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -292,6 +292,10 @@ export const createApp = (
     const ownSpaceId = sessionState.working.id;
     useEffect(
       () => endReplacedEdits(spaces, ownSpaceId, sourceEdits),
+      [spaces, ownSpaceId, sourceEdits],
+    );
+    useEffect(
+      () => offerUnsavedDrafts(spaces, ownSpaceId, sourceEdits),
       [spaces, ownSpaceId, sourceEdits],
     );
     const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);

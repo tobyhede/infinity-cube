@@ -1,7 +1,7 @@
 import { createSourceEditorDrawerStore, type SourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
-import { shortTitle, titleName } from '@project/core';
+import { shortTitle, titleName, type UUID } from '@project/core';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
 import type { OpenSpace, OpenSpaces } from './open-spaces';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
@@ -277,6 +277,23 @@ export function sourceTabsForSpace(
 ): SpaceSourceTabs {
   if (previous?.replacementEpoch === replacementEpoch) return previous;
   return { replacementEpoch, drawer: createSourceEditorDrawerStore() };
+}
+
+/** Whether any of these edits holds a draft whose changes are not saved. */
+export const holdsUnsavedDraft = (edits: readonly DrawerSourceEdit[]): boolean =>
+  edits.some(({ editor }) => editor.changed === true);
+
+/**
+ * Let Exit ask whether `drawer`, the Editor Drawer of Space `ownSpaceId`,
+ * holds unsaved drafts, which exiting that Space discards (ADR 0197).
+ * Answers the unregister, and nothing off Open Spaces.
+ */
+export function offerUnsavedDrafts(
+  spaces: Pick<OpenSpaces, 'registerUnsavedDrafts'> | null,
+  ownSpaceId: UUID,
+  drawer: Pick<SourceEditorDrawerStore, 'edits'>,
+): (() => void) | undefined {
+  return spaces?.registerUnsavedDrafts(ownSpaceId, () => holdsUnsavedDraft(drawer.edits()));
 }
 
 /**

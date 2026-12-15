@@ -184,8 +184,9 @@ function SpaceMenu({
  * nothing — the Space is gone from the Open Spaces menu and the canvas has moved, which
  * is the whole of the report. `warning` is a question, because ADR 0068 lets
  * Exit leave a `rejected` or `refused` Space that Retry cannot recover:
- * leaving loses the work, and refusing would trap the entry. Answering the
- * warning hands the same `RejectedExitConfirmation` token back to the exit,
+ * leaving loses the work, and refusing would trap the entry. ADR 0197 asks it
+ * too before Exit discards the Space's unsaved source drafts. Answering the
+ * warning hands its warnings back to the exit as an `ExitConfirmation`,
  * which is production's own second call rather than a second command. A
  * rejection Retry can still save, such as one for size, never reaches the
  * warning and is refused instead. `refused` is a
@@ -209,6 +210,7 @@ function ExitReport({ space }: { readonly space: DockSpace }) {
   };
 
   if (report.outcome.kind === 'warning') {
+    const { warnings } = report.outcome;
     return (
       <AlertDialog open onOpenChange={dismiss}>
         <AlertDialogContent>
@@ -218,12 +220,9 @@ function ExitReport({ space }: { readonly space: DockSpace }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Stay in {report.title}</AlertDialogCancel>
-            {/* The same command with the warning handed back, which is exactly
-                what `openSpaces.exit(spaceId, { warning: 'persistence-rejected' })`
-                is for. */}
-            <AlertDialogAction
-              onClick={() => space.onExit(report.spaceId, { warning: 'persistence-rejected' })}
-            >
+            {/* The same command with the warnings handed back, which is exactly
+                what `openSpaces.exit(spaceId, { warnings })` is for. */}
+            <AlertDialogAction onClick={() => space.onExit(report.spaceId, { warnings })}>
               Exit {report.title}
             </AlertDialogAction>
           </AlertDialogFooter>

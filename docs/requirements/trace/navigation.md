@@ -406,4 +406,4 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 
 ## Independent editor tabs (14 December 2026)
 
-- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → NV-92. The source tab owns its draft while the canvas remains available for authoring.
+- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → NV-92, NV-93. The source tab owns its draft while the canvas remains available for authoring, and Exit asks before discarding unsaved drafts.

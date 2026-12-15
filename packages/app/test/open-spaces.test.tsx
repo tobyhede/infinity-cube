@@ -736,10 +736,12 @@ describe('Open Spaces', () => {
 
     await expect(openSpaces.exit(OTHER_ID)).resolves.toEqual({
       kind: 'warning',
-      warning: 'persistence-rejected',
+      warnings: ['persistence-rejected'],
     });
     expect(openSpaces.entry(OTHER_ID)).toBe(other);
-    await expect(openSpaces.exit(OTHER_ID, { warning: 'persistence-rejected' })).resolves.toEqual({
+    await expect(
+      openSpaces.exit(OTHER_ID, { warnings: ['persistence-rejected'] }),
+    ).resolves.toEqual({
       kind: 'exited',
     });
     expect(openSpaces.entry(OTHER_ID)).toBeUndefined();
@@ -764,13 +766,63 @@ describe('Open Spaces', () => {
 
     await expect(openSpaces.exit(OTHER_ID)).resolves.toEqual({
       kind: 'warning',
-      warning: 'persistence-rejected',
+      warnings: ['persistence-rejected'],
     });
     expect(openSpaces.entry(OTHER_ID)).toBe(other);
-    await expect(openSpaces.exit(OTHER_ID, { warning: 'persistence-rejected' })).resolves.toEqual({
+    await expect(
+      openSpaces.exit(OTHER_ID, { warnings: ['persistence-rejected'] }),
+    ).resolves.toEqual({
       kind: 'exited',
     });
     expect(openSpaces.entry(OTHER_ID)).toBeUndefined();
+  });
+
+  it('warns before exiting a Space whose Editor Drawer holds unsaved drafts', async () => {
+    const { openSpaces } = setup(new MemorySpaceBackendTestControl());
+    const other = await openSpaces.open(OTHER_ID);
+    let unsaved = true;
+    const unregister = openSpaces.registerUnsavedDrafts(OTHER_ID, () => unsaved);
+
+    await expect(openSpaces.exit(OTHER_ID)).resolves.toEqual({
+      kind: 'warning',
+      warnings: ['unsaved-drafts'],
+    });
+    expect(openSpaces.entry(OTHER_ID)).toBe(other);
+    unsaved = false;
+    unregister();
+    await expect(openSpaces.exit(OTHER_ID)).resolves.toEqual({ kind: 'exited' });
+  });
+
+  it('exits a Space with unsaved drafts once the warning is confirmed', async () => {
+    const { openSpaces } = setup(new MemorySpaceBackendTestControl());
+    await openSpaces.open(OTHER_ID);
+    openSpaces.registerUnsavedDrafts(OTHER_ID, () => true);
+
+    await expect(openSpaces.exit(OTHER_ID, { warnings: ['unsaved-drafts'] })).resolves.toEqual({
+      kind: 'exited',
+    });
+    expect(openSpaces.entry(OTHER_ID)).toBeUndefined();
+  });
+
+  it('asks once for rejected work and unsaved drafts together, and exits once both are confirmed', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    control.queueResult({ kind: 'permanent-failure', code: 'forbidden' });
+    const { openSpaces } = setup(control);
+    const other = await openSpaces.open(OTHER_ID);
+    openSpaces.registerUnsavedDrafts(OTHER_ID, () => true);
+    other.session.submit(edit(other.session.getState().working));
+    await vi.waitFor(() => expect(other.session.getState().persistence.kind).toBe('rejected'));
+
+    await expect(openSpaces.exit(OTHER_ID)).resolves.toEqual({
+      kind: 'warning',
+      warnings: ['persistence-rejected', 'unsaved-drafts'],
+    });
+    await expect(
+      openSpaces.exit(OTHER_ID, { warnings: ['persistence-rejected'] }),
+    ).resolves.toEqual({ kind: 'warning', warnings: ['persistence-rejected', 'unsaved-drafts'] });
+    await expect(
+      openSpaces.exit(OTHER_ID, { warnings: ['persistence-rejected', 'unsaved-drafts'] }),
+    ).resolves.toEqual({ kind: 'exited' });
   });
 
   it('refuses to exit work rejected for size, which Retry can still save', async () => {

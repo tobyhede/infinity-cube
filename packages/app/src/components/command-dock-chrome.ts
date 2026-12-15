@@ -17,7 +17,7 @@ import type { SpaceSessionState } from '@project/persistence';
 import type { FocusFallback } from '../delete-confirmation';
 import type { ExitOutcome } from '../dock-model';
 import type { MapMemberships } from '../map-memberships';
-import type { ListingRow, NamedSpace, RejectedExitConfirmation } from '../open-spaces';
+import type { ExitConfirmation, ListingRow, NamedSpace } from '../open-spaces';
 import type { ResourcesPopoverSpace, SettlePlacement, SettleResource } from '../resources-drag';
 import type { StoredSpaceRefusal } from '../space-authoring';
 import type { OpenBlockingSpace } from './PersistenceControl';
@@ -201,12 +201,12 @@ export interface DockSpace {
   /**
    * Exit this Space — one Space, never a second (ADR 0068). Never the root.
    *
-   * The confirmation is production's `RejectedExitConfirmation` and is how the
+   * The confirmation is production's `ExitConfirmation` and is how the
    * warning arm is spent: the surface asks, and the answer comes back in as the
    * same token `openSpaces.exit` takes, rather than as a second command that
    * means "and I mean it".
    */
-  readonly onExit: (spaceId: UUID, confirmation?: RejectedExitConfirmation) => void;
+  readonly onExit: (spaceId: UUID, confirmation?: ExitConfirmation) => void;
   /**
    * Whether this Space can be left at all, which is one question and not two.
    *

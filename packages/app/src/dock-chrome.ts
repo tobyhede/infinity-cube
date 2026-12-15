@@ -28,7 +28,7 @@ import { COPY_LINK_ACTION_ID, type EntityCommandId, type SpaceEntity } from './e
 import { offered, renameDraftAnswer } from './authoring-commands';
 import { graphDeletionWords, topLevelGraphAuthoringCommands } from './graph-authoring-commands';
 import { mapDeletionWords, topLevelMapAuthoringCommands } from './map-authoring-commands';
-import type { OpenSpace, OpenSpaces, RejectedExitConfirmation } from './open-spaces';
+import type { ExitConfirmation, OpenSpace, OpenSpaces } from './open-spaces';
 import { DOCK_CREATIONS, type ResourcePlacementCommands } from './resource-placement';
 import { CANVAS } from './space-authoring';
 import type { ResourcesDisclosure } from './resources-disclosure';
@@ -250,8 +250,9 @@ export function useDockChrome(
    * Exiting a Space, and the two ways it does not happen.
    *
    * The lifecycle is `openSpaces.exit`'s and this only draws it: `warning` is
-   * the rejected-work question ADR 0068 makes Exit permit, answered by handing
-   * the same `RejectedExitConfirmation` token back; `refused` names the recovery
+   * the question Exit asks before it loses rejected work (ADR 0068) or unsaved
+   * source drafts (ADR 0197), answered by handing its warnings back as an
+   * `ExitConfirmation`; `refused` names the recovery
    * the Space already has. `exited` reports nothing — the Space is gone from the
    * Open Spaces menu and the canvas has moved.
    *
@@ -263,7 +264,7 @@ export function useDockChrome(
    * it names may no longer be the one on the canvas (ADR 0082).
    */
   const exitSpace = useCallback(
-    (spaceId: UUID, confirmation?: RejectedExitConfirmation): void => {
+    (spaceId: UUID, confirmation?: ExitConfirmation): void => {
       if (spaces === null) return;
       if (exiting !== null) return;
       const title = spaces.entry(spaceId)?.session.getState().working.document.title ?? space.title;

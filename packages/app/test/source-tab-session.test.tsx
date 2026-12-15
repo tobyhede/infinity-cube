@@ -241,3 +241,49 @@ describe('a source tab of a Space drawn inside another', () => {
     );
   }, 20_000);
 });
+
+describe('exiting a Space whose Editor Drawer holds an unsaved draft', () => {
+  it('warns before discarding the draft, and keeps it until the exit is confirmed', async () => {
+    const { spaces } = await openEmbeddedTab();
+
+    await expect(spaces.exit(HOME_ID)).resolves.toEqual({
+      kind: 'warning',
+      warnings: ['unsaved-drafts'],
+    });
+    expect(screen.getByRole('textbox', { name: 'Markdown source of Intake' })).toHaveTextContent(
+      'kept draft',
+    );
+
+    await act(async () => {
+      await expect(spaces.exit(HOME_ID, { warnings: ['unsaved-drafts'] })).resolves.toEqual({
+        kind: 'exited',
+      });
+    });
+    expect(spaces.entry(HOME_ID)).toBeUndefined();
+  }, 20_000);
+});
+
+describe("the Dock's Exit Space over an unsaved draft", () => {
+  it('asks before discarding the draft, keeps it on Stay, and exits on confirmation', async () => {
+    const { spaces } = await openEmbeddedTab();
+    const exitFromDock = async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Space: / }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Exit Space' }));
+      return screen.findByRole('alertdialog', { name: 'Exit Home anyway?' });
+    };
+
+    const question = await exitFromDock();
+    expect(question).toHaveTextContent(
+      'Home has source tabs with changes that are not saved. Exiting discards them.',
+    );
+    fireEvent.click(within(question).getByRole('button', { name: 'Stay in Home' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByRole('textbox', { name: 'Markdown source of Intake' })).toHaveTextContent(
+      'kept draft',
+    );
+    expect(spaces.entry(HOME_ID)).toBeDefined();
+
+    fireEvent.click(within(await exitFromDock()).getByRole('button', { name: 'Exit Home' }));
+    await waitFor(() => expect(spaces.entry(HOME_ID)).toBeUndefined());
+  }, 20_000);
+});

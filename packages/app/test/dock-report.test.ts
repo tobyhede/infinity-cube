@@ -62,13 +62,14 @@ const refused = {
  *
  * ADR 0082 binds the surface to name *which* open Space is unwell, so a
  * refusal that draws nothing is not an option. There are three arms and
- * four sentences, because `persistence-recovery-required` names two different
+ * five sentences, because `persistence-recovery-required` names two different
  * recoveries and a reader told "resolve the conflict" when the fix is Retry has
  * been sent to the wrong control.
  */
 describe('what the Command Dock says when an exit does not happen', () => {
   const outcomes: readonly ExitOutcome[] = [
-    { kind: 'warning', warning: 'persistence-rejected' },
+    { kind: 'warning', warnings: ['persistence-rejected'] },
+    { kind: 'warning', warnings: ['unsaved-drafts'] },
     { kind: 'refused', refusal: { code: 'meta-space-permanent' } },
     { kind: 'refused', refusal: { code: 'persistence-recovery-required', recovery: 'retry' } },
     {
@@ -87,6 +88,19 @@ describe('what the Command Dock says when an exit does not happen', () => {
     const said = outcomes.map((outcome) => exitReportSentence('Rendering', outcome));
 
     expect(new Set(said).size).toBe(outcomes.length);
+  });
+
+  it('says every warning that applies when an exit has more than one', () => {
+    const both = exitReportSentence('Rendering', {
+      kind: 'warning',
+      warnings: ['persistence-rejected', 'unsaved-drafts'],
+    });
+
+    for (const warning of ['persistence-rejected', 'unsaved-drafts'] as const) {
+      expect(both).toContain(
+        exitReportSentence('Rendering', { kind: 'warning', warnings: [warning] }),
+      );
+    }
   });
 });
 

@@ -88,7 +88,7 @@ export interface OpenSpacesState {
 
 export type ExitSpaceResult =
   | { readonly kind: 'exited' }
-  | { readonly kind: 'warning'; readonly warning: 'persistence-rejected' }
+  | { readonly kind: 'warning'; readonly warnings: readonly ExitWarning[] }
   | {
       readonly kind: 'refused';
       readonly refusal:
@@ -99,8 +99,16 @@ export type ExitSpaceResult =
           };
     };
 
-export interface RejectedExitConfirmation {
-  readonly warning: 'persistence-rejected';
+/**
+ * What Exit warns about before it leaves a Space, each a loss the author
+ * accepts by confirming: work the server rejected, and the drafts of the
+ * Space's source tabs that are not saved (ADR 0197).
+ */
+export type ExitWarning = 'persistence-rejected' | 'unsaved-drafts';
+
+/** The warnings an Exit was confirmed over. */
+export interface ExitConfirmation {
+  readonly warnings: readonly ExitWarning[];
 }
 
 /** A Space the Open Spaces menu names: the Opener, and every row of the listing. */
@@ -215,10 +223,12 @@ export interface OpenSpaces {
    */
   readonly openingFraming: (entry: OpenSpace) => SpaceResourceFraming | undefined;
   readonly switchTo: (spaceId: UUID) => Promise<OpenSpace>;
-  readonly exit: (
-    spaceId: UUID,
-    confirmation?: RejectedExitConfirmation,
-  ) => Promise<ExitSpaceResult>;
+  readonly exit: (spaceId: UUID, confirmation?: ExitConfirmation) => Promise<ExitSpaceResult>;
+  /**
+   * Let Exit ask whether a Space's Editor Drawer holds unsaved drafts, which
+   * exiting discards. Answers the unregister.
+   */
+  readonly registerUnsavedDrafts: (spaceId: UUID, unsaved: () => boolean) => () => void;
   readonly spaceResources: SpaceResourceAuthoring;
   /**
    * Whether the page reports that its Edits are kept in it only (ADR 0131).
@@ -407,6 +417,25 @@ const recovered = (session: SpaceSession): Promise<void> =>
     });
   });
 
+/**
+ * Every warning an Exit owes before it leaves a Space, in a fixed order, so
+ * one question covers them all and confirming it confirms each.
+ */
+const exitWarnings = (
+  persistence: SpaceSessionState['persistence'],
+  unsavedDrafts: boolean,
+): readonly ExitWarning[] => [
+  ...(persistence.kind === 'rejected' || persistence.kind === 'refused'
+    ? (['persistence-rejected'] as const)
+    : []),
+  ...(unsavedDrafts ? (['unsaved-drafts'] as const) : []),
+];
+
+const confirmsEvery = (
+  confirmation: ExitConfirmation | undefined,
+  warnings: readonly ExitWarning[],
+): boolean => warnings.every((warning) => confirmation?.warnings.includes(warning) === true);
+
 /** Own every live Space composition and the one registry they all share. */
 export function createOpenSpaces({
   backend,
@@ -563,6 +592,18 @@ export function createOpenSpaces({
    * same entry if the exit was refused.
    */
   const exiting = new Map<UUID, Promise<unknown>>();
+  const unsavedDrafts = new Map<UUID, Set<() => boolean>>();
+  const registerUnsavedDrafts = (spaceId: UUID, unsaved: () => boolean): (() => void) => {
+    const probes = unsavedDrafts.get(spaceId) ?? new Set<() => boolean>();
+    unsavedDrafts.set(spaceId, probes);
+    probes.add(unsaved);
+    return () => {
+      probes.delete(unsaved);
+      if (probes.size === 0 && unsavedDrafts.get(spaceId) === probes) unsavedDrafts.delete(spaceId);
+    };
+  };
+  const holdsUnsavedDrafts = (spaceId: UUID): boolean =>
+    [...(unsavedDrafts.get(spaceId) ?? [])].some((unsaved) => unsaved());
 
   /**
    * Number one activation intent.
@@ -965,7 +1006,7 @@ export function createOpenSpaces({
   const retireOpenSpace = async (
     spaceId: UUID,
     target: OpenSpace,
-    confirmation?: RejectedExitConfirmation,
+    confirmation?: ExitConfirmation,
   ): Promise<ExitSpaceResult> => {
     assertNavigationAvailable();
     // Waiting and retiring cannot be one step: a coordination can raise the
@@ -995,12 +1036,8 @@ export function createOpenSpaces({
       // nothing stored to lose by leaving, and both recover only through a
       // further Edit rather than through this Space's own persistence surface,
       // so exiting is the same choice either way.
-      if (
-        (persistence.kind === 'rejected' || persistence.kind === 'refused') &&
-        confirmation?.warning !== 'persistence-rejected'
-      ) {
-        return { kind: 'warning', warning: 'persistence-rejected' };
-      }
+      const warnings = exitWarnings(persistence, holdsUnsavedDrafts(spaceId));
+      if (!confirmsEvery(confirmation, warnings)) return { kind: 'warning', warnings };
       // The registry stops owning this session here, so anything still driving
       // it would be a writer outside the one owner.
       if (drawingHolds.has(spaceId) || registry.release(spaceId)) break;
@@ -1029,10 +1066,7 @@ export function createOpenSpaces({
     return { kind: 'exited' };
   };
 
-  const exit = async (
-    spaceId: UUID,
-    confirmation?: RejectedExitConfirmation,
-  ): Promise<ExitSpaceResult> => {
+  const exit = async (spaceId: UUID, confirmation?: ExitConfirmation): Promise<ExitSpaceResult> => {
     if (spaceId === metaSpaceId) {
       return { kind: 'refused', refusal: { code: 'meta-space-permanent' } };
     }
@@ -1116,6 +1150,7 @@ export function createOpenSpaces({
     openingFraming: (entry) => openingFramingByEntry.get(entry),
     switchTo,
     exit,
+    registerUnsavedDrafts,
     spaceResources,
     mountedEdits,
     browserLocation,
