@@ -19,6 +19,7 @@ import {
   RESOURCE_BORDER_STYLES,
   RESOURCE_BORDER_WIDTHS,
   opacitySampleStroke,
+  resourceBorderDescription,
   resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   styleSampleStroke,
@@ -108,7 +109,7 @@ export function ResourceBorderMenu({
   defaultOpen,
 }: ResourceBorderMenuProps) {
   const label = `Border of Resource ${name}`;
-  const description = value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
+  const description = resourceBorderDescription(value);
 
   return (
     <DropdownMenu defaultOpen={defaultOpen}>

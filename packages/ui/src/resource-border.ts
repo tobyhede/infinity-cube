@@ -21,6 +21,9 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
+export const resourceBorderDescription = (value: ResourceBorder): string =>
+  value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
+
 export const RESOURCE_BORDER_WIDTHS = [
   { value: 'thin', label: 'Thin' },
   { value: 'medium', label: 'Medium' },
