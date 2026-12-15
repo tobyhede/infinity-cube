@@ -110,6 +110,8 @@ export const StopPresentingIcon = ({ color }: { color: string }) => (
   <Square className="origin-center scale-75" style={{ stroke: graphPaint(color) }} size={16} />
 );
 
+export const BorderIcon = (props: ResourceActionIconProps) => <Square size={14} {...props} />;
+
 /** Edit the content of a Markdown Resource. */
 export const EditIcon = (props: ResourceActionIconProps) => <Pencil size={14} {...props} />;
 

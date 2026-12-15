@@ -53,7 +53,7 @@ function Harness({
 const mount = (initial: ResourceBorder = DEFAULT_RESOURCE_BORDER) => {
   const onChange = vi.fn<(border: ResourceBorder) => void>();
   render(<Harness initial={initial} onChange={onChange} />);
-  fireEvent.click(screen.getByRole('button', { name: /^Border of Resource Notes/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Border of Resource Notes' }));
   return { onChange };
 };
 
@@ -71,9 +71,33 @@ const unavailable = (choices: HTMLElement) =>
     .every((item) => item.getAttribute('aria-disabled') === 'true');
 
 describe('the Resource border menu', () => {
-  it('shows the Border checkbox, then Width, Style and Opacity at once, in that order', () => {
+  it('marks a transparent sample with a slash and keeps the other samples clear', () => {
     mount();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Border' })).toHaveAttribute(
+    for (const name of ['0%', '25%']) {
+      const sample = screen.getByRole('menuitemradio', { name }).querySelector('svg line');
+      expect(sample?.parentElement?.querySelectorAll('path')).toHaveLength(name === '0%' ? 1 : 0);
+    }
+  });
+
+  it('keeps the rail icon fixed when the border changes or is hidden', () => {
+    mount();
+    const trigger = screen.getByRole('button', { name: 'Border of Resource Notes' });
+    const expectSquare = () => {
+      expect(trigger.querySelector('svg')).toHaveAttribute('width', '14');
+      expect(trigger.querySelector('svg rect')).toBeInTheDocument();
+    };
+    expectSquare();
+    for (const name of ['Thick', 'Dotted', '0%']) {
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+      expectSquare();
+    }
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show border' }));
+    expectSquare();
+  });
+
+  it('shows Show border, then Width, Style and Opacity at once, in that order', () => {
+    mount();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show border' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -111,7 +135,10 @@ describe('the Resource border menu', () => {
       opacity: 50,
     });
     expect(
-      screen.getByRole('button', { name: 'Border of Resource Notes: thick, dashed, 50%' }),
+      screen.getByRole('button', {
+        name: 'Border of Resource Notes',
+        description: 'thick, dashed, 50%',
+      }),
     ).toHaveAttribute('aria-expanded', 'true');
     expect(checkedNames(group('Opacity'))).toEqual(['50%']);
   });
@@ -125,7 +152,7 @@ describe('the Resource border menu', () => {
 
   it('turns the border off and on, keeping the menu open and every setting', () => {
     const { onChange } = mount({ shown: true, width: 'thin', style: 'dotted', opacity: 50 });
-    const border = screen.getByRole('menuitemcheckbox', { name: 'Border' });
+    const border = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
     fireEvent.click(border);
     expect(onChange).toHaveBeenLastCalledWith({
       shown: false,
@@ -134,7 +161,7 @@ describe('the Resource border menu', () => {
       opacity: 50,
     });
     expect(
-      screen.getByRole('button', { name: 'Border of Resource Notes: off' }),
+      screen.getByRole('button', { name: 'Border of Resource Notes', description: 'off' }),
     ).toBeInTheDocument();
     expect(border).toHaveAttribute('aria-checked', 'false');
     expect(['Width', 'Style', 'Opacity'].map((name) => unavailable(group(name)))).toEqual([

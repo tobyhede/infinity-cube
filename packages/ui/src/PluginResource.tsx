@@ -516,7 +516,6 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           name={name}
           value={border ?? implicitResourceBorder(props.entry.showsTarget, graphlessBare)}
           onValueChange={onBorderChange}
-          toggleOnly
         />
       )}
       {mapRail}

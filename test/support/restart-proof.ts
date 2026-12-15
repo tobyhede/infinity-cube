@@ -112,7 +112,7 @@ export async function expectRestartProofExport(
 
 async function openBorderMenu(page: Page, title: string) {
   const controls = await resourceControls(page, nodeByTitle(page, title));
-  await controls.getByRole('button', { name: 'Border', exact: true }).click();
+  await controls.getByRole('button', { name: `Border of Resource ${title}`, exact: true }).click();
   return page.getByRole('menuitemcheckbox', { name: 'Show border' });
 }
 

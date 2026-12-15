@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Story, StoryDecorator } from '@ladle/react';
-import { resolvedMapContent } from '@project/core';
+import { resolvedMapContent, titleName } from '@project/core';
 import {
   DEFAULT_RESOURCE_BORDER,
   PluginResource,
@@ -90,7 +90,7 @@ function BorderedResource({
         />
         <ResourceRailKindActions kind={resource.kind}>
           <ResourceBorderMenu
-            name={resource.title}
+            name={titleName(resource.title)}
             value={border}
             onValueChange={setBorder}
             defaultOpen={defaultOpen}

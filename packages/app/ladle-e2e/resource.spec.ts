@@ -799,17 +799,24 @@ test(
 );
 test(
   'the Border menu changes the outline immediately and Escape keeps the choice',
-  { tag: '@parity:resource-border-toggle' },
+  { tag: '@parity:resource-border-settings' },
   async ({ page }) => {
     await page.goto('/?story=components--resource--border&mode=preview');
     const resource = page.getByRole('article', { name: 'Decision' });
-    const trigger = resource.getByRole('button', { name: 'Border', exact: true });
+    const trigger = resource.getByRole('button', {
+      name: 'Border of Resource Decision',
+      exact: true,
+    });
     await trigger.click();
     const toggle = page.getByRole('menuitemcheckbox', { name: 'Show border' });
     await expect(toggle).toBeChecked();
+    for (const name of ['Thin', 'Dotted', '50%']) {
+      await page.getByRole('menuitemradio', { name, exact: true }).click();
+    }
+    const opacity = () => resource.evaluate((el) => getComputedStyle(el, '::before').opacity);
+    await expect.poll(opacity).toBe('0.5');
     await toggle.click();
     await expect(toggle).not.toBeChecked();
-    const opacity = () => resource.evaluate((el) => getComputedStyle(el, '::before').opacity);
     await expect.poll(opacity).toBe('0');
     await expect(resource).not.toHaveCSS('box-shadow', 'none');
     await page.keyboard.press('Escape');
@@ -819,6 +826,6 @@ test(
     await trigger.click();
     await expect(toggle).not.toBeChecked();
     await toggle.click();
-    await expect.poll(opacity).toBe('1');
+    await expect.poll(opacity).toBe('0.5');
   },
 );

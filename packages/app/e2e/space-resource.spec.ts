@@ -476,7 +476,7 @@ test(
     const actionsControl = rail.getByRole('button', { name: /^Actions for Resource/ });
     await actionsControl.focus();
     await actionsControl.press('ArrowRight');
-    await expect(rail.getByRole('button', { name: 'Border', exact: true })).toBeFocused();
+    await expect(rail.getByRole('button', { name: /^Border of Resource .+/u })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(mapControl).toBeFocused();
     await page.keyboard.press('ArrowRight');

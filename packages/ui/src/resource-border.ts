@@ -17,7 +17,7 @@ export const DEFAULT_RESOURCE_BORDER: ResourceBorder = {
   opacity: 100,
 };
 
-const resourceBorderDescription = (value: ResourceBorder): string =>
+export const resourceBorderDescription = (value: ResourceBorder): string =>
   value.shown ? `${value.width}, ${value.style}, ${value.opacity}%` : 'off';
 
 const borderOption = <T extends ResourceBorderWidth | ResourceBorderStyle>(value: T) => ({
@@ -96,21 +96,6 @@ export function borderCommand(readOnly: boolean, change?: (border: ResourceBorde
   return readOnly ? undefined : change;
 }
 
-export function resourceBorderMenuOptions(
-  name: string,
-  toggleOnly: boolean,
-  value: ResourceBorder,
-) {
-  return toggleOnly
-    ? { label: 'Border', accessibleLabel: 'Border', width: 'w-max', toggle: 'Show border' }
-    : {
-        label: `Border of Resource ${name}`,
-        accessibleLabel: `Border of Resource ${name}: ${resourceBorderDescription(value)}`,
-        width: 'w-72',
-        toggle: 'Border',
-      };
-}
-
 export function resourceBorderPaint(border: ResourceBorder | undefined) {
   if (border === undefined) return {};
   const opacity = border.shown ? border.opacity / 100 : 0;
@@ -136,29 +121,20 @@ export const resourceBorderCss = (border: ResourceBorder): CSSProperties =>
       };
 
 /** How an SVG stroke draws a border style: dots are round caps on a zero-length dash. */
-export interface StrokeDash {
+interface StrokeDash {
   readonly strokeDasharray: string | undefined;
   readonly strokeLinecap: 'butt' | 'round';
 }
 
-const DASHES = {
-  sample: { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' },
-  glyph: { solid: undefined, dashed: '3.5 2.5', dotted: '0.01 3' },
-} as const;
+const DASHES = { solid: undefined, dashed: '4.5 3', dotted: '0.01 4' } as const;
 
-/** A style's dash, in a menu swatch's 20-unit line sample or the trigger's 24-unit glyph. */
-export const strokeDash = (
-  style: ResourceBorderStyle,
-  context: keyof typeof DASHES,
-): StrokeDash => ({
-  strokeDasharray: DASHES[context][style],
+const strokeDash = (style: ResourceBorderStyle): StrokeDash => ({
+  strokeDasharray: DASHES[style],
   strokeLinecap: style === 'solid' ? 'butt' : 'round',
 });
 
 /** The stroke a width's line sample draws in its 20-unit frame. */
 const sampleWidth = (width: ResourceBorderWidth) => 3 * WIDTH_SCALE[width];
-
-const previewOpacity = (opacity: ResourceBorderOpacity) => Math.max(opacity, 15) / 100;
 
 /** The stroke each style's line sample draws, the same for every style. */
 const STYLE_SAMPLE_STROKE = 2.5;
@@ -173,14 +149,14 @@ export interface LineSampleStroke extends StrokeDash {
 export const widthSampleStroke = (width: ResourceBorderWidth): LineSampleStroke => ({
   strokeWidth: sampleWidth(width),
   strokeOpacity: 1,
-  ...strokeDash('solid', 'sample'),
+  ...strokeDash('solid'),
 });
 
 /** A style choice's line sample, at one width and full strength. */
 export const styleSampleStroke = (style: ResourceBorderStyle): LineSampleStroke => ({
   strokeWidth: STYLE_SAMPLE_STROKE,
   strokeOpacity: 1,
-  ...strokeDash(style, 'sample'),
+  ...strokeDash(style),
 });
 
 /**
@@ -194,17 +170,7 @@ export const opacitySampleStroke = (
   const sampled = borderWithOpacity(border, choice);
   return {
     strokeWidth: sampleWidth(sampled.width),
-    strokeOpacity: previewOpacity(sampled.opacity),
-    ...strokeDash(sampled.style, 'sample'),
+    strokeOpacity: sampled.opacity / 100,
+    ...strokeDash(sampled.style),
   };
 };
-
-/** Off draws a struck-through box. At zero opacity the previews keep a faint stroke. */
-export const resourceBorderGlyphStroke = (border: ResourceBorder): LineSampleStroke | null =>
-  !border.shown
-    ? null
-    : {
-        strokeWidth: 2 * WIDTH_SCALE[border.width],
-        strokeOpacity: previewOpacity(border.opacity),
-        ...strokeDash(border.style, 'glyph'),
-      };

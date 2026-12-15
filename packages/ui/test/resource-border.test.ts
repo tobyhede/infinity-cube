@@ -6,7 +6,6 @@ import {
   borderWithWidth,
   DEFAULT_RESOURCE_BORDER,
   resourceBorderCss,
-  resourceBorderGlyphStroke,
   resourceBorderOpacityChoice,
   opacitySampleStroke,
   styleSampleStroke,
@@ -34,7 +33,6 @@ describe('a drawn border', () => {
   it('draws no border at all while it is off, whatever its other settings', () => {
     const off = { shown: false, width: 'thick', style: 'dashed', opacity: 50 } as const;
     expect(resourceBorderCss(off)).toEqual({ borderStyle: 'none' });
-    expect(resourceBorderGlyphStroke(off)).toBeNull();
   });
 
   it('scales the theme border width and fades its colour', () => {
@@ -46,25 +44,6 @@ describe('a drawn border', () => {
       borderColor:
         'color-mix(in srgb, var(--canvas-resource-border-drawn, var(--canvas-resource-ink-color)) 25%, var(--canvas-resource-face, var(--canvas-resource-face-rest)))',
     });
-  });
-
-  it('draws the glyph at half, normal and double width, or struck through when off', () => {
-    const widths = ['thin', 'medium', 'thick'] as const;
-    expect(
-      widths.map(
-        (width) => resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, width })?.strokeWidth,
-      ),
-    ).toEqual([1, 2, 4]);
-    expect(resourceBorderGlyphStroke(borderShown(DEFAULT_RESOURCE_BORDER, false))).toBeNull();
-  });
-
-  it('keeps a 0% border faintly visible on the trigger glyph', () => {
-    expect(
-      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, opacity: 0 })?.strokeOpacity,
-    ).toBe(0.15);
-    expect(
-      resourceBorderGlyphStroke({ ...DEFAULT_RESOURCE_BORDER, style: 'dotted' }),
-    ).toMatchObject({ strokeDasharray: '0.01 3', strokeLinecap: 'round' });
   });
 });
 
@@ -93,6 +72,6 @@ describe('a menu swatch', () => {
       strokeDasharray: '0.01 4',
       strokeLinecap: 'round',
     });
-    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0.15);
+    expect(opacitySampleStroke(DEFAULT_RESOURCE_BORDER, '0').strokeOpacity).toBe(0);
   });
 });

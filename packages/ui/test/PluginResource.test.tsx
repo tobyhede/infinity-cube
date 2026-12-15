@@ -424,11 +424,11 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
           entry={entry}
         />,
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Border' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Border of Resource .+/u }));
       const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
       expect(toggle).toHaveAttribute('aria-checked', String(shown));
       expect(onBorderChange).not.toHaveBeenCalled();
-      expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+      expect(screen.getByRole('menuitemradio', { name: 'Medium' })).toBeChecked();
       fireEvent.click(toggle);
       expect(onBorderChange).toHaveBeenCalledTimes(1);
       expect(onBorderChange).toHaveBeenCalledWith({
@@ -451,7 +451,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
       );
     }
     render(<Resource />);
-    const button = screen.getByRole('button', { name: 'Border' });
+    const button = screen.getByRole('button', { name: /^Border of Resource .+/u });
     fireEvent.click(button);
     const toggle = screen.getByRole('menuitemcheckbox', { name: 'Show border' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -516,7 +516,9 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
           entry={probeEntry}
         />,
       );
-      expect(screen.queryByRole('button', { name: 'Border' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Border of Resource .+/u }),
+      ).not.toBeInTheDocument();
     },
   );
 
