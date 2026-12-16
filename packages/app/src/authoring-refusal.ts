@@ -76,7 +76,10 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
         return 'Select a Map to add an existing Resource to it.';
       if (refusal.operation === 'removed-resource-from-map')
         return 'Select a Map to remove a Resource from it.';
-      if (refusal.operation === 'changed-map-content')
+      if (
+        refusal.operation === 'changed-map-content' ||
+        refusal.operation === 'changed-resource-border'
+      )
         return 'Select a Map to change how a Resource is drawn on it.';
       if (
         refusal.operation === 'renamed-graph' ||
@@ -495,4 +498,17 @@ export const describeAssetRefusal = (code: AssetRefusalCode): string => {
 
 export function authoringRefusalMessage(result: AuthoringResult): string | null {
   return result.kind === 'refused' ? describeAuthoringRefusal(result.refusal) : null;
+}
+
+export function describeSourceSaveRefusal(
+  reason: { code: 'conflicted'; title: string } | { code: 'pending' | 'storage-unavailable' },
+): string {
+  switch (reason.code) {
+    case 'conflicted':
+      return `Resolve the conflict in ${reason.title} before saving this draft.`;
+    case 'pending':
+      return 'The Space has not finished saving. Your draft is still available.';
+    case 'storage-unavailable':
+      return 'This host cannot store source changes. Your draft is still available to copy.';
+  }
 }

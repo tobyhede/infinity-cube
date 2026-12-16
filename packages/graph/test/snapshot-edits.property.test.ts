@@ -1029,7 +1029,7 @@ describe('SnapshotEdit.resize and Map content properties', () => {
   });
 });
 
-describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSpace', () => {
+describe('SnapshotEdit across two Maps', () => {
   const OTHER_MAP_ID = uuid('00000000-0000-4000-8000-000000000004');
   const OTHER_GRAPH_ID = uuid('00000000-0000-4000-8000-000000000005');
 
@@ -1091,6 +1091,79 @@ describe('SnapshotEdit across two Maps: addToMap, removeFromMap and deleteFromSp
         expect(snapshot).toEqual(before);
       }),
     );
+  });
+
+  it('saves an explicit choice of the default Reference border only once', () => {
+    const subject = uuid('00000000-0000-4000-8000-000000000012');
+    const snapshot = twoMaps([subject], [700, 40], false);
+    const border = { shown: true, width: 'medium', style: 'dotted', opacity: 100 } as const;
+
+    expect(mapIn(snapshot, MAP_ID)?.positions[subject]?.border).toBeUndefined();
+    const authored = completed(
+      SnapshotEdit.changeResourceBorder(snapshot, MAP_ID, subject, border),
+    );
+    expect(mapIn(authored, MAP_ID)?.positions[subject]?.border).toEqual(border);
+    expect(SnapshotEdit.changeResourceBorder(authored, MAP_ID, subject, { ...border })).toEqual({
+      kind: 'unchanged',
+    });
+  });
+
+  it('stores all border settings on the named placement and retains them through other Edits', () => {
+    const subject = uuid('00000000-0000-4000-8000-000000000012');
+    const neighbour = uuid('00000000-0000-4000-8000-000000000013');
+    const border = { shown: true, width: 'thick', style: 'dashed', opacity: 0 } as const;
+    const snapshot = twoMaps([subject, neighbour], [700, 40, 10, 20], true);
+    const before = mapIn(snapshot, MAP_ID);
+    const authored = completed(
+      SnapshotEdit.changeResourceBorder(snapshot, MAP_ID, subject, border),
+    );
+
+    expect(mapIn(authored, MAP_ID)).toEqual({
+      ...before,
+      positions: {
+        ...before?.positions,
+        [subject]: { ...before?.positions[subject], border },
+      },
+    });
+    expect(mapIn(authored, OTHER_MAP_ID)).toBe(mapIn(snapshot, OTHER_MAP_ID));
+    expect(authored.resources).toBe(snapshot.resources);
+    expect(SnapshotEdit.changeResourceBorder(authored, MAP_ID, subject, { ...border })).toEqual({
+      kind: 'unchanged',
+    });
+
+    const hidden = { ...border, shown: false };
+    const toggled = completed(SnapshotEdit.changeResourceBorder(authored, MAP_ID, subject, hidden));
+    const opened = completed(
+      SnapshotEdit.changeMapContent(toggled, MAP_ID, subject, { open: true }),
+    );
+    const displaced = completed(
+      SnapshotEdit.resize(opened, MAP_ID, neighbour, { width: 600, height: 450 }),
+    );
+    const resized = completed(
+      SnapshotEdit.resize(displaced, MAP_ID, subject, { width: 600, height: 450 }),
+    );
+    expect(mapIn(resized, MAP_ID)?.positions[subject]).toEqual({
+      x: 740,
+      y: 40,
+      size: { width: 600, height: 450 },
+      content: { open: true },
+      border: hidden,
+    });
+  });
+
+  it('refuses to author a border without the named Map entry', () => {
+    const subject = uuid('00000000-0000-4000-8000-000000000012');
+    const snapshot = twoMaps([subject], [10, 20], false, subject);
+    const border = { shown: false, width: 'medium', style: 'solid', opacity: 100 } as const;
+
+    expect(SnapshotEdit.changeResourceBorder(snapshot, MAP_ID, subject, border)).toEqual({
+      kind: 'refused',
+      refusal: { code: 'resource-not-in-map' },
+    });
+    expect(SnapshotEdit.changeResourceBorder(snapshot, SPACE_ID, subject, border)).toEqual({
+      kind: 'refused',
+      refusal: { code: 'map-not-found' },
+    });
   });
 
   it('removes a Resource from the one Map only, with every Edge incident to it there', () => {

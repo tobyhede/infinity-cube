@@ -231,6 +231,13 @@ const onlyNode = (nodes: readonly ResourceFlowNode[]): ResourceFlowNode => {
 };
 
 describe('canvas Resource authoring', () => {
+  it('offers Border only where the canvas can report a refused Edit', () => {
+    const withoutReports = mountAuthoring();
+    expect(onlyNode(withoutReports.result.current.nodes).data.onBorderChange).toBeUndefined();
+    const withReports = mountAuthoring(undefined, 'markdown', true);
+    expect(onlyNode(withReports.result.current.nodes).data.onBorderChange).toBeDefined();
+  });
+
   /**
    * The host holds no `editing` state for a Markdown Resource (ADR 0142): its
    * plugin owns the edit, so the host offers commits and a Claim and never a

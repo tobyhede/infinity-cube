@@ -442,4 +442,4 @@ PR #740 settles which source edit is selected when the selected one ends while e
 
 ## Independent source tabs (14 December 2026)
 
-- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → ED-37, ED-80, ED-83 and ED-84. The source tab owns its draft while the canvas remains available for authoring.
+- [ADR 0198](../../adr/0198-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → ED-37, ED-80, ED-83 and ED-84. The source tab owns its draft while the canvas remains available for authoring.

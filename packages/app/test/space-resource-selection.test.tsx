@@ -439,8 +439,11 @@ describe('an Open Space Resource', () => {
 
     const resource = await openSpaceResource();
 
-    // Entity actions plus Map and Graph; no fourth menu for retargeting.
-    expect(railMenuControls(resource)).toHaveLength(3);
+    const menus = railMenuControls(resource);
+    expect(menus).toHaveLength(4);
+    expect(menus).toContain(
+      within(resource).getByRole('button', { name: /^Border of Resource .+/u }),
+    );
     expect(within(resource).getByRole('button', { name: 'Map: Collection 1' })).toBeInTheDocument();
     expect(within(resource).getByRole('button', { name: 'Graph: Overview' })).toBeInTheDocument();
     await settled(session);

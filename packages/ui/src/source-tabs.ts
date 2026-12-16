@@ -55,17 +55,28 @@ export function createSourceTabs(drawer: Pick<SourceEditorDrawerStore, 'publish'
       value = text;
       publish();
     };
+    let name = resource.name;
+    let shortTitle = resource.shortTitle;
+    const rename = (nextName: string, nextTitle: string) => {
+      if (nextName === name && nextTitle === shortTitle) return;
+      name = nextName;
+      shortTitle = nextTitle;
+      publish();
+    };
     const activate = () => undefined;
     const publish = () =>
       drawer.publish(id, {
         ...resource,
+        rename,
+        name,
+        shortTitle,
         selected: true,
         select: activate,
         editor: {
           value,
           onValueChange: type,
-          ariaLabel: request.ariaLabel,
-          name: resource.name,
+          ariaLabel: request.labelForName?.(name) ?? request.ariaLabel,
+          name,
           autoFocus: true,
           changed: url !== savedUrl || lineFeedText(value) !== base,
           saving,

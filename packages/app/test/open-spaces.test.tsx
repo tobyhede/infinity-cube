@@ -726,6 +726,25 @@ describe('Open Spaces', () => {
     });
   });
 
+  it('retains rejected working changes when the last drawing releases its Space', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    control.queueResult({ kind: 'permanent-failure', code: 'forbidden' });
+    const { openSpaces } = setup(control);
+    const hold = await openSpaces.hold(OTHER_ID);
+    const session = hold.entry.session;
+    session.submit(edit(session.getState().working));
+    await vi.waitFor(() => expect(session.getState().persistence.kind).toBe('rejected'));
+
+    const releasing = hold.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const next = await openSpaces.hold(OTHER_ID);
+    expect(next.entry.session).toBe(session);
+    session.submit(edit(session.getState().working));
+    await vi.waitFor(() => expect(session.getState().persistence.kind).toBe('settled'));
+    await next.release();
+    await releasing;
+  });
+
   it('warns before exiting rejected work and permits an explicit exit', async () => {
     const control = new MemorySpaceBackendTestControl();
     control.queueResult({ kind: 'permanent-failure', code: 'forbidden' });

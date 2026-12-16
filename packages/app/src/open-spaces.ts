@@ -102,7 +102,7 @@ export type ExitSpaceResult =
 /**
  * What Exit warns about before it leaves a Space, each a loss the author
  * accepts by confirming: work the server rejected, and the drafts of the
- * Space's source tabs that are not saved (ADR 0197).
+ * Space's source tabs that are not saved (ADR 0198).
  */
 export type ExitWarning = 'persistence-rejected' | 'unsaved-drafts';
 
@@ -401,10 +401,15 @@ const buildListing = (
   return [closedMeta, ...openRows];
 };
 
-/** Whether a session holds work only its Retry or conflict resolution recovers. */
+/** Keep unsaved working changes available for retry, correction or conflict resolution. */
 const needsRecovery = (session: SpaceSession): boolean => {
   const { persistence } = session.getState();
-  return canRetry(persistence) || persistence.kind === 'conflicted';
+  return (
+    canRetry(persistence) ||
+    persistence.kind === 'conflicted' ||
+    persistence.kind === 'rejected' ||
+    persistence.kind === 'refused'
+  );
 };
 
 /** Resolve once a session no longer needs recovery. */

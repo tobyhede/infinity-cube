@@ -1,4 +1,9 @@
-import { drawerForReplacement, endReplacedEdits, offerUnsavedDrafts } from './source-edit-drawer';
+import {
+  endReplacedEdits,
+  refreshTabNames,
+  offerUnsavedDrafts,
+  sourceTabsForSpace,
+} from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -285,11 +290,15 @@ export const createApp = (
     const [docked, setDocked] = useState<DockFrame | null>(null);
     const dockInset = useCommandDockInset(graphAreaElement, docked);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const [lastDrawer, setLastDrawer] = useState(() => drawerForReplacement(replacementEpoch));
-    const drawerState = drawerForReplacement(replacementEpoch, lastDrawer);
-    if (drawerState !== lastDrawer) setLastDrawer(drawerState);
-    const sourceEdits = drawerState.drawer;
+    const [lastTabs, setLastTabs] = useState(() => sourceTabsForSpace(replacementEpoch));
+    const sourceTabs = sourceTabsForSpace(replacementEpoch, lastTabs);
+    if (sourceTabs !== lastTabs) setLastTabs(sourceTabs);
+    const sourceEdits = sourceTabs.drawer;
     const ownSpaceId = sessionState.working.id;
+    useEffect(
+      () => refreshTabNames(sourceEdits, sessionState.working.resources),
+      [sourceEdits, sessionState.working.resources],
+    );
     useEffect(() => {
       const unfollow = endReplacedEdits(spaces, ownSpaceId, sourceEdits);
       const unoffer = offerUnsavedDrafts(spaces, ownSpaceId, sourceEdits);

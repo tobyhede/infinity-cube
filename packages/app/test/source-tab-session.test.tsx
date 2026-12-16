@@ -21,7 +21,7 @@ import { stubResizeObserver } from './resize-observer';
 
 /**
  * A source tab for a Resource of a Space drawn inside another Space's Map
- * saves through the owning Space's session as the registry holds it (ADR 0197:
+ * saves through the owning Space's session as the registry holds it (ADR 0198:
  * "Removing a drawing leaves the tab and its text available. Save addresses the
  * Resource in its owning Space.").
  */
@@ -222,7 +222,9 @@ describe('a source tab whose drawing is removed', () => {
       );
       const tab = screen.getByRole('region', { name: 'Editing Intake' });
       expect(await within(tab).findByRole('alert')).toHaveTextContent(
-        failure === 'failed' ? 'Your device could not reach the server.' : /conflict/i,
+        failure === 'failed'
+          ? 'Your device could not reach the server.'
+          : 'Resolve the conflict in Architecture before saving this draft.',
       );
       expect(within(tab).getByRole('textbox')).toHaveTextContent('kept draft');
       if (failure === 'failed') {
@@ -235,11 +237,36 @@ describe('a source tab whose drawing is removed', () => {
 });
 
 describe('a source tab of a Space drawn inside another', () => {
+  it('follows its Resource title while preserving the open draft', async () => {
+    const { spaces } = await openEmbeddedTab();
+    const owning = spaces.entry(TARGET_ID);
+    const intake = target.resources.find(({ id }) => id === INTAKE);
+    if (!owning || !intake) throw new Error('the target and Intake must exist');
+    act(() => {
+      owning.app.authoring.complete(CANVAS, {
+        kind: 'edited-resource',
+        resourceId: INTAKE,
+        document: { ...intake.document, title: 'Revised' },
+      });
+    });
+    const region = await screen.findByRole('region', { name: 'Editing Revised' });
+    expect(
+      within(region).getByRole('textbox', { name: 'Markdown source of Revised' }),
+    ).toHaveTextContent('kept draft');
+  }, 20_000);
+
   it('ends when its owning Space accepts a stored replacement', async () => {
     const { control, spaces } = await openEmbeddedTab();
     const owning = spaces.entry(TARGET_ID);
     if (owning === undefined) throw new Error('the target is not held');
-    const remote = { ...target, document: { ...target.document, title: 'Remote Architecture' } };
+    const remote = {
+      ...target,
+      resources: [],
+      document: {
+        ...target.document,
+        maps: (target.document.maps ?? []).map((view) => ({ ...view, positions: {} })),
+      },
+    };
     control.queueResult({
       kind: 'conflict',
       conflicts: [
@@ -251,9 +278,8 @@ describe('a source tab of a Space drawn inside another', () => {
     });
     act(() => {
       owning.app.authoring.complete(CANVAS, {
-        kind: 'renamed-graph',
-        graphId: TARGET_GRAPH_ID,
-        title: 'Renamed',
+        kind: 'deleted-resource',
+        resourceId: INTAKE,
       });
     });
     await waitFor(() => expect(owning.session.getState().persistence.kind).toBe('conflicted'));

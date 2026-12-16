@@ -1060,7 +1060,7 @@ describe('editing a Closed source-edited view', () => {
     { completes: true, opened: ['Read source'] },
     { completes: false, opened: [] },
   ])(
-    'completes a Title rename begun during its read before opening the source tab (completes: $completes, ADR 0197)',
+    'completes a Title rename begun during its read before opening the source tab (completes: $completes, ADR 0198)',
     async ({ completes, opened }) => {
       const pending = Promise.withResolvers<Blob>();
       const tabs: string[] = [];

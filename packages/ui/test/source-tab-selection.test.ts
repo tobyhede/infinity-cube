@@ -57,3 +57,26 @@ it('selects and saves only the visible edit when an independent tab shares the d
   drawer.edits()[0]?.editor.onSave?.();
   expect(commit).toHaveBeenCalledOnce();
 });
+
+it('refreshes the title and accessible name without resetting the draft', () => {
+  const drawer = createSourceEditorDrawerStore();
+  drawer.openTab(
+    { name: 'Note', shortTitle: 'Note', resourceId: 'r', returnFocus: vi.fn() },
+    {
+      text: '',
+      url: EMPTY_ASSET,
+      mediaType: 'text/plain',
+      ariaLabel: 'Source of Note',
+      labelForName: (name: string) => `Source of ${name}`,
+      opensOnSave: false,
+    },
+    vi.fn(),
+  );
+  drawer.edits()[0]?.editor.onValueChange('draft');
+  drawer.edits()[0]?.rename?.('Revised', 'Revised');
+  expect(drawer.edits()[0]).toMatchObject({
+    name: 'Revised',
+    shortTitle: 'Revised',
+    editor: { ariaLabel: 'Source of Revised', value: 'draft', changed: true },
+  });
+});

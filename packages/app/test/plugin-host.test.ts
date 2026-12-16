@@ -982,6 +982,50 @@ describe('a plugin surface’s commits on the canvas', () => {
     );
   });
 
+  it('refuses a draft when its registered owner accepts a replacement during storage', async () => {
+    let epoch = 0;
+    const complete = vi.fn();
+    const host = hostWith(complete);
+    const operations = pluginSurfaceOperations('markdown', RESOURCE, FACTS, {
+      ...host,
+      assets: {
+        store: () => {
+          epoch += 1;
+          return Promise.resolve(EMPTY_ASSET);
+        },
+      },
+      owning: (work) =>
+        work({
+          ...host,
+          replacementEpoch: () => epoch,
+          document: () => ({ kind: 'markdown', title: 'Note', content: { url: EMPTY_ASSET } }),
+        }),
+    });
+    expect(await operations.saveTabSource?.(EMPTY_ASSET, new Blob(['draft']))).toHaveProperty(
+      'refused',
+    );
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('refuses a clean source Save when persistence removes the Resource', async () => {
+    const host = hostWith(vi.fn());
+    let exists = true;
+    const operations = pluginSurfaceOperations('markdown', RESOURCE, FACTS, {
+      ...host,
+      owning: (work) =>
+        work({
+          ...host,
+          document: () =>
+            exists ? { kind: 'markdown', title: 'Note', content: { url: EMPTY_ASSET } } : undefined,
+          persist: () => {
+            exists = false;
+            return Promise.resolve(undefined);
+          },
+        }),
+    });
+    expect(await operations.saveTabSource?.(EMPTY_ASSET, undefined)).toHaveProperty('refused');
+  });
+
   it('explains that changed source cannot be stored when the host has no asset store', async () => {
     const complete = vi.fn();
     const operations = pluginSurfaceOperations('markdown', RESOURCE, FACTS, {

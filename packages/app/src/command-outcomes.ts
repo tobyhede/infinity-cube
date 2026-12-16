@@ -122,6 +122,11 @@ const CHANNELS = {
     words: 'described',
     title: 'Resource not removed',
   },
+  'resource-border': {
+    resetsOnMapChange: true,
+    words: 'described',
+    title: 'Resource border unchanged',
+  },
   // A creation through the Resource API (ADR 0142): its refusal names the
   // kind that was not created, which only the creation knows, so the report
   // is the result's. Storing a picture or coordinating a new Space outlasts
@@ -157,6 +162,7 @@ type ReportedChannel = Exclude<CommandChannel, DescribedChannel>;
 export const COMMAND_CHANNELS = [
   'resource-delete',
   'resource-remove',
+  'resource-border',
   'map-create',
   'map-manage',
   'map-delete',
@@ -263,6 +269,7 @@ interface CommandSignatures {
     readonly result: AuthoringResult;
     readonly options: [resourceCount?: number];
   };
+  readonly 'resource-border': { readonly result: AuthoringResult; readonly options: [] };
   readonly 'resource-create': { readonly result: CreationOutcome; readonly options: [] };
   readonly 'space-enter': {
     readonly result: OpenSpace;
@@ -389,6 +396,7 @@ const COMMANDS: CommandDefinitions = {
       return singleRemoval.settle(result);
     },
   },
+  'resource-border': authoringCommand('resource-border'),
   // Where the caret goes after a creation is the creation host's, which
   // continues on the surface the gesture was made on.
   'resource-create': {

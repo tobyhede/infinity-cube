@@ -98,6 +98,9 @@ _Avoid_: heading, label, caption, description, subtitle as separate fields.
 **Short Title**:
 The first Title Line, followed by “…” when more lines follow, used when a sentence quotes a Title, including questions, notices and Edge labels. Controls, list rows and chrome use the first line alone.
 
+**Resource border**:
+The line around a Resource. Its width, style and opacity describe how it is drawn when visible.
+
 **Resource kind**:
 A name that selects a Resource plugin. The plugin defines the Resource's content and behaviour. The six bundled kinds are Markdown, Space, Image, Ur, Reference, and Mermaid. See [Space and Resources](docs/requirements/space-and-resources.md#kinds).
 _Avoid_: MIME type, content type, file type, format; a bare "kind" where another sort of kind could be meant.
@@ -304,7 +307,7 @@ Interacting with a Space in a way that may change its Resources, Maps or Graphs,
 The one module that derives, validates and installs every Edit to a single Space.
 
 **Space session**:
-One Space's Working Space, the Revision last acknowledged, and its persistence status. A Replacement epoch, the Traversal history and Running are not one.
+One Space's Working Space, the Revision last acknowledged, and its persistence status. While registered, the Space session persists source saves for Resources in that Space. A Replacement epoch, the Traversal history and Running are not one.
 _Avoid_: session alone where a page's lifetime could be meant.
 
 **Interaction draft**:
@@ -348,7 +351,7 @@ The control conducting an interaction, such as a Title field, an Open Markdown b
 _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 
 **Editing**:
-An authoring interaction in progress: a Title being written, a source draft in a source tab, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
+An authoring interaction in progress: a Title being written, an Interaction draft in a source tab, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
 **Editor Drawer**:
@@ -360,7 +363,7 @@ An open source edit whose tab is not selected in the Editor Drawer. It keeps its
 _Avoid_: background edit, inactive edit, suspended edit.
 
 **Source tab**:
-The tab in the Editor Drawer that holds one source edit: it owns the source draft for one Resource in its Space, names that Resource, and takes no Claim. Opening, selecting or closing it leaves canvas authoring available, including on that Resource (ADR 0197).
+The tab in the Editor Drawer that holds one source edit: it owns the Interaction draft for one Resource in its Space, names that Resource, and takes no Claim. Opening, selecting or closing it leaves canvas authoring available, including on that Resource (ADR 0198).
 _Avoid_: editor tab, edit tab, panel.
 
 **Source edit**:
@@ -425,7 +428,7 @@ Crossing into the Space a Space Resource references so that it takes the canvas;
 _Avoid_: drilling in, zooming in, descending, push, pop.
 
 **Exit**:
-The action that closes one open Space.
+The action that closes one open Space. When Exit would discard unsaved drafts or rejected work, the author confirms both losses in one question.
 
 **Open Spaces**:
 The Spaces open at once in one page, until it reloads, and the surface that lists them.

@@ -4,6 +4,7 @@ import {
   newEmptyResourceDocument,
   resourceReferences,
   spaceReferences,
+  type ResourceBorder,
   type ResourceDocument,
   type ResourceId,
   type Graph,
@@ -150,6 +151,11 @@ export type AuthoringCompletion =
       readonly kind: 'changed-map-content';
       readonly resourceId: ResourceId;
       readonly content: JsonValue;
+    }
+  | {
+      readonly kind: 'changed-resource-border';
+      readonly resourceId: ResourceId;
+      readonly border: ResourceBorder;
     }
   | {
       readonly kind: 'connected-resources';
@@ -301,6 +307,7 @@ type MapRequiredOperation = Extract<
   | { readonly kind: 'removed-resource-from-map' }
   | { readonly kind: 'resized-resource' }
   | { readonly kind: 'changed-map-content' }
+  | { readonly kind: 'changed-resource-border' }
   | { readonly kind: 'renamed-map' }
   | { readonly kind: 'renamed-graph' }
   | { readonly kind: 'recolored-graph' }
@@ -1334,6 +1341,15 @@ export function createSpaceAuthoring({
         mapId,
         completion.resourceId,
         completion.content,
+      );
+      if (outcome.kind !== 'completed') return notCompleted(outcome);
+      snapshot = outcome.snapshot;
+    } else if (completion.kind === 'changed-resource-border') {
+      const outcome = SnapshotEdit.changeResourceBorder(
+        snapshot,
+        mapId,
+        completion.resourceId,
+        completion.border,
       );
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;

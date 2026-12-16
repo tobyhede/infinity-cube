@@ -251,7 +251,7 @@ export function useDockChrome(
    *
    * The lifecycle is `openSpaces.exit`'s and this only draws it: `warning` is
    * the question Exit asks before it loses rejected work (ADR 0068) or unsaved
-   * source drafts (ADR 0197), answered by handing its warnings back as an
+   * source drafts (ADR 0198), answered by handing its warnings back as an
    * `ExitConfirmation`; `refused` names the recovery
    * the Space already has. `exited` reports nothing — the Space is gone from the
    * Open Spaces menu and the canvas has moved.

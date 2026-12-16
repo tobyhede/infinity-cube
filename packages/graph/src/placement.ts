@@ -73,7 +73,7 @@ const brand = (positions: ReadonlyMap<ResourceId, Readonly<ResourcePlacement>>):
 
 /**
  * A copy of an entry, keeping exactly the optional fields it stores: an absent
- * `size` or `content` stays absent, so the default is read for it
+ * `size`, `content` or `border` stays absent, so the default is read for it
  * (`resourceSize`, `resolvedMapContent`) rather than written. A stored
  * `editSize` is retired (ADR 0192) and only carried, so an Edit keeps it on its
  * entry (`packages/app/test/space-authoring-operations.test.ts` › "A stored
@@ -86,6 +86,7 @@ const point = (at: ResourcePlacement): ResourcePlacement => {
   if (at.editSize !== undefined)
     entry = { ...entry, editSize: { width: at.editSize.width, height: at.editSize.height } };
   if (at.content !== undefined) entry = { ...entry, content: at.content };
+  if (at.border !== undefined) entry = { ...entry, border: { ...at.border } };
   return entry;
 };
 
@@ -135,13 +136,13 @@ function fromEntries(entries: Iterable<readonly [ResourceId, ResourcePlacement]>
   return brand(positions);
 }
 
-/** Whether two entries store the same Map content, both storing none included. */
-const sameStoredContent = (a: JsonValue | undefined, b: JsonValue | undefined): boolean =>
+/** Whether two entries store the same optional value, both storing none included. */
+const sameStoredValue = (a: JsonValue | undefined, b: JsonValue | undefined): boolean =>
   a === undefined || b === undefined ? a === b : sameJsonValue(a, b);
 
 /**
  * Value equality: the same resources, each with the same coordinates, size and
- * Map content, and the same stored Edit size, which is carried though retired
+ * Map content, border, and the same stored Edit size, which is carried though retired
  * (ADR 0192).
  */
 function equals(a: Placement | null, b: Placement | null): boolean {
@@ -156,7 +157,8 @@ function equals(a: Placement | null, b: Placement | null): boolean {
     if (other.size?.height !== at.size?.height) return false;
     if (other.editSize?.width !== at.editSize?.width) return false;
     if (other.editSize?.height !== at.editSize?.height) return false;
-    if (!sameStoredContent(other.content, at.content)) return false;
+    if (!sameStoredValue(other.content, at.content)) return false;
+    if (!sameStoredValue(other.border, at.border)) return false;
   }
   return true;
 }
@@ -188,7 +190,7 @@ function equals(a: Placement | null, b: Placement | null): boolean {
  * displacement is applied by its Edit (ADR 0084), so it leaves nothing to
  * invert.
  *
- * The resource's own size and Map content survive the merge: a
+ * The resource's own size, Map content and border survive the merge: a
  * renderer reports React Flow node positions and nothing else, so only `x` and
  * `y` are read out of it.
  *

@@ -59,11 +59,12 @@ export interface DrawnResource extends NamedResource {
 
 /** One running source edit, as the drawer draws it. */
 export interface DrawerSourceEdit extends NamedResource {
+  readonly rename?: (name: string, shortTitle: string) => void;
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */
   readonly editor: SourceEditorProps;
-  /** Whether this edit is selected in the Editor Drawer (ADR 0197). */
+  /** Whether this edit is selected in the Editor Drawer (ADR 0198). */
   readonly selected: boolean;
   /** Select this edit, parking the selected one. */
   readonly select: () => void;
@@ -77,7 +78,7 @@ export interface SourceEditorDrawerStore {
   readonly withdraw: (source: symbol) => void;
   /**
    * End every edit of these Resources and discard its draft, as accepting a
-   * stored replacement of their Space does (ADR 0197): an ended edit
+   * stored replacement of their Space does (ADR 0198): an ended edit
    * publishes nothing more.
    */
   readonly end: (resourceIds: ReadonlySet<string>) => void;
