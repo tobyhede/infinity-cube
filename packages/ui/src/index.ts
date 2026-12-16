@@ -341,6 +341,12 @@ export { Slider } from './components/slider';
 export { Spinner } from './components/spinner';
 export { Textarea } from './components/textarea';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/tabs';
+export {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  type PanelImperativeHandle,
+} from './components/resizable';
 export { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
 export { Toolbar, ToolbarButton, ToolbarGroup } from './components/toolbar';
 export type { ToolbarButtonProps } from './components/toolbar';
