@@ -7,7 +7,6 @@ import {
   type Space,
 } from '@project/graph';
 import { graphAppearance } from '@project/ui';
-import { describeAuthoringRefusal } from './authoring-refusal';
 import type { CommandOutcomes } from './command-outcomes';
 import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
 import { CANVAS, type SpaceAuthoring } from './space-authoring';
@@ -70,8 +69,6 @@ export const resourceDeletionWords = (
   })),
 });
 
-export const protectionReason = (title: string | undefined): string | undefined =>
-  title === undefined ? undefined : describeAuthoringRefusal({ code: 'open-source-edit', title });
 export interface ResourceDeletion {
   /**
    * Ask the delete confirmation about `resource`, with what its deletion reaches

@@ -1,3 +1,4 @@
+import { protectionReason } from './resource-action-availability';
 import { uuidSchema, type UUID } from '@project/core';
 import { refusalOf } from '@project/resource-api/view';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -6,7 +7,6 @@ import type { CommandOutcomes } from './command-outcomes';
 import type { Continuation } from './continuation';
 import type { DeleteConfirmation } from './delete-confirmation';
 import type { PluginGate } from './plugin-host/plugin-gate';
-import { protectionReason } from './resource-deletion';
 import { resolveEmbedView } from './map-embedding/embed-view';
 import { ownMapEmbed, type MapEmbedEntry } from './map-embedding/map-embeddings';
 import type { OpenSpaces } from './open-spaces';

@@ -1,4 +1,4 @@
-import { protectionReason } from './resource-deletion';
+import { protectionReason } from './resource-action-availability';
 import { dockCommandAvailability } from './dock-command-availability';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {

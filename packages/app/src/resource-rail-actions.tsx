@@ -1,5 +1,4 @@
-import { protectionReason } from './resource-deletion';
-import { removalReason, unavailableFor } from './resource-action-availability';
+import { protectionReason, removalReason, unavailableFor } from './resource-action-availability';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   kindFlags,
