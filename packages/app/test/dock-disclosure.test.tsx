@@ -45,5 +45,6 @@ it('leaves focus on the next menu trigger when the previous menu closes', () => 
   expect(result.current.restoresFocusOnClose()).toBe(true);
   const graph = screen.getByRole('button', { name: 'Graph' });
   graph.focus();
-  expect(result.current.restoresFocusOnClose()).toBe(false);
+  expect(result.current.restoresFocusOnClose('mouse')).toBe(false);
+  expect(result.current.restoresFocusOnClose('keyboard')).toBe(true);
 });

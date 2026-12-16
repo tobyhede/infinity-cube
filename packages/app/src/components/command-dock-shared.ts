@@ -70,10 +70,14 @@ export function useIdentityCaret() {
     noteCaretMoved: () => {
       caretMovedRef.current = true;
     },
-    restoresFocusOnClose: () => {
+    restoresFocusOnClose: (closeType?: string) => {
       const moved = caretMovedRef.current;
       caretMovedRef.current = false;
-      return !moved && document.activeElement?.getAttribute('aria-haspopup') !== 'menu';
+      return (
+        !moved &&
+        (closeType === 'keyboard' ||
+          document.activeElement?.getAttribute('aria-haspopup') !== 'menu')
+      );
     },
   };
 }
