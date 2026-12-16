@@ -174,10 +174,10 @@ test('keyboard Delete on the canvas refuses an edited Resource, and a selection 
   await expect(b).toBeVisible();
   await persistedAt(page, revision);
 
-  await page.locator('.react-flow__pane').click({ position: { x: 24, y: 24 } });
-  await expect(page.locator('.react-flow__node.selected')).toHaveCount(0);
-  await b.click();
+  await a.click({ modifiers: ['Meta'] });
+  await expect(b).toHaveClass(/\bselected\b/u);
   await expect(page.locator('.react-flow__node.selected')).toHaveCount(1);
+  await b.click();
   await page.keyboard.press('Delete');
   const question = page.getByRole('alertdialog', { name: 'Remove “B” from “Collection 1”?' });
   await question.getByRole('button', { name: 'Remove from Map' }).click();
