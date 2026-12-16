@@ -15,7 +15,9 @@ import {
   TabsTrigger,
   type PanelImperativeHandle,
 } from '@project/ui';
-import { CommandDockFixture } from '../support/CommandDockFixture';
+import { Application } from '#components/Application';
+import { storyOpening, storySpaces } from '../support/application';
+import { authoredSnapshot } from '../support/spaces';
 
 export default { title: 'Review/Editor Split' };
 
@@ -32,6 +34,15 @@ const documents = [
 ] as const;
 
 type DocumentName = (typeof documents)[number]['name'];
+
+async function openReviewSpace() {
+  const snapshot = {
+    ...authoredSnapshot,
+    document: { ...authoredSnapshot.document, title: 'Rendering review' },
+  };
+  const spaces = storySpaces(snapshot.id, [snapshot]);
+  return storyOpening(spaces, await spaces.open(snapshot.id));
+}
 
 function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -75,9 +86,9 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
     <ResizablePanel key="map" id="map" defaultSize={`${100 - editorSize}%`} minSize="25%">
       <section
         aria-label="Map viewport"
-        className="relative isolate size-full [&_.shell]:h-full [&>div]:h-full"
+        className="relative isolate size-full [&_.shell]:h-full! [&>div]:h-full"
       >
-        <CommandDockFixture />
+        <Application resolve={openReviewSpace} />
         <div
           role="group"
           aria-label="Review editor launchers"
@@ -135,7 +146,12 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
             </Button>
           </div>
           {open.map((name) => (
-            <TabsContent key={name} value={name} keepMounted className="min-h-0 overflow-hidden">
+            <TabsContent
+              key={name}
+              value={name}
+              keepMounted
+              className="relative min-h-0 overflow-hidden"
+            >
               <DrawerSourceEditor
                 ariaLabel={`${name} source`}
                 className="size-full overflow-auto"
