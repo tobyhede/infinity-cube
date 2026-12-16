@@ -1,3 +1,4 @@
+import { protectionReason } from './resource-deletion';
 import { dockCommandAvailability } from './dock-command-availability';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -201,10 +202,10 @@ export function useDockChrome(
         {
           rename: () => chromeTitleEdit,
           create: () => createMap,
-          delete: () => entityEdits,
+          delete: () => entityEdits && availability.leaveMap,
         },
       ),
-    [app, spaceResources, chromeTitleEdit, createMap, entityEdits],
+    [app, spaceResources, chromeTitleEdit, createMap, entityEdits, availability.leaveMap],
   );
 
   /**
@@ -462,6 +463,7 @@ export function useDockChrome(
         // The confirmation the Resource's own Actions menu arms: a Resource no
         // Map places has no toolbar, and this list is where it is still named.
         onDelete: commands.deleteResource,
+        deleteReason: (resource) => protectionReason(app.pluginGate.protectedBy([resource.id])),
         onDragStart: placement.startResourceDrag,
         onSpaceDragStart: placement.startSpaceDrag,
         onDragEnd: placement.endDrag,

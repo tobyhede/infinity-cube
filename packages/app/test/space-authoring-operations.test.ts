@@ -128,16 +128,40 @@ function open(
 ) {
   const loaded = { snapshot, revision: 0n, exportedRevision: null };
   const session = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
-  const { navigation, authoring } = composeApp({
+  const { navigation, authoring, pluginGate } = composeApp({
     spaceSession: session,
     selection: mapId,
     newId,
   });
-  return { session, navigation, authoring };
+  return { session, navigation, authoring, pluginGate };
 }
 
 const openPositioned = (newId?: () => UUID) =>
   newId === undefined ? open() : open(positionedSnapshot, undefined, newId);
+
+it('rechecks a stale mixed removal before cutting any Edges', () => {
+  const { authoring, session, pluginGate } = open();
+  const remove = () =>
+    authoring.complete(CANVAS, {
+      kind: 'removed-resource-from-map',
+      resourceIds: [RESOURCE_B, RESOURCE_A],
+    });
+  const before = session.getState().working;
+  const edit = pluginGate.claim(
+    [{ resource: RESOURCE_A, mapId: MAP_ID, key: Symbol(), title: () => 'A' }],
+    () => null,
+    true,
+  );
+  pluginGate.claim([{ resource: RESOURCE_C, key: Symbol() }], () => null, true);
+  const refusal = { kind: 'refused', refusal: { code: 'open-source-edit', title: 'A' } };
+  expect(remove()).toEqual(refusal);
+  expect(authoring.complete(CANVAS, { kind: 'deleted-resource', resourceId: RESOURCE_A })).toEqual(
+    refusal,
+  );
+  expect(session.getState().working).toBe(before);
+  edit?.release();
+  expect(remove().kind).toBe('completed');
+});
 
 describe('Add Map', () => {
   it('creates and selects an empty Map with one empty Active Graph', () => {

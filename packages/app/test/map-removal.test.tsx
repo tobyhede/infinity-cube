@@ -206,6 +206,35 @@ describe('answering what Remove from Map asked', () => {
     expect(working().resources).toEqual(snapshot.resources);
   });
 
+  it('refuses before asking about Edges and rechecks a question already armed', async () => {
+    const { spaceSession, app } = removalSession();
+    const { surface, commandOutcomes, deleteConfirmation, pluginGate } = app;
+    const before = spaceSession.getState().working;
+    const remove = removeFromMapAsking({
+      surface,
+      commandOutcomes,
+      deleteConfirmation,
+      gate: pluginGate,
+    });
+    remove([B, A]);
+    expect(deleteConfirmation.getState().pending).not.toBeNull();
+    pluginGate.claim(
+      [{ resource: A, mapId: MAP_ID, title: () => 'Opening', key: Symbol() }],
+      () => null,
+      true,
+    );
+    deleteConfirmation.confirm();
+    await waitFor(() => expect(deleteConfirmation.getState().pending).toBeNull());
+    expect(spaceSession.getState().working).toBe(before);
+    remove([B, A]);
+    expect(deleteConfirmation.getState().pending).toBeNull();
+    expect(commandOutcomes.getState().notices.get('resource-remove')?.message).toContain(
+      'Close the “Opening” tab first.',
+    );
+    remove([LONE]);
+    expect(spaceSession.getState().working.document.maps?.[0]?.positions).not.toHaveProperty(LONE);
+  });
+
   it('refuses the whole selection when its second Resource has left the Map', async () => {
     const { spaceSession, app } = removalSession();
     const { surface, commandOutcomes, deleteConfirmation } = app;

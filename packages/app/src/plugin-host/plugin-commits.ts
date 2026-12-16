@@ -87,6 +87,7 @@ export function completeAsAnswer(
 /** What the canvas hands a plugin surface's commits to. */
 export interface PluginHost {
   readonly gate: PluginGate;
+  readonly mapId?: string | undefined;
   /**
    * The gate's chain as last published, which the canvas read to decorate its
    * Resources: what a surface is offered is built from it, and each commit
@@ -208,7 +209,17 @@ export function pluginSurfaceOperations(
   const selectEdit = (drawing: symbol): boolean => host.gate.select(drawing);
   const editClaim = (drawing: symbol, sourceEdit?: true): PluginHostClaim | undefined => {
     const held = host.gate.claim(
-      [...embeddedIn, { resource: resourceId, key: drawing }],
+      [
+        ...embeddedIn,
+        {
+          resource: resourceId,
+          key: drawing,
+          mapId: host.mapId,
+          ...(sourceEdit && host.mapId !== undefined
+            ? { title: () => host.document(resourceId)?.title ?? 'Untitled' }
+            : {}),
+        },
+      ],
       (running) =>
         commitsFor(host, resourceId, () => replaced() ?? (running() ? null : BUSY), admitted),
       sourceEdit,

@@ -33,6 +33,8 @@ export type DrawingKey = symbol;
 /** One drawing: the Resource drawn, and the key of the surface drawing it. */
 export interface Drawing {
   readonly resource: string;
+  readonly mapId?: string | undefined;
+  readonly title?: (() => string) | undefined;
   readonly key: DrawingKey;
 }
 

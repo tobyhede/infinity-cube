@@ -217,6 +217,7 @@ export function EmbeddedMapAuthoring({
     [framingZoom, framingX, framingY],
   );
   const authoring = useCanvasResourceAuthoring({
+    mapId,
     plugins,
     continuation: composition.continuation,
     commandOutcomes: entry.app.commandOutcomes,
@@ -376,6 +377,7 @@ export function EmbeddedMapAuthoring({
       bodyEditing: authoring.bodyEditing,
       titleEditing: authoring.titleEditing,
       removeFromMap: removeFromMapAsking({
+        gate: contextual.pluginGate,
         surface: contextual.surface,
         commandOutcomes: contextual.commandOutcomes,
         deleteConfirmation: contextual.deleteConfirmation,

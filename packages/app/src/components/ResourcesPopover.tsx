@@ -237,6 +237,7 @@ export interface ResourcesPlacingProps extends ResourcesPopoverSurfaceProps {
    * deleting is unavailable, and then no row offers it. A Space row never
    * does: a Space is not a Resource of this Space.
    */
+  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   readonly onDelete?: ((resource: Resource, focusFallback: FocusFallback) => void) | undefined;
 }
 
@@ -958,6 +959,8 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
                 ].join('. ');
                 const description = `${describedBy}-${key}`;
                 const onDelete = placing?.onDelete;
+                const deleteReason =
+                  row.kind === 'resource' ? placing?.deleteReason?.(row.resource) : undefined;
                 return (
                   <li key={key} className="resources-popover__entry">
                     {/* **A row is a button, and the drag is the shortcut.** ADR 0082
@@ -1086,6 +1089,9 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
                         variant="ghost"
                         size="icon"
                         className="resources-popover__delete"
+                        disabled={deleteReason !== undefined}
+                        title={deleteReason}
+                        aria-description={deleteReason}
                         aria-label={`Delete ${name} from Space`}
                         onClick={() => onDelete(row.resource, () => filterField.current)}
                       >

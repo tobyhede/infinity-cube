@@ -1,3 +1,4 @@
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { kindFlags, shortTitle, type Resource } from '@project/core';
 import {
   deletionReach,
@@ -68,6 +69,8 @@ export const resourceDeletionWords = (
   })),
 });
 
+export const protectionReason = (title: string | undefined): string | undefined =>
+  title === undefined ? undefined : `Close the “${title}” tab first.`;
 export interface ResourceDeletion {
   /**
    * Ask the delete confirmation about `resource`, with what its deletion reaches
@@ -77,6 +80,7 @@ export interface ResourceDeletion {
 }
 
 export interface ResourceDeletionDependencies {
+  readonly pluginGate?: Pick<PluginGate, 'protectedBy'>;
   readonly authoring: SpaceAuthoring;
   /** The Space the deletion runs in, read at asking for what it reaches. */
   readonly currentSpace: () => Space;
@@ -88,6 +92,7 @@ export interface ResourceDeletionDependencies {
 }
 
 export function createResourceDeletion({
+  pluginGate,
   authoring,
   currentSpace,
   deleteConfirmation,
@@ -97,6 +102,14 @@ export function createResourceDeletion({
   const execute = async (resource: Resource): Promise<void> => {
     // A kind that owns the Spaces it references deletes through the lifecycle
     // that counts every reference to them, which a one-Space Edit cannot.
+    const title = pluginGate?.protectedBy([resource.id]);
+    if (title !== undefined) {
+      commandOutcomes.run('resource-delete', () => ({
+        kind: 'refused',
+        refusal: { code: 'open-source-edit', title },
+      }));
+      return;
+    }
     if (kindFlags(resource.kind).ownsReferencedSpaces) {
       await commandOutcomes.run('space-resource-delete', async () => {
         if (spaceResources === undefined) {

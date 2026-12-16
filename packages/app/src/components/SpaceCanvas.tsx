@@ -631,6 +631,7 @@ export function SpaceCanvas({
     ],
   );
   const resourceAuthoring = useCanvasResourceAuthoring({
+    mapId,
     continuation: surface.continuation,
     commandOutcomes,
     deleteConfirmation,
@@ -790,8 +791,8 @@ export function SpaceCanvas({
   // (UI-85). The caret returns to the Resource the key landed on when the
   // question is cancelled, and to the canvas once the Resource has gone.
   const removeFromCanvasMap = useMemo(
-    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation }),
-    [surface, commandOutcomes, deleteConfirmation],
+    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation, gate }),
+    [surface, commandOutcomes, deleteConfirmation, gate],
   );
   const occurrences = useMemo(
     () => [

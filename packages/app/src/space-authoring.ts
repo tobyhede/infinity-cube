@@ -326,6 +326,7 @@ export type StoredSpaceRefusal =
 export type AuthoringRefusal =
   | { readonly code: 'map-not-found' }
   | { readonly code: 'map-required'; readonly operation: MapRequiredOperation }
+  | { readonly code: 'open-source-edit'; readonly title: string }
   | { readonly code: 'resource-not-found' }
   | { readonly code: 'resource-kind-immutable' }
   | { readonly code: 'reference-target-immutable' }
@@ -624,7 +625,12 @@ interface SpaceAuthoringDependencies {
    * one door every Edit enters by, whichever control or Space made it.
    */
   readonly exclusiveWork?:
-    { readonly withdraws: () => boolean; readonly exclusiveRunning: () => boolean } | undefined;
+    | {
+        readonly protectedBy?: (ids: readonly string[], mapId?: string) => string | undefined;
+        readonly withdraws: () => boolean;
+        readonly exclusiveRunning: () => boolean;
+      }
+    | undefined;
   /**
    * The Spaces the aggregate, as read when the application opened, holds
    * because a plugin is missing (ADR 0142). The store refuses a commit that
@@ -1176,6 +1182,13 @@ export function createSpaceAuthoring({
     // whole-snapshot operation is never overwritten by a copy of the Map taken
     // before that operation ran.
     const mapId: UUID = resolved.map.id;
+    if (completion.kind === 'removed-resource-from-map' || completion.kind === 'deleted-resource') {
+      const title =
+        completion.kind === 'removed-resource-from-map'
+          ? exclusiveWork?.protectedBy?.(completion.resourceIds, mapId)
+          : exclusiveWork?.protectedBy?.([completion.resourceId]);
+      if (title !== undefined) return refuse({ code: 'open-source-edit', title });
+    }
     let createdResourceId: ResourceId | undefined;
     let connection: GraphEdge | null = null;
     // The Map's own placement, read fresh at derivation — the one source of

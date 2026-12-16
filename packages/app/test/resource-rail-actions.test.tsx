@@ -759,6 +759,11 @@ describe('a Resource’s commands on the canvas rail', () => {
     const menu = await screen.findByRole('menu');
     expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(0);
     expect(within(menu).queryByRole('menuitem', { name: 'Read in Full View' })).toBeNull();
+    for (const name of [/Remove from Map/, /Delete from Space/]) {
+      const item = within(menu).getByRole('menuitem', { name });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveTextContent('Close the “A” tab first.');
+    }
     await settled(session);
   });
 

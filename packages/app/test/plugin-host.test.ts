@@ -845,6 +845,21 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     expect(gate.select(A.key)).toBe(true);
   });
 
+  it('protects only owning Maps, every ancestor and all tabs until release', () => {
+    const gate = createPluginGate();
+    const outer = { ...drawingOf('outer'), mapId: 'root' };
+    const owner = { ...A, mapId: 'inner', title: () => 'Parked' };
+    gate.claim([outer], () => null);
+    const edit = gate.claim([outer, owner], () => null, true);
+    gate.claim([B], () => null, true);
+    expect(gate.protectedBy([B.resource])).toBe(B.resource);
+    expect(gate.protectedBy(['unrelated', A.resource], 'inner')).toBe('Parked');
+    expect(gate.protectedBy([A.resource], 'other')).toBeUndefined();
+    expect(gate.protectedBy(['outer'], 'root')).toBe('Parked');
+    expect(gate.protectedBy(['outer'], 'other')).toBeUndefined();
+    edit?.release();
+    expect(gate.protectedBy(['outer', A.resource])).toBeUndefined();
+  });
   it('names a Resource whose drawing embeds a parked edit', () => {
     const gate = createPluginGate();
     const space = drawingOf('space');

@@ -415,6 +415,7 @@ export interface DockResourcesList {
    * Ask Delete from Space about a listed Resource, with where the caret returns
    * if its row is gone; absent while deleting is unavailable.
    */
+  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   readonly onDelete?: ((resource: Resource, focusFallback: FocusFallback) => void) | undefined;
   /** A Resource row left the list on a drag; `settle` takes the drop's answer back to that list. */
   readonly onDragStart: (resourceId: ResourceId, settle: SettleResource) => void;

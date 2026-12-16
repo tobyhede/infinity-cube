@@ -665,22 +665,38 @@ describe('authoring an opened Resource', () => {
     await settled(session);
   });
 
-  /**
-   * Add Resource finishes by putting a caret in the created Resource's title editor, and
-   * title editing is withdrawn while a content edit owns the keyboard (ADR
-   * 0064). The canvas already withholds the `C` shortcut for that reason; the
-   * toolbar reaches the same operation and had to agree, or one of the two paths
-   * created a Resource the author was never given the editor to name.
-   */
-  it('cannot add a Resource over a live content edit', async () => {
+  it('creates beside a source draft and Escape cancels only naming', async () => {
     const session = mount();
     await openEditor();
-
+    const source = replaceMarkdownSource('Keep me');
     const create = createResourceControl();
-    expect(unavailable(create)).toBe(true);
+    expect(unavailable(create)).toBe(false);
     fireEvent.click(create);
+    const title = await screen.findByRole('textbox', { name: 'Resource title' });
+    expect(title).toHaveFocus();
+    fireEvent.change(title, { target: { value: 'Cancelled' } });
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(session.getState().working.resources).toHaveLength(3);
+    expect(session.getState().working.resources.at(-1)?.document.title).toBe('Resource 1');
+    expect(source).toHaveTextContent('Keep me');
+    expect(tabOf('A')).toHaveAttribute('aria-selected', 'true');
+    await settled(session);
+  });
 
-    expect(session.getState().working.resources).toHaveLength(2);
+  it('renames the edited Resource and saves only its source', async () => {
+    const session = mount();
+    await openEditor();
+    replaceMarkdownSource('Keep me');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
+    const title = await screen.findByRole('textbox', { name: 'Resource title' });
+    fireEvent.change(title, { target: { value: 'New name' } });
+    fireEvent.keyDown(title, { key: 'Enter' });
+    await waitFor(() => expect(tabOf('New name')).toHaveAttribute('aria-selected', 'true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Resource New name' }));
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Keep me'));
+    expect(
+      session.getState().working.resources.find((r) => r.id === RESOURCE_ID)?.document.title,
+    ).toBe('New name');
     await settled(session);
   });
 

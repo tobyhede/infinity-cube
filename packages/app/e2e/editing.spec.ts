@@ -406,7 +406,13 @@ test(
     const borderB = railB.getByRole('button', { name: 'Border of Resource B', exact: true });
     const editB = railB.getByRole('button', { name: 'Edit Resource B' });
     await expect(editB).toBeVisible();
-    await expect(borderB).toHaveCount(0);
+    await expect(borderB).toBeVisible();
+    await resourceB.getByRole('button', { name: 'Edit Title B' }).click();
+    const title = page.getByRole('textbox', { name: 'Resource title' });
+    await title.fill('Cancelled');
+    await title.press('Escape');
+    await expect(sourceA).toContainText('A draft kept while parked');
+    await resourceB.click();
     await editB.click();
     const sourceB = page.getByRole('textbox', { name: 'Markdown source of B' });
     await expect(sourceB).toBeFocused();
@@ -4417,3 +4423,46 @@ test(
     await expect(presentControl(page)).toBeVisible();
   },
 );
+
+test('a Mermaid draft and a refused Markdown Save survive independent Map authoring', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  const a = nodeByTitle(page, 'A').first();
+  await (await controls(a)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+  await source.fill('Kept through authoring');
+  await createResource(page, 'Mermaid Resource');
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(title).toBeFocused();
+  await title.fill('Sequence');
+  await title.press('Enter');
+  const diagram = nodeByTitle(page, 'Sequence').first();
+  await (await controls(diagram)).getByRole('button', { name: 'Edit Resource Sequence' }).click();
+  const mermaid = page.getByRole('textbox', { name: 'Mermaid source of Sequence' });
+  await mermaid.fill('flowchart LR\nA --> B');
+  await page.getByRole('tab', { name: /^A/u }).click();
+  await expect(source).toBeFocused();
+  await page.route(
+    (url) => url.pathname === '/assets',
+    (route) => route.fulfill({ status: 500 }),
+    { times: 1 },
+  );
+  await editorDrawerSave(page, 'A').click();
+  await expect(editorDrawer(page, 'A').getByRole('alert')).toContainText('Save refused');
+  await expect(source).toBeFocused();
+  await editorDrawerSave(page, 'A').click();
+  await expect(mermaid).toBeFocused();
+  await expect(mermaid).toContainText('A --> B');
+  await editorDrawerSave(page, 'Sequence').click();
+  await expect(mermaid).toHaveCount(0);
+  await settled(page);
+  await page.reload();
+  await expect(diagram.locator('svg[aria-roledescription] .node')).toHaveCount(2, {
+    timeout: 20000,
+  });
+  await openResource(a, 'A');
+  await expect(a).toContainText('Kept through authoring');
+});

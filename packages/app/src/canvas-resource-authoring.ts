@@ -58,6 +58,7 @@ const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>
   console.error('A Resource plugin failed', error);
 
 export interface CanvasResourceAuthoringInput {
+  readonly mapId?: string | undefined;
   readonly continuation: Continuation;
   /**
    * The composition's gate and reporter. Absent, the page's gate (or one of
@@ -130,6 +131,7 @@ export function editingPluginBody(chain: ClaimChain, lent: ReadonlySet<DrawingKe
 }
 
 export function useCanvasResourceAuthoring({
+  mapId,
   continuation,
   commandOutcomes,
   deleteConfirmation,
@@ -156,10 +158,7 @@ export function useCanvasResourceAuthoring({
   /**
    * Where a plugin surface's commits go (ADR 0142): this canvas's Edits, each
    * answering how it settled, withdrawn by the application's one gate and by
-   * the Space being replaced. A Claim held on the gate is a plugin's running
-   * work, as a Markdown Resource's edit is: it holds the keyboard and withdraws
-   * what a body edit does, while the canvas keeps no editing state of its own
-   * for it.
+   * the Space being replaced. Source editors own keystrokes inside the editor only (ADR 0199).
    */
   const pageGate = usePluginGate();
   const pluginGate = plugins?.gate ?? pageGate;
@@ -176,7 +175,7 @@ export function useCanvasResourceAuthoring({
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = editingPluginBody(claimChain, lent);
+  const bodyEditing = editingPluginBody(claimChain, lent) && !pluginGate.editingSource();
   const nextTitle = canvasTitleState(
     lastTitle,
     availability.authorOnCanvas,
@@ -229,6 +228,7 @@ export function useCanvasResourceAuthoring({
   const pluginHost = useMemo(
     (): PluginHost => ({
       gate: pluginGate,
+      mapId,
       claims: claimChain,
       parked: parkedEdits,
       replacementEpoch: () => authoring.getState().replacementEpoch,
@@ -242,6 +242,7 @@ export function useCanvasResourceAuthoring({
     [
       authoring,
       pluginGate,
+      mapId,
       reportPluginFailure,
       claimChain,
       parkedEdits,

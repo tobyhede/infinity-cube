@@ -283,6 +283,7 @@ export function composeApp(dependencies: ComposeAppDependencies): ComposedApp {
     reportObserverError: compositionReporter,
   });
   const resourceDeletion = createResourceDeletion({
+    pluginGate,
     authoring,
     currentSpace,
     deleteConfirmation,
