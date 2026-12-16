@@ -634,3 +634,8 @@
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--destructive);
 }
+
+/* Scroll whole groups before their controls can overlap a neighbouring group. */
+.command-dock__surface[data-orientation='horizontal'] > * {
+  flex-shrink: 0;
+}

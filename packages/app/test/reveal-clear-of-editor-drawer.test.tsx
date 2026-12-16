@@ -126,6 +126,17 @@ describe('revealClearOfEditorDrawer', () => {
     ).toEqual({ revealed: { editId: 'edit-1', resource: 'B' }, pan: -124 });
   });
 
+  it('keeps the vertical position when only the toolbar extends above a bottom Dock', () => {
+    const resource = { left: 500, right: 700, top: 400, bottom: 560 };
+    expect(
+      revealClearOfEditorDrawer(undefined, request, {
+        ...measured(resource),
+        toolbar: { ...toolbarOf(resource), left: 300 },
+        bottomDock: { left: 170, right: 340, top: 500, bottom: 580 },
+      }),
+    ).toEqual({ revealed: { editId: 'edit-1', resource: 'A' }, pan: -124 });
+  });
+
   it('reveals the drawing above a stacked editor without horizontal drift', () => {
     const resource = { left: 100, right: 300, top: 290, bottom: 470 };
     expect(
@@ -134,7 +145,7 @@ describe('revealClearOfEditorDrawer', () => {
         canvas: { ...canvasBox, bottom: 400 },
         editorDrawer: { ...canvasBox, top: 401 },
       }),
-    ).toEqual({ revealed: { editId: 'edit-1', resource: 'A' }, panY: -70 });
+    ).toEqual({ revealed: { editId: 'edit-1', resource: 'A' }, panY: -94 });
   });
 
   it('waits, revealing nothing, while the Resource is not yet drawn', () => {
@@ -231,6 +242,28 @@ describe('useRevealClearOfEditorDrawer', () => {
         }),
       { initialProps: { editId: initial.editId, moving: initial.moving } },
     );
+
+  it.each([
+    [100, -60],
+    [350, 0],
+  ])('uses actual bottom Dock overlap at x=%i', (left, y) => {
+    const area = document.createElement('div');
+    area.className = 'graph-area';
+    const dock = boxed(document.createElement('div'), {
+      left,
+      right: left + 200,
+      top: 500,
+      bottom: 580,
+    });
+    dock.className = 'command-dock';
+    dock.dataset['edge'] = 'bottom';
+    area.append(canvas, dock);
+    document.body.append(area);
+    draw('A', { left: 100, right: 300, top: 400, bottom: 560 });
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(view).toEqual({ x: 0, y, zoom: 2 });
+  });
 
   it('pans the edited Resource just clear of the Editor Drawer, across only, keeping the zoom', () => {
     draw('A', { left: 500, right: 700, top: 40, bottom: 200 });

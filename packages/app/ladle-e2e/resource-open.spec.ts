@@ -581,7 +581,7 @@ test("the drawer's Save and tab name the keys that end the edit", async ({ page 
   await expect(closeControl).toHaveAttribute('tabindex', '-1');
 });
 
-test('an edit draws the Resource at its size with its stored text, and the drawer after it', async ({
+test('an edit draws the Resource at its size with its stored text, and the Editor Pane after it', async ({
   page,
 }) => {
   await open(page, markdownStory);
@@ -597,11 +597,11 @@ test('an edit draws the Resource at its size with its stored text, and the drawe
   await expect(resource).not.toContainText('Draft.');
   await expect(resource.getByRole('textbox')).toHaveCount(0);
   expect(await resource.boundingBox()).toEqual(before);
-  // The drawer is rendered after the area it lies over, so it comes after the
+  // The Editor Pane follows the Map, so it comes after the
   // Resource in reading and tab order.
   expect(
     await returnedTo(page).evaluate((group) => {
-      const region = document.querySelector('[data-slot="drawer-popup"]');
+      const region = document.querySelector('[role="region"][aria-label="Editing Strategies"]');
       return region !== null && Boolean(group.compareDocumentPosition(region) & 4);
     }),
   ).toBe(true);

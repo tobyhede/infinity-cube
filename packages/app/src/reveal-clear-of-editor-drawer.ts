@@ -62,6 +62,7 @@ export interface EditorDrawerRevealRequest extends EditorDrawerReveal {
 /** Where the canvas drew each part, on screen. */
 export interface EditorDrawerRevealMeasured {
   readonly canvas: Bounds;
+  readonly bottomDock?: Bounds | undefined;
   readonly editorDrawer: Bounds;
   readonly resource: Bounds;
   readonly toolbar: Bounds;
@@ -79,6 +80,25 @@ function alreadyRevealed(
   request: EditorDrawerReveal,
 ): boolean {
   return previous?.editId === request.editId && previous.resource === request.resource;
+}
+
+function verticalPan(measured: EditorDrawerRevealMeasured, pan: number): number {
+  const { resource, toolbar, canvas, bottomDock } = measured;
+  const top = Math.min(resource.top, toolbar.top);
+  const bottom = Math.max(resource.bottom, toolbar.bottom);
+  const stacked = measured.editorDrawer.top >= canvas.bottom;
+  const margin = stacked
+    ? Math.min(24, Math.max(0, canvas.bottom - canvas.top - (bottom - top)))
+    : 0;
+  let limit = canvas.bottom - margin;
+  if (bottomDock) {
+    for (const box of [resource, toolbar]) {
+      if (box.left + pan < bottomDock.right && box.right + pan > bottomDock.left) {
+        limit = Math.min(limit, bottomDock.top + (bottom - box.bottom));
+      }
+    }
+  }
+  return shift(top, bottom, canvas.top, limit);
 }
 
 /**
@@ -103,14 +123,9 @@ export function revealClearOfEditorDrawer(
     measured.resource,
     measured.toolbar,
   );
-  const { resource, toolbar, canvas } = measured;
-  const panY = shift(
-    Math.min(resource.top, toolbar.top),
-    Math.max(resource.bottom, toolbar.bottom),
-    canvas.top,
-    canvas.bottom,
-  );
-  return { revealed: next, ...(pan === 0 ? {} : { pan }), ...(panY === 0 ? {} : { panY }) };
+  const panY = verticalPan(measured, pan);
+  if (pan === 0) return panY === 0 ? { revealed: next } : { revealed: next, panY };
+  return panY === 0 ? { revealed: next, pan } : { revealed: next, pan, panY };
 }
 
 /** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
@@ -138,6 +153,10 @@ function measure(
   if (!drawn || !toolbar) return undefined;
   return {
     canvas: canvas.getBoundingClientRect(),
+    bottomDock: canvas
+      .closest('.graph-area')
+      ?.querySelector('.command-dock[data-edge="bottom"]')
+      ?.getBoundingClientRect(),
     editorDrawer: editorDrawer.getBoundingClientRect(),
     resource: drawn.getBoundingClientRect(),
     toolbar: toolbar.getBoundingClientRect(),

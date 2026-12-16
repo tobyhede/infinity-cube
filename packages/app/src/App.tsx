@@ -46,7 +46,6 @@ import { CanvasCentre } from './components/CanvasCentre';
 import { CanvasContinuation } from './components/CanvasContinuation';
 import { ChromeContinuation } from './components/ChromeContinuation';
 import { ArmedDeleteConfirmation } from './components/DeleteConfirmation';
-import './editor-pane.css';
 import { CommandDock } from './components/CommandDock';
 import { PlacementFailure } from './components/PlacementFailure';
 import { PlacementPending } from './components/PlacementPending';

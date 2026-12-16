@@ -70,7 +70,7 @@ describe('the room the Editor Drawer takes', () => {
 
   it('watches nothing while closed or without a container', () => {
     const told: boolean[] = [];
-    expect(watchNarrow(true, null, (narrow) => told.push(narrow))).toBeUndefined();
+    expect(watchNarrow(null, (narrow) => told.push(narrow))).toBeUndefined();
     expect(told).toEqual([]);
   });
 });

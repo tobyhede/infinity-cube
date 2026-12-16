@@ -119,14 +119,37 @@ export const rememberWidth = rememberSize(WIDTH_KEY);
 export const rememberHeight = rememberSize(HEIGHT_KEY);
 
 export const watchNarrow = (
-  open: boolean,
   container: HTMLElement | null,
   onChange: (narrow: boolean) => void,
 ): (() => void) | undefined => {
-  if (!open || container === null) return undefined;
+  if (container === null) return undefined;
   const measure = (): void => onChange(container.clientWidth > 0 && container.clientWidth < NARROW);
   measure();
   const observer = new ResizeObserver(measure);
   observer.observe(container);
   return () => observer.disconnect();
 };
+
+export function editorSplit(
+  open: boolean,
+  narrow: boolean,
+  side: EditorDrawerSide,
+  width: Size,
+  height: Size,
+) {
+  const left = !narrow && side === 'left';
+  return {
+    className: left ? 'flex-row-reverse!' : undefined,
+    orientation: narrow ? ('vertical' as const) : ('horizontal' as const),
+    mapMinimum: open ? (narrow ? '30%' : 300) : 0,
+    handleKey: left ? 'left' : 'right',
+    panelSuffix: narrow ? '-bottom' : '-editor',
+    size: narrow ? height : width,
+    minimum: narrow ? 160 : 320,
+    remember: narrow ? rememberHeight : rememberWidth,
+  };
+}
+
+export function paneDimension<T>(narrow: boolean, width: T, height: T): T {
+  return narrow ? height : width;
+}

@@ -518,7 +518,7 @@ test(
 
     // A press on the canvas keeps the draft and the drawer, and Escape
     // discards nothing (ADR 0193).
-    await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
+    await page.locator('.react-flow__pane').click({ position: { x: 20, y: 140 } });
     await expect(source).toBeVisible();
     await expect(editorDrawer(page, 'A')).toBeVisible();
     await source.press('Escape');

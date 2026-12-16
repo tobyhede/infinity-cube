@@ -9,13 +9,13 @@ import {
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
   clearDrawerFrameOnUnmount,
-  rememberHeight,
+  editorSplit,
+  paneDimension,
   rememberedHeight,
   movedFrom,
   moveLabel,
   rememberedSide,
   rememberedWidth,
-  rememberWidth,
   reportDrawerFrame,
   storeFor,
   watchNarrow,
@@ -31,13 +31,13 @@ export type {
 } from './editor-drawer-layout';
 
 export interface EditorPaneProps {
-  /** Whether an edit is drawn. Only the owner opens and closes the drawer. */
+  /** Whether an edit is drawn. Only the owner opens and closes the pane. */
   readonly open: boolean;
   /** The region's name, as `Editing ‹Resource name›` for the selected edit. */
   readonly label: string;
-  /** What heads the drawer: a tab for each open edit, naming its Resource. */
+  /** What heads the pane: a tab for each open edit, naming its Resource. */
   readonly heading: ReactNode;
-  /** The selected edit's commands, drawn at the foot. The drawer adds none. */
+  /** The selected edit's commands, drawn at the foot. The pane adds none. */
   readonly commands?: ReactNode;
   /** The editors of the open edits, of which the selected one is shown. */
   readonly children?: ReactNode;
@@ -45,11 +45,11 @@ export interface EditorPaneProps {
   /**
    * Where side and width are remembered. Absent, the browser's `localStorage`
    * where the page can reach it; `null` remembers nothing. It is read when the
-   * drawer mounts: a different store given later is not used.
+   * pane mounts: a different store given later is not used.
    */
   readonly storage?: EditorDrawerStorage | null;
   /**
-   * Told where the drawer is docked as it mounts and moves sides, and `null`
+   * Told where the pane is docked as it mounts and moves sides, and `null`
    * once it unmounts, when the edit ends.
    */
   readonly onFrame?: ((frame: EditorDrawerFrame | null) => void) | undefined;
@@ -64,7 +64,7 @@ export function EditorPane({
   heading,
   commands,
   children,
-  map,
+  map: mapContent,
   storage,
   className,
   onFrame,
@@ -93,31 +93,26 @@ export function EditorPane({
     [panelElement, reportsFrame],
   );
 
-  useLayoutEffect(() => watchNarrow(open, container, setNarrow), [open, container]);
+  useLayoutEffect(() => watchNarrow(container, setNarrow), [container]);
   const move = () => setSide(movedFrom(store, side));
+  const split = editorSplit(open, narrow, side, width, height);
   const remember = (byPerson: boolean) => {
-    const pixels = panel.current?.getSize().inPixels;
-    if (narrow) setHeight(rememberHeight(store, byPerson, pixels, height));
-    else setWidth(rememberWidth(store, byPerson, pixels, width));
+    const setSize = paneDimension(narrow, setWidth, setHeight);
+    setSize(split.remember(store, byPerson, panel.current?.getSize().inPixels, split.size));
   };
-  const left = !narrow && side === 'left';
   return (
     <ResizablePanelGroup
-      className={left ? 'flex-row-reverse!' : undefined}
+      className={split.className}
       elementRef={setContainer}
-      orientation={narrow ? 'vertical' : 'horizontal'}
+      orientation={split.orientation}
       onResized={remember}
     >
-      <ResizablePanel
-        id={id + '-map'}
-        minSize={open ? (narrow ? '30%' : 300) : 0}
-        style={{ overflow: 'hidden' }}
-      >
-        {map}
+      <ResizablePanel id={id + '-map'} minSize={split.mapMinimum} style={{ overflow: 'hidden' }}>
+        {mapContent}
       </ResizablePanel>
       {open && (
         <ResizableHandle
-          key={left ? 'left' : 'right'}
+          key={split.handleKey}
           withHandle
           aria-label="Resize editor"
           className="z-10"
@@ -125,11 +120,11 @@ export function EditorPane({
       )}
       {open && (
         <ResizablePanel
-          id={id + (narrow ? '-bottom' : '-editor')}
+          id={`${id}${split.panelSuffix}`}
           panelRef={panel}
           elementRef={setPanelElement}
-          defaultSize={narrow ? height : width}
-          minSize={narrow ? 160 : 320}
+          defaultSize={split.size}
+          minSize={split.minimum}
           style={{ overflow: 'hidden' }}
           groupResizeBehavior="preserve-pixel-size"
         >
