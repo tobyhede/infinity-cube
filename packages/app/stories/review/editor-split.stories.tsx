@@ -83,7 +83,7 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
   };
 
   const editorSize = narrow ? 48 : editorWidth;
-  const map = (
+  const mapPane = (
     <ResizablePanel key="map" id="map" defaultSize={`${100 - editorSize}%`} minSize="25%">
       <section
         aria-label="Map viewport"
@@ -180,10 +180,10 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
         }}
       >
         {open.length === 0
-          ? [map]
+          ? [mapPane]
           : narrow || side === 'right'
-            ? [map, divider, pane]
-            : [pane, divider, map]}
+            ? [mapPane, divider, pane]
+            : [pane, divider, mapPane]}
       </ResizablePanelGroup>
     </div>
   );

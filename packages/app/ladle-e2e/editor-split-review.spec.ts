@@ -7,14 +7,14 @@ test('the narrow split keeps its launchers clear of the Map and the Dock reachab
   await page.goto('/?story=review--editor-split--narrow&mode=preview');
 
   const launchers = page.getByRole('group', { name: 'Review editor launchers' });
-  const map = page.getByRole('region', { name: 'Map viewport' });
-  const dock = map.getByRole('toolbar', { name: 'Command Dock' });
+  const viewport = page.getByRole('region', { name: 'Map viewport' });
+  const dock = viewport.getByRole('toolbar', { name: 'Command Dock' });
   const editor = page.getByRole('region', { name: 'Source editor' });
 
-  const checkLayout = async () => {
+  const expectReachableControls = async () => {
     await expect(dock).toBeVisible();
     const launcherBounds = await launchers.boundingBox();
-    const mapBounds = await map.boundingBox();
+    const mapBounds = await viewport.boundingBox();
     if (launcherBounds === null || mapBounds === null) throw new Error('Review layout is missing.');
     expect(launcherBounds.height).toBeLessThan(50);
     expect(launcherBounds.y + launcherBounds.height).toBeLessThanOrEqual(mapBounds.y);
@@ -34,13 +34,13 @@ test('the narrow split keeps its launchers clear of the Map and the Dock reachab
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(editor).toBeVisible();
-    await checkLayout();
+    await expectReachableControls();
 
     await page.getByRole('button', { name: 'Close Markdown' }).click();
     const closeMermaid = page.getByRole('button', { name: 'Close Mermaid' });
     if (await closeMermaid.isVisible()) await closeMermaid.click();
     await expect(editor).toHaveCount(0);
-    await checkLayout();
+    await expectReachableControls();
 
     await launchers.getByRole('button', { name: 'Edit Markdown' }).click();
   }
