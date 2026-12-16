@@ -55,6 +55,7 @@ export interface SourceTabRequest {
   readonly url: AssetRef;
   readonly mediaType: string;
   readonly ariaLabel: string;
+  readonly labelForName?: (name: string) => string;
   readonly opensOnSave: boolean;
 }
 

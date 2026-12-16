@@ -1,4 +1,9 @@
-import { endReplacedEdits, offerUnsavedDrafts, sourceTabsForSpace } from './source-edit-drawer';
+import {
+  endReplacedEdits,
+  refreshTabNames,
+  offerUnsavedDrafts,
+  sourceTabsForSpace,
+} from './source-edit-drawer';
 import type { DrawnClipboardFailure } from './map-embedding/embedded-publication';
 import {
   useCallback,
@@ -290,6 +295,10 @@ export const createApp = (
     if (tabs !== lastTabs) setLastTabs(tabs);
     const sourceEdits = tabs.drawer;
     const ownSpaceId = sessionState.working.id;
+    useEffect(
+      () => refreshTabNames(sourceEdits, sessionState.working.resources),
+      [sourceEdits, sessionState.working.resources],
+    );
     useEffect(
       () => endReplacedEdits(spaces, ownSpaceId, sourceEdits),
       [spaces, ownSpaceId, sourceEdits],

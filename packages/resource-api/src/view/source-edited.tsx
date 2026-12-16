@@ -464,6 +464,7 @@ function sourceEditedView<
             url,
             mediaType,
             ariaLabel: `${names.source} of ${name}`,
+            labelForName: (currentName) => `${names.source} of ${currentName}`,
             opensOnSave,
           },
           edit.begin,

@@ -1,7 +1,7 @@
 import { createSourceEditorDrawerStore, type SourceEditorDrawerStore } from '@project/ui';
 import type { CSSProperties } from 'react';
 import { z } from 'zod';
-import { shortTitle, titleName, type UUID } from '@project/core';
+import { shortTitle, titleName, type SpaceSnapshot, type UUID } from '@project/core';
 import { graphPaint, type DrawerSourceEdit } from '@project/ui';
 import type { OpenSpace, OpenSpaces } from './open-spaces';
 import { bindingOf, EDITOR_DRAWER_KEYS } from './key-bindings';
@@ -296,6 +296,17 @@ export function offerUnsavedDrafts(
   return spaces?.registerUnsavedDrafts(ownSpaceId, () => holdsUnsavedDraft(drawer.edits()));
 }
 
+export function refreshTabNames(
+  drawer: Pick<SourceEditorDrawerStore, 'edits'>,
+  resources: SpaceSnapshot['resources'],
+) {
+  for (const edit of drawer.edits()) {
+    const resource = resources.find(({ id }) => id === edit.resourceId);
+    if (resource)
+      edit.rename?.(titleName(resource.document.title), shortTitle(resource.document.title));
+  }
+}
+
 /**
  * End the edits in `drawer` of each Resource of a composed Space other than
  * `ownSpaceId` when that Space accepts a stored replacement (ADR 0198),
@@ -306,7 +317,7 @@ export function offerUnsavedDrafts(
 export function endReplacedEdits(
   spaces: Pick<OpenSpaces, 'getState' | 'subscribe'> | null,
   ownSpaceId: string,
-  drawer: Pick<SourceEditorDrawerStore, 'end'>,
+  drawer: Pick<SourceEditorDrawerStore, 'end' | 'edits'>,
 ): (() => void) | undefined {
   if (spaces === null) return undefined;
   const followed = new Map<OpenSpace, () => void>();
@@ -315,13 +326,17 @@ export function endReplacedEdits(
     const resourceIds = () =>
       authoring.getState().session.working.resources.map(({ id }): string => id);
     let epoch = authoring.getState().replacementEpoch;
-    let known = resourceIds();
+    const known = new Set(resourceIds());
     return authoring.subscribe(() => {
       const now = authoring.getState().replacementEpoch;
       const ids = resourceIds();
-      if (now !== epoch) drawer.end(new Set([...known, ...ids]));
-      epoch = now;
-      known = ids;
+      if (now !== epoch) {
+        drawer.end(new Set([...known, ...ids]));
+        known.clear();
+        epoch = now;
+      }
+      for (const id of ids) known.add(id);
+      refreshTabNames(drawer, authoring.getState().session.working.resources);
     });
   };
   const sync = () => {

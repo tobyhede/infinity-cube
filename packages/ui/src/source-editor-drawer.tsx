@@ -59,6 +59,7 @@ export interface DrawnResource extends NamedResource {
 
 /** One running source edit, as the drawer draws it. */
 export interface DrawerSourceEdit extends NamedResource {
+  readonly rename?: (name: string, shortTitle: string) => void;
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */

@@ -401,10 +401,15 @@ const buildListing = (
   return [closedMeta, ...openRows];
 };
 
-/** Whether a session holds work only its Retry or conflict resolution recovers. */
+/** Keep unsaved working changes available for retry, correction or conflict resolution. */
 const needsRecovery = (session: SpaceSession): boolean => {
   const { persistence } = session.getState();
-  return canRetry(persistence) || persistence.kind === 'conflicted';
+  return (
+    canRetry(persistence) ||
+    persistence.kind === 'conflicted' ||
+    persistence.kind === 'rejected' ||
+    persistence.kind === 'refused'
+  );
 };
 
 /** Resolve once a session no longer needs recovery. */
