@@ -245,7 +245,10 @@ describe('a source-edited view, Open and Closed', () => {
       'This note cannot be read. That text is not stored here.',
     );
     expect(screen.queryByRole('button', { name: 'Edit Resource Notes' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('draws a note when reading rejects, and reads again on a later Open', async () => {
@@ -434,7 +437,10 @@ describe('editing a source-edited view', () => {
     );
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
-    expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open Resource Notes' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     refusing = false;
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue('Old');
@@ -785,7 +791,10 @@ describe('a source-edited view and its host’s editor outlet', () => {
       .filter((button) => !outlet.contains(button))
       .map((button) => button.getAttribute('aria-label'));
     expect(rail).toEqual(['Close Resource Notes']);
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(within(outlet).getByRole('button', { name: 'Save Resource Notes' })).toBeEnabled();
     expect(
       within(outlet).getByRole('button', { name: 'Cancel editing Resource Notes' }),
@@ -892,7 +901,10 @@ describe('editing a Closed source-edited view', () => {
           'Old',
         );
         expect(view()).toHaveAttribute('data-open', 'false');
-        expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
       };
 
       await edit();

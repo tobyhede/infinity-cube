@@ -73,7 +73,7 @@ export function useIdentityCaret() {
     restoresFocusOnClose: () => {
       const moved = caretMovedRef.current;
       caretMovedRef.current = false;
-      return !moved;
+      return !moved && document.activeElement?.getAttribute('aria-haspopup') !== 'menu';
     },
   };
 }
