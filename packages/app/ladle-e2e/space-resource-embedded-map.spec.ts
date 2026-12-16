@@ -403,6 +403,19 @@ test(
           };
         };
         await settled(page);
+        // On the left the Map's share starts at the divider, so the split moves
+        // the drawing with it. Panned first to the canvas edge, the occurrence
+        // lands inside the margin beside the editor, and only a pan clears it.
+        if (side === 'left') {
+          const from = { x: 800, y: 660 };
+          const shift = (await bounds()).left - 8;
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - shift, from.y, { steps: 8 });
+          await page.mouse.up();
+          await settled(page);
+          await expect(toolbar).toBeVisible();
+        }
         const before = (await bounds())[side];
         const outerBefore = await boxOf(containing, title);
         const childBefore = await boxOf(storage, `Storage in ${title}`);
@@ -420,20 +433,21 @@ test(
         const { x, width } = await boxOf(editingRegion, 'Editor Drawer');
         const boundary = side === 'right' ? x : x + width;
 
-        // On the left, the Map origin moves with the divider. Only pan if the
-        // drawing would still fall outside the smaller viewport.
         const canvas = await boxOf(page.locator('.react-flow:visible'), 'canvas');
         const drawn = await bounds();
         expect(canvas.width - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
-        const expectedEdge =
-          side === 'right'
-            ? Math.min(before, boundary - 24)
-            : Math.max(before + canvas.x, boundary + 24);
+        // Where the split alone would have left the edited occurrence: past the
+        // Map's share on the right, or inside the margin beside the editor on the left.
+        if (side === 'right') expect(before).toBeGreaterThan(boundary + 2);
+        else expect(before + canvas.x).toBeLessThan(boundary + 24 - 2);
+        const expectedEdge = side === 'right' ? boundary - 24 : boundary + 24;
         await expect
           .poll(async () => Math.abs((await bounds())[side] - expectedEdge))
           .toBeLessThan(2);
         const outerAfter = await boxOf(containing, title);
+        // The containing Space Resource still extends beyond the Map's share.
         if (side === 'right') expect(outerAfter.x + outerAfter.width).toBeGreaterThan(boundary + 2);
+        else expect(outerAfter.x).toBeLessThan(boundary - 2);
         const childAfter = await boxOf(storage, `Storage in ${title}`);
         expect(childAfter.x - outerAfter.x).toBeCloseTo(childBefore.x - outerBefore.x, 0);
         expect(childAfter.width).toBeCloseTo(childBefore.width, 0);

@@ -132,7 +132,7 @@ describe('revealClearOfEditorDrawer', () => {
       revealClearOfEditorDrawer(undefined, request, {
         ...measured(resource),
         toolbar: { ...toolbarOf(resource), left: 300 },
-        bottomDock: { left: 170, right: 340, top: 500, bottom: 580 },
+        dock: { edge: 'bottom', bounds: { left: 170, right: 340, top: 500, bottom: 580 } },
       }),
     ).toEqual({ revealed: { editId: 'edit-1', resource: 'A' }, pan: -124 });
   });
@@ -263,6 +263,100 @@ describe('useRevealClearOfEditorDrawer', () => {
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
     vi.advanceTimersToNextFrame();
     expect(view).toEqual({ x: 0, y, zoom: 2 });
+  });
+
+  const overlaps = (a: Box, b: Box) =>
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+  it.each([
+    {
+      edge: 'top',
+      side: 'right' as const,
+      map: { ...canvasBox, right: 600 },
+      pane: { ...canvasBox, left: 600 },
+      dock: { left: 0, right: 560, top: 8, bottom: 56 },
+      resource: { left: 100, right: 300, top: 0, bottom: 160 },
+    },
+    {
+      edge: 'right',
+      side: 'right' as const,
+      map: { ...canvasBox, right: 600 },
+      pane: { ...canvasBox, left: 600 },
+      dock: { left: 540, right: 592, top: 100, bottom: 400 },
+      resource: { left: 400, right: 590, top: 150, bottom: 300 },
+    },
+    {
+      edge: 'left',
+      side: 'left' as const,
+      map: { ...canvasBox, left: 400 },
+      pane: { ...canvasBox, right: 400 },
+      dock: { left: 408, right: 460, top: 100, bottom: 400 },
+      resource: { left: 410, right: 600, top: 150, bottom: 300 },
+    },
+    {
+      edge: 'bottom',
+      side: 'right' as const,
+      map: { ...canvasBox, right: 600 },
+      pane: { ...canvasBox, left: 600 },
+      dock: { left: 40, right: 560, top: 544, bottom: 592 },
+      resource: { left: 100, right: 300, top: 400, bottom: 560 },
+    },
+  ])(
+    'reveals the Resource and its toolbar clear of a Command Dock on the $edge edge of the Map',
+    ({ edge, side, map, pane, dock, resource }) => {
+      canvas = boxed(canvas, map);
+      docked = boxed(docked, pane);
+      const area = document.createElement('div');
+      area.className = 'graph-area';
+      const dockElement = boxed(document.createElement('div'), dock);
+      dockElement.className = 'command-dock';
+      dockElement.dataset['edge'] = edge;
+      area.append(canvas, dockElement);
+      document.body.append(area);
+      draw('A', resource);
+      reveal({ editId: 'edit-1', side, gate: fakeGate([[drawing('A')]]) });
+      vi.advanceTimersToNextFrame();
+      const moved = (box: Box) => ({
+        left: box.left + view.x,
+        right: box.right + view.x,
+        top: box.top + view.y,
+        bottom: box.bottom + view.y,
+      });
+      for (const box of [resource, toolbarOf(resource)].map(moved)) {
+        expect(overlaps(box, dock)).toBe(false);
+        expect(box.left).toBeGreaterThanOrEqual(map.left);
+        expect(box.right).toBeLessThanOrEqual(map.right);
+        expect(box.top).toBeGreaterThanOrEqual(map.top);
+        expect(box.bottom).toBeLessThanOrEqual(map.bottom);
+      }
+    },
+  );
+
+  it.each([
+    {
+      name: 'keeps the height of a Resource whose toolbar is in view beside the Editor Pane',
+      pane: { ...canvasBox, left: 600 },
+      resource: { left: 100, right: 300, top: 40, bottom: 200 },
+      calls: [],
+    },
+    {
+      name: 'pans down beside the Editor Pane only as far as brings the toolbar into view',
+      pane: { ...canvasBox, left: 600 },
+      resource: { left: 100, right: 300, top: 10, bottom: 200 },
+      calls: [[{ x: 0, y: 20, zoom: 2 }]],
+    },
+    {
+      name: 'leaves the camera still when the Editor Pane takes the whole width',
+      pane: canvasBox,
+      resource: { left: 100, right: 300, top: 10, bottom: 200 },
+      calls: [],
+    },
+  ])('$name', ({ pane, resource, calls }) => {
+    docked = boxed(docked, pane);
+    draw('A', resource);
+    reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
+    vi.advanceTimersToNextFrame();
+    expect(setViewport.mock.calls).toEqual(calls);
   });
 
   it('pans the edited Resource just clear of the Editor Drawer, across only, keeping the zoom', () => {
