@@ -18,6 +18,7 @@ import {
 import { Application } from '#components/Application';
 import { storyOpening, storySpaces } from '../support/application';
 import { authoredSnapshot } from '../support/spaces';
+import './editor-split.css';
 
 export default { title: 'Review/Editor Split' };
 
@@ -86,21 +87,9 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
     <ResizablePanel key="map" id="map" defaultSize={`${100 - editorSize}%`} minSize="25%">
       <section
         aria-label="Map viewport"
-        className="relative isolate size-full [&_.shell]:h-full! [&>div]:h-full"
+        className="editor-split-map relative isolate size-full [&_.shell]:h-full! [&>div]:h-full"
       >
         <Application resolve={openReviewSpace} />
-        <div
-          role="group"
-          aria-label="Review editor launchers"
-          className="absolute bottom-3 left-3 z-20 flex flex-wrap gap-1 rounded-md border bg-background p-1 shadow-sm"
-        >
-          <Button ref={reopen} size="compact" variant="ghost" onClick={() => show('Markdown')}>
-            Edit Markdown
-          </Button>
-          <Button size="compact" variant="ghost" onClick={() => show('Mermaid')}>
-            Edit Mermaid
-          </Button>
-        </div>
       </section>
     </ResizablePanel>
   );
@@ -168,9 +157,22 @@ function EditorSplit({ narrowPreview = false }: { readonly narrowPreview?: boole
   return (
     <div
       ref={frame}
-      className={`mx-auto h-svh overflow-hidden bg-background ${narrowPreview ? 'max-w-[390px]' : ''}`}
+      className={`mx-auto flex h-svh flex-col overflow-hidden bg-background ${narrowPreview ? 'max-w-[390px]' : ''}`}
     >
+      <div
+        role="group"
+        aria-label="Review editor launchers"
+        className="flex shrink-0 flex-wrap gap-1 border-b px-2 py-1"
+      >
+        <Button ref={reopen} size="compact" variant="ghost" onClick={() => show('Markdown')}>
+          Edit Markdown
+        </Button>
+        <Button size="compact" variant="ghost" onClick={() => show('Mermaid')}>
+          Edit Mermaid
+        </Button>
+      </div>
       <ResizablePanelGroup
+        className="min-h-0 flex-1"
         orientation={narrow ? 'vertical' : 'horizontal'}
         onResized={(byPerson) => {
           if (byPerson && !narrow && editor.current !== null)
