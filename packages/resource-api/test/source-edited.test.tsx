@@ -777,7 +777,7 @@ describe('a source-edited view and its host’s editor outlet', () => {
   });
 
   it('hands Save and Cancel to the outlet and keeps only Open or Close, unavailable, on the rail', async () => {
-    renderPlugin(plainView.View, {
+    const rendered = renderPlugin(plainView.View, {
       content,
       map: open,
       title: 'Notes',
@@ -791,10 +791,14 @@ describe('a source-edited view and its host’s editor outlet', () => {
       .filter((button) => !outlet.contains(button))
       .map((button) => button.getAttribute('aria-label'));
     expect(rail).toEqual(['Close Resource Notes']);
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    const close = screen.getByRole('button', { name: 'Close Resource Notes' });
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+    fireEvent.click(close);
+    expect(screen.getByRole('textbox')).toHaveValue('Draft');
+    expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
+    expect(rendered.commits.map).toEqual([]);
     expect(within(outlet).getByRole('button', { name: 'Save Resource Notes' })).toBeEnabled();
     expect(
       within(outlet).getByRole('button', { name: 'Cancel editing Resource Notes' }),
@@ -901,10 +905,14 @@ describe('editing a Closed source-edited view', () => {
           'Old',
         );
         expect(view()).toHaveAttribute('data-open', 'false');
-        expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toHaveAttribute(
-          'aria-disabled',
-          'true',
-        );
+        const openControl = screen.getByRole('button', { name: 'Open Resource Notes' });
+        expect(openControl).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+        fireEvent.click(openControl);
+        expect(source()).toHaveValue('Draft');
+        expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
+        expect(view()).toHaveAttribute('data-open', 'false');
+        expect(rendered.commits.map).toEqual([]);
       };
 
       await edit();
