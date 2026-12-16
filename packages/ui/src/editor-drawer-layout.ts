@@ -40,6 +40,8 @@ const WIDTH_KEY = 'infinity-cube.editor-drawer.width';
 
 const HEIGHT_KEY = 'infinity-cube.editor-pane.height';
 const NARROW = 640;
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 160;
 type Size = number | '40%';
 
 const browserStorage = (): EditorDrawerStorage | null => {
@@ -84,9 +86,9 @@ function remembered(storage: EditorDrawerStorage | null, key: string, minimum: n
   return Number.isFinite(size) && size >= minimum ? Math.round(size) : '40%';
 }
 export const rememberedWidth = (storage: EditorDrawerStorage | null) =>
-  remembered(storage, WIDTH_KEY, 320);
+  remembered(storage, WIDTH_KEY, MIN_WIDTH);
 export const rememberedHeight = (storage: EditorDrawerStorage | null) =>
-  remembered(storage, HEIGHT_KEY, 160);
+  remembered(storage, HEIGHT_KEY, MIN_HEIGHT);
 
 /** The side the drawer moves to from `side`, remembered. */
 export const movedFrom = (
@@ -145,7 +147,7 @@ export function editorSplit(
     handleKey: left ? 'left' : 'right',
     panelSuffix: narrow ? '-bottom' : '-editor',
     size: narrow ? height : width,
-    minimum: narrow ? 160 : 320,
+    minimum: narrow ? MIN_HEIGHT : MIN_WIDTH,
     remember: narrow ? rememberHeight : rememberWidth,
   };
 }
