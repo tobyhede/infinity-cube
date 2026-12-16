@@ -1,0 +1,28 @@
+.graph-area {
+  container-type: inline-size;
+}
+
+/* Keep each command cluster intact as the Map pane narrows. */
+@container (width < 520px) {
+  .graph-area .command-dock__surface[data-orientation='horizontal'] {
+    flex-wrap: wrap;
+  }
+
+  .graph-area .command-dock__surface[data-orientation='horizontal'] > * {
+    flex-shrink: 0;
+  }
+
+  .graph-area .command-dock__surface[data-orientation='horizontal'] > [role='separator'] {
+    display: none;
+  }
+
+  .graph-area .command-dock__surface[data-orientation='horizontal'] .command-name__text {
+    max-inline-size: 8ch;
+  }
+
+  .graph-area .command-dock__surface[data-orientation='horizontal'] button {
+    padding-inline: 4px;
+    padding-block: 0;
+    height: 28px;
+  }
+}

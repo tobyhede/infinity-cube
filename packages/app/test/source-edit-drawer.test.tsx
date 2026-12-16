@@ -62,7 +62,9 @@ function inDrawer(props: SourceEditorProps, shortTitle = 'Notes', within?: strin
   const dispatcher = createKeyDispatcher(window);
   render(
     <KeyDispatcherContext.Provider value={dispatcher}>
-      <SourceEditDrawer store={store} container={canvas} inset={{}} />
+      <SourceEditDrawer store={store} container={canvas}>
+        <div />
+      </SourceEditDrawer>
     </KeyDispatcherContext.Provider>,
   );
   publish(props);

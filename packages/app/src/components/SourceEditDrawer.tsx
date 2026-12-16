@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { titleName } from '@project/core';
 import {
   Alert,
@@ -16,7 +16,7 @@ import {
   Button,
   CloseIcon,
   DrawerSourceEditor,
-  EditorDrawer,
+  EditorPane,
   Kbd,
   KbdGroup,
   ResourceKindIcon,
@@ -27,7 +27,6 @@ import {
   TabsTrigger,
   type DrawerSourceEdit,
   type EditorDrawerFrame,
-  type EditorDrawerInset,
   type SourceEditorDrawerStore,
 } from '@project/ui';
 import {
@@ -54,18 +53,17 @@ import { useSelectedSourceEdit } from '../use-selected-source-edit';
 import { useDrawerTabClose } from '../use-drawer-tab-close';
 
 export interface SourceEditDrawerProps {
-  /** Told where the Editor Drawer is docked as it mounts, moves and unmounts, for the canvas to pan clear of it. */
+  /** Told where the Editor Pane is docked as it mounts, moves and unmounts, for the canvas to pan clear of it. */
   readonly onFrame?: (frame: EditorDrawerFrame | null) => void;
   /** The edits the Space's surfaces publish. */
   readonly store: SourceEditorDrawerStore;
-  /** The canvas the drawer floats over. Render the drawer after it in the document. */
+  /** The Map element, which supplies the document for focus restoration. */
   readonly container: HTMLElement | null;
-  /** The Command Dock's band, which the drawer stays out of. */
-  readonly inset: EditorDrawerInset;
+  readonly children: ReactNode;
 }
 
 /**
- * The application's Editor Drawer (ADR 0192, ADR 0193): drawn exactly as long
+ * The application's Editor Pane (ADR 0192, ADR 0193): drawn exactly as long
  * as a source edit runs, with a tab naming each edit's Resource, after its
  * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
@@ -77,10 +75,9 @@ export interface SourceEditDrawerProps {
  * so it is hidden from assistive technology and out of the Tab order, and the
  * tab declares Delete in its place.
  */
-export function SourceEditDrawer({ store, container, inset, onFrame }: SourceEditDrawerProps) {
+export function SourceEditDrawer({ store, container, children, onFrame }: SourceEditDrawerProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
   const selected = useSelectedSourceEdit(edits);
-  // The region keeps the last edit's name while it slides out.
   const [lastName, setLastName] = useState('');
   const { name, region } = drawerNames(selected, lastName);
   if (lastName !== name) setLastName(name);
@@ -122,16 +119,13 @@ export function SourceEditDrawer({ store, container, inset, onFrame }: SourceEdi
   const save = saveCommand(selected, name);
   return (
     <Tabs
-      // No element of its own: the drawer's portal keeps its place in the
-      // canvas's tab order.
       render={({ children }) => <>{children}</>}
       value={selected?.id ?? null}
       onValueChange={(id) => selectTab(store.edits(), tabValue.parse(id))}
     >
-      <EditorDrawer
+      <EditorPane
         open={selected !== undefined}
-        container={container}
-        inset={inset}
+        map={children}
         label={region}
         popupRef={popup}
         onFrame={onFrame}
@@ -246,7 +240,7 @@ export function SourceEditDrawer({ store, container, inset, onFrame }: SourceEdi
             )}
           </TabsContent>
         ))}
-      </EditorDrawer>
+      </EditorPane>
       <AlertDialog
         open={asking !== null}
         onOpenChange={(open) => setAskedId((id) => askedWhile(id, open))}

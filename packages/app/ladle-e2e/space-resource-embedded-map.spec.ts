@@ -288,6 +288,7 @@ test(
         name: /^Done editing Resource/,
       }),
     ).toBeVisible();
+    await page.keyboard.press('Escape');
     // Crossing into the target Space to read the same edit there. A Space
     // that is only drawn is held without being listed in Open Spaces, so it is
     // entered through the Space Resource that draws it (ADR 0112) — and the
@@ -419,22 +420,20 @@ test(
         const { x, width } = await boxOf(editingRegion, 'Editor Drawer');
         const boundary = side === 'right' ? x : x + width;
 
-        // The edited occurrence and its toolbar were covered before the pan.
-        // The containing Space Resource still extends behind the Editor Drawer.
-        if (side === 'right') expect(before).toBeGreaterThan(boundary + 2);
-        else expect(before).toBeLessThan(boundary - 2);
+        // On the left, the Map origin moves with the divider. Only pan if the
+        // drawing would still fall outside the smaller viewport.
         const canvas = await boxOf(page.locator('.react-flow:visible'), 'canvas');
-        const clearWidth =
-          side === 'right' ? boundary - canvas.x : canvas.x + canvas.width - boundary;
         const drawn = await bounds();
-        expect(clearWidth - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
-        const expectedEdge = side === 'right' ? boundary - 24 : boundary + 24;
+        expect(canvas.width - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
+        const expectedEdge =
+          side === 'right'
+            ? Math.min(before, boundary - 24)
+            : Math.max(before + canvas.x, boundary + 24);
         await expect
           .poll(async () => Math.abs((await bounds())[side] - expectedEdge))
           .toBeLessThan(2);
         const outerAfter = await boxOf(containing, title);
         if (side === 'right') expect(outerAfter.x + outerAfter.width).toBeGreaterThan(boundary + 2);
-        else expect(outerAfter.x).toBeLessThan(boundary - 2);
         const childAfter = await boxOf(storage, `Storage in ${title}`);
         expect(childAfter.x - outerAfter.x).toBeCloseTo(childBefore.x - outerBefore.x, 0);
         expect(childAfter.width).toBeCloseTo(childBefore.width, 0);
@@ -721,3 +720,27 @@ test(
     await expect(page.getByRole('menu').locator('[data-slot="graph-legend-mark"]')).toHaveCount(0);
   },
 );
+test('the Command Dock stays reachable as a stacked source editor resizes', async ({ page }) => {
+  await open(page);
+  await beginPortalEdit(page, spaceResource(page));
+  const embedded = embeddedNodes(page).filter({
+    has: page.getByRole('heading', { name: 'Intake', exact: true }),
+  });
+  await selectResource(embedded);
+  const controls = await resourceToolbar(page, embedded);
+  await controls.getByRole('button', { name: 'Open Resource Intake' }).click();
+  await controls.getByRole('button', { name: 'Edit Resource Intake' }).click();
+  const dock = page.getByRole('toolbar', { name: 'Command Dock' });
+  const divider = page.getByRole('separator', { name: 'Resize editor' });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+    await divider.press('ArrowUp');
+    const frame = await boxOf(dock, 'Command Dock');
+    expect(frame.x).toBeGreaterThanOrEqual(0);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(width);
+    expect(frame.y + frame.height).toBeLessThan((await boxOf(divider, 'divider')).y);
+    for (const name of [/^Move Command Dock/, /^Active Graph:/, 'Resources'])
+      await dock.getByRole('button', { name }).click({ trial: true });
+  }
+});

@@ -29,6 +29,14 @@ export function panClearOfEditorDrawer(
   resource: Bounds,
   toolbar: Bounds,
 ): number {
+  if (editorDrawer.top >= canvas.bottom) {
+    return shift(
+      Math.min(resource.left, toolbar.left),
+      Math.max(resource.right, toolbar.right),
+      canvas.left,
+      canvas.right,
+    );
+  }
   const left = side === 'left' ? editorDrawer.right : canvas.left;
   const right = side === 'right' ? editorDrawer.left : canvas.right;
   if (right <= left || editorDrawer.right <= editorDrawer.left) return 0;
@@ -63,6 +71,7 @@ export interface EditorDrawerRevealMeasured {
 export interface EditorDrawerRevealAnswer {
   readonly revealed: EditorDrawerReveal | undefined;
   readonly pan?: number;
+  readonly panY?: number;
 }
 
 function alreadyRevealed(
@@ -94,7 +103,14 @@ export function revealClearOfEditorDrawer(
     measured.resource,
     measured.toolbar,
   );
-  return pan === 0 ? { revealed: next } : { revealed: next, pan };
+  const { resource, toolbar, canvas } = measured;
+  const panY = shift(
+    Math.min(resource.top, toolbar.top),
+    Math.max(resource.bottom, toolbar.bottom),
+    canvas.top,
+    canvas.bottom,
+  );
+  return { revealed: next, ...(pan === 0 ? {} : { pan }), ...(panY === 0 ? {} : { panY }) };
 }
 
 /** The first match of `selector` drawn by `canvas` itself, not by a Map drawn inside it. */
@@ -186,9 +202,9 @@ export function scheduleEditorDrawerReveal(
     }
     const next = revealClearOfEditorDrawer(revealed.current, request, measured);
     revealed.current = next.revealed;
-    if (next.pan === undefined) return;
+    if (next.pan === undefined && next.panY === undefined) return;
     const view = getViewport();
-    void setViewport({ ...view, x: view.x + next.pan });
+    void setViewport({ ...view, x: view.x + (next.pan ?? 0), y: view.y + (next.panY ?? 0) });
   };
   frame = requestAnimationFrame(attempt);
 

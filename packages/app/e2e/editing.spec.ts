@@ -940,12 +940,16 @@ for (const side of ['left', 'right'] as const) {
         const box = await boxOf(editingRegion, 'Editor Drawer');
         const resourceEdge = await edge();
         const gap = side === 'left' ? resourceEdge - (box.x + box.width) : box.x - resourceEdge;
-        return Math.abs(gap - 24);
+        return Math.abs(gap - (side === 'left' ? Math.max(24, before + 1) : 24));
       })
       .toBeLessThan(2);
     expect(Math.abs((await edge()) - before)).toBeGreaterThan(2);
     expect(await canvasZoom(page)).toBe(zoom);
     const cleared = await viewportTransform(page);
+    const divider = page.getByRole('separator', { name: 'Resize editor' });
+    await divider.press(side === 'left' ? 'ArrowLeft' : 'ArrowRight');
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
     await closeEdit(page, 'A', false);
     await settled(page);
     expect(await viewportTransform(page)).toBe(cleared);

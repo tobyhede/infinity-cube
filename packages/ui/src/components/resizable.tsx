@@ -6,7 +6,7 @@ import { cn } from '#lib/utils';
  * shadcn's `base-nova` Resizable (`registry/base-nova/ui/resizable.tsx`,
  * shadcn 4.24.1) over `react-resizable-panels`, written out by hand because
  * the registry item's install step asks for a package named `cn` (issue #714).
- * Only `EditorDrawer` composes it, so `@project/ui` exports none of it.
+ * Only `EditorPane` composes it, so `@project/ui` exports none of it.
  *
  * It differs from that source in two ways. The group reports a finished
  * resize as `onResized`, saying whether the person made it, so the library's

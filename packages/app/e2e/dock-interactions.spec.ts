@@ -318,7 +318,7 @@ test('the right Dock stays clear of the drawer and a notice receives presses abo
   await expect(drawer.getByRole('textbox')).toBeFocused();
   const bar = await boxOf(dock(page), 'the right Dock');
   const editor = await boxOf(drawer, 'the Editor Drawer');
-  expect(editor.x + editor.width).toBeLessThanOrEqual(bar.x);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(editor.x);
   const overlap = await sharedCorner(drawer, notice);
   expect(
     await notice.evaluate(

@@ -46,8 +46,8 @@ async function stillBox(page: Page) {
 }
 
 test(
-  'the Editor Drawer floats over the right of the canvas, traps no focus and dismisses itself on nothing',
-  { tag: '@parity:editor-drawer-floats-without-trapping-or-dismissing' },
+  'the Editor Drawer shares the right of the canvas, traps no focus and dismisses itself on nothing',
+  { tag: '@parity:editor-pane-splits-without-trapping-or-dismissing' },
   async ({ page }) => {
     await page.goto('/');
     const drawer = await beginEdit(page);
@@ -56,7 +56,8 @@ test(
     // the Editor Drawer's right edge is the canvas's.
     await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
     const canvas = await boxOf(graphArea(page), 'the canvas');
-    expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
+    expect(Math.abs(drawn.x - canvas.x - canvas.width)).toBeLessThan(2);
+    expect(drawn.width / (canvas.width + drawn.width)).toBeCloseTo(0.4, 2);
     expect(drawn.width).toBeLessThan(canvas.width);
 
     // Non-modal: Tab walks from the editor through Save and out of the Editor Drawer,
@@ -123,7 +124,7 @@ test(
   },
 );
 
-test('under a top Command Dock the Editor Drawer starts below it, with its heading in reach', async ({
+test('beside a top Command Dock the Editor Pane starts to its right, with its heading in reach', async ({
   page,
 }) => {
   await page.goto('/');
@@ -133,7 +134,7 @@ test('under a top Command Dock the Editor Drawer starts below it, with its headi
   const drawer = await beginEdit(page);
   const drawn = await stillBox(page);
   const bar = await boxOf(dock(page), 'the top Dock');
-  expect(drawn.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(drawn.x).toBeGreaterThanOrEqual(bar.x + bar.width);
 
   // A trial click succeeds only where nothing covers the control, so the Dock
   // covers neither the tab nor the control that moves the Editor Drawer.
@@ -142,8 +143,8 @@ test('under a top Command Dock the Editor Drawer starts below it, with its headi
 });
 
 test(
-  'at phone width the Editor Drawer takes the canvas’s width, with no edge to resize and no side to choose',
-  { tag: '@parity:editor-drawer-takes-the-whole-width-when-narrow' },
+  'at phone width the Editor Drawer takes the canvas’s width, with a vertical split and no side to choose',
+  { tag: '@parity:editor-pane-stacks-when-narrow' },
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
@@ -155,7 +156,8 @@ test(
     const canvas = await boxOf(graphArea(page), 'the canvas');
     expect(Math.round(drawn.x)).toBe(Math.round(canvas.x));
     expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
-    await expect(resize(page)).toBeHidden();
+    await expect(resize(page)).toBeVisible();
+    expect(drawn.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
     await expect(drawer.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
 
     // A trial click succeeds only where nothing covers the control: the Dock
