@@ -161,13 +161,15 @@ const registeredOwner = (
     persist: async (unchanged) => {
       if (unchanged && canRetry(session.getState().persistence)) session.retry();
       if (await spaces.waitForPersistence(entry.id)) return undefined;
-      const state = session.getState().persistence;
+      const { persistence: state, working } = session.getState();
       if (state.kind === 'failed' || state.kind === 'rejected')
         return { refused: describePersistenceFailure(state.failure) };
       if (state.kind === 'refused')
         return { refused: describeAggregateRefusal(state.failure.errors) };
       if (state.kind === 'conflicted')
-        return { refused: 'Resolve the conflict in the owning Space before saving this draft.' };
+        return {
+          refused: `Resolve the conflict in ${working.document.title} before saving this draft.`,
+        };
       return { refused: 'The Space has not finished saving. Your draft is still available.' };
     },
     document: (resourceId) =>

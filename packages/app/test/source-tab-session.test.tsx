@@ -222,7 +222,9 @@ describe('a source tab whose drawing is removed', () => {
       );
       const tab = screen.getByRole('region', { name: 'Editing Intake' });
       expect(await within(tab).findByRole('alert')).toHaveTextContent(
-        failure === 'failed' ? 'Your device could not reach the server.' : /conflict/i,
+        failure === 'failed'
+          ? 'Your device could not reach the server.'
+          : 'Resolve the conflict in Architecture before saving this draft.',
       );
       expect(within(tab).getByRole('textbox')).toHaveTextContent('kept draft');
       if (failure === 'failed') {
