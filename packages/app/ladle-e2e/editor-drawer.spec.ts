@@ -213,3 +213,52 @@ test('retains the draft and independent dimensions across orientation changes', 
   expect(Math.round((await settled(page)).height)).toBe(Math.round(stacked.height));
   await expect(source(page)).toContainText('Keep this draft');
 });
+
+test('keeps the editor, its caret, scroll and an open discard question across orientation changes', async ({
+  page,
+}) => {
+  await beginEdit(page, 'desktop');
+  await settled(page);
+  const lines = Array.from({ length: 200 }, (_, line) => `Line ${String(line + 1)}`);
+  await source(page).fill(lines.join('\n'));
+  await page.keyboard.press('ControlOrMeta+Home');
+  for (let press = 0; press < 39; press += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  const scroller = drawer(page).locator('.cm-scroller');
+  const scrollTop = () => scroller.evaluate((element) => element.scrollTop);
+  // The editor brings the caret into view first; the scroll is set after it.
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  await scroller.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  await expect.poll(scrollTop).toBe(600);
+  await drawer(page).evaluate((element) => {
+    element.dataset['probe'] = 'kept';
+  });
+  const tab = page.getByRole('tab', { name: /^Field notes/ });
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(edge(page)).toHaveAttribute('aria-orientation', 'horizontal');
+  await settled(page);
+  // The same editor, not a new one drawn in its place.
+  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(source(page)).toBeFocused();
+  expect(await scrollTop()).toBe(600);
+  await page.keyboard.type('X');
+  await expect(source(page)).toContainText('Line 40X');
+
+  await closeControl(page).click();
+  const question = page.getByRole('alertdialog', { name: 'Discard your changes to Field notes?' });
+  await expect(question).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The open question hides the page behind it from assistive technology.
+  await expect(
+    page.getByRole('separator', { name: 'Resize editor', includeHidden: true }),
+  ).toHaveAttribute('aria-orientation', 'vertical');
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(source(page)).toContainText('Line 40X');
+});
