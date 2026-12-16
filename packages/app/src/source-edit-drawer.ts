@@ -285,7 +285,7 @@ export const holdsUnsavedDraft = (edits: readonly DrawerSourceEdit[]): boolean =
 
 /**
  * Let Exit ask whether `drawer`, the Editor Drawer of Space `ownSpaceId`,
- * holds unsaved drafts, which exiting that Space discards (ADR 0197).
+ * holds unsaved drafts, which exiting that Space discards (ADR 0198).
  * Answers the unregister, and nothing off Open Spaces.
  */
 export function offerUnsavedDrafts(
@@ -298,7 +298,7 @@ export function offerUnsavedDrafts(
 
 /**
  * End the edits in `drawer` of each Resource of a composed Space other than
- * `ownSpaceId` when that Space accepts a stored replacement (ADR 0197),
+ * `ownSpaceId` when that Space accepts a stored replacement (ADR 0198),
  * wherever its edits are drawn. A Resource id names one Resource in the
  * whole aggregate (SR-6), so its edits are that Space's. Answers the
  * unsubscribe, and nothing off Open Spaces.

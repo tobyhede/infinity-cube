@@ -20,6 +20,7 @@ import type { DeleteConfirmation } from './delete-confirmation';
 import { NO_SPACE_RESOURCE_TARGETS, type SpaceResourceTargets } from './space-resource-targets';
 import {
   applyResourceDataPatch,
+  resourceBorderHandler,
   decoratePluginSurface,
   decorateSharedResourceNode,
   type PluginSurfaceDecorationContext,
@@ -270,6 +271,11 @@ export function useCanvasResourceAuthoring({
     [authoring, spaceSession],
   );
 
+  const changeBorder = useMemo(
+    () => resourceBorderHandler(authoring, commandOutcomes),
+    [authoring, commandOutcomes],
+  );
+
   const beginTitleEditing = useCallback((resourceId: string) => {
     setLastTitle((last) => setCanvasTitleResource(last, resourceId));
   }, []);
@@ -308,6 +314,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      completeResourceBorder: changeBorder,
       clearCaret,
       resourceEntityActions,
     }),
@@ -320,6 +327,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      changeBorder,
       clearCaret,
       resourceEntityActions,
     ],

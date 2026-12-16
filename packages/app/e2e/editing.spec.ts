@@ -354,7 +354,12 @@ test(
     await sourceA.fill('A draft kept while parked');
 
     await resourceB.click();
-    await (await controls(resourceB)).getByRole('button', { name: 'Edit Resource B' }).click();
+    const railB = await controls(resourceB);
+    const borderB = railB.getByRole('button', { name: 'Border of Resource B', exact: true });
+    const editB = railB.getByRole('button', { name: 'Edit Resource B' });
+    await expect(editB).toBeVisible();
+    await expect(borderB).toBeVisible();
+    await editB.click();
     const sourceB = page.getByRole('textbox', { name: 'Markdown source of B' });
     await expect(sourceB).toBeFocused();
     const tabs = page.getByRole('tablist', { name: 'Edits' });
@@ -367,6 +372,8 @@ test(
     await closeEdit(page, 'A', true);
     await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
     await closeEdit(page, 'B', false);
+    await resourceB.click();
+    await expect(borderB).toBeVisible();
   },
 );
 
@@ -423,7 +430,12 @@ test(
       // the Space's command surface does not draw them at all (ADR 0082). The
       // list is asserted whole rather than by presence, so a control appearing
       // here is a decision rather than a drift.
-    ).toEqual(['Actions for Resource A', 'Edit Resource A', 'Close Resource A']);
+    ).toEqual([
+      'Actions for Resource A',
+      'Border of Resource A',
+      'Edit Resource A',
+      'Close Resource A',
+    ]);
     await bodyTarget.click();
     const source = page.getByRole('textbox', { name: 'Markdown source of A' });
     await expect(source).toBeFocused();

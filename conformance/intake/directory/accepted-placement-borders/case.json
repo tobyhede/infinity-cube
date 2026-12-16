@@ -1,0 +1,6 @@
+{
+  "description": "Map entries keep authored border settings, including enabled at 0% opacity and disabled at 75% opacity. Another Map entry for the same Resource keeps its border absent.",
+  "expect": {
+    "outcome": "accepted"
+  }
+}

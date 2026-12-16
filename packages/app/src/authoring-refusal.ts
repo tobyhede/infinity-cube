@@ -76,7 +76,10 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
         return 'Select a Map to add an existing Resource to it.';
       if (refusal.operation === 'removed-resource-from-map')
         return 'Select a Map to remove a Resource from it.';
-      if (refusal.operation === 'changed-map-content')
+      if (
+        refusal.operation === 'changed-map-content' ||
+        refusal.operation === 'changed-resource-border'
+      )
         return 'Select a Map to change how a Resource is drawn on it.';
       if (
         refusal.operation === 'renamed-graph' ||

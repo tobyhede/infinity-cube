@@ -98,6 +98,9 @@ _Avoid_: heading, label, caption, description, subtitle as separate fields.
 **Short Title**:
 The first Title Line, followed by “…” when more lines follow, used when a sentence quotes a Title, including questions, notices and Edge labels. Controls, list rows and chrome use the first line alone.
 
+**Resource border**:
+The line around a Resource. Its width, style and opacity describe how it is drawn when visible.
+
 **Resource kind**:
 A name that selects a Resource plugin. The plugin defines the Resource's content and behaviour. The six bundled kinds are Markdown, Space, Image, Ur, Reference, and Mermaid. See [Space and Resources](docs/requirements/space-and-resources.md#kinds).
 _Avoid_: MIME type, content type, file type, format; a bare "kind" where another sort of kind could be meant.
@@ -360,7 +363,7 @@ An open source edit whose tab is not selected in the Editor Drawer. It keeps its
 _Avoid_: background edit, inactive edit, suspended edit.
 
 **Source tab**:
-The tab in the Editor Drawer that holds one source edit: it owns the source draft for one Resource in its Space, names that Resource, and takes no Claim. Opening, selecting or closing it leaves canvas authoring available, including on that Resource (ADR 0197).
+The tab in the Editor Drawer that holds one source edit: it owns the source draft for one Resource in its Space, names that Resource, and takes no Claim. Opening, selecting or closing it leaves canvas authoring available, including on that Resource (ADR 0198).
 _Avoid_: editor tab, edit tab, panel.
 
 **Source edit**:

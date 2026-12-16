@@ -1,5 +1,5 @@
 {
-  "description": "An update adding a Markdown Resource, placing it, and connecting it.",
+  "description": "An update adding and connecting a Markdown Resource and authoring another placement's border.",
   "base": "accepted-ur",
   "expect": {
     "outcome": "accepted"

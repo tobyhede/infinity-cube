@@ -102,7 +102,7 @@ export type ExitSpaceResult =
 /**
  * What Exit warns about before it leaves a Space, each a loss the author
  * accepts by confirming: work the server rejected, and the drafts of the
- * Space's source tabs that are not saved (ADR 0197).
+ * Space's source tabs that are not saved (ADR 0198).
  */
 export type ExitWarning = 'persistence-rejected' | 'unsaved-drafts';
 

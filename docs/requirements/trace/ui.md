@@ -114,7 +114,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | 0073 action owns treatment, canvas suppression, `holdFocus` | → UI-14, UI-58. "No `variant`/`size`": §6 |
 | 0073 a cluster earns a toolbar by repeating or by count | applied → UI-79 (the Edge's controls stay a group) |
 | 0073 kind and shared named groups; empty group draws nothing | → UI-13, as 0142 refines it: the commands are the plugin's, in one group named for its kind, and the shared group draws nothing |
-| 0073 order: menu, kind, Open/Close last | → UI-13 (with the Map embedding's choices between the menu and the plugin's group, M20 and 0142) |
+| 0073 order: menu, kind, Open/Close last | → UI-13 (Actions, then Border with visibility, width, style and opacity, then the Map embedding's choices before the plugin's group, M20 and 0142) |
 | 0073 arrows cross group boundaries | → UI-13 |
 | 0073 unavailable stays focusable, `aria-disabled`, styled by the attribute | → UI-29; the styling clause → removed (drafting rule 6) |
 | 0073 tests read the attribute, not `toBeDisabled` | sent → PROC |
@@ -507,7 +507,7 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 
 ## Independent source tabs (14 December 2026)
 
-- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → UI-31, UI-55 through UI-59, UI-61, UI-64, UI-105, UI-109, UI-113 and UI-114. The source tab owns its draft while the canvas remains available for authoring.
+- [ADR 0198](../../adr/0198-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → UI-31, UI-55 through UI-59, UI-61, UI-64, UI-105, UI-109, UI-113 and UI-114. The source tab owns its draft while the canvas remains available for authoring.
 
 ## Remove from Map (15 December 2026)
 

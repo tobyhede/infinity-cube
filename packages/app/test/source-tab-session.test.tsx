@@ -21,7 +21,7 @@ import { stubResizeObserver } from './resize-observer';
 
 /**
  * A source tab for a Resource of a Space drawn inside another Space's Map
- * saves through the owning Space's session as the registry holds it (ADR 0197:
+ * saves through the owning Space's session as the registry holds it (ADR 0198:
  * "Removing a drawing leaves the tab and its text available. Save addresses the
  * Resource in its owning Space.").
  */

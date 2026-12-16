@@ -134,7 +134,7 @@ export interface PluginHost {
   /**
    * Run `work` against this canvas's Space as Open Spaces registers it now,
    * holding the Space while it runs, so a source tab that outlived its drawing
-   * saves through the Space's registered session (ADR 0197). Absent, `work`
+   * saves through the Space's registered session (ADR 0198). Absent, `work`
    * runs against this host.
    */
   readonly owning?: (<T>(work: (owner: SpaceOwner) => Promise<T>) => Promise<T>) | undefined;
@@ -369,7 +369,7 @@ export function pluginSurfaceOperations(
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
     // A source edit held by a drawing can transfer its Claim. Source tabs
-    // take no Claim (ADR 0197).
+    // take no Claim (ADR 0198).
     return host.gate.editingSource()
       ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
       : drawn;

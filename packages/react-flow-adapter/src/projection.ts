@@ -10,6 +10,7 @@ import {
   resolvedMapContent,
   type JsonValue,
   type Resource,
+  type ResourceBorder,
   type ResourceId,
   type ResourceShape,
   type GraphHeadShape,
@@ -193,6 +194,9 @@ type ResourceNodeCommonData = {
   activeGraphColor: string;
   /** The colour of the Graph this Resource is drawn in, or `null` for ink (ADR 0135). */
   borderColor: string | null;
+  /** The host's authored border on the drawn Map, absent for the kind's default. */
+  border?: ResourceBorder | undefined;
+  onBorderChange?: ((border: ResourceBorder) => void) | undefined;
   /** Whether this Resource recedes because the Active Graph does not reach it (ADR 0135). */
   receding: boolean;
   /**
@@ -252,6 +256,7 @@ export interface ProjectResourceNodesOptions {
   resourceShape?: (resourceId: ResourceId) => ResourceShape;
   /** The Map content each projected Resource's entry stores; absent, none stores any. */
   mapContent?: (resourceId: ResourceId) => JsonValue | undefined;
+  resourceBorder?: (resourceId: ResourceId) => ResourceBorder | undefined;
   /** How each projected Resource is drawn for its Graphs; absent, every one is ink at full strength. */
   resourceEmphasis?: (resourceId: ResourceId) => ResourceEmphasis;
 }
@@ -336,6 +341,7 @@ export function projectResourceNodes(
         activeGraphId,
         activeGraphColor: options.activeGraphColor ?? FALLBACK_COLOR,
         borderColor: emphasis.borderColor,
+        border: options.resourceBorder?.(resource.id),
         receding: emphasis.receding,
       },
       className: 'rf-resource-node',

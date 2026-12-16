@@ -184,7 +184,7 @@ function SpaceMenu({
  * nothing — the Space is gone from the Open Spaces menu and the canvas has moved, which
  * is the whole of the report. `warning` is a question, because ADR 0068 lets
  * Exit leave a `rejected` or `refused` Space that Retry cannot recover:
- * leaving loses the work, and refusing would trap the entry. ADR 0197 asks it
+ * leaving loses the work, and refusing would trap the entry. ADR 0198 asks it
  * too before Exit discards the Space's unsaved source drafts. Answering the
  * warning hands its warnings back to the exit as an `ExitConfirmation`,
  * which is production's own second call rather than a second command. A

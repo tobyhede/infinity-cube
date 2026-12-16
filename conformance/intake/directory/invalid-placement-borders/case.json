@@ -1,0 +1,38 @@
+{
+  "description": "A border requires all four settings, refuses unknown keys and choices, and may be absent but never null.",
+  "expect": {
+    "outcome": "refused",
+    "refusals": [
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000101.border"
+      },
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000101.border.shown"
+      },
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000101.border.width"
+      },
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000101.border.style"
+      },
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000101.border.opacity"
+      },
+      {
+        "kind": "invalid-shape",
+        "file": "10000000-0000-4000-8000-000000000001/space.json",
+        "field": "maps.0.positions.00000000-0000-4000-8000-000000000102.border"
+      }
+    ]
+  }
+}

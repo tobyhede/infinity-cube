@@ -492,4 +492,4 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 
 ## Independent source tabs (14 December 2026)
 
-- [ADR 0197](../../adr/0197-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → RD-87. The source tab owns its draft while the canvas remains available for authoring.
+- [ADR 0198](../../adr/0198-the-canvas-and-editor-tabs-are-independent-authoring-surfaces.md) → RD-87. The source tab owns its draft while the canvas remains available for authoring.

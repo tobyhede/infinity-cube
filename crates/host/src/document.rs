@@ -29,7 +29,7 @@ use std::cmp::Ordering;
 use intake::json::{JsonObject, JsonValue};
 use intake::text::compare_utf16;
 use intake::{
-    DOCUMENT_VERSION, Edge, Graph, Map, Placement, Resource, Size, SpaceSnapshot,
+    DOCUMENT_VERSION, Edge, Graph, Map, Placement, Resource, ResourceBorder, Size, SpaceSnapshot,
     plugin_content_keys,
 };
 
@@ -241,6 +241,7 @@ fn placement(at: &Placement, order: Order) -> JsonValue {
             "content",
             at.content.as_ref().map(|content| order.value(content)),
         ),
+        ("border", at.border.map(ResourceBorder::to_json)),
     ])
 }
 

@@ -3,7 +3,7 @@
 Status: accepted
 Date: 2026-12-12
 Refines: 0070, 0114, 0193
-Refined by: 0197
+Refined by: 0198
 
 An otherwise authorable Open Reference Resource offers Edit only while its Target already has a source edit in the Editor Drawer. Edit selects that existing tab and returns focus to its editor. The draft and caret belong to the drawing that began the edit. That drawing holds the Claim when selected and handles Save. The Reference cannot start a Target draft or save one.
 
