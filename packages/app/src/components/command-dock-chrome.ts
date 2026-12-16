@@ -411,11 +411,11 @@ export interface DockResourcesList {
   readonly memberships: MapMemberships;
   /** Returns a refusal that stays on the list, or null after a completed Add. */
   readonly onAdd: (resource: Resource, activation: 'keyboard' | 'pointer') => string | null;
+  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   /**
    * Ask Delete from Space about a listed Resource, with where the caret returns
    * if its row is gone; absent while deleting is unavailable.
    */
-  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   readonly onDelete?: ((resource: Resource, focusFallback: FocusFallback) => void) | undefined;
   /** A Resource row left the list on a drag; `settle` takes the drop's answer back to that list. */
   readonly onDragStart: (resourceId: ResourceId, settle: SettleResource) => void;

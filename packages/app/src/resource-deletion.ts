@@ -142,3 +142,18 @@ export function createResourceDeletion({
     },
   };
 }
+
+export function disabledReason(description: string | undefined) {
+  if (description === undefined) return {};
+  return { disabled: true, description, shortcut: undefined };
+}
+
+export function removalReason(
+  gate: PluginGate,
+  edits: ReturnType<PluginGate['sourceEdits']>,
+  ids: readonly string[],
+  mapId: string,
+): string | undefined {
+  if (edits.size === 0) return undefined;
+  return protectionReason(gate.protectedBy(ids, mapId));
+}

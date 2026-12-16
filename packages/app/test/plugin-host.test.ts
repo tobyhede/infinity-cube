@@ -1145,7 +1145,22 @@ describe('a plugin surface’s commits on the canvas', () => {
     );
   });
 
-  it('offers another Resource only a Claim to edit beside an open edit, and the parked one a way back (ADR 0193)', () => {
+  it('names a protected draft by its qualified short Title', () => {
+    const host = hostWith(() => ({ kind: 'completed' }));
+    pluginSurfaceOperations(
+      'markdown',
+      RESOURCE,
+      { ...FACTS, within: 'Parent\nMore' },
+      {
+        ...host,
+        mapId: 'root',
+        document: () => ({ ...DOCUMENT, title: 'Note\nMore' }),
+      },
+    ).claim?.(Symbol(), { sourceEdit: true });
+    expect(host.gate.protectedBy([RESOURCE])).toBe('Parent… / Note…');
+  });
+
+  it('offers another Resource Open, Close and a Claim to edit beside an open edit, and the parked one a way back (ADR 0193)', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const first = Symbol('first');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(first, {
@@ -1156,7 +1171,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     const other = pluginSurfaceOperations('markdown', OTHER, FACTS, host);
     expect(other.claim).toBeUndefined();
     expect(other.commitContent).toBeUndefined();
-    expect(other.commitMap).toBeUndefined();
+    expect(other.commitMap).toBeTypeOf('function');
     expect(other.commitTitle).toBeUndefined();
     const second = Symbol('second');
     expect(other.claimSourceEdit?.(second)).toBeDefined();
@@ -1448,8 +1463,7 @@ describe('a plugin surface’s commits on the canvas', () => {
 
     const during = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
     expect(during.commitMap).toBeUndefined();
-    // Its view choice stays, so the Graph it shows can still change.
-    expect(during.commitContent).toBeTypeOf('function');
+    expect(during.commitContent).toBeUndefined();
     expect(reasonOf(await keptClose?.({ open: false }))).toMatch(/\S/u);
     expect(complete).not.toHaveBeenCalled();
 

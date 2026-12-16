@@ -4434,6 +4434,7 @@ test('a Mermaid draft and a refused Markdown Save survive independent Map author
   await (await controls(a)).getByRole('button', { name: 'Edit Resource A' }).click();
   const source = page.getByRole('textbox', { name: 'Markdown source of A' });
   await source.fill('Kept through authoring');
+  await openResource(nodeByTitle(page, 'B').first(), 'B');
   await createResource(page, 'Mermaid Resource');
   const title = page.getByRole('textbox', { name: 'Resource title' });
   await expect(title).toBeFocused();
@@ -4465,4 +4466,9 @@ test('a Mermaid draft and a refused Markdown Save survive independent Map author
   });
   await openResource(a, 'A');
   await expect(a).toContainText('Kept through authoring');
+  await expect(
+    (await controls(nodeByTitle(page, 'B').first())).getByRole('button', {
+      name: 'Close Resource B',
+    }),
+  ).toBeVisible();
 });

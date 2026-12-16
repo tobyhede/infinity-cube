@@ -260,10 +260,10 @@ export function createPluginGate(): PluginGate {
           if (!owner || !editing.has(owner.key)) continue;
           for (const drawing of path) {
             if (!ids.includes(drawing.resource)) continue;
-            const map =
+            const drawingMap =
               drawing.mapId ??
               held.holders.find((h) => h.at(-1)?.key === drawing.key)?.at(-1)?.mapId;
-            if (mapId === undefined || map === undefined || map === mapId)
+            if (mapId === undefined || drawingMap === undefined || drawingMap === mapId)
               return owner.title?.() ?? owner.resource;
           }
         }

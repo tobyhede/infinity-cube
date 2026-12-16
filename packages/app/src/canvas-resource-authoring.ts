@@ -123,10 +123,14 @@ export interface CanvasResourceAuthoring {
  * Resource. Space Authoring remains authoritative for every completed Edit.
  */
 /** Whether a held Claim is on a plugin's own body, not lent to a Map it draws. */
-export function editingPluginBody(chain: ClaimChain, lent: ReadonlySet<DrawingKey>): boolean {
+export function editingPluginBody(
+  chain: ClaimChain,
+  lent: ReadonlySet<DrawingKey>,
+  sources: ReadonlyMap<DrawingKey, true> = new Map(),
+): boolean {
   return chain.holders.some((held) => {
     const drawing = held.at(-1);
-    return drawing !== undefined && !lent.has(drawing.key);
+    return drawing !== undefined && !lent.has(drawing.key) && !sources.has(drawing.key);
   });
 }
 
@@ -175,7 +179,7 @@ export function useCanvasResourceAuthoring({
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = editingPluginBody(claimChain, lent) && !pluginGate.editingSource();
+  const bodyEditing = editingPluginBody(claimChain, lent, pluginGate.sourceEdits());
   const nextTitle = canvasTitleState(
     lastTitle,
     availability.authorOnCanvas,

@@ -1184,7 +1184,7 @@ describe('the Map an Open Space Resource draws', () => {
     const sibling = document.querySelector(`.react-flow__node[data-id="${HOME_RESOURCE_ID}"]`);
     if (!(sibling instanceof HTMLElement)) throw new Error('Containing Markdown Resource missing');
     expect(queryCommand(sibling, /Edit Resource/)).toBeInTheDocument();
-    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
+    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeInTheDocument();
     expect(unavailable(anyPresentControl())).toBe(true);
     // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(

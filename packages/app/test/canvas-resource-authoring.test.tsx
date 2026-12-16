@@ -1128,6 +1128,10 @@ describe('editingPluginBody', () => {
   const chain: ClaimChain = { holders: [[outer], [outer, inner]], exclusive: null, releasing: [] };
 
   it('does not treat a Claim lent to a Map as editing a Resource body', () => {
+    expect(editingPluginBody(chain, new Set([outer.key]), new Map([[inner.key, true]]))).toBe(
+      false,
+    );
+    expect(editingPluginBody(chain, new Set([outer.key]), new Map([[Symbol(), true]]))).toBe(true);
     expect(editingPluginBody(chain, new Set([outer.key]))).toBe(true);
     expect(editingPluginBody(chain, new Set([outer.key, inner.key]))).toBe(false);
   });

@@ -1,4 +1,4 @@
-import { protectionReason } from './resource-deletion';
+import { disabledReason, protectionReason, removalReason } from './resource-deletion';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   kindFlags,
@@ -189,9 +189,7 @@ export function resourceRailGroups(
             label: 'Remove from Map',
             icon: <RemoveFromMapIcon />,
             ...removeItem,
-            ...(commands.removeReason === undefined
-              ? {}
-              : { disabled: true, description: commands.removeReason, shortcut: undefined }),
+            ...disabledReason(commands.removeReason),
           },
         ]),
     ...(deleteFromSpace === null
@@ -199,9 +197,7 @@ export function resourceRailGroups(
       : [
           {
             id: 'delete-resource',
-            ...(commands.deleteReason === undefined
-              ? {}
-              : { disabled: true, description: commands.deleteReason }),
+            ...disabledReason(commands.deleteReason),
             // The menu drawing this item is already named for its Resource.
             label: 'Delete from Space',
             icon: <DeleteIcon />,
@@ -349,21 +345,15 @@ export function useResourceRailActions(
         entityActions({ kind: 'resource', resource, map: selectedMap }),
         connect,
         {
-          removeReason:
-            edits.size === 0
-              ? undefined
-              : protectionReason(
-                  pluginGate.protectedBy(
-                    [
-                      resourceId,
-                      ...selectedAlongside(
-                        resourceId,
-                        surface.adapter.getState().projection?.nodes ?? [],
-                      ),
-                    ],
-                    selectedMap.id,
-                  ),
-                ),
+          removeReason: removalReason(
+            pluginGate,
+            edits,
+            [
+              resourceId,
+              ...selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
+            ],
+            selectedMap.id,
+          ),
           deleteReason: protectionReason(pluginGate.protectedBy([resourceId])),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({

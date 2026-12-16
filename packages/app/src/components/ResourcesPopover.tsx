@@ -231,13 +231,13 @@ export interface ResourcesPlacingProps extends ResourcesPopoverSurfaceProps {
    * withhold the row of the Space it frames (`unframedSpaces`).
    */
   readonly memberships: MapMemberships;
+  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   /**
    * Arm Delete from Space for a Resource row, naming the filter as where the
    * caret goes if a completed deletion takes the row away. Absent while
    * deleting is unavailable, and then no row offers it. A Space row never
    * does: a Space is not a Resource of this Space.
    */
-  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   readonly onDelete?: ((resource: Resource, focusFallback: FocusFallback) => void) | undefined;
 }
 
@@ -946,10 +946,13 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
                   row.kind === 'resource' ? membershipsOf(memberships, row.resource.id) : [];
                 // What the row adds, under its name: the Map and Graph a Space Resource
                 // selects, or, for a Space row, the new Space Resource a press makes.
-                const selection =
+                const { selection, deleteReason } =
                   row.kind === 'resource'
-                    ? placing?.spaceSelectionNameById?.get(row.resource.id)
-                    : undefined;
+                    ? {
+                        selection: placing?.spaceSelectionNameById?.get(row.resource.id),
+                        deleteReason: placing?.deleteReason?.(row.resource),
+                      }
+                    : { selection: undefined, deleteReason: undefined };
                 const detail = row.kind === 'resource' ? selection : NEW_SPACE_RESOURCE;
                 const describing = [
                   ...(selection === undefined ? [] : [`Shows ${selection}`]),
@@ -959,8 +962,7 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
                 ].join('. ');
                 const description = `${describedBy}-${key}`;
                 const onDelete = placing?.onDelete;
-                const deleteReason =
-                  row.kind === 'resource' ? placing?.deleteReason?.(row.resource) : undefined;
+
                 return (
                   <li key={key} className="resources-popover__entry">
                     {/* **A row is a button, and the drag is the shortcut.** ADR 0082

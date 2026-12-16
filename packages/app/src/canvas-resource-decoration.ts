@@ -104,6 +104,7 @@ export function pluginOperationsFor(
       authorOnCanvas: context.authorOnCanvas,
       editable: context.editableResourceIds.has(resourceId),
       besideNestedEdit: context.besideNestedEdit,
+      within: node.data.drawnWithin,
     },
     context.pluginHost,
   );

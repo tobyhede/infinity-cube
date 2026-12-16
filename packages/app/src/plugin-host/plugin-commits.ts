@@ -1,3 +1,4 @@
+import { shortTitle } from '@project/core';
 import type { JsonValue, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
@@ -28,6 +29,7 @@ import { embedsEditor, type PluginGate } from './plugin-gate';
 
 /** What decides whether a surface on the canvas offers commits at all. */
 export interface PluginSurfaceFacts {
+  readonly within?: string | undefined;
   /** Whether this canvas authors its Space. */
   readonly authorOnCanvas: boolean;
   /** Whether this Resource is the working Space's own, which may be authored here. */
@@ -215,9 +217,15 @@ export function pluginSurfaceOperations(
           resource: resourceId,
           key: drawing,
           mapId: host.mapId,
-          ...(sourceEdit && host.mapId !== undefined
-            ? { title: () => host.document(resourceId)?.title ?? 'Untitled' }
-            : {}),
+          title:
+            sourceEdit && host.mapId !== undefined
+              ? () => {
+                  const name = shortTitle(host.document(resourceId)?.title ?? 'Untitled');
+                  return facts.within === undefined
+                    ? name
+                    : `${shortTitle(facts.within)} / ${name}`;
+                }
+              : undefined,
         },
       ],
       (running) =>
@@ -236,16 +244,6 @@ export function pluginSurfaceOperations(
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
-  if (
-    (canvasWithdrawn && holdsNested(host.claims)) ||
-    (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
-  ) {
-    // Beside an open source edit, the one thing offered is another edit,
-    // which parks it, and a parked edit's way back to the Claim (ADR 0193).
-    return host.gate.editingSource()
-      ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
-      : drawn;
-  }
   const plain = commitsFor(
     host,
     resourceId,
@@ -257,6 +255,7 @@ export function pluginSurfaceOperations(
   // draft (ADR 0193), whether that edit is selected or parked. Read again when
   // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
   // Space Resource no Close while a source edit runs in the Map it draws").
+  const plainContent = plain.content;
   const plainMap = plain.map;
   const commitMap =
     plainMap === undefined || sourceEditInside
@@ -265,6 +264,23 @@ export function pluginSurfaceOperations(
           drawsSourceEdit([host.gate.getState(), ...host.gate.parked()])
             ? Promise.resolve(EDIT_INSIDE)
             : plainMap(content);
+  if (
+    (canvasWithdrawn && holdsNested(host.claims)) ||
+    (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
+  ) {
+    // Independent Open and Close preserve the draft (ADR 0199).
+    return host.gate.editingSource()
+      ? {
+          ...drawn,
+          commitMap:
+            canvasWithdrawn || host.gate.protectedBy([resourceId]) !== undefined
+              ? undefined
+              : commitMap,
+          claimSourceEdit: (drawing) => editClaim(drawing, true),
+          selectEdit,
+        }
+      : drawn;
+  }
   const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
     editClaim(drawing, options?.sourceEdit);
   const pickFiles = host.assets?.pick;
@@ -278,7 +294,13 @@ export function pluginSurfaceOperations(
   return {
     ...drawn,
     commitTitle: plain.title,
-    commitContent: plain.content,
+    commitContent:
+      plainContent === undefined || sourceEditInside
+        ? undefined
+        : (content) =>
+            drawsSourceEdit([host.gate.getState(), ...host.gate.parked()])
+              ? Promise.resolve(EDIT_INSIDE)
+              : plainContent(content),
     commitMap,
     commitStore: plain.store,
     pick,
