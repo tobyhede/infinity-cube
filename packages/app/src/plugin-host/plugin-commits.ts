@@ -118,7 +118,7 @@ export interface PluginHost {
    */
   readonly embeddedIn?: Embedding | undefined;
   /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
-  readonly within?: string | undefined;
+  readonly within?: (() => string | undefined) | undefined;
 }
 
 /** Who holds a Claim on a drawing's Resource, as that drawing reads it. */
@@ -222,7 +222,7 @@ export function pluginSurfaceOperations(
           title: sourceEdit
             ? () => {
                 const name = shortTitle(host.document(resourceId)?.title ?? 'Untitled');
-                const within = facts.within ?? host.within;
+                const within = host.within?.() ?? facts.within;
                 return within === undefined ? name : `${shortTitle(within)} / ${name}`;
               }
             : undefined,

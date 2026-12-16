@@ -88,7 +88,8 @@ export const holdsNested = (chain: ClaimChain): boolean => chain.holders.length 
 
 /** Whether two embeddings are the same drawings, outermost first. */
 export const sameEmbedding = (a: Embedding, b: Embedding): boolean =>
-  a.length === b.length && a.every((drawing, index) => b[index]?.key === drawing.key);
+  a.length === b.length &&
+  a.every((drawing, index) => b[index]?.key === drawing.key && b[index].mapId === drawing.mapId);
 
 /**
  * Whether a drawing embedded in `embeddedIn` would nest under the deepest

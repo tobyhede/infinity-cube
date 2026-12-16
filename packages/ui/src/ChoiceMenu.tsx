@@ -1,3 +1,4 @@
+import { choiceAvailability } from './menu-availability';
 import { Children, forwardRef, useId, type ComponentProps, type ReactNode } from 'react';
 import { Button } from './Button';
 import { CommandName } from './CommandSurface';
@@ -140,7 +141,7 @@ export function ChoiceMenu<Id extends string>({
             // Base UI spells an empty controlled selection `null`, and no
             // surface here has a clear-selection action: a reader picks another
             // member or dismisses the list.
-            if (next !== null) onChoose(next);
+            if (next !== null && unavailableReason === undefined) onChoose(next);
           }}
         >
           {captioned && <DropdownMenuLabel>{label}</DropdownMenuLabel>}
@@ -150,15 +151,18 @@ export function ChoiceMenu<Id extends string>({
             </p>
           )}
           {choices.map((choice) => {
-            const unavailable = unavailableReason !== undefined && choice.id !== chosen;
+            const availability = choiceAvailability(
+              choice.id === chosen,
+              unavailableReason,
+              reasonId,
+            );
             return (
               <DropdownMenuRadioItem<Id | null>
                 key={choice.id}
                 value={choice.id}
                 closeOnClick
                 className="gap-2"
-                disabled={unavailable}
-                aria-describedby={unavailable ? reasonId : undefined}
+                {...availability}
               >
                 {choice.icon}
                 {choice.title}

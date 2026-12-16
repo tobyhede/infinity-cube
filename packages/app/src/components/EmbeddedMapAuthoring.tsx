@@ -187,15 +187,18 @@ export function EmbeddedMapAuthoring({
   const [embeddedInDrawings, setEmbeddedInDrawings] = useState(embeddedIn);
   if (embeddedInDrawings !== embeddedIn && !sameEmbedding(embeddedInDrawings, embeddedIn))
     setEmbeddedInDrawings(embeddedIn);
-  const within = drawnWithin(parent.data.title);
+  const enclosingTitle = useRef(parent.data.title);
+  useLayoutEffect(() => {
+    enclosingTitle.current = parent.data.title;
+  }, [parent.data.title]);
   const plugins = useMemo(
     () => ({
       gate: entry.app.pluginGate,
       report: entry.app.reportObserverError,
       embeddedIn: embeddedInDrawings,
-      within,
+      within: () => drawnWithin(enclosingTitle.current),
     }),
-    [entry.app, embeddedInDrawings, within],
+    [entry.app, embeddedInDrawings],
   );
   const [origin] = useState(() => {
     const positions = [...authored.values()];

@@ -1149,18 +1149,17 @@ describe('a plugin surface’s commits on the canvas', () => {
   });
 
   it('names a protected draft by its qualified short Title', () => {
+    let parent = 'Parent\nMore';
     const host = hostWith(() => ({ kind: 'completed' }));
-    pluginSurfaceOperations(
-      'markdown',
-      RESOURCE,
-      { ...FACTS, within: 'Parent\nMore' },
-      {
-        ...host,
-        mapId: ROOT_MAP,
-        document: () => ({ ...DOCUMENT, title: 'Note\nMore' }),
-      },
-    ).claim?.(Symbol(), { sourceEdit: true });
+    pluginSurfaceOperations('markdown', RESOURCE, FACTS, {
+      ...host,
+      mapId: ROOT_MAP,
+      within: () => parent,
+      document: () => ({ ...DOCUMENT, title: 'Note\nMore' }),
+    }).claim?.(Symbol(), { sourceEdit: true });
     expect(host.gate.protectedBy([RESOURCE])).toBe('Parent… / Note…');
+    parent = 'Renamed';
+    expect(host.gate.protectedBy([RESOURCE])).toBe('Renamed / Note…');
   });
 
   it('names a protected draft by its Title on a canvas that names no Map', () => {

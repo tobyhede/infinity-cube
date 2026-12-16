@@ -354,8 +354,8 @@ function TestRail({ host }: { readonly host: ReturnType<typeof createRailStore> 
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
             aria-description={command.description}
-            disabled={command.disabled === true}
-            onClick={command.run}
+            aria-disabled={command.disabled}
+            onClick={command.disabled ? undefined : command.run}
           >
             {command.icon}
           </button>

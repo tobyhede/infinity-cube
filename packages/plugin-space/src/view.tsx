@@ -16,6 +16,7 @@ import {
   type PluginViewProps,
   type RailCommand,
 } from '@project/resource-api/view';
+import { mapToggle } from './map-toggle';
 import { selectView, spacePlugin, viewOf, type SpaceContent, type SpaceMapContent } from './domain';
 
 /**
@@ -104,7 +105,8 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
         commitContent === undefined
           ? undefined
           : (next) => {
-              if (sourceEditInside && next.map !== mapId) return Promise.resolve(EDIT_IN_MAP);
+              if (sourceEditInside && next.map !== mapId)
+                return Promise.resolve({ refused: mapUnavailable ?? EDIT_IN_MAP.refused });
               // A choice naming no Graph keeps the Graph only on the same Map;
               // on another Map there is no Graph to keep.
               const chosen = next.graph ?? (next.map === mapId ? graph : undefined);
@@ -117,7 +119,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
               );
             },
     }),
-    [commitContent, view, spaceId, mapId, graph, sourceEditInside],
+    [commitContent, view, spaceId, mapId, graph, sourceEditInside, mapUnavailable],
   );
 
   const commands = useMemo((): readonly RailCommand[] => {
@@ -145,17 +147,12 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
                 icon: <Pencil size={14} />,
                 run: () => {
                   const taken = takeClaim();
-                  if (taken !== undefined) setHeld(taken);
+                  setHeld(taken ?? null);
                 },
               },
             ];
-    if (commitMap === undefined && mapUnavailable === undefined) return editing;
-    const toggle = (next: SpaceMapContent) => {
-      if (commitMap === undefined) return;
-      void commitMap(next).then((answer) => setRefusal(refusalOf(answer)));
-    };
-    const availability =
-      commitMap === undefined ? { disabled: true, description: mapUnavailable } : {};
+    const toggle = mapToggle(commitMap, mapUnavailable, (answer) => setRefusal(refusalOf(answer)));
+    if (toggle === undefined) return editing;
     // Open and Close are one command whose name swaps, so a keyboard author's
     // focus stays on it across both.
     return [
@@ -166,16 +163,18 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
             id: 'open-close',
             label: `Close Resource ${name}`,
             icon: <CloseIcon />,
-            ...availability,
-            run: () => toggle({ open: false }),
+            disabled: toggle.disabled,
+            description: toggle.description,
+            run: () => toggle.run({ open: false }),
           }
         : {
             kind: 'action',
             id: 'open-close',
             label: `Open Resource ${name}`,
             icon: <OpenIcon />,
-            ...availability,
-            run: () => toggle({ open: true }),
+            disabled: toggle.disabled,
+            description: toggle.description,
+            run: () => toggle.run({ open: true }),
           },
     ];
   }, [commitMap, mapUnavailable, open, name, held, takeClaim, sourceEditInside]);

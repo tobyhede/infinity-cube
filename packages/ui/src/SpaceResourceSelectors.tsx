@@ -372,9 +372,7 @@ function SpaceResourceSelector({
         label={`${label}s`}
         choices={choices}
         chosen={chosen}
-        onChoose={(id) => {
-          if (reason === undefined) onChoose(id);
-        }}
+        onChoose={onChoose}
         unavailableReason={reason}
         open={menuOpen}
         onOpenChange={setMenuOpen}

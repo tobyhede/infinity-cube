@@ -141,7 +141,9 @@ describe('the Space plugin’s view', () => {
       mapUnavailable: 'Close the “Elsewhere / Note” tab first.',
     });
     const close = screen.getByRole('button', { name: 'Close Resource Elsewhere' });
-    expect(close).toBeDisabled();
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    close.focus();
+    expect(close).toHaveFocus();
     expect(close).toHaveAccessibleDescription('Close the “Elsewhere / Note” tab first.');
     fireEvent.click(close);
     expect(rendered.commits.map).toEqual([]);
@@ -192,7 +194,7 @@ describe('the Space plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
     const done = screen.getByRole('button', { name: 'Done editing Resource Elsewhere' });
-    expect(done).toBeDisabled();
+    expect(done).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(done);
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
     expect(rendered.commits.claims.released).toBe(0);

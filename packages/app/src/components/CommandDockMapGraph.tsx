@@ -76,9 +76,10 @@ export function MapControls({
         kind="Map"
         testId="selected-canvas"
         title={canvas.selected.title}
-        triggerTitle="Switch or edit Map"
+        triggerTitle={canvas.unavailableReason ?? 'Switch or edit Map'}
         onRename={canvas.onRename}
         menuDisabled={!leaveMap}
+        menuDescription={canvas.unavailableReason}
       >
         {(disclosure) => <MapIdentityMenu canvas={canvas} side={side} disclosure={disclosure} />}
       </IdentitySurface>

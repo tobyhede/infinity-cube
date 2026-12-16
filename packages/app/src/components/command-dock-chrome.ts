@@ -252,6 +252,7 @@ export interface SpaceExitReport {
  * deriving a second title.
  */
 export interface DockCanvas {
+  readonly unavailableReason?: string | undefined;
   /** The Space's authored Maps, in the order it declares them. */
   readonly maps: readonly Map[];
   /** The Map that is drawing. */

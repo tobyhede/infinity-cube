@@ -1230,6 +1230,13 @@ describe('the Map an Open Space Resource draws', () => {
       const other = await screen.findByRole('menuitemradio', { name: 'Collection 2' });
       expect(other).toHaveAttribute('aria-disabled', 'true');
       expect(screen.getByRole('menu')).toHaveTextContent(REASON);
+      fireEvent.click(other);
+      expect(screen.getByRole('menuitemradio', { name: 'Collection 1' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull();
+      expect(screen.getByRole('button', { name: /^Save Resource/ })).toBeEnabled();
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
       fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-graph'));
       expect(await screen.findByRole('menuitemradio', { name: 'Overview' })).not.toHaveAttribute(

@@ -1,3 +1,4 @@
+import { mapDeleteAction } from './menu-availability';
 import type { ReactNode } from 'react';
 import { GRAPH_HEAD_SHAPES, type GraphHeadShape } from '@project/core';
 import { GRAPH_HEAD_SHAPE_LABELS, GraphHeadShapeIcon } from './GraphHeadShape';
@@ -47,6 +48,7 @@ export function MapMenuActions({
   onDelete,
   deleteReason,
 }: MapMenuActionsProps) {
+  const deletion = mapDeleteAction(onDelete, deleteReason);
   return (
     <>
       <DropdownMenuGroup>
@@ -71,11 +73,8 @@ export function MapMenuActions({
       <DropdownMenuGroup>
         <DropdownMenuItem
           variant="destructive"
-          className={deleteReason === undefined ? 'gap-2' : 'items-start gap-2'}
-          disabled={onDelete === null || deleteReason !== undefined}
-          onClick={() => {
-            if (deleteReason === undefined) onDelete?.();
-          }}
+          {...deletion}
+          disabled={deletion.onClick === undefined}
         >
           <DeleteIcon />
           {deleteReason === undefined ? (

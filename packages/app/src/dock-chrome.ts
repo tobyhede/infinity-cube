@@ -353,6 +353,9 @@ export function useDockChrome(
     canvas: {
       maps: space.maps,
       selected: selectedMap,
+      unavailableReason: protectionReason(
+        app.pluginGate.protectedBy(space.resources.map((resource) => resource.id)),
+      ),
       onSelect: location.chooseMap,
       // Each Map command is the press built from the capability that answers
       // its availability (`offered`), so the Dock draws a row unavailable

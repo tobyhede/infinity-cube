@@ -4457,9 +4457,10 @@ test('a Mermaid draft and a refused Markdown Save survive independent Map author
   await editorDrawerSave(page, 'A').click();
   await expect(mermaid).toBeFocused();
   await expect(mermaid).toContainText('A --> B');
+  const beforeSequence = await persistedRevision(page);
   await editorDrawerSave(page, 'Sequence').click();
   await expect(mermaid).toHaveCount(0);
-  await settled(page);
+  await persistedAt(page, beforeSequence + 1);
   await page.reload();
   await expect(diagram.locator('svg[aria-roledescription] .node')).toHaveCount(2, {
     timeout: 20000,

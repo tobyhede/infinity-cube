@@ -53,7 +53,7 @@ export interface CanvasPlugins {
    */
   readonly embeddedIn?: Embedding | undefined;
   /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
-  readonly within?: string | undefined;
+  readonly within?: (() => string | undefined) | undefined;
 }
 
 const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>

@@ -321,6 +321,8 @@ const embeddingChainOf = (
   node: ResourceFlowNode,
   nodesById: ReadonlyMap<string, ResourceFlowNode>,
   embeds: ReadonlyMap<string, MapEmbedEntry>,
+  rootMap: MapId,
+  requests: readonly { readonly parent: ResourceFlowNode; readonly mapId: MapId }[],
 ): Embedding => {
   const chain: Drawing[] = [];
   let current: ResourceFlowNode | undefined = node;
@@ -329,7 +331,11 @@ const embeddingChainOf = (
     // the key of its drawing; one that has not yet is left out, and a Claim
     // under it is refused until it has.
     const key = embeds.get(current.id)?.drawing;
-    if (key !== undefined) chain.unshift({ resource: current.data.resourceId, key });
+    const parentId = current.parentId;
+    const placementMap =
+      requests.find((request) => request.parent.id === parentId)?.mapId ?? rootMap;
+    if (key !== undefined)
+      chain.unshift({ resource: current.data.resourceId, key, mapId: placementMap });
     current = current.parentId === undefined ? undefined : nodesById.get(current.parentId);
   }
   return chain;
@@ -1875,7 +1881,13 @@ export function SpaceCanvas({
                 (!embeddedEditing || editingEmbeddingIds.has(request.parent.id))
               }
               framing={embedDrafts.get(request.parent.id) ?? request.framing}
-              embeddedIn={embeddingChainOf(request.parent, embedNodesById, embeds)}
+              embeddedIn={embeddingChainOf(
+                request.parent,
+                embedNodesById,
+                embeds,
+                mapId,
+                embeddedRequests,
+              )}
               bounds={request.bounds}
               absolute={request.absolute}
               drawnAbsolute={request.drawnAbsolute}
