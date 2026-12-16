@@ -23,6 +23,11 @@ export interface BuildSpaceResourceRailInput {
   readonly selection: SpaceView | undefined;
   readonly disabled: boolean;
   /**
+   * Why the shown Map can be neither changed nor deleted now, naming the tab
+   * to close first; `undefined` where both may run.
+   */
+  readonly mapReason?: string | undefined;
+  /**
    * Whether the shown Space's own authoring, its Maps and Graphs, is offered
    * on the lists while they are enabled: under a Claim (ADR 0142). The links
    * are offered either way, since they author nothing.
@@ -41,6 +46,7 @@ export function buildSpaceResourceRail({
   target,
   selection,
   disabled,
+  mapReason,
   authorsShownSpace,
   complete,
   onEditingChange,
@@ -99,6 +105,7 @@ export function buildSpaceResourceRail({
         const graph = selectedMap.graphs.find((candidate) => candidate.id === id);
         if (graph !== undefined) complete(selectedMap, graph.id);
       }}
+      mapReason={mapReason}
       disabled={disabled}
       {...optional}
     />

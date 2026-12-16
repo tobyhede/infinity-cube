@@ -28,6 +28,12 @@ export type MapCommit<M> = (next: M) => Promise<Answer>;
 export interface KeptMap<M> {
   readonly value: M;
   readonly commit?: MapCommit<M> | undefined;
+  /**
+   * Why `commit` is withheld for now, in the host's words, where it would
+   * otherwise be offered. A plugin draws the command it would make with it
+   * unavailable, with this as its reason, rather than leaving it out.
+   */
+  readonly unavailable?: string | undefined;
 }
 
 /** What a surface offers for reaching assets (ADR 0142). */
@@ -316,6 +322,8 @@ export type RailCommand =
       readonly icon: ReactNode;
       readonly run: () => void;
       readonly disabled?: boolean;
+      /** Why a disabled command cannot run now, said beside its name. */
+      readonly description?: string | undefined;
       /**
        * The keys that run it too, as `aria-keyshortcuts` names them. A command
        * that names keys belongs to work running inside the plugin's rect, so

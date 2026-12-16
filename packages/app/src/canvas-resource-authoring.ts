@@ -5,7 +5,7 @@ import {
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ResourceId } from '@project/core';
+import type { MapId, ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -52,13 +52,15 @@ export interface CanvasPlugins {
    * in no embedding.
    */
   readonly embeddedIn?: Embedding | undefined;
+  /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
+  readonly within?: string | undefined;
 }
 
 const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>
   console.error('A Resource plugin failed', error);
 
 export interface CanvasResourceAuthoringInput {
-  readonly mapId?: string | undefined;
+  readonly mapId?: MapId | undefined;
   readonly continuation: Continuation;
   /**
    * The composition's gate and reporter. Absent, the page's gate (or one of
@@ -242,6 +244,7 @@ export function useCanvasResourceAuthoring({
         spaceSession.getState().working.resources.find(({ id }) => id === resourceId)?.document,
       assets: { store: pluginAssets.store, pick: pluginAssets.pick },
       embeddedIn: plugins?.embeddedIn,
+      within: plugins?.within,
     }),
     [
       authoring,
@@ -253,6 +256,7 @@ export function useCanvasResourceAuthoring({
       spaceSession,
       pluginAssets,
       plugins?.embeddedIn,
+      plugins?.within,
     ],
   );
 
@@ -374,6 +378,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      protectedBy: pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,
@@ -388,6 +393,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,

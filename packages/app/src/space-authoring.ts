@@ -626,7 +626,7 @@ interface SpaceAuthoringDependencies {
    */
   readonly exclusiveWork?:
     | {
-        readonly protectedBy?: (ids: readonly string[], mapId?: string) => string | undefined;
+        readonly protectedBy?: (ids: readonly string[], mapId?: MapId) => string | undefined;
         readonly withdraws: () => boolean;
         readonly exclusiveRunning: () => boolean;
       }

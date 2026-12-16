@@ -1175,9 +1175,11 @@ describe('the Map an Open Space Resource draws', () => {
     await beginEmbeddedEdit();
     const parent = document.querySelector(`.react-flow__node[data-id="${SPACE_RESOURCE_ID}"]`);
     if (!(parent instanceof HTMLElement)) throw new Error('Space Resource missing');
-    expect(within(controlsOf(parent)).queryByRole('button', { name: /Close Resource/ })).toBeNull();
-    // The Space Resource's own commit is withdrawn, so its chooser is drawn disabled.
-    expect(within(controlsOf(parent)).getByTestId('space-resource-map')).toHaveAttribute(
+    expect(
+      within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    // Its view choice stays, so its chooser is drawn available (ED-83).
+    expect(within(controlsOf(parent)).getByTestId('space-resource-map')).not.toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -1193,9 +1195,59 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() =>
       expect(
         within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ }),
-      ).toBeTruthy(),
+      ).not.toHaveAttribute('aria-disabled', 'true'),
     );
   }, 10_000);
+
+  describe('while a source edit is open in the drawn Map, naming the tab to close first', () => {
+    const REASON = 'Close the “Elsewhere / Intake” tab first.';
+    const editInside = async (): Promise<HTMLElement> => {
+      await mount(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+      beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+      await beginEmbeddedEdit();
+      return containingNode(SPACE_RESOURCE_ID);
+    };
+
+    it('draws Close unavailable', async () => {
+      const parent = await editInside();
+      const close = within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ });
+      expect(close).toHaveAttribute('aria-disabled', 'true');
+      expect(close).toHaveAccessibleDescription(REASON);
+      fireEvent.click(close);
+      expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull();
+    }, 10_000);
+
+    it('draws choosing another Map unavailable and leaves the Graph choice available', async () => {
+      const parent = await editInside();
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-map'));
+      const other = await screen.findByRole('menuitemradio', { name: 'Collection 2' });
+      expect(other).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('menu')).toHaveTextContent(REASON);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-graph'));
+      expect(await screen.findByRole('menuitemradio', { name: 'Overview' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }, 10_000);
+
+    it('draws Delete of the drawn Map unavailable', async () => {
+      const parent = await editInside();
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-map'));
+      const remove = await screen.findByRole('menuitem', { name: /^Delete Collection 1/ });
+      expect(remove).toHaveAttribute('aria-disabled', 'true');
+      expect(remove).toHaveTextContent(REASON);
+      fireEvent.click(remove);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }, 10_000);
+  });
 
   it('parks edits in the same drawn Map and restores a nested draft from the containing canvas', async () => {
     const session = await mount(
@@ -1292,6 +1344,21 @@ describe('the Map an Open Space Resource draws', () => {
     },
     15_000,
   );
+
+  it('names a draft in a drawn Map under its Space Resource when it protects a removal', async () => {
+    const { spaces } = await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+    expect(screen.getByRole('tab', { name: /Elsewhere Intake/ })).toBeInTheDocument();
+    expect(spaces.pluginGate.protectedBy([DRAWN_A], SELECTED_MAP_ID)).toBe('Elsewhere / Intake');
+  }, 15_000);
 
   it('allows only one content editor across two embeddings of the same target', async () => {
     const document: ResourceDocument = {

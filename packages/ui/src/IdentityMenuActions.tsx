@@ -27,6 +27,8 @@ export interface MapMenuActionsProps {
   readonly onCreate: (() => void) | null;
   readonly onCopyLink: () => void;
   readonly onDelete: (() => void) | null;
+  /** Why Delete cannot run now, drawn under it; set, Delete is unavailable. */
+  readonly deleteReason?: string | undefined;
 }
 
 /**
@@ -43,6 +45,7 @@ export function MapMenuActions({
   onCreate,
   onCopyLink,
   onDelete,
+  deleteReason,
 }: MapMenuActionsProps) {
   return (
     <>
@@ -68,12 +71,21 @@ export function MapMenuActions({
       <DropdownMenuGroup>
         <DropdownMenuItem
           variant="destructive"
-          className="gap-2"
-          disabled={onDelete === null}
-          onClick={() => onDelete?.()}
+          className={deleteReason === undefined ? 'gap-2' : 'items-start gap-2'}
+          disabled={onDelete === null || deleteReason !== undefined}
+          onClick={() => {
+            if (deleteReason === undefined) onDelete?.();
+          }}
         >
           <DeleteIcon />
-          Delete {title}
+          {deleteReason === undefined ? (
+            <>Delete {title}</>
+          ) : (
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span>Delete {title}</span>
+              <span className="text-xs text-muted-foreground">{deleteReason}</span>
+            </span>
+          )}
         </DropdownMenuItem>
       </DropdownMenuGroup>
     </>

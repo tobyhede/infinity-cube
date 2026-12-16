@@ -117,6 +117,41 @@ describe('the Space plugin’s view', () => {
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-map', MAP);
   });
 
+  it('refuses a choice of another Map while a source edit is open in the Map it draws, writing nothing', async () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { content: true },
+      sourceEditInside: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: `Choose another Map than ${MAP}` }));
+    await Promise.resolve();
+    expect(rendered.commits.content).toEqual([]);
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-map', MAP);
+  });
+
+  it('draws Close unavailable, with the host’s reason, while its Map content commit is withheld', () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { content: true },
+      sourceEditInside: true,
+      mapUnavailable: 'Close the “Elsewhere / Note” tab first.',
+    });
+    const close = screen.getByRole('button', { name: 'Close Resource Elsewhere' });
+    expect(close).toBeDisabled();
+    expect(close).toHaveAccessibleDescription('Close the “Elsewhere / Note” tab first.');
+    fireEvent.click(close);
+    expect(rendered.commits.map).toEqual([]);
+  });
+
+  it('offers no Close where its Map content commit is withheld with no reason', () => {
+    renderPlugin(spacePluginView.View, { content, map: open, title: 'Elsewhere' });
+    expect(screen.queryByRole('button', { name: 'Close Resource Elsewhere' })).toBeNull();
+  });
+
   it('Opens and Closes through its Map content', async () => {
     const rendered = renderPlugin(spacePluginView.View, {
       content,

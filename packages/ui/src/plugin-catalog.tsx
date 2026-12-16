@@ -83,6 +83,11 @@ export interface PluginOperations {
   readonly commitContent?: PluginCommits['content'];
   readonly commitMap?: PluginCommits['map'];
   /**
+   * Why `commitMap` is withheld for now, in the host's words, where it would
+   * otherwise be offered (`KeptMap.unavailable`).
+   */
+  readonly mapUnavailable?: string | undefined;
+  /**
    * The asset store and the author's file picker, offered where commits are
    * and withdrawn as they are: a kept store answers refused, and a kept pick
    * answers no files, while exclusive work runs (ADR 0142).
@@ -411,7 +416,7 @@ export function pluginEntry<C, M>(
       },
       title: { value: input.title, commit: commitTitle },
       content: { value: content.data, commit: contentCommit },
-      map: { value: mapContent.data, commit: mapCommit },
+      map: { value: mapContent.data, commit: mapCommit, unavailable: operations.mapUnavailable },
       size: input.size,
       selected: input.selected,
       claim,

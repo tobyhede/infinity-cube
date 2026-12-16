@@ -19,6 +19,7 @@ import { useMapSurface } from '../use-map-surface';
 import type { MapSurfacePolicy } from '../map-surface-policy';
 import {
   constrainEmbeddedPosition,
+  drawnWithin,
   embeddedNodeId,
   embeddedMap,
   parseEmbeddedNodeId,
@@ -186,13 +187,15 @@ export function EmbeddedMapAuthoring({
   const [embeddedInDrawings, setEmbeddedInDrawings] = useState(embeddedIn);
   if (embeddedInDrawings !== embeddedIn && !sameEmbedding(embeddedInDrawings, embeddedIn))
     setEmbeddedInDrawings(embeddedIn);
+  const within = drawnWithin(parent.data.title);
   const plugins = useMemo(
     () => ({
       gate: entry.app.pluginGate,
       report: entry.app.reportObserverError,
       embeddedIn: embeddedInDrawings,
+      within,
     }),
-    [entry.app, embeddedInDrawings],
+    [entry.app, embeddedInDrawings, within],
   );
   const [origin] = useState(() => {
     const positions = [...authored.values()];

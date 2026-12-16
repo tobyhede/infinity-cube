@@ -71,6 +71,7 @@ function Fixture({
   onAddSpace,
   onSpaceDragStart,
   onDelete,
+  deleteReason,
 }: {
   readonly resources?: readonly Resource[];
   readonly allResources?: readonly Resource[];
@@ -86,6 +87,7 @@ function Fixture({
   }) => Promise<string | null>;
   readonly onSpaceDragStart?: SpaceDragStart;
   readonly onDelete?: (resource: Resource) => void;
+  readonly deleteReason?: (resource: Resource) => string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -106,6 +108,7 @@ function Fixture({
         onAddSpace={onAddSpace}
         onSpaceDragStart={onSpaceDragStart}
         onDelete={onDelete}
+        deleteReason={deleteReason}
       />
     </>
   );
@@ -1359,6 +1362,32 @@ describe('ResourcesPopover', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.getByRole('dialog', { name: 'Resources' })).toBeInTheDocument();
     await waitFor(() => expect(remove).toHaveFocus());
+  });
+
+  it('keeps an unavailable Delete reachable, with its reason, and refuses to run it', async () => {
+    const onDelete = vi.fn();
+    render(
+      <Fixture
+        onDelete={onDelete}
+        deleteReason={(resource) =>
+          resource.title === 'Zulu' ? 'Close the “Zulu” tab first.' : undefined
+        }
+      />,
+    );
+    await openList();
+
+    const remove = screen.getByRole('button', { name: 'Delete Zulu from Space' });
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).toHaveAttribute('aria-description', 'Close the “Zulu” tab first.');
+    act(() => remove.focus());
+    expect(remove).toHaveFocus();
+
+    fireEvent.click(remove);
+
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: 'Delete Constraints from Space' }),
+    ).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   it('offers no delete on a Space row, which is not a Resource of this Space', async () => {

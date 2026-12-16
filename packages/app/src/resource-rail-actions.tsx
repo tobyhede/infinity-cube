@@ -1,4 +1,5 @@
-import { disabledReason, protectionReason, removalReason } from './resource-deletion';
+import { protectionReason } from './resource-deletion';
+import { removalReason, unavailableFor } from './resource-action-availability';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   kindFlags,
@@ -184,37 +185,41 @@ export function resourceRailGroups(
     ...(removeItem === null
       ? []
       : [
-          {
-            id: 'remove-from-map',
-            label: 'Remove from Map',
-            icon: <RemoveFromMapIcon />,
-            ...removeItem,
-            ...disabledReason(commands.removeReason),
-          },
+          unavailableFor(
+            {
+              id: 'remove-from-map',
+              label: 'Remove from Map',
+              icon: <RemoveFromMapIcon />,
+              ...removeItem,
+            },
+            commands.removeReason,
+          ),
         ]),
     ...(deleteFromSpace === null
       ? []
       : [
-          {
-            id: 'delete-resource',
-            ...disabledReason(commands.deleteReason),
-            // The menu drawing this item is already named for its Resource.
-            label: 'Delete from Space',
-            icon: <DeleteIcon />,
-            variant: 'destructive' as const,
-            // **It asks, and the confirmation runs it.** Deleting a Resource is
-            // not undoable in V1, and deleting a Space Resource can take the
-            // Space it references and every Space below it that nothing else
-            // references (ADR 0074). The dialog is drawn at the App root,
-            // because the menu closes on the press and would take the question
-            // with it — and the item carries no `report`, since a word swapped
-            // in beside a dialog still asking would announce a deletion the
-            // reader might yet cancel.
-            onSelect: (): EntityActionOutcome => {
-              deleteFromSpace();
-              return 'done';
+          unavailableFor(
+            {
+              id: 'delete-resource',
+              // The menu drawing this item is already named for its Resource.
+              label: 'Delete from Space',
+              icon: <DeleteIcon />,
+              variant: 'destructive' as const,
+              // **It asks, and the confirmation runs it.** Deleting a Resource is
+              // not undoable in V1, and deleting a Space Resource can take the
+              // Space it references and every Space below it that nothing else
+              // references (ADR 0074). The dialog is drawn at the App root,
+              // because the menu closes on the press and would take the question
+              // with it — and the item carries no `report`, since a word swapped
+              // in beside a dialog still asking would announce a deletion the
+              // reader might yet cancel.
+              onSelect: (): EntityActionOutcome => {
+                deleteFromSpace();
+                return 'done';
+              },
             },
-          },
+            commands.deleteReason,
+          ),
         ]),
   ];
   if (spaceSelection(resource) !== undefined) {

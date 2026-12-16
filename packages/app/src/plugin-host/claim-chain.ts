@@ -1,3 +1,5 @@
+import type { MapId } from '@project/core';
+
 /**
  * The Claim chain (ADR 0142), as a pure core: who is interacting, and whether
  * exclusive work runs. The shell (`plugin-gate.ts`) holds one of these for the
@@ -33,7 +35,7 @@ export type DrawingKey = symbol;
 /** One drawing: the Resource drawn, and the key of the surface drawing it. */
 export interface Drawing {
   readonly resource: string;
-  readonly mapId?: string | undefined;
+  readonly mapId?: MapId | undefined;
   readonly title?: (() => string) | undefined;
   readonly key: DrawingKey;
 }

@@ -120,6 +120,7 @@ const context = (overrides: Partial<EmbedCommandsContext> = {}): EmbedCommandsCo
   spaces: null,
   commandOutcomes: undefined,
   deleteConfirmation: undefined,
+  protectedBy: () => undefined,
   mapEmbeds: embedded(),
   contextNotices: new Map(),
   onContextEditingChange: () => undefined,

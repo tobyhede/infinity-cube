@@ -231,6 +231,10 @@ export interface ResourcesPlacingProps extends ResourcesPopoverSurfaceProps {
    * withhold the row of the Space it frames (`unframedSpaces`).
    */
   readonly memberships: MapMemberships;
+  /**
+   * Why a Resource row's Delete cannot run now, naming the tab to close first;
+   * `undefined` where it may run.
+   */
   readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   /**
    * Arm Delete from Space for a Resource row, naming the filter as where the
@@ -1092,6 +1096,7 @@ export function ResourcesPopover(props: ResourcesPopoverProps) {
                         size="icon"
                         className="resources-popover__delete"
                         disabled={deleteReason !== undefined}
+                        focusableWhenDisabled
                         title={deleteReason}
                         aria-description={deleteReason}
                         aria-label={`Delete ${name} from Space`}

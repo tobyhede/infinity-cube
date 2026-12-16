@@ -7,6 +7,7 @@ import {
   type Space,
 } from '@project/graph';
 import { graphAppearance } from '@project/ui';
+import { describeAuthoringRefusal } from './authoring-refusal';
 import type { CommandOutcomes } from './command-outcomes';
 import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
 import { CANVAS, type SpaceAuthoring } from './space-authoring';
@@ -70,7 +71,7 @@ export const resourceDeletionWords = (
 });
 
 export const protectionReason = (title: string | undefined): string | undefined =>
-  title === undefined ? undefined : `Close the “${title}” tab first.`;
+  title === undefined ? undefined : describeAuthoringRefusal({ code: 'open-source-edit', title });
 export interface ResourceDeletion {
   /**
    * Ask the delete confirmation about `resource`, with what its deletion reaches
@@ -141,19 +142,4 @@ export function createResourceDeletion({
       });
     },
   };
-}
-
-export function disabledReason(description: string | undefined) {
-  if (description === undefined) return {};
-  return { disabled: true, description, shortcut: undefined };
-}
-
-export function removalReason(
-  gate: PluginGate,
-  edits: ReturnType<PluginGate['sourceEdits']>,
-  ids: readonly string[],
-  mapId: string,
-): string | undefined {
-  if (edits.size === 0) return undefined;
-  return protectionReason(gate.protectedBy(ids, mapId));
 }

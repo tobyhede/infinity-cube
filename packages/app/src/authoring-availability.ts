@@ -370,8 +370,10 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
    * Resource and then swallow the naming it exists to begin.
    *
    * It omits `editingResourceTitle` deliberately: Add Resource *begins* a title edit
-   * rather than outliving one. Add Map below takes the same condition and
-   * the name readiness it needs for its continuation.
+   * rather than outliving one. Unlike Present, it omits `editingSource` too: an
+   * open source edit leaves creating Resources available (ADR 0199). Add Map
+   * below takes the same condition and the name readiness it needs for its
+   * continuation.
    */
   const addResource = !presenting && !editingResourceBody && !editingChromeTitle;
 
@@ -460,8 +462,8 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
 
   /**
    * A source edit holds the Map it is drawn on and withdraws Full View
-   * (ADR 0192). It reads nothing else: what an edit withdraws besides is the
-   * canvas's `editingResourceBody`, and Graphs, pan, zoom and selection stay.
+   * (ADR 0192). It reads nothing else: Present and Add Map read `editingSource`
+   * themselves (ADR 0199), and Graphs, pan, zoom and selection stay.
    */
   const leaveMap = !editingSource;
   const fullView = !editingSource;

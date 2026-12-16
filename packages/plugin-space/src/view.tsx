@@ -26,7 +26,10 @@ import { selectView, spacePlugin, viewOf, type SpaceContent, type SpaceMapConten
  * choice through `select`, this plugin's own content commit. Its rail is its
  * own: Open, Close, and Edit, which takes a Claim and passes it to the
  * embedding so the Map is authored in place until Done releases it. Done is
- * drawn unavailable while a source edit is open in that Map (UI-109).
+ * drawn unavailable while a source edit is open in that Map (UI-109), and a
+ * choice of another Map, which would unmount that edit's drawing, is refused.
+ * Close is drawn unavailable, with the host's reason, while the host withholds
+ * the Map content commit only for now.
  */
 
 const FILL: CSSProperties = {
@@ -43,10 +46,16 @@ const GLYPH: CSSProperties = { position: 'absolute', top: 8, right: 8, lineHeigh
 /** Refused: a choice of another Map that names none of its Graphs. */
 const GRAPH_REQUIRED = { refused: 'Choose a Graph on that Map.' } as const satisfies Answer;
 
+/** Refused: a choice of another Map while a source edit is open in the one shown. */
+const EDIT_IN_MAP = {
+  refused: 'Finish the edit in this Map before choosing another Map.',
+} as const satisfies Answer;
+
 function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapContent>) {
   const name = titleName(surface.title.value);
   const open = surface.map.value.open;
   const commitMap = surface.map.commit;
+  const mapUnavailable = surface.map.unavailable;
   const commitContent = surface.content.commit;
   const takeClaim = surface.claim;
   const { Embed, sourceEditInside = false } = surface;
@@ -95,6 +104,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
         commitContent === undefined
           ? undefined
           : (next) => {
+              if (sourceEditInside && next.map !== mapId) return Promise.resolve(EDIT_IN_MAP);
               // A choice naming no Graph keeps the Graph only on the same Map;
               // on another Map there is no Graph to keep.
               const chosen = next.graph ?? (next.map === mapId ? graph : undefined);
@@ -107,7 +117,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
               );
             },
     }),
-    [commitContent, view, spaceId, mapId, graph],
+    [commitContent, view, spaceId, mapId, graph, sourceEditInside],
   );
 
   const commands = useMemo((): readonly RailCommand[] => {
@@ -139,10 +149,13 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
                 },
               },
             ];
-    if (commitMap === undefined) return editing;
+    if (commitMap === undefined && mapUnavailable === undefined) return editing;
     const toggle = (next: SpaceMapContent) => {
+      if (commitMap === undefined) return;
       void commitMap(next).then((answer) => setRefusal(refusalOf(answer)));
     };
+    const availability =
+      commitMap === undefined ? { disabled: true, description: mapUnavailable } : {};
     // Open and Close are one command whose name swaps, so a keyboard author's
     // focus stays on it across both.
     return [
@@ -153,6 +166,7 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
             id: 'open-close',
             label: `Close Resource ${name}`,
             icon: <CloseIcon />,
+            ...availability,
             run: () => toggle({ open: false }),
           }
         : {
@@ -160,10 +174,11 @@ function SpacePluginView({ surface }: PluginViewProps<SpaceContent, SpaceMapCont
             id: 'open-close',
             label: `Open Resource ${name}`,
             icon: <OpenIcon />,
+            ...availability,
             run: () => toggle({ open: true }),
           },
     ];
-  }, [commitMap, open, name, held, takeClaim, sourceEditInside]);
+  }, [commitMap, mapUnavailable, open, name, held, takeClaim, sourceEditInside]);
 
   return (
     <div
