@@ -264,7 +264,7 @@ describe('a source tab of a Space drawn inside another', () => {
       resources: [],
       document: {
         ...target.document,
-        maps: (target.document.maps ?? []).map((map) => ({ ...map, positions: {} })),
+        maps: (target.document.maps ?? []).map((view) => ({ ...view, positions: {} })),
       },
     };
     control.queueResult({
