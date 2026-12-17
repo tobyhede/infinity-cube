@@ -1891,6 +1891,10 @@ test.describe('resizing by touch', () => {
     const resource = nodeByTitle(page, 'A').first();
     await expect(resource).toBeVisible();
     const openedRevision = await openResourcePersisted(resource, 'A');
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+    const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await source.fill('Draft kept through a canvas resize');
+    await settled(page);
     const persistence = page.getByTestId('persistence-status');
     const beforePosition = await positionOf(resource);
     // A Resource's rect is drawn through a CSS transition, so it may still be
@@ -1963,6 +1967,8 @@ test.describe('resizing by touch', () => {
     await quiescent(page);
     await expect(persistence).toHaveAttribute('data-revision', String(openedRevision + 1));
 
+    await expect(source).toContainText('Draft kept through a canvas resize');
+    await closeEdit(page, 'A', true);
     await page.reload();
     await selectCanvas(page, 'Collection 1');
     const persisted = nodeByTitle(page, 'A').first();

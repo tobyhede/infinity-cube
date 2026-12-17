@@ -2045,3 +2045,31 @@ test('Alt empty drop creates and connects inside the drawn Map', async ({ page }
   expect(placed.y).toBeCloseTo(preview.y, 0);
   expect(placed.width).toBeCloseTo(preview.width, 0);
 });
+
+test('a refused embedded Title keeps focus until corrected before opening the outer Editor Pane', async ({
+  page,
+}) => {
+  const parent = await openSpaceResourceOnItsMap(page);
+  await beginPortalEdit(page, parent);
+  const child = embeddedNodes(page);
+  await child.getByRole('button', { name: 'Edit Title Resource 1' }).click();
+  const title = child.getByRole('textbox', { name: 'Resource title' });
+  await title.fill('  ');
+  await title.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(editorDrawer(page, 'A')).toHaveCount(0);
+  await title.fill('Revised intake');
+  await title.press('Enter');
+  const done = page.getByRole('button', { name: 'Done editing Resource Architecture' });
+  await done.click();
+  await expect(title).toHaveCount(0);
+  const outside = nodeByTitle(page, 'A').first();
+  const edit = (await resourceControls(page, outside)).getByRole('button', {
+    name: 'Edit Resource A',
+    exact: true,
+  });
+  await edit.click();
+  await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();
+  await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
+});

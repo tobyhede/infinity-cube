@@ -310,3 +310,23 @@ test('an edit inside an Open Space Resource protects it on the containing Map, a
   const released = await resourceMenu(page, parent, 'Window');
   await expect(released.getByRole('menuitem', { name: /^Remove from Map/u })).toBeEnabled();
 });
+
+test('renaming an edited Resource updates the tab and source name without losing the draft', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  const a = nodeByTitle(page, 'A').first();
+  const source = await editSource(page, a, 'A');
+  await source.fill('Draft kept through rename');
+  await (await resourceControls(page, a)).getByRole('button', { name: 'Edit Title A' }).click();
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await title.fill('Revised');
+  await title.press('Enter');
+  await expect(page.getByRole('tab', { name: /^Revised/u, selected: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Markdown source of Revised' })).toContainText(
+    'Draft kept through rename',
+  );
+  await closeEdit(page, 'Revised', true);
+});
