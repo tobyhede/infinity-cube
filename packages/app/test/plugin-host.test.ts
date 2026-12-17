@@ -33,6 +33,9 @@ import type { AuthoringResult, Settle } from '../src/space-authoring';
 
 const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000a1');
 const FACTS = { authorOnCanvas: true, editable: true, besideNestedEdit: false };
+const ROOT_MAP = uuidSchema.parse('00000000-0000-4000-8000-0000000000c1');
+const INNER_MAP = uuidSchema.parse('00000000-0000-4000-8000-0000000000c2');
+const OTHER_MAP = uuidSchema.parse('00000000-0000-4000-8000-0000000000c3');
 
 /** Why storing refused, or undefined for a store that answered a reference. */
 const refusalOf = (stored: StoreAnswer | undefined): string | undefined =>
@@ -845,6 +848,21 @@ describe('several source edits, one holding the Claim (ADR 0193)', () => {
     expect(gate.select(A.key)).toBe(true);
   });
 
+  it('protects only owning Maps, every ancestor and all tabs until release', () => {
+    const gate = createPluginGate();
+    const outer = { ...drawingOf('outer'), mapId: ROOT_MAP };
+    const owner = { ...A, mapId: INNER_MAP, title: () => 'Parked' };
+    gate.claim([outer], () => null);
+    const edit = gate.claim([outer, owner], () => null, true);
+    gate.claim([B], () => null, true);
+    expect(gate.protectedBy([B.resource])).toBe('Untitled');
+    expect(gate.protectedBy(['unrelated', A.resource], INNER_MAP)).toBe('Parked');
+    expect(gate.protectedBy([A.resource], OTHER_MAP)).toBeUndefined();
+    expect(gate.protectedBy(['outer'], ROOT_MAP)).toBe('Parked');
+    expect(gate.protectedBy(['outer'], OTHER_MAP)).toBeUndefined();
+    edit?.release();
+    expect(gate.protectedBy(['outer', A.resource])).toBeUndefined();
+  });
   it('names a Resource whose drawing embeds a parked edit', () => {
     const gate = createPluginGate();
     const space = drawingOf('space');
@@ -1130,7 +1148,29 @@ describe('a plugin surface’s commits on the canvas', () => {
     );
   });
 
-  it('offers another Resource only a Claim to edit beside an open edit, and the parked one a way back (ADR 0193)', () => {
+  it('names a protected draft by its qualified short Title', () => {
+    let parent = 'Parent\nMore';
+    const host = hostWith(() => ({ kind: 'completed' }));
+    pluginSurfaceOperations('markdown', RESOURCE, FACTS, {
+      ...host,
+      mapId: ROOT_MAP,
+      within: () => parent,
+      document: () => ({ ...DOCUMENT, title: 'Note\nMore' }),
+    }).claim?.(Symbol(), { sourceEdit: true });
+    expect(host.gate.protectedBy([RESOURCE])).toBe('Parent… / Note…');
+    parent = 'Renamed';
+    expect(host.gate.protectedBy([RESOURCE])).toBe('Renamed / Note…');
+  });
+
+  it('names a protected draft by its Title on a canvas that names no Map', () => {
+    const host = hostWith(() => ({ kind: 'completed' }));
+    pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(Symbol(), {
+      sourceEdit: true,
+    });
+    expect(host.gate.protectedBy([RESOURCE])).toBe('Figure');
+  });
+
+  it('offers another Resource Open, Close and a Claim to edit beside an open edit, and the parked one a way back (ADR 0193)', () => {
     const host = hostWith(() => ({ kind: 'completed' }));
     const first = Symbol('first');
     const held = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host).claim?.(first, {
@@ -1141,7 +1181,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     const other = pluginSurfaceOperations('markdown', OTHER, FACTS, host);
     expect(other.claim).toBeUndefined();
     expect(other.commitContent).toBeUndefined();
-    expect(other.commitMap).toBeUndefined();
+    expect(other.commitMap).toBeTypeOf('function');
     expect(other.commitTitle).toBeUndefined();
     const second = Symbol('second');
     expect(other.claimSourceEdit?.(second)).toBeDefined();
@@ -1183,7 +1223,9 @@ describe('a plugin surface’s commits on the canvas', () => {
     finish();
     await running;
     expect(operations().claimSourceEdit?.(drawing)).toBeDefined();
-    expect(host.gate.getState().holders).toEqual([[{ resource: RESOURCE, key: drawing }]]);
+    expect(host.gate.getState().holders).toEqual([
+      [expect.objectContaining({ resource: RESOURCE, key: drawing })],
+    ]);
   });
 
   it('offers every Resource around a nested edit Edit alone, and the one that takes the Claim the commits its Save needs (ED-37)', () => {
@@ -1433,7 +1475,7 @@ describe('a plugin surface’s commits on the canvas', () => {
 
     const during = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
     expect(during.commitMap).toBeUndefined();
-    // Its view choice stays, so the Graph it shows can still change.
+    // Its view choice stays, so the Graph it shows can still change (ED-83).
     expect(during.commitContent).toBeTypeOf('function');
     expect(reasonOf(await keptClose?.({ open: false }))).toMatch(/\S/u);
     expect(complete).not.toHaveBeenCalled();
@@ -1443,6 +1485,29 @@ describe('a plugin surface’s commits on the canvas', () => {
       'function',
     );
     expect(await keptClose?.({ open: false })).toBe('completed');
+  });
+
+  it('names the tab to close when a kept Close of a Space Resource around an edit is refused', async () => {
+    const SPACE_RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-0000000000b1');
+    const complete = vi.fn((): AuthoringResult => ({ kind: 'completed' }));
+    const host: PluginHost = { ...hostWith(complete), mapId: ROOT_MAP };
+    const space = pluginSurfaceOperations('space', SPACE_RESOURCE, FACTS, host);
+    const keptClose = space.commitMap;
+    const spaceDrawing = { resource: SPACE_RESOURCE, key: Symbol('space drawing') };
+    space.claim?.(spaceDrawing.key);
+    const inside: PluginHost = {
+      ...host,
+      mapId: INNER_MAP,
+      get claims() {
+        return host.gate.getState();
+      },
+      embeddedIn: [spaceDrawing],
+    };
+    pluginSurfaceOperations('markdown', RESOURCE, FACTS, inside).claim?.(Symbol('note drawing'), {
+      sourceEdit: true,
+    });
+    expect(reasonOf(await keptClose?.({ open: false }))).toBe('Close the “Figure” tab first.');
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('grants one Claim across two drawings of one Resource, which unmounting the other keeps', () => {

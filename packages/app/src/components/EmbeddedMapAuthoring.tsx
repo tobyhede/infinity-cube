@@ -19,6 +19,7 @@ import { useMapSurface } from '../use-map-surface';
 import type { MapSurfacePolicy } from '../map-surface-policy';
 import {
   constrainEmbeddedPosition,
+  drawnWithin,
   embeddedNodeId,
   embeddedMap,
   parseEmbeddedNodeId,
@@ -186,11 +187,16 @@ export function EmbeddedMapAuthoring({
   const [embeddedInDrawings, setEmbeddedInDrawings] = useState(embeddedIn);
   if (embeddedInDrawings !== embeddedIn && !sameEmbedding(embeddedInDrawings, embeddedIn))
     setEmbeddedInDrawings(embeddedIn);
+  const enclosingTitle = useRef(parent.data.title);
+  useLayoutEffect(() => {
+    enclosingTitle.current = parent.data.title;
+  }, [parent.data.title]);
   const plugins = useMemo(
     () => ({
       gate: entry.app.pluginGate,
       report: entry.app.reportObserverError,
       embeddedIn: embeddedInDrawings,
+      within: () => drawnWithin(enclosingTitle.current),
     }),
     [entry.app, embeddedInDrawings],
   );
@@ -217,6 +223,7 @@ export function EmbeddedMapAuthoring({
     [framingZoom, framingX, framingY],
   );
   const authoring = useCanvasResourceAuthoring({
+    mapId,
     plugins,
     continuation: composition.continuation,
     commandOutcomes: entry.app.commandOutcomes,
@@ -376,6 +383,7 @@ export function EmbeddedMapAuthoring({
       bodyEditing: authoring.bodyEditing,
       titleEditing: authoring.titleEditing,
       removeFromMap: removeFromMapAsking({
+        gate: contextual.pluginGate,
         surface: contextual.surface,
         commandOutcomes: contextual.commandOutcomes,
         deleteConfirmation: contextual.deleteConfirmation,

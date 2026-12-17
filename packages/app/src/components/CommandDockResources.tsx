@@ -154,6 +154,7 @@ function ResourcesList({
       memberships={list.memberships}
       onAdd={list.onAdd}
       onDelete={list.onDelete}
+      deleteReason={list.deleteReason}
       onDragStart={list.onDragStart}
       onSpaceDragStart={list.onSpaceDragStart}
       onDragEnd={list.onDragEnd}

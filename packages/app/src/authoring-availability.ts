@@ -62,7 +62,7 @@ export interface AuthoringInProgress {
   readonly editable: boolean;
   /** A traversal of the Active Graph is running (ADR 0024). */
   readonly presenting: boolean;
-  /** A plugin holds a Claim on the canvas, as a Markdown Resource's text edit does (ADR 0064, ADR 0142). */
+  /** A plugin holds the canvas keyboard outside a source edit (ADR 0199). */
   readonly editingResourceBody: boolean;
   /** A Resource's inline title edit is running on the canvas (ADR 0065). */
   readonly editingResourceTitle: boolean;
@@ -352,14 +352,14 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
   const deleteResource = entityEdits;
 
   /**
-   * Present reads `editingResourceBody` and nothing else about the canvas.
+   * Presenting would hide both an inline editor and a source tab (ADR 0199).
    *
    * Presenting covers the canvas with the Stage and makes it inert (ADR 0123), so a
    * live editor cannot survive it and the draft would go without one of ADR 0064's
    * four exits being spent. It does not read `presenting` itself — the surface
    * draws Stop rather than Present once a traversal is running.
    */
-  const present = !editingResourceBody && !editingChromeTitle;
+  const present = !editingSource && !editingResourceBody && !editingChromeTitle;
 
   /**
    * Add Resource reads `editingResourceBody` for the reason Present does, and that term
@@ -370,8 +370,10 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
    * Resource and then swallow the naming it exists to begin.
    *
    * It omits `editingResourceTitle` deliberately: Add Resource *begins* a title edit
-   * rather than outliving one. Add Map below takes the same condition and
-   * the name readiness it needs for its continuation.
+   * rather than outliving one. Unlike Present, it omits `editingSource` too: an
+   * open source edit leaves creating Resources available (ADR 0199). Add Map
+   * below takes the same condition and the name readiness it needs for its
+   * continuation.
    */
   const addResource = !presenting && !editingResourceBody && !editingChromeTitle;
 
@@ -388,7 +390,7 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
    * be ready: the new Map continues in its name, and an unavailable name
    * cannot take the caret from the menu.
    */
-  const createMap = addResource && chromeTitleEdit;
+  const createMap = !editingSource && addResource && chromeTitleEdit;
 
   /**
    * What an embedded Map drawn on this canvas may author — and the three
@@ -460,8 +462,8 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
 
   /**
    * A source edit holds the Map it is drawn on and withdraws Full View
-   * (ADR 0192). It reads nothing else: what an edit withdraws besides is the
-   * canvas's `editingResourceBody`, and Graphs, pan, zoom and selection stay.
+   * (ADR 0192). It reads nothing else: Present and Add Map read `editingSource`
+   * themselves (ADR 0199), and Graphs, pan, zoom and selection stay.
    */
   const leaveMap = !editingSource;
   const fullView = !editingSource;

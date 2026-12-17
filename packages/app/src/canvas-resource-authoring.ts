@@ -5,7 +5,7 @@ import {
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ResourceId } from '@project/core';
+import type { MapId, ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -52,12 +52,15 @@ export interface CanvasPlugins {
    * in no embedding.
    */
   readonly embeddedIn?: Embedding | undefined;
+  /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
+  readonly within?: (() => string | undefined) | undefined;
 }
 
 const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>
   console.error('A Resource plugin failed', error);
 
 export interface CanvasResourceAuthoringInput {
+  readonly mapId?: MapId | undefined;
   readonly continuation: Continuation;
   /**
    * The composition's gate and reporter. Absent, the page's gate (or one of
@@ -122,14 +125,19 @@ export interface CanvasResourceAuthoring {
  * Resource. Space Authoring remains authoritative for every completed Edit.
  */
 /** Whether a held Claim is on a plugin's own body, not lent to a Map it draws. */
-export function editingPluginBody(chain: ClaimChain, lent: ReadonlySet<DrawingKey>): boolean {
+export function editingPluginBody(
+  chain: ClaimChain,
+  lent: ReadonlySet<DrawingKey>,
+  sources: ReadonlyMap<DrawingKey, true> = new Map(),
+): boolean {
   return chain.holders.some((held) => {
     const drawing = held.at(-1);
-    return drawing !== undefined && !lent.has(drawing.key);
+    return drawing !== undefined && !lent.has(drawing.key) && !sources.has(drawing.key);
   });
 }
 
 export function useCanvasResourceAuthoring({
+  mapId,
   continuation,
   commandOutcomes,
   deleteConfirmation,
@@ -156,10 +164,7 @@ export function useCanvasResourceAuthoring({
   /**
    * Where a plugin surface's commits go (ADR 0142): this canvas's Edits, each
    * answering how it settled, withdrawn by the application's one gate and by
-   * the Space being replaced. A Claim held on the gate is a plugin's running
-   * work, as a Markdown Resource's edit is: it holds the keyboard and withdraws
-   * what a body edit does, while the canvas keeps no editing state of its own
-   * for it.
+   * the Space being replaced. Source editors own keystrokes inside the editor only (ADR 0199).
    */
   const pageGate = usePluginGate();
   const pluginGate = plugins?.gate ?? pageGate;
@@ -176,7 +181,7 @@ export function useCanvasResourceAuthoring({
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = editingPluginBody(claimChain, lent);
+  const bodyEditing = editingPluginBody(claimChain, lent, pluginGate.sourceEdits());
   const nextTitle = canvasTitleState(
     lastTitle,
     availability.authorOnCanvas,
@@ -229,6 +234,7 @@ export function useCanvasResourceAuthoring({
   const pluginHost = useMemo(
     (): PluginHost => ({
       gate: pluginGate,
+      mapId,
       claims: claimChain,
       parked: parkedEdits,
       replacementEpoch: () => authoring.getState().replacementEpoch,
@@ -238,16 +244,19 @@ export function useCanvasResourceAuthoring({
         spaceSession.getState().working.resources.find(({ id }) => id === resourceId)?.document,
       assets: { store: pluginAssets.store, pick: pluginAssets.pick },
       embeddedIn: plugins?.embeddedIn,
+      within: plugins?.within,
     }),
     [
       authoring,
       pluginGate,
+      mapId,
       reportPluginFailure,
       claimChain,
       parkedEdits,
       spaceSession,
       pluginAssets,
       plugins?.embeddedIn,
+      plugins?.within,
     ],
   );
 
@@ -369,6 +378,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      protectedBy: pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,
@@ -383,6 +393,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,

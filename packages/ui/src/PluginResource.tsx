@@ -167,6 +167,7 @@ function PluginRailCommands({
             tooltip={railCommandTooltip(command.label, name)}
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
+            aria-description={command.description}
             // A command naming keys belongs to work running in the rect, which
             // has the focus: pressing it does not take the focus away.
             holdFocus={command.keyshortcuts !== undefined}
@@ -268,6 +269,7 @@ function guarded(
   return {
     kind,
     sourceEditInside,
+    mapUnavailable: operations.mapUnavailable,
     selectEdit: selectWhileDrawn(lifetime, operations.selectEdit),
     commitTitle: commitTitle === undefined ? undefined : whileMounted(commitTitle),
     commitContent: commitContent === undefined ? undefined : whileMounted(commitContent),

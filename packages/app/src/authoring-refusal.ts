@@ -88,6 +88,8 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
       )
         return 'Select a Map to manage its Graphs.';
       return 'Select a Map to edit its Edges.';
+    case 'open-source-edit':
+      return `Close the “${refusal.title}” tab first.`;
     case 'resource-not-found':
       return 'This Resource is no longer part of the Space.';
     case 'resource-kind-immutable':

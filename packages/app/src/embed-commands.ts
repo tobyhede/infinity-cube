@@ -1,3 +1,4 @@
+import { protectionReason } from './resource-action-availability';
 import { uuidSchema, type UUID } from '@project/core';
 import { refusalOf } from '@project/resource-api/view';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
@@ -5,6 +6,7 @@ import { buildSpaceResourceRail } from './build-space-resource-rail';
 import type { CommandOutcomes } from './command-outcomes';
 import type { Continuation } from './continuation';
 import type { DeleteConfirmation } from './delete-confirmation';
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { resolveEmbedView } from './map-embedding/embed-view';
 import { ownMapEmbed, type MapEmbedEntry } from './map-embedding/map-embeddings';
 import type { OpenSpaces } from './open-spaces';
@@ -27,6 +29,8 @@ export interface EmbedCommandsContext {
   readonly spaces: OpenSpaces | null;
   readonly commandOutcomes: CommandOutcomes | undefined;
   readonly deleteConfirmation: Pick<DeleteConfirmation, 'arm'> | undefined;
+  /** Which open tab needs a drawing, which a Map an edit is open in names. */
+  readonly protectedBy: PluginGate['protectedBy'];
   /** The Map embeddings drawn on this canvas, by node. */
   readonly mapEmbeds: ReadonlyMap<string, MapEmbedEntry>;
   /** What the canvas says about each node's embedding, by node id. */
@@ -83,10 +87,17 @@ export function decorateEmbedCommands(
   // one that lands after the Resource is Closed and Opened again says nothing
   // to the embedding drawn then.
   const lifetime = embed.lifetime;
+  // Another Map, or none, would unmount a source edit open in the one shown
+  // (ADR 0199), so both wait for its tab to close.
+  const mapReason =
+    node.data.kindOperations.sourceEditInside === true
+      ? protectionReason(context.protectedBy([resourceId]))
+      : undefined;
   const mapRail = buildSpaceResourceRail({
     target,
     selection,
     disabled: !chooses,
+    mapReason,
     authorsShownSpace: claim !== undefined,
     complete: (targetMap, graphId) => {
       if (commit === undefined) return null;

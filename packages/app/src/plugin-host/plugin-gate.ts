@@ -1,3 +1,4 @@
+import type { MapId } from '@project/core';
 import {
   beginExclusive,
   chainFor,
@@ -31,6 +32,8 @@ export interface HostClaim<Own> {
 }
 
 export interface PluginGate {
+  /** Which open tab needs a drawing on this Map, or any Map for Delete from Space. */
+  readonly protectedBy: (ids: readonly string[], mapId?: MapId) => string | undefined;
   readonly getState: () => ClaimChain;
   readonly subscribe: (listener: () => void) => () => void;
   /** Whether exclusive work runs anywhere, which withdraws every surface's commits. */
@@ -116,6 +119,9 @@ export function embedsEditor(
     );
   });
 }
+
+/** The tab name of a source edit whose drawing names no Title. */
+const UNTITLED = 'Untitled';
 
 export function createPluginGate(): PluginGate {
   let chain: ClaimChain = NO_CLAIMS;
@@ -251,6 +257,23 @@ export function createPluginGate(): PluginGate {
   };
 
   return {
+    protectedBy: (ids, mapId) => {
+      for (const held of [chain, ...parkedChains.values()]) {
+        for (const path of held.holders) {
+          const owner = path.at(-1);
+          if (!owner || !editing.has(owner.key)) continue;
+          for (const drawing of path) {
+            if (!ids.includes(drawing.resource)) continue;
+            const drawingMap =
+              drawing.mapId ??
+              held.holders.find((h) => h.at(-1)?.key === drawing.key)?.at(-1)?.mapId;
+            if (mapId === undefined || drawingMap === undefined || drawingMap === mapId)
+              return owner.title?.() ?? UNTITLED;
+          }
+        }
+      }
+      return undefined;
+    },
     getState: () => chain,
     subscribe: (listener) => {
       listeners.add(listener);

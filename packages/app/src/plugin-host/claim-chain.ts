@@ -1,3 +1,5 @@
+import type { MapId } from '@project/core';
+
 /**
  * The Claim chain (ADR 0142), as a pure core: who is interacting, and whether
  * exclusive work runs. The shell (`plugin-gate.ts`) holds one of these for the
@@ -33,6 +35,8 @@ export type DrawingKey = symbol;
 /** One drawing: the Resource drawn, and the key of the surface drawing it. */
 export interface Drawing {
   readonly resource: string;
+  readonly mapId?: MapId | undefined;
+  readonly title?: (() => string) | undefined;
   readonly key: DrawingKey;
 }
 
@@ -84,7 +88,8 @@ export const holdsNested = (chain: ClaimChain): boolean => chain.holders.length 
 
 /** Whether two embeddings are the same drawings, outermost first. */
 export const sameEmbedding = (a: Embedding, b: Embedding): boolean =>
-  a.length === b.length && a.every((drawing, index) => b[index]?.key === drawing.key);
+  a.length === b.length &&
+  a.every((drawing, index) => b[index]?.key === drawing.key && b[index].mapId === drawing.mapId);
 
 /**
  * Whether a drawing embedded in `embeddedIn` would nest under the deepest

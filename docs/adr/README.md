@@ -240,6 +240,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 | [0195](0195-an-open-reference-can-return-to-its-targets-existing-source-edit.md) | An otherwise authorable Open Reference Resource can use Edit to return to its Target’s existing source edit. The original drawing owns the draft and Save. |
 | [0196](0196-a-plugin-marks-the-claim-it-takes-for-a-source-edit.md) | A source-edited view marks the Claim it takes for a source edit with `ClaimOptions.sourceEdit`, which carries no size; the host reads only that mark to hold leaving the Map, withdraw Full View and park every edit but the selected one (refines 0192, replacing its sentence that no plugin opts in). |
 | [0198](0198-the-editor-pane-shares-space-with-the-map.md) | The Editor Pane shares space with the Map while source edits are open (refines 0192 and 0193). |
+| [0199](0199-open-source-edits-allow-independent-map-authoring.md) | Open source edits allow independent Map authoring while protecting selected and parked drafts (refines 0193). |
 
 ## Toolchain
 

@@ -169,3 +169,8 @@ const EXIT_REPORT = {
 /** What an exit that did not happen owes the reader: which Space, and what to do about it. */
 export const exitReportSentence = (title: string, outcome: ExitOutcome): string =>
   EXIT_REPORT[exitReportKey(outcome)](title);
+
+/** A late dismissal belongs to its own disclosure even after another has opened. */
+export function dismissDisclosure(current: string | null, dismissed: string): string | null {
+  return current === dismissed ? null : current;
+}

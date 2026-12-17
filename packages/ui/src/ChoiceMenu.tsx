@@ -1,4 +1,5 @@
-import { Children, forwardRef, type ComponentProps, type ReactNode } from 'react';
+import { choiceAvailability } from './menu-availability';
+import { Children, forwardRef, useId, type ComponentProps, type ReactNode } from 'react';
 import { Button } from './Button';
 import { CommandName } from './CommandSurface';
 import {
@@ -36,6 +37,12 @@ export interface ChoiceMenuProps<Id extends string> {
   /** The chosen member, or `null` where the caller has chosen none. */
   readonly chosen: Id | null;
   readonly onChoose: (id: Id) => void;
+  /**
+   * Why no other member can be chosen now. Set, every member but the chosen
+   * one is drawn unavailable, described by this reason, which the list draws
+   * under its caption.
+   */
+  readonly unavailableReason?: string | undefined;
   /** The control this list hangs off, drawn by the caller. */
   readonly trigger: ReactNode;
   /**
@@ -104,6 +111,7 @@ export function ChoiceMenu<Id extends string>({
   choices,
   chosen,
   onChoose,
+  unavailableReason,
   trigger,
   children,
   open,
@@ -115,6 +123,7 @@ export function ChoiceMenu<Id extends string>({
   className = 'w-72',
   restoresFocusOnClose,
 }: ChoiceMenuProps<Id>) {
+  const reasonId = useId();
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} triggerId={triggerId}>
       {trigger}
@@ -132,21 +141,34 @@ export function ChoiceMenu<Id extends string>({
             // Base UI spells an empty controlled selection `null`, and no
             // surface here has a clear-selection action: a reader picks another
             // member or dismisses the list.
-            if (next !== null) onChoose(next);
+            if (next !== null && unavailableReason === undefined) onChoose(next);
           }}
         >
           {captioned && <DropdownMenuLabel>{label}</DropdownMenuLabel>}
-          {choices.map((choice) => (
-            <DropdownMenuRadioItem<Id | null>
-              key={choice.id}
-              value={choice.id}
-              closeOnClick
-              className="gap-2"
-            >
-              {choice.icon}
-              {choice.title}
-            </DropdownMenuRadioItem>
-          ))}
+          {unavailableReason !== undefined && (
+            <p id={reasonId} className="px-2 pb-1 text-xs text-muted-foreground">
+              {unavailableReason}
+            </p>
+          )}
+          {choices.map((choice) => {
+            const availability = choiceAvailability(
+              choice.id === chosen,
+              unavailableReason,
+              reasonId,
+            );
+            return (
+              <DropdownMenuRadioItem<Id | null>
+                key={choice.id}
+                value={choice.id}
+                closeOnClick
+                className="gap-2"
+                {...availability}
+              >
+                {choice.icon}
+                {choice.title}
+              </DropdownMenuRadioItem>
+            );
+          })}
         </DropdownMenuRadioGroup>
         {Children.toArray(children).length > 0 && (
           <>

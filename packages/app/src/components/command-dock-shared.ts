@@ -7,7 +7,16 @@
  * draw the clusters keep their Fast Refresh boundaries. `CommandDock.tsx`
  * provides both contexts; each cluster module consumes them.
  */
-import { createContext, useContext, useId, type MutableRefObject, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  type Dispatch,
+  type SetStateAction,
+  type MutableRefObject,
+  type ReactNode,
+} from 'react';
+import { dismissDisclosure } from '../dock-model';
 
 /**
  * Every disclosure opens the same way, whichever primitive draws it.
@@ -61,10 +70,14 @@ export function useIdentityCaret() {
     noteCaretMoved: () => {
       caretMovedRef.current = true;
     },
-    restoresFocusOnClose: () => {
+    restoresFocusOnClose: (closeType?: string) => {
       const moved = caretMovedRef.current;
       caretMovedRef.current = false;
-      return !moved;
+      return (
+        !moved &&
+        (closeType === 'keyboard' ||
+          document.activeElement?.getAttribute('aria-haspopup') !== 'menu')
+      );
     },
   };
 }
@@ -86,7 +99,7 @@ export function useIdentityCaret() {
  */
 export interface DockDisclosure {
   readonly openId: string | null;
-  readonly setOpenId: (id: string | null) => void;
+  readonly setOpenId: Dispatch<SetStateAction<string | null>>;
 }
 
 export const DockDisclosureContext = createContext<DockDisclosure>({
@@ -159,7 +172,8 @@ export function useDockDisclosure() {
   return {
     id,
     open: openId === id,
-    onOpenChange: (next: boolean) => setOpenId(next ? id : null),
+    onOpenChange: (next: boolean) =>
+      setOpenId(next ? id : (current) => dismissDisclosure(current, id)),
   } satisfies DisclosureBinding;
 }
 

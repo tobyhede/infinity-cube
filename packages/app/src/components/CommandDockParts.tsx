@@ -68,6 +68,7 @@ export function IdentitySurface({
   testId,
   triggerTitle,
   onRename,
+  menuDescription,
   menuDisabled = false,
   children,
 }: {
@@ -99,6 +100,7 @@ export function IdentitySurface({
    * `toolbar-menu-trigger.test.tsx` in `@project/ui` holds.
    */
   readonly menuDisabled?: boolean;
+  readonly menuDescription?: string | undefined;
   readonly children: (disclosure: IdentityDisclosure) => ReactNode;
 }) {
   /**
@@ -251,6 +253,7 @@ export function IdentitySurface({
               className="nokey command-dock__disclose"
               aria-label={identityDisclosureName(kind, title)}
               title={triggerTitle}
+              aria-description={menuDescription}
               disabled={menuDisabled}
               render={<ToolbarButton variant="ghost" size="icon" />}
             />,
@@ -272,6 +275,7 @@ export function IdentitySurface({
             data-testid={testId}
             aria-label={identityDisclosureName(kind, title)}
             title={triggerTitle}
+            aria-description={menuDescription}
             icon={icon}
             name={title}
             disabled={menuDisabled}

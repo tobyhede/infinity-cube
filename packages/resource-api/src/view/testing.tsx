@@ -91,6 +91,8 @@ export interface RenderPluginOptions<C, M> {
   readonly claimRefused?: boolean;
   /** Whether the surface says a source edit is open in what it embeds. */
   readonly sourceEditInside?: boolean;
+  /** Why the surface withholds its Map content commit for now (`KeptMap.unavailable`). */
+  readonly mapUnavailable?: string;
   /**
    * The asset store the surface reaches, over one that reads nothing. `store`
    * and `pick` are offered only where granted.
@@ -351,8 +353,9 @@ function TestRail({ host }: { readonly host: ReturnType<typeof createRailStore> 
             type="button"
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
-            disabled={command.disabled === true}
-            onClick={command.run}
+            aria-description={command.description}
+            aria-disabled={command.disabled}
+            onClick={command.disabled ? undefined : command.run}
           >
             {command.icon}
           </button>
@@ -551,7 +554,7 @@ export function renderPlugin<C, M>(
       resource: { id: 'resource', title, kind: options.kind ?? 'test', content },
       title: { value: title, commit: offeredNow.title },
       content: { value: content, commit: offeredNow.content },
-      map: { value: mapValue, commit: offeredNow.map },
+      map: { value: mapValue, commit: offeredNow.map, unavailable: options.mapUnavailable },
       size: options.size ?? DEFAULT_SIZE,
       selected: options.selected ?? false,
       claim: offeredNow.claim,

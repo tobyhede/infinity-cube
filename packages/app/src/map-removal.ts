@@ -1,3 +1,4 @@
+import type { PluginGate } from './plugin-host/plugin-gate';
 import { shortTitle, type Map as SpaceMap, type ResourceId } from '@project/core';
 import { graphColorsByGraphId, removalReach, type Space } from '@project/graph';
 import { graphAppearance } from '@project/ui';
@@ -83,6 +84,7 @@ export type RemoveFromMap = (
 ) => void;
 
 export interface MapRemovalDependencies {
+  readonly gate?: Pick<PluginGate, 'protectedBy'>;
   /** The Occurrence the removal acts on: its Map, read at asking, and where its Edit lands. */
   readonly surface: Pick<MapSurface, 'view' | 'authoring'>;
   readonly commandOutcomes: CommandOutcomes;
@@ -103,6 +105,7 @@ const ownId = (resourceId: ResourceId): string => resourceId;
 export const removeFromMapAsking =
   ({
     surface,
+    gate,
     commandOutcomes,
     deleteConfirmation,
     nodeIdOf = ownId,
@@ -118,6 +121,15 @@ export const removeFromMapAsking =
         resourceIds.length,
       );
     };
+    const title = gate?.protectedBy(resourceIds, askedOf);
+    if (title !== undefined) {
+      commandOutcomes.run(
+        'resource-remove',
+        () => ({ kind: 'refused', refusal: { code: 'open-source-edit', title } }),
+        resourceIds.length,
+      );
+      return;
+    }
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
     if (words === null) {
       remove();

@@ -245,7 +245,10 @@ describe('a source-edited view, Open and Closed', () => {
       'This note cannot be read. That text is not stored here.',
     );
     expect(screen.queryByRole('button', { name: 'Edit Resource Notes' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('draws a note when reading rejects, and reads again on a later Open', async () => {
@@ -434,7 +437,10 @@ describe('editing a source-edited view', () => {
     );
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
-    expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open Resource Notes' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     refusing = false;
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     expect(await screen.findByRole('textbox', { name: 'Note source of Notes' })).toHaveValue('Old');
@@ -771,7 +777,7 @@ describe('a source-edited view and its host’s editor outlet', () => {
   });
 
   it('hands Save and Cancel to the outlet and keeps only Open or Close, unavailable, on the rail', async () => {
-    renderPlugin(plainView.View, {
+    const rendered = renderPlugin(plainView.View, {
       content,
       map: open,
       title: 'Notes',
@@ -785,7 +791,14 @@ describe('a source-edited view and its host’s editor outlet', () => {
       .filter((button) => !outlet.contains(button))
       .map((button) => button.getAttribute('aria-label'));
     expect(rail).toEqual(['Close Resource Notes']);
-    expect(screen.getByRole('button', { name: 'Close Resource Notes' })).toBeDisabled();
+    const close = screen.getByRole('button', { name: 'Close Resource Notes' });
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+    fireEvent.click(close);
+    expect(screen.getByRole('textbox')).toHaveValue('Draft');
+    expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
+    expect(rendered.commits.map).toEqual([]);
     expect(within(outlet).getByRole('button', { name: 'Save Resource Notes' })).toBeEnabled();
     expect(
       within(outlet).getByRole('button', { name: 'Cancel editing Resource Notes' }),
@@ -892,7 +905,14 @@ describe('editing a Closed source-edited view', () => {
           'Old',
         );
         expect(view()).toHaveAttribute('data-open', 'false');
-        expect(screen.getByRole('button', { name: 'Open Resource Notes' })).toBeDisabled();
+        const openControl = screen.getByRole('button', { name: 'Open Resource Notes' });
+        expect(openControl).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Draft' } });
+        fireEvent.click(openControl);
+        expect(source()).toHaveValue('Draft');
+        expect(rendered.edits()).toEqual([{ resource: 'resource', holdsClaim: true }]);
+        expect(view()).toHaveAttribute('data-open', 'false');
+        expect(rendered.commits.map).toEqual([]);
       };
 
       await edit();

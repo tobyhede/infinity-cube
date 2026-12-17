@@ -1,4 +1,5 @@
-import type { JsonValue, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
+import { shortTitle } from '@project/core';
+import type { JsonValue, MapId, ResourceKind, ResourceDocument, ResourceId } from '@project/core';
 import type { ObserverErrorReporter } from '@project/persistence';
 import type { Answer } from '@project/resource-api/domain';
 import { BUSY_REFUSAL, type Assets, type ClaimOptions } from '@project/resource-api/view';
@@ -28,6 +29,7 @@ import { embedsEditor, type PluginGate } from './plugin-gate';
 
 /** What decides whether a surface on the canvas offers commits at all. */
 export interface PluginSurfaceFacts {
+  readonly within?: string | undefined;
   /** Whether this canvas authors its Space. */
   readonly authorOnCanvas: boolean;
   /** Whether this Resource is the working Space's own, which may be authored here. */
@@ -87,6 +89,7 @@ export function completeAsAnswer(
 /** What the canvas hands a plugin surface's commits to. */
 export interface PluginHost {
   readonly gate: PluginGate;
+  readonly mapId?: MapId | undefined;
   /**
    * The gate's chain as last published, which the canvas read to decorate its
    * Resources: what a surface is offered is built from it, and each commit
@@ -114,6 +117,8 @@ export interface PluginHost {
    * they hold (ADR 0142). Empty, or absent, on a canvas drawn in no embedding.
    */
   readonly embeddedIn?: Embedding | undefined;
+  /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
+  readonly within?: (() => string | undefined) | undefined;
 }
 
 /** Who holds a Claim on a drawing's Resource, as that drawing reads it. */
@@ -208,7 +213,21 @@ export function pluginSurfaceOperations(
   const selectEdit = (drawing: symbol): boolean => host.gate.select(drawing);
   const editClaim = (drawing: symbol, sourceEdit?: true): PluginHostClaim | undefined => {
     const held = host.gate.claim(
-      [...embeddedIn, { resource: resourceId, key: drawing }],
+      [
+        ...embeddedIn,
+        {
+          resource: resourceId,
+          key: drawing,
+          mapId: host.mapId,
+          title: sourceEdit
+            ? () => {
+                const name = shortTitle(host.document(resourceId)?.title ?? 'Untitled');
+                const within = host.within?.() ?? facts.within;
+                return within === undefined ? name : `${shortTitle(within)} / ${name}`;
+              }
+            : undefined,
+        },
+      ],
       (running) =>
         commitsFor(host, resourceId, () => replaced() ?? (running() ? null : BUSY), admitted),
       sourceEdit,
@@ -225,16 +244,6 @@ export function pluginSurfaceOperations(
   // Authoring asks at `complete`; a plain one is not.
   const admitted: PluginHost['complete'] = (completion, settle) =>
     host.gate.admit(() => host.complete(completion, settle));
-  if (
-    (canvasWithdrawn && holdsNested(host.claims)) ||
-    (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
-  ) {
-    // Beside an open source edit, the one thing offered is another edit,
-    // which parks it, and a parked edit's way back to the Claim (ADR 0193).
-    return host.gate.editingSource()
-      ? { ...drawn, claimSourceEdit: (drawing) => editClaim(drawing, true), selectEdit }
-      : drawn;
-  }
   const plain = commitsFor(
     host,
     resourceId,
@@ -247,13 +256,41 @@ export function pluginSurfaceOperations(
   // called, for a commit kept from before (`plugin-host.test.ts`, "offers a
   // Space Resource no Close while a source edit runs in the Map it draws").
   const plainMap = plain.map;
+  // A refused Close names the tab whose edit it would drop.
+  const editInside = (): Refusal => {
+    const title = host.gate.protectedBy([resourceId]);
+    return title === undefined
+      ? EDIT_INSIDE
+      : { refused: describeAuthoringRefusal({ code: 'open-source-edit', title }) };
+  };
   const commitMap =
     plainMap === undefined || sourceEditInside
       ? undefined
       : (content: JsonValue): Promise<Answer> =>
           drawsSourceEdit([host.gate.getState(), ...host.gate.parked()])
-            ? Promise.resolve(EDIT_INSIDE)
+            ? Promise.resolve(editInside())
             : plainMap(content);
+  // Withheld only until that edit ends, so its Close is drawn unavailable (UI-29).
+  const mapUnavailable =
+    plainMap !== undefined && sourceEditInside ? editInside().refused : undefined;
+  if (
+    (canvasWithdrawn && holdsNested(host.claims)) ||
+    (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
+  ) {
+    // Independent Open and Close preserve the draft (ADR 0199).
+    return host.gate.editingSource()
+      ? {
+          ...drawn,
+          commitMap:
+            canvasWithdrawn || host.gate.protectedBy([resourceId]) !== undefined
+              ? undefined
+              : commitMap,
+          mapUnavailable: canvasWithdrawn ? undefined : mapUnavailable,
+          claimSourceEdit: (drawing) => editClaim(drawing, true),
+          selectEdit,
+        }
+      : drawn;
+  }
   const claim = (drawing: symbol, options?: ClaimOptions): PluginHostClaim | undefined =>
     editClaim(drawing, options?.sourceEdit);
   const pickFiles = host.assets?.pick;
@@ -269,6 +306,7 @@ export function pluginSurfaceOperations(
     commitTitle: plain.title,
     commitContent: plain.content,
     commitMap,
+    mapUnavailable,
     commitStore: plain.store,
     pick,
     claim,

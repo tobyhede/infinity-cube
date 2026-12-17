@@ -252,6 +252,7 @@ export interface SpaceExitReport {
  * deriving a second title.
  */
 export interface DockCanvas {
+  readonly unavailableReason?: string | undefined;
   /** The Space's authored Maps, in the order it declares them. */
   readonly maps: readonly Map[];
   /** The Map that is drawing. */
@@ -411,6 +412,11 @@ export interface DockResourcesList {
   readonly memberships: MapMemberships;
   /** Returns a refusal that stays on the list, or null after a completed Add. */
   readonly onAdd: (resource: Resource, activation: 'keyboard' | 'pointer') => string | null;
+  /**
+   * Why a listed Resource's Delete cannot run now, naming the tab to close
+   * first; `undefined` where it may run.
+   */
+  readonly deleteReason?: ((resource: Resource) => string | undefined) | undefined;
   /**
    * Ask Delete from Space about a listed Resource, with where the caret returns
    * if its row is gone; absent while deleting is unavailable.

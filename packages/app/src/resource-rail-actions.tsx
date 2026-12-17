@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react';
+import { protectionReason, removalReason, unavailableFor } from './resource-action-availability';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   kindFlags,
   spaceSelection,
@@ -50,6 +51,8 @@ export interface ResourceRailCommands {
   readonly createFrom: readonly RailCreation[] | null;
   /** Remove from Map: the command Delete and Backspace run, bound to this Resource. */
   readonly removeFromMap: BoundCommand;
+  readonly removeReason?: string | undefined;
+  readonly deleteReason?: string | undefined;
   /** Arm Delete from Space's confirmation, or `null` while it is unavailable. */
   readonly deleteFromSpace: (() => void) | null;
   /** Enter a Space Resource's Space, or `null` without an open set to enter it in. */
@@ -181,35 +184,41 @@ export function resourceRailGroups(
     ...(removeItem === null
       ? []
       : [
-          {
-            id: 'remove-from-map',
-            label: 'Remove from Map',
-            icon: <RemoveFromMapIcon />,
-            ...removeItem,
-          },
+          unavailableFor(
+            {
+              id: 'remove-from-map',
+              label: 'Remove from Map',
+              icon: <RemoveFromMapIcon />,
+              ...removeItem,
+            },
+            commands.removeReason,
+          ),
         ]),
     ...(deleteFromSpace === null
       ? []
       : [
-          {
-            id: 'delete-resource',
-            // The menu drawing this item is already named for its Resource.
-            label: 'Delete from Space',
-            icon: <DeleteIcon />,
-            variant: 'destructive' as const,
-            // **It asks, and the confirmation runs it.** Deleting a Resource is
-            // not undoable in V1, and deleting a Space Resource can take the
-            // Space it references and every Space below it that nothing else
-            // references (ADR 0074). The dialog is drawn at the App root,
-            // because the menu closes on the press and would take the question
-            // with it — and the item carries no `report`, since a word swapped
-            // in beside a dialog still asking would announce a deletion the
-            // reader might yet cancel.
-            onSelect: (): EntityActionOutcome => {
-              deleteFromSpace();
-              return 'done';
+          unavailableFor(
+            {
+              id: 'delete-resource',
+              // The menu drawing this item is already named for its Resource.
+              label: 'Delete from Space',
+              icon: <DeleteIcon />,
+              variant: 'destructive' as const,
+              // **It asks, and the confirmation runs it.** Deleting a Resource is
+              // not undoable in V1, and deleting a Space Resource can take the
+              // Space it references and every Space below it that nothing else
+              // references (ADR 0074). The dialog is drawn at the App root,
+              // because the menu closes on the press and would take the question
+              // with it — and the item carries no `report`, since a word swapped
+              // in beside a dialog still asking would announce a deletion the
+              // reader might yet cancel.
+              onSelect: (): EntityActionOutcome => {
+                deleteFromSpace();
+                return 'done';
+              },
             },
-          },
+            commands.deleteReason,
+          ),
         ]),
   ];
   if (spaceSelection(resource) !== undefined) {
@@ -290,7 +299,14 @@ export type ResourceRailActions = (
  * (`offers Remove from Map and Delete from Space while the Resource is Open`).
  */
 export function useResourceRailActions(
-  { surface, commandOutcomes, currentSpace, deleteConfirmation, resourceDeletion }: ComposedApp,
+  {
+    surface,
+    commandOutcomes,
+    currentSpace,
+    deleteConfirmation,
+    resourceDeletion,
+    pluginGate,
+  }: ComposedApp,
   {
     space,
     map: selectedMap,
@@ -303,9 +319,17 @@ export function useResourceRailActions(
   }: ResourceRailInput,
 ): ResourceRailActions {
   const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
+  const edits = useSyncExternalStore(pluginGate.subscribe, pluginGate.sourceEdits);
   const removeFromMap = useMemo(
-    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation, nodeIdOf }),
-    [surface, commandOutcomes, deleteConfirmation, nodeIdOf],
+    () =>
+      removeFromMapAsking({
+        surface,
+        commandOutcomes,
+        deleteConfirmation,
+        nodeIdOf,
+        gate: pluginGate,
+      }),
+    [surface, commandOutcomes, deleteConfirmation, nodeIdOf, pluginGate],
   );
   return useCallback(
     (
@@ -325,6 +349,16 @@ export function useResourceRailActions(
         entityActions({ kind: 'resource', resource, map: selectedMap }),
         connect,
         {
+          removeReason: removalReason(
+            pluginGate,
+            edits,
+            [
+              resourceId,
+              ...selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
+            ],
+            selectedMap.id,
+          ),
+          deleteReason: protectionReason(pluginGate.protectedBy([resourceId])),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
               kind,
@@ -397,6 +431,8 @@ export function useResourceRailActions(
       commandOutcomes,
       currentSpace,
       resourceDeletion,
+      edits,
+      pluginGate,
     ],
   );
 }

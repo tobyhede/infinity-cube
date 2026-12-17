@@ -144,7 +144,7 @@ describe('authoring availability', () => {
     [
       'a source edit whose Claim is held',
       { editingSource: true },
-      { ...ALL_AVAILABLE, leaveMap: false, fullView: false },
+      { ...ALL_AVAILABLE, present: false, createMap: false, leaveMap: false, fullView: false },
     ],
   ])('withdraws what %s takes away', (_what, inProgress, expected) => {
     expect(authoringAvailability({ ...NOTHING_IN_PROGRESS, ...inProgress })).toStrictEqual(
