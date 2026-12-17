@@ -756,5 +756,14 @@ test('the Command Dock stays reachable as a stacked source editor resizes', asyn
     expect(frame.y + frame.height).toBeLessThan((await boxOf(divider, 'divider')).y);
     for (const name of [/^Move Command Dock/, /^Active Graph:/, 'Resources'])
       await dock.getByRole('button', { name }).click({ trial: true });
+    // Every Dock command keeps at least the 24px target WCAG 2.2 SC 2.5.8 asks
+    // for (UI-113). The Move grip is the Dock's handle, not a command.
+    const buttons = dock.getByRole('button').and(dock.locator(':not(.command-dock__grip)'));
+    const commands = await buttons.count();
+    expect(commands).toBeGreaterThan(5);
+    for (let index = 0; index < commands; index++) {
+      const target = await boxOf(buttons.nth(index), `Dock command ${index}`);
+      expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(24);
+    }
   }
 });
