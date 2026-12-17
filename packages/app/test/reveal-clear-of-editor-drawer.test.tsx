@@ -272,7 +272,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     {
       edge: 'top',
       side: 'right' as const,
-      map: { ...canvasBox, right: 600 },
+      mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
       dock: { left: 0, right: 560, top: 8, bottom: 56 },
       resource: { left: 100, right: 300, top: 0, bottom: 160 },
@@ -280,7 +280,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     {
       edge: 'right',
       side: 'right' as const,
-      map: { ...canvasBox, right: 600 },
+      mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
       dock: { left: 540, right: 592, top: 100, bottom: 400 },
       resource: { left: 400, right: 590, top: 150, bottom: 300 },
@@ -288,7 +288,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     {
       edge: 'left',
       side: 'left' as const,
-      map: { ...canvasBox, left: 400 },
+      mapShare: { ...canvasBox, left: 400 },
       pane: { ...canvasBox, right: 400 },
       dock: { left: 408, right: 460, top: 100, bottom: 400 },
       resource: { left: 410, right: 600, top: 150, bottom: 300 },
@@ -296,15 +296,15 @@ describe('useRevealClearOfEditorDrawer', () => {
     {
       edge: 'bottom',
       side: 'right' as const,
-      map: { ...canvasBox, right: 600 },
+      mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
       dock: { left: 40, right: 560, top: 544, bottom: 592 },
       resource: { left: 100, right: 300, top: 400, bottom: 560 },
     },
   ])(
     'reveals the Resource and its toolbar clear of a Command Dock on the $edge edge of the Map',
-    ({ edge, side, map, pane, dock, resource }) => {
-      canvas = boxed(canvas, map);
+    ({ edge, side, mapShare, pane, dock, resource }) => {
+      canvas = boxed(canvas, mapShare);
       docked = boxed(docked, pane);
       const area = document.createElement('div');
       area.className = 'graph-area';
@@ -324,10 +324,10 @@ describe('useRevealClearOfEditorDrawer', () => {
       });
       for (const box of [resource, toolbarOf(resource)].map(moved)) {
         expect(overlaps(box, dock)).toBe(false);
-        expect(box.left).toBeGreaterThanOrEqual(map.left);
-        expect(box.right).toBeLessThanOrEqual(map.right);
-        expect(box.top).toBeGreaterThanOrEqual(map.top);
-        expect(box.bottom).toBeLessThanOrEqual(map.bottom);
+        expect(box.left).toBeGreaterThanOrEqual(mapShare.left);
+        expect(box.right).toBeLessThanOrEqual(mapShare.right);
+        expect(box.top).toBeGreaterThanOrEqual(mapShare.top);
+        expect(box.bottom).toBeLessThanOrEqual(mapShare.bottom);
       }
     },
   );
