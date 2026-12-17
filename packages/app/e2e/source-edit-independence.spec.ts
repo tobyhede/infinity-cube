@@ -324,7 +324,10 @@ test('renaming an edited Resource updates the tab and source name without losing
   const title = page.getByRole('textbox', { name: 'Resource title' });
   await title.fill('Revised');
   await title.press('Enter');
-  await expect(page.getByRole('tab', { name: /^Revised/u, selected: true })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(source).toHaveCount(0);
+  const pane = editorDrawer(page, 'Revised');
+  await expect(pane.getByRole('tab', { name: /^Revised/u, selected: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Markdown source of Revised' })).toContainText(
     'Draft kept through rename',
   );

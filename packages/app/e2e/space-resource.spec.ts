@@ -7,6 +7,7 @@ import {
 } from './graph';
 import {
   beginPortalEdit,
+  endPortalEdit,
   openFromRail,
   embeddedGraphEdgeCount,
   exercisePortalEditHostCanvas,
@@ -2046,7 +2047,7 @@ test('Alt empty drop creates and connects inside the drawn Map', async ({ page }
   expect(placed.width).toBeCloseTo(preview.width, 0);
 });
 
-test('a refused embedded Title keeps focus until corrected before opening the outer Editor Pane', async ({
+test('a refused embedded Title keeps focus until corrected before editing the outer Resource', async ({
   page,
 }) => {
   const parent = await openSpaceResourceOnItsMap(page);
@@ -2068,9 +2069,8 @@ test('a refused embedded Title keeps focus until corrected before opening the ou
   await expect(title).toBeFocused();
   await title.fill('Revised intake');
   await title.press('Enter');
-  const done = page.getByRole('button', { name: 'Done editing Resource Architecture' });
-  await done.click();
   await expect(title).toHaveCount(0);
+  await endPortalEdit(page, parent);
   await selectResource(outside);
   await edit.click();
   await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();

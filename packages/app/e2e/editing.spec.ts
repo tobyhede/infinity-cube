@@ -1883,7 +1883,7 @@ test.describe('resizing by touch', () => {
 
   // No `@parity` tag: the reporter wants exactly one test per claim, and the
   // mouse tests above already carry the two this Resource's resize control owns.
-  test('a touch drag resizes an Open Resource to the rect it dragged and commits one Edit on release', async ({
+  test('a touch drag commits one resize Edit on release and preserves the source draft', async ({
     page,
   }) => {
     await page.goto('/');
@@ -1894,7 +1894,7 @@ test.describe('resizing by touch', () => {
     await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
     const source = page.getByRole('textbox', { name: 'Markdown source of A' });
     await source.fill('Draft kept through a canvas resize');
-    await settled(page);
+    await expect(source).toContainText('Draft kept through a canvas resize');
     const persistence = page.getByTestId('persistence-status');
     const beforePosition = await positionOf(resource);
     // A Resource's rect is drawn through a CSS transition, so it may still be
