@@ -2058,17 +2058,20 @@ test('a refused embedded Title keeps focus until corrected before opening the ou
   await title.press('Enter');
   await expect(title).toBeFocused();
   await expect(title).toHaveAttribute('aria-invalid', 'true');
-  await expect(editorDrawer(page, 'A')).toHaveCount(0);
+  const outside = nodeByTitle(page, 'A').first();
+  await selectResource(outside);
+  const edit = page.getByRole('button', {
+    name: 'Edit Resource A',
+    exact: true,
+  });
+  await expect(edit).toHaveCount(0);
+  await expect(title).toBeFocused();
   await title.fill('Revised intake');
   await title.press('Enter');
   const done = page.getByRole('button', { name: 'Done editing Resource Architecture' });
   await done.click();
   await expect(title).toHaveCount(0);
-  const outside = nodeByTitle(page, 'A').first();
-  const edit = (await resourceControls(page, outside)).getByRole('button', {
-    name: 'Edit Resource A',
-    exact: true,
-  });
+  await selectResource(outside);
   await edit.click();
   await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();
   await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
