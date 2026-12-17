@@ -159,12 +159,12 @@ export {
 } from './resource-border';
 export type { ResourceBorder } from './resource-border';
 export { EditorPane } from './EditorPane';
+export type { EditorPaneProps } from './EditorPane';
 export type {
   EditorDrawerFrame,
-  EditorPaneProps,
   EditorDrawerSide,
   EditorDrawerStorage,
-} from './EditorPane';
+} from './editor-drawer-layout';
 export { DrawerSourceEditor } from './ResourceTextHost';
 export {
   createSourceEditorDrawerStore,

@@ -24,12 +24,6 @@ import {
 } from './editor-drawer-layout';
 import { cn } from './lib/utils';
 
-export type {
-  EditorDrawerFrame,
-  EditorDrawerSide,
-  EditorDrawerStorage,
-} from './editor-drawer-layout';
-
 export interface EditorPaneProps {
   /** Whether an edit is drawn. Only the owner opens and closes the pane. */
   readonly open: boolean;
