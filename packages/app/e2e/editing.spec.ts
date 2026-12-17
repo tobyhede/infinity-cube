@@ -581,6 +581,9 @@ test("the tab's close discards edited source once asked", async ({ page }) => {
   await tab.press('Delete');
   const ask = page.getByRole('alertdialog', { name: 'Discard your changes to A?' });
   await ask.getByRole('button', { name: 'Keep editing' }).click();
+  // The question hands the caret back to the editor as it finishes closing.
+  await expect(ask).toHaveCount(0);
+  await expect(source).toBeFocused();
   expect(await markdownSource(source)).toBe('Discarded rewrite');
 
   await closeEdit(page, 'A', true);
