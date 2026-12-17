@@ -288,6 +288,10 @@ test(
         name: /^Done editing Resource/,
       }),
     ).toBeVisible();
+    // **Escape unselects Intake, so its toolbar goes.** The selected inner
+    // Resource's toolbar covers part of the Space Resource's Actions control, on
+    // main too; here the press on Actions lands on it (#771). Remove this once a
+    // nested toolbar is placed clear of its containing Resource's.
     await page.keyboard.press('Escape');
     // Crossing into the target Space to read the same edit there. A Space
     // that is only drawn is held without being listed in Open Spaces, so it is
