@@ -96,13 +96,16 @@ function takesWholeWidth(measured: EditorDrawerRevealMeasured, side: EditorDrawe
   return right <= left || editorDrawer.right <= editorDrawer.left;
 }
 
-/** The canvas left clear of a Dock on its left or right edge beside the Resource or toolbar. */
-function clearOfSideDock(measured: EditorDrawerRevealMeasured): Bounds {
+/**
+ * The canvas left clear of a Dock on its left or right edge beside the
+ * Resource or toolbar once the camera has panned `panY` down the screen.
+ */
+function clearOfSideDock(measured: EditorDrawerRevealMeasured, panY: number): Bounds {
   const { canvas, dock, resource, toolbar } = measured;
   if (dock === undefined || dock.edge === 'top' || dock.edge === 'bottom') return canvas;
   const { bounds } = dock;
   const beside = [resource, toolbar].some(
-    (box) => box.top < bounds.bottom && box.bottom > bounds.top,
+    (box) => box.top + panY < bounds.bottom && box.bottom + panY > bounds.top,
   );
   if (!beside) return canvas;
   return {
@@ -150,8 +153,10 @@ export function revealClearOfEditorDrawer(
   if (measured === undefined) return { revealed };
   const next = { editId: request.editId, resource: request.resource };
   if (takesWholeWidth(measured, request.side)) return { revealed: next };
+  // A side Dock leaves the vertical pan alone, so the pan across can allow for
+  // where the vertical pan leaves the Resource and toolbar beside that Dock.
   const pan = panClearOfEditorDrawer(
-    clearOfSideDock(measured),
+    clearOfSideDock(measured, verticalPan(measured, 0)),
     measured.editorDrawer,
     request.side,
     measured.resource,

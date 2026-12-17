@@ -271,6 +271,7 @@ describe('useRevealClearOfEditorDrawer', () => {
   it.each([
     {
       edge: 'top',
+      when: 'beside the Resource',
       side: 'right' as const,
       mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
@@ -279,6 +280,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     },
     {
       edge: 'right',
+      when: 'beside the Resource',
       side: 'right' as const,
       mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
@@ -287,6 +289,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     },
     {
       edge: 'left',
+      when: 'beside the Resource',
       side: 'left' as const,
       mapShare: { ...canvasBox, left: 400 },
       pane: { ...canvasBox, right: 400 },
@@ -295,14 +298,33 @@ describe('useRevealClearOfEditorDrawer', () => {
     },
     {
       edge: 'bottom',
+      when: 'beside the Resource',
       side: 'right' as const,
       mapShare: { ...canvasBox, right: 600 },
       pane: { ...canvasBox, left: 600 },
       dock: { left: 40, right: 560, top: 544, bottom: 592 },
       resource: { left: 100, right: 300, top: 400, bottom: 560 },
     },
+    {
+      edge: 'right',
+      when: 'after a vertical pan beside the Editor Pane',
+      side: 'right' as const,
+      mapShare: { ...canvasBox, right: 600 },
+      pane: { ...canvasBox, left: 600 },
+      dock: { left: 540, right: 592, top: 100, bottom: 400 },
+      resource: { left: 400, right: 560, top: 20, bottom: 95 },
+    },
+    {
+      edge: 'left',
+      when: 'after a vertical pan above a stacked Editor Pane',
+      side: 'right' as const,
+      mapShare: { ...canvasBox, bottom: 400 },
+      pane: { ...canvasBox, top: 400 },
+      dock: { left: 16, right: 68, top: 16, bottom: 316 },
+      resource: { left: 20, right: 220, top: 420, bottom: 600 },
+    },
   ])(
-    'reveals the Resource and its toolbar clear of a Command Dock on the $edge edge of the Map',
+    'reveals the Resource and its toolbar clear of a Command Dock on the $edge edge of the Map $when',
     ({ edge, side, mapShare, pane, dock, resource }) => {
       canvas = boxed(canvas, mapShare);
       docked = boxed(docked, pane);
