@@ -223,7 +223,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'Markdown',
     claim:
-      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Drawer, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
+      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Pane, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
   },
   {
     id: 'running-edit-returns-to-its-editor-from-the-rail',
@@ -237,28 +237,28 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'SeveralEdits',
     claim:
-      'Edit on another Markdown Resource while an edit is open opens a second tab in the Editor Drawer, selected, with the caret in its editor; the first edit is parked with its draft and caret, and selecting its tab gives it the Claim again.',
+      'Edit on another Markdown Resource while an edit is open opens a second tab in the Editor Pane, selected, with the caret in its editor; the first edit is parked with its draft and caret, and selecting its tab gives it the Claim again.',
   },
   {
-    id: 'editor-drawer-floats-without-trapping-or-dismissing',
+    id: 'editor-pane-splits-without-trapping-or-dismissing',
     storyFile: 'components/editor-drawer.stories.tsx',
     storyExport: 'Desktop',
     claim:
-      'The Editor Drawer floats over the right of the container it is rendered after, with the caret in the editor and what lies behind it still usable. Unlike the shadcn Drawer it is non-modal and its own dismissals are off (ADR 0192): the keyboard walks focus out of it, and Escape and a press outside it leave it standing.',
+      'The Editor Pane shares space with the Map, opens with the caret in the editor, allows Tab to leave, and stays open on Escape and outside presses.',
   },
   {
     id: 'editor-drawer-moves-resizes-and-remembers',
     storyFile: 'components/editor-drawer.stories.tsx',
     storyExport: 'Desktop',
     claim:
-      'The Editor Drawer moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
+      'The Editor Pane moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
   },
   {
-    id: 'editor-drawer-takes-the-whole-width-when-narrow',
+    id: 'editor-pane-stacks-when-narrow',
     storyFile: 'components/editor-drawer.stories.tsx',
     storyExport: 'Phone',
     claim:
-      'Where its container is narrower than 36rem the Editor Drawer takes its whole width, with no edge to resize and no side to choose.',
+      'The Editor Pane stacks below a narrow Map, with a resizable divider and no side control.',
   },
   {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',
@@ -1012,7 +1012,7 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'surfaces/space-resource-embedded-map.stories.tsx',
     storyExport: 'TwoSelectionsOfOneTarget',
     claim:
-      'Beginning a source edit inside an Open Space Resource pans the canvas to keep that drawing and its toolbar clear of the Editor Drawer on either side, preserving the embedded Map’s framing.',
+      'Beginning a source edit inside an Open Space Resource pans the canvas to keep that drawing and its toolbar clear of the Editor Pane on either side, preserving the embedded Map’s framing.',
   },
   {
     id: 'space-resource-portal-independent-framing',

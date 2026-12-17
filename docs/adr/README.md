@@ -239,6 +239,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 | [0193](0193-the-editor-drawer-holds-several-source-edits-and-one-claim.md) | The Editor Drawer holds one or more source edits, each behind a tab, one edit included; the selected edit holds the one Claim and the rest are parked with their drafts, so the canvas stays withdrawn; Save ends the selected edit, each tab's close control ends its own and asks first where the draft changed, and Escape discards nothing (refines 0142, 0192). |
 | [0195](0195-an-open-reference-can-return-to-its-targets-existing-source-edit.md) | An otherwise authorable Open Reference Resource can use Edit to return to its Target’s existing source edit. The original drawing owns the draft and Save. |
 | [0196](0196-a-plugin-marks-the-claim-it-takes-for-a-source-edit.md) | A source-edited view marks the Claim it takes for a source edit with `ClaimOptions.sourceEdit`, which carries no size; the host reads only that mark to hold leaving the Map, withdraw Full View and park every edit but the selected one (refines 0192, replacing its sentence that no plugin opts in). |
+| [0198](0198-the-editor-pane-shares-space-with-the-map.md) | The Editor Pane shares space with the Map while source edits are open (refines 0192 and 0193). |
 
 ## Toolchain
 

@@ -360,9 +360,20 @@ test('one disclosure is open at a time', async ({ page }) => {
   // open before it clicks, which is the very behaviour under test — routed
   // through the helper, this asserted a state the helper had arranged and could
   // not have seen both menus open.
-  await dock(page)
-    .getByRole('button', { name: /^Active Graph: / })
-    .click({ delay: 120 });
+  //
+  // **The strip is scrolled to the trigger first, and given two frames.** Groups
+  // do not shrink at phone width, so the Graph trigger starts past the end of
+  // the strip. A click that scrolls it into view presses in the same frame as
+  // the scroll, before the open menu has followed it, and on a slow runner that
+  // press dismissed the Map menu without opening the Graph one. A person scrolls
+  // the strip and then taps, which is what this does.
+  const graphTrigger = dock(page).getByRole('button', { name: /^Active Graph: / });
+  await graphTrigger.scrollIntoViewIfNeeded();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(page.getByRole('menu')).toHaveCount(1);
+  await graphTrigger.click({ delay: 120 });
   await expect(page.getByRole('menu')).toHaveCount(1);
   await expect(page.getByRole('menu').getByRole('menuitemradio', { name: 'Long' })).toBeVisible();
 });

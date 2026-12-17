@@ -354,19 +354,19 @@ _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 An authoring interaction in progress: a Title being written, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
-**Editor Drawer**:
-The surface over the canvas where the open source edits are drawn, each behind a tab that names its Resource, with one selected. It holds no commands of its own and lasts exactly as long as an edit is open.
-_Avoid_: panel, sidebar, sheet, pane, Open, drawer alone.
+**Editor Pane**:
+The Editor Pane shares room with the Map and shows one tab per source edit. Each tab names its Resource. One tab is selected. It holds no commands of its own and lasts exactly as long as an edit is open.
+_Avoid_: Editor Drawer, sidebar, sheet, Open, pane alone.
 
 **Parked edit**:
-An open source edit whose tab is not selected in the Editor Drawer. It keeps its draft and holds no Claim; selecting its tab gives it the Claim.
+An open source edit whose tab is not selected in the Editor Pane. It keeps its draft and holds no Claim; selecting its tab gives it the Claim.
 _Avoid_: background edit, inactive edit, suspended edit.
 
 **Source edit**:
-Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Drawer.
+Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Pane.
 
 **Editor outlet**:
-Where a host lets a source-edited view draw its source editor. The application's outlet is the Editor Drawer.
+Where a host lets a source-edited view draw its source editor. The application's outlet is the Editor Pane.
 
 **Continue at**:
 Where the caret and selection land after an Edit completes.

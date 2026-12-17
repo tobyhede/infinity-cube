@@ -158,14 +158,13 @@ export {
   resourceBorderCss,
 } from './resource-border';
 export type { ResourceBorder } from './resource-border';
-export { EditorDrawer } from './EditorDrawer';
+export { EditorPane } from './EditorPane';
+export type { EditorPaneProps } from './EditorPane';
 export type {
   EditorDrawerFrame,
-  EditorDrawerInset,
-  EditorDrawerProps,
   EditorDrawerSide,
   EditorDrawerStorage,
-} from './EditorDrawer';
+} from './editor-drawer-layout';
 export { DrawerSourceEditor } from './ResourceTextHost';
 export {
   createSourceEditorDrawerStore,

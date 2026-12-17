@@ -2,17 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  EditorDrawer,
+  EditorPane,
   type EditorDrawerFrame,
-  type EditorDrawerProps,
+  type EditorPaneProps,
   type EditorDrawerStorage,
 } from '../src/index';
-
-/**
- * The width jsdom reports for the container. It lays nothing out, so resizing
- * by the edge is proved in a browser, by `ladle-e2e/editor-drawer.spec.ts`.
- */
-const CONTAINER_WIDTH = 1200;
 
 beforeAll(() => {
   vi.stubGlobal('PointerEvent', MouseEvent);
@@ -57,39 +51,27 @@ const memory = (
 function Over({
   storage = null,
   open = true,
-  inset = {},
   onFrame,
   children = <textarea aria-label="Source" />,
 }: {
-  readonly onFrame?: EditorDrawerProps['onFrame'];
-  readonly storage?: EditorDrawerProps['storage'];
-  readonly inset?: EditorDrawerProps['inset'];
+  readonly onFrame?: EditorPaneProps['onFrame'];
+  readonly storage?: EditorPaneProps['storage'];
   readonly open?: boolean;
   readonly children?: ReactNode;
 }) {
-  const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const measured = (element: HTMLDivElement | null): void => {
-    if (element !== null) {
-      Object.defineProperty(element, 'clientWidth', { value: CONTAINER_WIDTH });
-      element.getBoundingClientRect = () => new DOMRect(0, 0, CONTAINER_WIDTH, 800);
-    }
-    setContainer(element);
-  };
   return (
-    <div ref={measured} style={{ position: 'relative' }}>
-      <button type="button">Behind</button>
-      <EditorDrawer
+    <div>
+      <EditorPane
         open={open}
         label="Editing Field notes"
         heading="Field notes"
         commands={<button type="button">Save</button>}
-        container={container}
+        map={<button type="button">Behind</button>}
         storage={storage}
-        inset={inset}
         onFrame={onFrame}
       >
         {children}
-      </EditorDrawer>
+      </EditorPane>
     </div>
   );
 }
@@ -97,7 +79,7 @@ function Over({
 const region = () => screen.getByRole('region', { name: 'Editing Field notes' });
 const edge = () => screen.getByRole('separator', { name: 'Resize editor' });
 
-describe('EditorDrawer', () => {
+describe('EditorPane', () => {
   it('is a region named by its owner, headed by what it is given, around the editor and its commands', () => {
     render(<Over />);
 
@@ -143,7 +125,7 @@ describe('EditorDrawer', () => {
   });
 
   it('reports the frame it is docked in and its side, again when moved, and nothing once gone', () => {
-    const onFrame = vi.fn<NonNullable<EditorDrawerProps['onFrame']>>();
+    const onFrame = vi.fn<NonNullable<EditorPaneProps['onFrame']>>();
     const drawn = render(<Over onFrame={onFrame} />);
     const frame = onFrame.mock.lastCall?.[0];
     expect(frame?.side).toBe('right');
@@ -161,7 +143,7 @@ describe('EditorDrawer', () => {
   });
 
   it('reports an already mounted panel to a new listener and clears it when the listener is removed', () => {
-    const onFrame = vi.fn<NonNullable<EditorDrawerProps['onFrame']>>();
+    const onFrame = vi.fn<NonNullable<EditorPaneProps['onFrame']>>();
     const drawn = render(<Over />);
     drawn.rerender(<Over onFrame={onFrame} />);
     expect(onFrame.mock.lastCall?.[0]?.element).toContainElement(region());
@@ -200,15 +182,6 @@ describe('EditorDrawer', () => {
     first.unmount();
     render(<Over storage={storage} />);
     expect(region()).toHaveAttribute('data-side', 'left');
-  });
-
-  it('counts only the width its inset leaves: under 36rem of it there is no side to choose', () => {
-    const first = render(<Over inset={{ top: 68 }} />);
-    expect(screen.getByRole('button', { name: 'Dock editor on the left' })).toBeVisible();
-
-    first.unmount();
-    render(<Over inset={{ left: 700 }} />);
-    expect(screen.queryByRole('button', { name: /^Dock editor/ })).toBeNull();
   });
 
   it.each([

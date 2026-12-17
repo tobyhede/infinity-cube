@@ -176,7 +176,7 @@ A **Map** owns explicit Resource rects. A strategy only computes placement.`;
  * in the catalogue's asset store.
  */
 export const Markdown: Story = () => (
-  <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8">
+  <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3">
     <EditedMarkdownResource
       resourceId="story-markdown"
       title="Strategies"
@@ -248,7 +248,7 @@ export const SeveralEdits: Story = () => {
   };
   const groups = useRef(new Map<string, HTMLDivElement>());
   return (
-    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3 p-8" gate={gate}>
+    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3" gate={gate}>
       {SEVERAL.map(({ id, title, color }) => (
         <div
           key={id}

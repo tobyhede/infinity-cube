@@ -288,6 +288,11 @@ test(
         name: /^Done editing Resource/,
       }),
     ).toBeVisible();
+    // **Escape unselects Intake, so its toolbar goes.** The selected inner
+    // Resource's toolbar covers part of the Space Resource's Actions control, on
+    // main too; here the press on Actions lands on it (#771). Remove this once a
+    // nested toolbar is placed clear of its containing Resource's.
+    await page.keyboard.press('Escape');
     // Crossing into the target Space to read the same edit there. A Space
     // that is only drawn is held without being listed in Open Spaces, so it is
     // entered through the Space Resource that draws it (ADR 0112) — and the
@@ -402,6 +407,19 @@ test(
           };
         };
         await settled(page);
+        // On the left the Map's share starts at the divider, so the split moves
+        // the drawing with it. Panned first to the canvas edge, the occurrence
+        // lands inside the margin beside the editor, and only a pan clears it.
+        if (side === 'left') {
+          const from = { x: 800, y: 660 };
+          const shift = (await bounds()).left - 8;
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(from.x - shift, from.y, { steps: 8 });
+          await page.mouse.up();
+          await settled(page);
+          await expect(toolbar).toBeVisible();
+        }
         const before = (await bounds())[side];
         const outerBefore = await boxOf(containing, title);
         const childBefore = await boxOf(storage, `Storage in ${title}`);
@@ -419,20 +437,19 @@ test(
         const { x, width } = await boxOf(editingRegion, 'Editor Drawer');
         const boundary = side === 'right' ? x : x + width;
 
-        // The edited occurrence and its toolbar were covered before the pan.
-        // The containing Space Resource still extends behind the Editor Drawer.
-        if (side === 'right') expect(before).toBeGreaterThan(boundary + 2);
-        else expect(before).toBeLessThan(boundary - 2);
         const canvas = await boxOf(page.locator('.react-flow:visible'), 'canvas');
-        const clearWidth =
-          side === 'right' ? boundary - canvas.x : canvas.x + canvas.width - boundary;
         const drawn = await bounds();
-        expect(clearWidth - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
+        expect(canvas.width - (drawn.right - drawn.left)).toBeGreaterThanOrEqual(24);
+        // Where the split alone would have left the edited occurrence: past the
+        // Map's share on the right, or inside the margin beside the editor on the left.
+        if (side === 'right') expect(before).toBeGreaterThan(boundary + 2);
+        else expect(before + canvas.x).toBeLessThan(boundary + 24 - 2);
         const expectedEdge = side === 'right' ? boundary - 24 : boundary + 24;
         await expect
           .poll(async () => Math.abs((await bounds())[side] - expectedEdge))
           .toBeLessThan(2);
         const outerAfter = await boxOf(containing, title);
+        // The containing Space Resource still extends beyond the Map's share.
         if (side === 'right') expect(outerAfter.x + outerAfter.width).toBeGreaterThan(boundary + 2);
         else expect(outerAfter.x).toBeLessThan(boundary - 2);
         const childAfter = await boxOf(storage, `Storage in ${title}`);
@@ -721,3 +738,36 @@ test(
     await expect(page.getByRole('menu').locator('[data-slot="graph-legend-mark"]')).toHaveCount(0);
   },
 );
+test('the Command Dock stays reachable as a stacked source editor resizes', async ({ page }) => {
+  await open(page);
+  await beginPortalEdit(page, spaceResource(page));
+  const embedded = embeddedNodes(page).filter({
+    has: page.getByRole('heading', { name: 'Intake', exact: true }),
+  });
+  await selectResource(embedded);
+  const controls = await resourceToolbar(page, embedded);
+  await controls.getByRole('button', { name: 'Open Resource Intake' }).click();
+  await controls.getByRole('button', { name: 'Edit Resource Intake' }).click();
+  const dock = page.getByRole('toolbar', { name: 'Command Dock' });
+  const divider = page.getByRole('separator', { name: 'Resize editor' });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(divider).toHaveAttribute('aria-orientation', 'horizontal');
+    await divider.press('ArrowUp');
+    const frame = await boxOf(dock, 'Command Dock');
+    expect(frame.x).toBeGreaterThanOrEqual(0);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(width);
+    expect(frame.y + frame.height).toBeLessThan((await boxOf(divider, 'divider')).y);
+    for (const name of [/^Move Command Dock/, /^Active Graph:/, 'Resources'])
+      await dock.getByRole('button', { name }).click({ trial: true });
+    // Every Dock command keeps at least the 24px target WCAG 2.2 SC 2.5.8 asks
+    // for (UI-113). The Move grip is the Dock's handle, not a command.
+    const buttons = dock.getByRole('button').and(dock.locator(':not(.command-dock__grip)'));
+    const commands = await buttons.count();
+    expect(commands).toBeGreaterThan(5);
+    for (let index = 0; index < commands; index++) {
+      const target = await boxOf(buttons.nth(index), `Dock command ${index}`);
+      expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(24);
+    }
+  }
+});

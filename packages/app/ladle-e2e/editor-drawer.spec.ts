@@ -55,8 +55,8 @@ const settled = async (page: Page) => {
 };
 
 test(
-  'floats over the right of its container, traps no focus, and Escape or a press outside leave it standing',
-  { tag: '@parity:editor-drawer-floats-without-trapping-or-dismissing' },
+  'shares the right of its container, traps no focus, and Escape or a press outside leave it standing',
+  { tag: '@parity:editor-pane-splits-without-trapping-or-dismissing' },
   async ({ page }) => {
     await beginEdit(page, 'desktop');
     const [drawn, over] = [await settled(page), await box(container(page))];
@@ -146,10 +146,10 @@ test('keeps its width between a floor and a strip of its container it always lea
 
   await page.keyboard.press('Home');
   for (let press = 0; press < 60; press += 1) await page.keyboard.press('ArrowLeft');
-  // The strip is 64px wide, give or take the edge's own pixel.
+  // The strip is 300px wide, give or take the edge's own pixel.
   const clear = (await settled(page)).x - over.x;
-  expect(clear).toBeGreaterThanOrEqual(63);
-  expect(clear).toBeLessThanOrEqual(65);
+  expect(clear).toBeGreaterThanOrEqual(299);
+  expect(clear).toBeLessThanOrEqual(301);
 });
 
 test('a drag across the editor selects text and leaves the Editor Drawer where it is', async ({
@@ -168,8 +168,8 @@ test('a drag across the editor selects text and leaves the Editor Drawer where i
 });
 
 test(
-  'in a narrow container it takes the whole width, with no edge to resize and no side to choose',
-  { tag: '@parity:editor-drawer-takes-the-whole-width-when-narrow' },
+  'in a narrow container it takes the whole width, below the Map with a resizable divider',
+  { tag: '@parity:editor-pane-stacks-when-narrow' },
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await beginEdit(page, 'phone');
@@ -179,7 +179,86 @@ test(
     const [drawn, over] = [await settled(page), await box(container(page))];
     expect(Math.round(drawn.x)).toBe(Math.round(over.x) + BORDER);
     expect(Math.round(drawn.width)).toBe(Math.round(over.width) - 2 * BORDER);
-    await expect(edge(page)).toBeHidden();
+    await expect(edge(page)).toHaveAttribute('aria-orientation', 'horizontal');
+    expect(drawn.height / over.height).toBeCloseTo(0.4, 2);
+    await edge(page).press('ArrowUp');
+    const taller = await settled(page);
+    expect(taller.height).toBeGreaterThan(drawn.height);
+    await closeControl(page).click();
+    await expect(drawer(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit Resource Field notes' }).click();
+    expect(Math.round((await settled(page)).height)).toBe(Math.round(taller.height));
     await expect(page.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
   },
 );
+test('retains the draft and independent dimensions across orientation changes', async ({
+  page,
+}) => {
+  await beginEdit(page, 'desktop');
+  await dragEdge(page, -100);
+  const desktop = await settled(page);
+  await source(page).fill('Keep this draft');
+  await page.setViewportSize({ width: 320, height: 750 });
+  await expect(edge(page)).toHaveAttribute('aria-orientation', 'horizontal');
+  const grip = await box(edge(page));
+  await page.mouse.move(grip.x + 20, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 20, grip.y - 55, { steps: 6 });
+  await page.mouse.up();
+  const stacked = await settled(page);
+  expect(stacked.height).toBeGreaterThan(340);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(Math.round((await settled(page)).width)).toBe(Math.round(desktop.width));
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(Math.round((await settled(page)).height)).toBe(Math.round(stacked.height));
+  await expect(source(page)).toContainText('Keep this draft');
+});
+
+test('keeps the editor, its caret, scroll and an open discard question across orientation changes', async ({
+  page,
+}) => {
+  await beginEdit(page, 'desktop');
+  await settled(page);
+  const lines = Array.from({ length: 200 }, (_, line) => `Line ${String(line + 1)}`);
+  await source(page).fill(lines.join('\n'));
+  await page.keyboard.press('ControlOrMeta+Home');
+  for (let press = 0; press < 39; press += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  const scroller = drawer(page).locator('.cm-scroller');
+  const scrollTop = () => scroller.evaluate((element) => element.scrollTop);
+  // The editor brings the caret into view first; the scroll is set after it.
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  await scroller.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  await expect.poll(scrollTop).toBe(600);
+  await drawer(page).evaluate((element) => {
+    element.dataset['probe'] = 'kept';
+  });
+  const tab = page.getByRole('tab', { name: /^Field notes/ });
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(edge(page)).toHaveAttribute('aria-orientation', 'horizontal');
+  await settled(page);
+  // The same editor, not a new one drawn in its place.
+  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(source(page)).toBeFocused();
+  expect(await scrollTop()).toBe(600);
+  await page.keyboard.type('X');
+  await expect(source(page)).toContainText('Line 40X');
+
+  await closeControl(page).click();
+  const question = page.getByRole('alertdialog', { name: 'Discard your changes to Field notes?' });
+  await expect(question).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // The open question hides the page behind it from assistive technology.
+  await expect(
+    page.getByRole('separator', { name: 'Resize editor', includeHidden: true }),
+  ).toHaveAttribute('aria-orientation', 'vertical');
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(source(page)).toContainText('Line 40X');
+});
