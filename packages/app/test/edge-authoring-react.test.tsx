@@ -752,6 +752,62 @@ describe("the app's canvas delete key", () => {
     },
   );
 
+  it.each([...DELETE_KEYS, 'toolbar'] as const)(
+    'returns the caret to the Edge on Cancel and to its source on Delete when the opener of %s has gone',
+    async (command) => {
+      const { adapter, session } = await mountCanvas();
+      act(() => adapter.getState().selectEdge(SUBJECT));
+      const ask = () => {
+        const opener = document.createElement('button');
+        document.body.append(opener);
+        opener.focus();
+        if (command === 'toolbar')
+          fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
+        else fireEvent.keyDown(canvasElement(), { key: command });
+        opener.remove();
+        return screen.getByRole('alertdialog', { name: 'Delete Edge A → B?' });
+      };
+
+      fireEvent.click(within(ask()).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
+      expectUnasked(session);
+
+      ask();
+      // What is selected while the question stands changes nothing it names.
+      act(() => adapter.getState().selectEdge({ graphId: OTHER_GRAPH_ID, edge: ASIDE_EDGE }));
+      await confirmDeletion('Delete Edge A → B?');
+
+      expect(graphsOf(session.getState().working).map(({ edges }) => edges)).toEqual([
+        [],
+        [ASIDE_EDGE],
+      ]);
+      await waitFor(() =>
+        expect(
+          canvasElement().querySelector(`.react-flow__node[data-id="${RESOURCE_A}"]`),
+        ).toHaveFocus(),
+      );
+    },
+  );
+
+  it.each(DELETE_KEYS)(
+    'keeps every Edge when the deletion %s asked for is refused',
+    async (key) => {
+      const { adapter, edgeAuthoring, session } = await mountCanvas();
+      const before = session.getState().working;
+      // A Graph this Map does not own, so Authoring itself refuses the deletion.
+      act(() => adapter.getState().selectEdge({ graphId: RESOURCE_C, edge: EDGE }));
+
+      fireEvent.keyDown(canvasElement(), { key });
+      await confirmDeletion('Delete Edge A → B?');
+
+      expect(session.getState().working).toBe(before);
+      expect(edgeAuthoring.getState().refusal).toMatchObject({
+        kind: 'command',
+        refusal: { code: 'graph-not-owned' },
+      });
+    },
+  );
+
   it('leaves the selected Edge and the selection standing when the question is escaped', async () => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));

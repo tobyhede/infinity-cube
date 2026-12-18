@@ -389,16 +389,15 @@ export function useEdgeAuthoring({
 
   /**
    * Where a caret target is drawn, read when the delete confirmation closes:
-   * an Edge through the list React Flow drew, which carries its id, and a
-   * Resource by its node.
+   * an Edge through the list React Flow drew, which carries its id, a Resource
+   * by its node, and the canvas in place of either when it is not drawn.
    */
   const elementOf = useCallback(
     (target: EdgeCaretTarget): HTMLElement | SVGElement | null => {
       const elements = occurrenceElements(canvasElement(), latest.current.resourceNodeId);
-      if (target.kind === 'resource') return elements.resource(target.resourceId);
       const localIds = new Set(latest.current.edges.map((edge) => edge.id));
       const localEdges = getEdges().filter((candidate) => localIds.has(candidate.id));
-      return elements.edge(target, localEdges);
+      return elements.caret(target, localEdges);
     },
     [getEdges],
   );

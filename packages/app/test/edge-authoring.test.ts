@@ -331,7 +331,7 @@ describe('asking before Edges are deleted', () => {
     ]);
   });
 
-  it('keeps the original Graph and abandons focus when the drawing changes Map', async () => {
+  it('deletes nothing and sends the caret to the canvas when the drawing changes Map', async () => {
     const { edges, navigation, session, deleteConfirmation } = open(twoEdges);
     const caret = recording();
     edges.askToDelete([SUBJECT], caret.elementOf);
@@ -341,8 +341,8 @@ describe('asking before Edges are deleted', () => {
     deleteConfirmation.confirm();
     await Promise.resolve();
     expect(session.getState().working).toBe(before);
-    expect(fallback?.()).toBeNull();
-    expect(caret.asked).toEqual([]);
+    fallback?.();
+    expect(caret.asked).toEqual([{ kind: 'canvas' }]);
   });
 
   it('names a titled Edge by its Title', () => {
