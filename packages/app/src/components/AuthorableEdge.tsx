@@ -9,7 +9,6 @@ import {
 import { EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import {
   CanvasToolbarPlacement,
-  RAISED_CANVAS_CHROME_Z_INDEX,
   RoutedEdgePath,
   routedEdgePathProps,
   useRoutedEdgeGeometry,
@@ -164,13 +163,7 @@ function EdgeChrome({
   };
 
   const onLine = title === null && !editing;
-  const { titleZIndex, titleRef, toolbarAnchor } = edgeChromePlacement(
-    revealed,
-    onLine,
-    titleBox,
-    setTitleBox,
-    RAISED_CANVAS_CHROME_Z_INDEX,
-  );
+  const { titleZIndex, toolbarAnchor } = edgeChromePlacement(revealed, onLine, titleBox);
 
   const hover = authorable ? () => commands.hover(edgeId) : undefined;
   const unhover = authorable ? () => commands.unhover(edgeId) : undefined;
@@ -191,7 +184,7 @@ function EdgeChrome({
           onKeyDown={returnToEdge}
         >
           <div
-            ref={titleRef}
+            ref={setTitleBox}
             className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2"
           >
             <EdgeTitle
