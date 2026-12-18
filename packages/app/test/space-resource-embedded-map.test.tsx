@@ -2836,38 +2836,41 @@ describe.each([
     await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
   });
 
-  it('refuses an Edge that has left its Graph, keeping the same Edge in another Graph', async () => {
-    const { spaces, ask } = await selectDrawnEdge(parentId);
-    const question = await ask('Delete');
-    const session = spaces.entry(TARGET_ID)?.session;
-    if (session === undefined) throw new Error('The target is not open');
-    const { working } = session.getState();
-    act(() =>
-      session.submit({
-        ...working,
-        document: {
-          ...working.document,
-          maps: (working.document.maps ?? []).map((authored) =>
-            authored.id !== SELECTED_MAP_ID
-              ? authored
-              : {
-                  ...authored,
-                  graphs: [
-                    ...authored.graphs.map((graph) => ({ ...graph, edges: [] })),
-                    { id: newUuid(), title: 'Moved', edges: [{ from: DRAWN_A, to: DRAWN_B }] },
-                  ],
-                },
-          ),
-        },
-      }),
-    );
-    const before = session.getState().working;
-    fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+  it.each(['Delete', 'Backspace', 'toolbar'])(
+    'refuses through %s an Edge that has left its Graph, keeping the same Edge in another Graph',
+    async (command) => {
+      const { spaces, ask } = await selectDrawnEdge(parentId);
+      const question = await ask(command);
+      const session = spaces.entry(TARGET_ID)?.session;
+      if (session === undefined) throw new Error('The target is not open');
+      const { working } = session.getState();
+      act(() =>
+        session.submit({
+          ...working,
+          document: {
+            ...working.document,
+            maps: (working.document.maps ?? []).map((authored) =>
+              authored.id !== SELECTED_MAP_ID
+                ? authored
+                : {
+                    ...authored,
+                    graphs: [
+                      ...authored.graphs.map((graph) => ({ ...graph, edges: [] })),
+                      { id: newUuid(), title: 'Moved', edges: [{ from: DRAWN_A, to: DRAWN_B }] },
+                    ],
+                  },
+            ),
+          },
+        }),
+      );
+      const before = session.getState().working;
+      fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
 
-    await waitFor(() => expect(question).not.toBeInTheDocument());
-    expect(session.getState().working).toBe(before);
-    await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
-  });
+      await waitFor(() => expect(question).not.toBeInTheDocument());
+      expect(session.getState().working).toBe(before);
+      await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
+    },
+  );
 });
 
 it('reports and dismisses a drawn Space Resource menu clipboard refusal', async () => {
