@@ -396,9 +396,8 @@ export function useEdgeAuthoring({
     (target: EdgeCaretTarget): HTMLElement | SVGElement | null => {
       const elements = occurrenceElements(canvasElement(), latest.current.resourceNodeId);
       if (target.kind === 'resource') return elements.resource(target.resourceId);
-      const localEdges = getEdges().filter((candidate) =>
-        latest.current.edges.some((edge) => edge.id === candidate.id),
-      );
+      const localIds = new Set(latest.current.edges.map((edge) => edge.id));
+      const localEdges = getEdges().filter((candidate) => localIds.has(candidate.id));
       return elements.edge(target, localEdges);
     },
     [getEdges],

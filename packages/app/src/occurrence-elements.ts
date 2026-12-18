@@ -23,7 +23,11 @@ export function occurrenceElements(
           sameEdgeSubject(subject, target)
         );
       });
-      return drawn ? find(`.react-flow__edge[data-id="${CSS.escape(drawn.id)}"]`) : null;
+      return drawn
+        ? (canvas?.querySelector<SVGElement>(
+            `.react-flow__edge[data-id="${CSS.escape(drawn.id)}"]`,
+          ) ?? null)
+        : null;
     },
   };
 }

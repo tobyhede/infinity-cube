@@ -88,7 +88,7 @@ export function CanvasContinuation({
    * A plain function rather than a memo, because the effect below runs on every
    * render anyway and a stable identity would buy nothing.
    */
-  const elementOf = (target: ContinuationTarget): HTMLElement | null => {
+  const elementOf = (target: ContinuationTarget): HTMLElement | SVGElement | null => {
     const elements = occurrenceElements(canvasElement(), resourceNodeId);
     if (target.kind === 'canvas') return elements.canvas;
     if (target.kind === 'resource') return elements.resource(target.resourceId);
