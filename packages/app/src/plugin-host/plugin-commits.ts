@@ -17,8 +17,7 @@ import {
   type Embedding,
 } from './claim-chain';
 import { protectionReason } from '../resource-action-availability';
-import { quotedTab } from '../source-edit-drawer';
-import { embedsEditor, UNTITLED, type PluginGate } from './plugin-gate';
+import { embedsEditor, shortTabName, UNTITLED, type PluginGate } from './plugin-gate';
 
 /**
  * What a plugin surface on the canvas is offered (ADR 0142): a commit per Edit
@@ -223,7 +222,7 @@ export function pluginSurfaceOperations(
           mapId: host.mapId,
           title: sourceEdit
             ? () =>
-                quotedTab(
+                shortTabName(
                   host.within?.() ?? facts.within,
                   shortTitle(host.document(resourceId)?.title ?? UNTITLED),
                 )
