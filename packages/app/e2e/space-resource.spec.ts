@@ -7,6 +7,7 @@ import {
 } from './graph';
 import {
   beginPortalEdit,
+  endPortalEdit,
   openFromRail,
   embeddedGraphEdgeCount,
   exercisePortalEditHostCanvas,
@@ -2044,4 +2045,34 @@ test('Alt empty drop creates and connects inside the drawn Map', async ({ page }
   expect(placed.x).toBeCloseTo(preview.x, 0);
   expect(placed.y).toBeCloseTo(preview.y, 0);
   expect(placed.width).toBeCloseTo(preview.width, 0);
+});
+
+test('a refused embedded Title keeps focus until corrected before editing the outer Resource', async ({
+  page,
+}) => {
+  const parent = await openSpaceResourceOnItsMap(page);
+  await beginPortalEdit(page, parent);
+  const child = embeddedNodes(page);
+  await child.getByRole('button', { name: 'Edit Title Resource 1' }).click();
+  const title = child.getByRole('textbox', { name: 'Resource title' });
+  await title.fill('  ');
+  await title.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  const outside = nodeByTitle(page, 'A').first();
+  await selectResource(outside);
+  const edit = page.getByRole('button', {
+    name: 'Edit Resource A',
+    exact: true,
+  });
+  await expect(edit).toHaveCount(0);
+  await expect(title).toBeFocused();
+  await title.fill('Revised intake');
+  await title.press('Enter');
+  await expect(title).toHaveCount(0);
+  await endPortalEdit(page, parent);
+  await selectResource(outside);
+  await edit.click();
+  await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();
+  await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
 });
