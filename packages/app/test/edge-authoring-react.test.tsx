@@ -530,6 +530,20 @@ describe('the Edge toolbar', () => {
     await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
   });
 
+  it('keeps its toolbar mounted when a measured Title is written again on an untitled Edge', async () => {
+    const { adapter } = await mountCanvas();
+    act(() => adapter.getState().selectEdge(SUBJECT));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edge Title' }), { key: 'Escape' });
+    await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
+    const toolbar = toolbarOf('A → B');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
+
+    expect(screen.getByRole('textbox', { name: 'Edge Title' })).toHaveFocus();
+    expect(toolbarOf('A → B')).toBe(toolbar);
+  });
+
   it('completes on blur without taking focus back to the Title', async () => {
     const { adapter, session } = await mountCanvas();
     act(() => adapter.getState().selectEdge(SUBJECT));

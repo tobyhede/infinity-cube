@@ -1,4 +1,4 @@
-const REVEALED_EDGE_Z_INDEX = 2000;
+import { RAISED_EDGE_CHROME_Z_INDEX } from '@project/react-flow-adapter';
 
 export function edgeChromePlacement(
   revealed: boolean,
@@ -6,8 +6,7 @@ export function edgeChromePlacement(
   titleBox: HTMLDivElement | null,
 ) {
   return {
-    titleZIndex: revealed ? REVEALED_EDGE_Z_INDEX : undefined,
-    toolbarZIndex: REVEALED_EDGE_Z_INDEX,
+    titleZIndex: revealed ? RAISED_EDGE_CHROME_Z_INDEX : undefined,
     toolbarAnchor: onLine ? undefined : titleBox,
   };
 }

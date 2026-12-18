@@ -13,7 +13,7 @@ import {
   topmostIsWithin,
 } from '../e2e/edge-chrome';
 import { EDGE_TITLES } from '../stories/support/spaces';
-import { resourceToolbar, selectResource } from '../e2e/graph';
+import { boxOf, resourceToolbar, selectResource } from '../e2e/graph';
 
 /**
  * The story's Space draws `EDGE_TITLES` across a short gap and long ones, so
@@ -191,11 +191,11 @@ test(
     await expect(toolbar).toBeVisible();
 
     // Across onto the toolbar floating above the line: still there.
-    const box = await toolbar.boundingBox();
-    if (box === null) throw new Error('The toolbar has no box.');
-    const title = page.getByRole('button', { name: `Edit Title ${EDGE_TITLES.fits}` });
-    const titleBox = await title.boundingBox();
-    if (titleBox === null) throw new Error('The Title has no box.');
+    const box = await boxOf(toolbar, 'the Edge toolbar');
+    const titleBox = await boxOf(
+      page.getByRole('button', { name: `Edit Title ${EDGE_TITLES.fits}` }),
+      'the Edge Title',
+    );
     const toolbarBottom = box.y + box.height;
     await page.mouse.move(box.x + box.width / 2, (titleBox.y + toolbarBottom) / 2);
     await page.waitForTimeout(400);

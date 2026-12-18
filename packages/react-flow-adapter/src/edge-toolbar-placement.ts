@@ -8,16 +8,15 @@ export function edgeToolbarPlacement(
   height: number | null,
   y: number,
   zoom: number,
-  style: CSSProperties | undefined,
 ) {
-  if (above === undefined) return { y, alignY: 'center' as const, style };
+  if (above === undefined) return { y, alignY: 'center' as const, paddingBottom: undefined };
   if (above === null || height === null) return null;
 
   // Keep the canvas-unit gap in the pointer area after EdgeToolbar cancels zoom.
   return {
     y: y - height / 2,
     alignY: 'bottom' as const,
-    style: { ...style, paddingBottom: EDGE_TOOLBAR_GAP * zoom },
+    paddingBottom: EDGE_TOOLBAR_GAP * zoom,
   };
 }
 

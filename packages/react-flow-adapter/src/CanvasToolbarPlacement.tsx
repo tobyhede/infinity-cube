@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from 'react';
 import { EdgeToolbar, NodeToolbar, useConnection, useStore } from '@xyflow/react';
 import {
   applyEdgeToolbarVisibility,
@@ -8,9 +15,13 @@ import {
 } from './edge-toolbar-placement';
 import type { ToolbarSize } from './edge-toolbar-placement';
 
+export const RAISED_EDGE_CHROME_Z_INDEX = 2000;
+
 type NodePlacement = ComponentProps<typeof NodeToolbar> & { readonly target: 'resource' };
-type EdgePlacement = Omit<ComponentProps<typeof EdgeToolbar>, 'alignX' | 'alignY'> & {
+type EdgePlacement = Omit<ComponentProps<typeof EdgeToolbar>, 'alignX' | 'alignY' | 'style'> & {
   readonly target: 'edge';
+  /** Stacking is the adapter's: every Edge toolbar is raised above Resources. */
+  readonly style?: (CSSProperties & { readonly zIndex?: never }) | undefined;
   /** An element centered at the anchor. Null while mounting, undefined for no obstacle. */
   readonly above: HTMLDivElement | null | undefined;
   readonly onWithdraw: (toolbar: HTMLElement) => void;
@@ -60,11 +71,22 @@ function EdgeToolbarPlacement({
     });
   }, [connecting, onWithdraw, size, style?.visibility]);
 
-  const position = edgeToolbarPlacement(above, anchor?.height ?? null, y, zoom, style);
+  const position = edgeToolbarPlacement(above, anchor?.height ?? null, y, zoom);
   const clearY = useStore((state) => clearEdgeToolbarOfHandles(state, x, position, size));
+  const toolbarStyle = {
+    ...style,
+    zIndex: RAISED_EDGE_CHROME_Z_INDEX,
+    paddingBottom: position?.paddingBottom ?? style?.paddingBottom,
+  };
 
   return position === null ? null : (
-    <EdgeToolbar {...placement} {...position} x={x} y={clearY ?? position.y}>
+    <EdgeToolbar
+      {...placement}
+      alignY={position.alignY}
+      x={x}
+      y={clearY ?? position.y}
+      style={toolbarStyle}
+    >
       <div ref={attachContent} className="flex flex-col items-center gap-1">
         {children}
       </div>
