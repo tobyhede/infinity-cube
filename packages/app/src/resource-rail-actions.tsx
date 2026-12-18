@@ -352,13 +352,11 @@ export function useResourceRailActions(
           removeReason: removalReason(
             pluginGate,
             edits,
-            [
-              resourceId,
-              ...selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
-            ],
+            resourceId,
+            () => selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
             selectedMap.id,
           ),
-          deleteReason: protectionReason(pluginGate.protectedBy([resourceId])),
+          deleteReason: protectionReason(pluginGate, [resourceId]),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
               kind,

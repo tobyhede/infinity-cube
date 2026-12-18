@@ -91,7 +91,7 @@ export function decorateEmbedCommands(
   // (ADR 0199), so both wait for its tab to close.
   const mapReason =
     node.data.kindOperations.sourceEditInside === true
-      ? protectionReason(context.protectedBy([resourceId]))
+      ? protectionReason(context, [resourceId])
       : undefined;
   const mapRail = buildSpaceResourceRail({
     target,

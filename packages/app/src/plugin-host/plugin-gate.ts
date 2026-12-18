@@ -1,4 +1,4 @@
-import type { MapId } from '@project/core';
+import { shortTitle, type MapId } from '@project/core';
 import {
   beginExclusive,
   chainFor,
@@ -121,7 +121,15 @@ export function embedsEditor(
 }
 
 /** The tab name of a source edit whose drawing names no Title. */
-const UNTITLED = 'Untitled';
+export const UNTITLED = 'Untitled';
+
+/**
+ * A source edit's tab named by short Titles, as a sentence quotes it: its own
+ * and, where one draws it, its Space Resource's (UI-99). `namedWithin` in
+ * `source-edit-drawer.ts` names the tab by names, without the ellipsis.
+ */
+export const shortTabName = (within: string | undefined, short: string): string =>
+  within === undefined ? short : `${shortTitle(within)} / ${short}`;
 
 export function createPluginGate(): PluginGate {
   let chain: ClaimChain = NO_CLAIMS;
@@ -258,6 +266,7 @@ export function createPluginGate(): PluginGate {
 
   return {
     protectedBy: (ids, mapId) => {
+      if (editing.size === 0) return undefined;
       for (const held of [chain, ...parkedChains.values()]) {
         for (const path of held.holders) {
           const owner = path.at(-1);
