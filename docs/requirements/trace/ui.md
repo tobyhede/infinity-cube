@@ -38,7 +38,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | G19 chrome continuation | `'map-name'` → UI-86. `restoresFocusOnClose`, hidden sibling press: §6. `modal={false}` on the Resources list folded → UI-41 ("survives work on the canvas"). Connect purpose: hangs from the menu trigger, Escape returns to it → UI-72, UI-75; takes both dismissals, stops events reaching the canvas folded → UI-14; unmounts with close: §6. Test tips (jsdom `PointerEvent`, focus microtask): sent → PROC |
 | G20 choosing a Resource is the Resources list | Two purposes → UI-41, UI-72. Refused row with reason → UI-72. New Resource row → UI-73. Choice continues at the Edge → UI-74. No second picker folded → UI-72 |
 | G21 creation is one press per kind | → UI-40. No `AddResourceControl` (no default kind) folded → UI-40. Side-edge packing: treatment, sent → PROC (story evidence) |
-| G22 no Sidebar, Sheet, Pane or Tabs | → UI-33. Resources list is a popover → UI-41. Open Spaces menu sent → NV. Unwell words → UI-98. `skeleton.tsx`: dropped (code fact) |
+| G22 no Sidebar, Sheet, Drawer or Tabs | → UI-33. Resources list is a popover → UI-41. Open Spaces menu sent → NV. Unwell words → UI-98. `skeleton.tsx`: dropped (code fact) |
 | G23 `Textarea` for a multi-line Title | → UI-49 |
 | G24 `MarkdownSourceEditor` | → UI-63 (one component, no `.cm-*` styling), UI-64 (withheld keys), UI-65 (split point, app never names it). The `@project/ui/*` import bar folded → UI-4 |
 | G25 no creation pane | Creation on activation sent → SR. Refusal channels (`space-resource-create`, `map-create`, `reference-create`) → UI-90 |
