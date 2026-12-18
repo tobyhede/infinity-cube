@@ -1,3 +1,5 @@
+import { canvasElement } from './canvas-element';
+import { occurrenceElements } from './occurrence-elements';
 import {
   useCallback,
   useEffect,
@@ -40,12 +42,7 @@ import {
   edgeReleaseDrop,
   edgeReleasePointer,
 } from './edge-gesture-action';
-import {
-  edgeSelectionOf,
-  sameEdgeSubject,
-  type CanvasSelection,
-  type EdgeSubject,
-} from './render-adapter';
+import { edgeSelectionOf, type CanvasSelection, type EdgeSubject } from './render-adapter';
 import { AuthorableEdge } from './components/AuthorableEdge';
 import {
   EdgeAuthoringContext,
@@ -397,21 +394,12 @@ export function useEdgeAuthoring({
    */
   const elementOf = useCallback(
     (target: EdgeCaretTarget): HTMLElement | SVGElement | null => {
-      if (target.kind === 'resource') {
-        return document.querySelector<HTMLElement>(
-          `.react-flow__node[data-id="${CSS.escape(latest.current.resourceNodeId?.(target.resourceId) ?? target.resourceId)}"]`,
-        );
-      }
-      const drawn = getEdges().find((candidate) => {
-        if (!latest.current.edges.some((edge) => edge.id === candidate.id)) return false;
-        const subject = edgeSelectionOf(candidate);
-        return subject !== null && sameEdgeSubject(subject, target);
-      });
-      return drawn === undefined
-        ? null
-        : document.querySelector<SVGElement>(
-            `.react-flow__edge[data-id="${CSS.escape(drawn.id)}"]`,
-          );
+      const elements = occurrenceElements(canvasElement(), latest.current.resourceNodeId);
+      if (target.kind === 'resource') return elements.resource(target.resourceId);
+      const localEdges = getEdges().filter((candidate) =>
+        latest.current.edges.some((edge) => edge.id === candidate.id),
+      );
+      return elements.edge(target, localEdges);
     },
     [getEdges],
   );

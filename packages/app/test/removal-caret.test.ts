@@ -31,6 +31,7 @@ afterEach(() => {
 describe('the caret once Remove from Map takes nodes off the canvas', () => {
   it('goes to the canvas when the last removed node leaves and drops it on body', async () => {
     const { canvas, nodes } = drawCanvas('embedded:parent:a', 'embedded:parent:b');
+    const sibling = drawCanvas('embedded:parent:a');
     const [a, b] = nodes;
     a?.focus();
 
@@ -42,6 +43,7 @@ describe('the caret once Remove from Map takes nodes off the canvas', () => {
     a?.remove();
     await mutationsDelivered();
     expect(canvas).toHaveFocus();
+    expect(sibling.nodes[0]).toBeInTheDocument();
   });
 
   it('leaves a caret that rests on a live element where it is', async () => {
