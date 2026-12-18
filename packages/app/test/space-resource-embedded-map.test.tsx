@@ -2674,6 +2674,42 @@ it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and rem
   ).toBe(true);
 });
 
+it('removes the Resources selected together in one of two drawings of a Map, leaving Home alone', async () => {
+  const { spaces } = await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+  const homeBefore = spaces.entry(HOME_ID)?.session.getState().working;
+  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+  await waitFor(() => expect(queryControlsOf(embeddedNode(DRAWN_A))).not.toBeNull());
+  fireEvent.keyDown(document, { key: 'Meta', metaKey: true });
+  fireEvent.click(embeddedNode(DRAWN_B), { metaKey: true });
+  fireEvent.keyUp(document, { key: 'Meta' });
+  const selected = () =>
+    [...document.querySelectorAll('.react-flow__node.selected')].map((node) =>
+      node.getAttribute('data-id'),
+    );
+  await waitFor(() =>
+    expect(selected()).toEqual(
+      [DRAWN_A, DRAWN_B].map((id) => embeddedNodeId(SPACE_RESOURCE_ID, id)),
+    ),
+  );
+  fireEvent.keyDown(embeddedNode(DRAWN_A), { key: 'Delete' });
+
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove 2 Resources from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+  await waitFor(() =>
+    expect(
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.positions,
+    ).toEqual({}),
+  );
+  expect(spaces.entry(HOME_ID)?.session.getState().working).toBe(homeBefore);
+  await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
+});
+
 it('selects and deletes an embedded Edge, then Connect offers only that drawn Map', async () => {
   const { spaces } = await mountOpenSpaces(
     home({
