@@ -258,7 +258,13 @@ export function mapSurfaceComposition(
   return {
     ...app,
     surface,
-    removeFromMap: bindMapRemoval({ ...app, surface, gate: app.pluginGate, nodeIdOf }),
+    removeFromMap: bindMapRemoval({
+      surface,
+      commandOutcomes: app.commandOutcomes,
+      deleteConfirmation: app.deleteConfirmation,
+      gate: app.pluginGate,
+      nodeIdOf,
+    }),
     continuation: surface.continuation,
     adapter: surface.adapter,
     edgeAuthoring: surface.edgeAuthoring,

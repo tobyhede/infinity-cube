@@ -160,6 +160,15 @@ export function removalTargets(surface: MapSurface, resourceId?: ResourceId): Re
     : [resourceId];
 }
 
+/**
+ * Remove from Map bound to one Occurrence, its targets read when it is called.
+ *
+ * With no id it removes the selection, and nothing when none is selected. A
+ * selected id leads the whole selection; an unselected id goes alone
+ * (`map-removal.test.tsx`, `reads %s selection at invocation and keeps it
+ * through confirmation`). It asks first when Edges would go, and reports a
+ * refusal through command outcomes.
+ */
 export function bindMapRemoval(dependencies: MapRemovalDependencies & { surface: MapSurface }) {
   const remove = removeFromMapAsking(dependencies);
   return (resourceId?: ResourceId, focusFallback?: FocusFallback) => {

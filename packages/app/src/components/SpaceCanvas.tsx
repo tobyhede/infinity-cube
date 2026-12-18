@@ -196,6 +196,7 @@ export interface SpaceCanvasProps {
     { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
+  /** Remove from the canvas's own Map, bound to `surface` by the same composition. */
   readonly removeFromMap: MapRemoval;
   /**
    * What `useMapSurface` answers for `surface` this render. The canvas draws

@@ -12,7 +12,7 @@ import {
   mapSurfaceComposition,
   type DrawnSurfaceContext,
 } from '../src/map-surface';
-import { mapRemovalWords, removeFromMapAsking } from '../src/map-removal';
+import { bindMapRemoval, mapRemovalWords, removeFromMapAsking } from '../src/map-removal';
 
 /**
  * What Remove from Map asks (UI-85, ADR 0153): nothing while no Edge would go,
@@ -237,6 +237,27 @@ describe('answering what Remove from Map asked', () => {
       ).toEqual([C, LONE]);
     },
   );
+
+  it('removes none of the selection when an open source edit protects one of them', () => {
+    const { app, spaceSession } = removalSession();
+    const before = spaceSession.getState().working;
+    const adapter = app.adapter.getState();
+    adapter.syncProjection(
+      [A, B].map((resourceId) => node(resourceId, 0, 0)),
+      [],
+    );
+    adapter.changeNodes([A, B].map((id) => ({ type: 'select', id, selected: true })));
+
+    bindMapRemoval({
+      surface: app.surface,
+      commandOutcomes: app.commandOutcomes,
+      deleteConfirmation: app.deleteConfirmation,
+      gate: { protectedBy: (ids) => (ids.includes(B) ? 'Middle' : undefined) },
+    })(A);
+
+    expect(app.deleteConfirmation.getState().pending).toBeNull();
+    expect(spaceSession.getState().working).toBe(before);
+  });
 
   it('commits once per selection, with confirmation only when Edges are lost', async () => {
     const { spaceSession, app } = removalSession();

@@ -177,11 +177,7 @@ export function presentFromHereCommand(input: {
 export interface RemovalOccurrence {
   readonly authorOnCanvas: boolean;
   readonly bodyEditing: boolean;
-  /**
-   * Omit the ID to remove the drawing’s selection. A selected ID leads the
-   * full selection. An unselected ID acts alone. Removal asks first when Edges
-   * would go with the Resources and reports refusals through command outcomes.
-   */
+  /** Remove from this Occurrence's Map, as `bindMapRemoval` (`map-removal.ts`) says. */
   readonly removeFromMap: (resourceId?: ResourceId) => void;
   readonly deleteSelectedEdge: () => void;
 }
@@ -198,6 +194,11 @@ export interface RemovalTarget {
     | { readonly kind: 'edge' };
 }
 
+/**
+ * What Delete removes: the Resource whose node has focus, with its selected
+ * peers, or else the selection, read when the command runs. `resourceId` is
+ * used only when a node has focus.
+ */
 export function resourceRemovalSubject(
   focusedNodeId: string | undefined,
   resourceId: ResourceId,
