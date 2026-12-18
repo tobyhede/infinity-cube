@@ -2878,3 +2878,42 @@ it('chooses a Shape inside a drawn Map, writing that Space’s Map and drawing i
     ),
   );
 });
+
+it('returns the caret within the Space showing, while the Space it was entered from stays mounted', async () => {
+  const { spaces } = await mountOpenSpaces(
+    home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    }),
+  );
+  await act(async () => {
+    await spaces.enter(TARGET_ID, SELECTED_MAP_ID, SELECTED_GRAPH_ID, undefined, HOME_ID);
+  });
+  const intake = await waitFor(() => containingNode(DRAWN_A));
+  const flows = [...document.querySelectorAll('.react-flow')];
+  expect(flows.map((flow) => flow.closest('[hidden]') !== null)).toEqual([true, false]);
+
+  const trigger = () =>
+    within(controlsOf(intake)).getByRole('button', { name: 'Actions for Resource Intake' });
+  fireEvent.click(trigger());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(trigger()).toHaveFocus());
+
+  const edge = await waitFor(() => {
+    const drawn = flows[1]?.querySelector('.react-flow__edge');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  fireEvent.click(edge);
+  fireEvent.keyDown(edge, { key: 'Delete' });
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Delete Edge Intake → Storage?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+  await waitFor(() => expect(intake).toHaveFocus());
+});
