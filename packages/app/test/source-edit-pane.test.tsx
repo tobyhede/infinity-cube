@@ -1,17 +1,17 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { createSourceEditorDrawerStore, type DrawerSourceEdit } from '@project/ui';
+import { createSourceEditorPaneStore, type PaneSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
-import { SourceEditDrawer } from '../src/components/SourceEditDrawer';
+import { SourceEditPane } from '../src/components/SourceEditPane';
 import { createKeyDispatcher, KeyDispatcherContext } from '../src/key-dispatcher';
 import {
   drawnSelection,
-  endDrawerEdit,
+  endPaneEdit,
   saveCommand,
   selectedEdit,
   selectTab,
   tabValue,
-} from '../src/source-edit-drawer';
+} from '../src/source-edit-pane';
 import { createPluginGate } from '../src/plugin-host/plugin-gate';
 import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { stubResizeObserver } from './resize-observer';
@@ -35,9 +35,9 @@ const editor = (overrides: Partial<SourceEditorProps> = {}): SourceEditorProps =
   ...overrides,
 });
 
-/** The drawer over a canvas, with one edit published as a surface publishes it. */
-function inDrawer(props: SourceEditorProps, shortTitle = 'Notes', within?: string) {
-  const store = createSourceEditorDrawerStore();
+/** The pane over a canvas, with one edit published as a surface publishes it. */
+function inPane(props: SourceEditorProps, shortTitle = 'Notes', within?: string) {
+  const store = createSourceEditorPaneStore();
   const canvas = document.createElement('div');
   document.body.append(canvas);
   const source = Symbol('edit');
@@ -62,9 +62,9 @@ function inDrawer(props: SourceEditorProps, shortTitle = 'Notes', within?: strin
   const dispatcher = createKeyDispatcher(window);
   render(
     <KeyDispatcherContext.Provider value={dispatcher}>
-      <SourceEditDrawer store={store} container={canvas}>
+      <SourceEditPane store={store} container={canvas}>
         <div />
-      </SourceEditDrawer>
+      </SourceEditPane>
     </KeyDispatcherContext.Provider>,
   );
   publish(props);
@@ -79,23 +79,23 @@ const pressDelete = () => {
   fireEvent.keyDown(tab, { key: 'Delete' });
 };
 
-describe('the application’s Editor Drawer', () => {
+describe('the application’s Editor Pane', () => {
   it('shows a refused Save above Save, keeping the draft', async () => {
-    inDrawer(editor({ refusal: 'Notes changed elsewhere.' }));
+    inPane(editor({ refusal: 'Notes changed elsewhere.' }));
 
-    const drawer = screen.getByRole('region', { name: 'Editing Notes' });
-    expect(within(drawer).getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
+    const pane = screen.getByRole('region', { name: 'Editing Notes' });
+    expect(within(pane).getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
     expect(
-      await within(drawer).findByRole('textbox', { name: 'Markdown source of Notes' }),
+      await within(pane).findByRole('textbox', { name: 'Markdown source of Notes' }),
     ).toHaveTextContent('A draft');
-    expect(within(drawer).getByRole('button', { name: 'Save Resource Notes' })).not.toHaveAttribute(
+    expect(within(pane).getByRole('button', { name: 'Save Resource Notes' })).not.toHaveAttribute(
       'aria-disabled',
       'true',
     );
   });
 
   it('preserves focus for a pointer Save from the editor and accepts focus from outside', async () => {
-    inDrawer(editor());
+    inPane(editor());
     const field = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
     const save = screen.getByRole('button', { name: 'Save Resource Notes' });
     act(() => field.focus());
@@ -106,7 +106,7 @@ describe('the application’s Editor Drawer', () => {
 
   it('draws Save unavailable while a Save runs, or where the surface offers none', () => {
     const onSave = vi.fn();
-    const { publish } = inDrawer(editor({ saving: true, onSave }));
+    const { publish } = inPane(editor({ saving: true, onSave }));
     const save = () => screen.getByRole('button', { name: 'Save Resource Notes' });
     expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(save()).toBeEnabled();
@@ -121,7 +121,7 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('quotes the short Title in the discard question while the tab uses the name', () => {
-    inDrawer(editor(), 'Notes…');
+    inPane(editor(), 'Notes…');
     pressDelete();
     expect(
       screen.getByRole('alertdialog', { name: 'Discard your changes to Notes…?' }),
@@ -129,16 +129,16 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('draws the Resource’s kind glyph on its tab, beside its name and out of the tab’s name', () => {
-    inDrawer(editor({ changed: false }), 'Notes', 'Elsewhere');
+    inPane(editor({ changed: false }), 'Notes', 'Elsewhere');
     // The slash is a mark too, so the tab is named by the two names alone.
     const tab = screen.getByRole('tab', { name: 'Elsewhere Notes' });
-    // The glyph names nothing: the Editor Drawer design story › Nested (PR 722) draws it as a mark.
+    // The glyph names nothing: the Editor Pane design story › Nested (PR 722) draws it as a mark.
     const glyph = tab.querySelector('[data-resource-kind="markdown"]');
     expect(glyph).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('shortens both names alike in the discard question, and names both by their first line on the tab and its close control', () => {
-    inDrawer(editor(), 'Notes…', 'Architecture\nv2');
+    inPane(editor(), 'Notes…', 'Architecture\nv2');
     expect(screen.getByRole('tab', { name: 'Architecture Notes unsaved' })).toBeVisible();
     fireEvent.click(screen.getByLabelText('Close Architecture / Notes'));
     expect(
@@ -147,7 +147,7 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('names the Space Resource a drawn Resource is under on its close control and in the discard question', () => {
-    inDrawer(editor(), 'Notes', 'Elsewhere');
+    inPane(editor(), 'Notes', 'Elsewhere');
     const close = screen.getByLabelText('Close Elsewhere / Notes');
     fireEvent.click(close);
     expect(
@@ -156,7 +156,7 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('drops a discard question when its edit is withdrawn', () => {
-    const { withdraw } = inDrawer(editor());
+    const { withdraw } = inPane(editor());
     pressDelete();
     expect(screen.getByRole('alertdialog')).toBeVisible();
     withdraw();
@@ -164,7 +164,7 @@ describe('the application’s Editor Drawer', () => {
   });
 
   it('leaves Delete unanswered when the Space is covered', () => {
-    const { dispatcher } = inDrawer(editor());
+    const { dispatcher } = inPane(editor());
     dispatcher.cover('off-screen');
     pressDelete();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -176,7 +176,7 @@ describe('the application’s Editor Drawer', () => {
 
   it('closes nothing on Delete while a Save runs', () => {
     const onCancel = vi.fn();
-    inDrawer(editor({ saving: true, onCancel }));
+    inPane(editor({ saving: true, onCancel }));
 
     pressDelete();
 
@@ -186,7 +186,7 @@ describe('the application’s Editor Drawer', () => {
 
   it('leaves the focus where the author put it once a Discard a Save outran has passed', () => {
     const onCancel = vi.fn();
-    const { publish, withdraw, returnFocus } = inDrawer(editor({ onCancel }));
+    const { publish, withdraw, returnFocus } = inPane(editor({ onCancel }));
     pressDelete();
     const ask = screen.getByRole('alertdialog', { name: 'Discard your changes to Notes?' });
     // A Save starts while the question is open, so Cancel waits for it.
@@ -207,7 +207,7 @@ describe('the application’s Editor Drawer', () => {
 });
 
 describe('ending an edit as it is drawn now', () => {
-  const edit = (id: string, props: SourceEditorProps = editor()): DrawerSourceEdit => ({
+  const edit = (id: string, props: SourceEditorProps = editor()): PaneSourceEdit => ({
     id,
     name: 'Notes',
     shortTitle: 'Notes',
@@ -230,7 +230,7 @@ describe('ending an edit as it is drawn now', () => {
     const props = editor({ saving, onCancel });
     const current = edit(drawnId, offersCancel ? props : withoutCancel(props));
 
-    endDrawerEdit([current], edit('a'), ending);
+    endPaneEdit([current], edit('a'), ending);
 
     expect(ending).toHaveBeenCalledTimes(calls);
     expect(onCancel).toHaveBeenCalledTimes(calls);
@@ -238,7 +238,7 @@ describe('ending an edit as it is drawn now', () => {
 });
 
 describe('the selected tab while surfaces say who holds the Claim (ADR 0193)', () => {
-  const edit = (id: string, selected: boolean): DrawerSourceEdit => ({
+  const edit = (id: string, selected: boolean): PaneSourceEdit => ({
     id,
     name: id,
     shortTitle: id,
@@ -294,12 +294,12 @@ describe('the selected tab while surfaces say who holds the Claim (ADR 0193)', (
 
 describe('returning to a Resource’s open edit', () => {
   const store = () => {
-    const drawer = createSourceEditorDrawerStore();
+    const pane = createSourceEditorPaneStore();
     const a = Symbol('A');
     const selectA = vi.fn();
     const returnFocus = vi.fn();
     const publishA = (value: string, resourceId = 'resource-a') =>
-      drawer.publish(a, {
+      pane.publish(a, {
         name: 'A',
         shortTitle: 'A',
         resourceId,
@@ -309,13 +309,13 @@ describe('returning to a Resource’s open edit', () => {
         selected: true,
       });
     publishA('draft');
-    return { a, drawer, publishA, selectA };
+    return { a, pane, publishA, selectA };
   };
   const gate = createPluginGate();
 
   it('keeps the resume map and rail command while the draft changes', () => {
-    const { drawer, publishA } = store();
-    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const { pane, publishA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(pane, gate, null));
     const before = result.current;
     expect(before.has('resource-a')).toBe(true);
     act(() => publishA('more draft'));
@@ -324,10 +324,10 @@ describe('returning to a Resource’s open edit', () => {
   });
 
   it('expires a withdrawn edit’s command even after the same Resource reopens', () => {
-    const { a, drawer, publishA, selectA } = store();
-    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const { a, pane, publishA, selectA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(pane, gate, null));
     const first = result.current.get('resource-a');
-    act(() => drawer.withdraw(a));
+    act(() => pane.withdraw(a));
     expect(result.current.has('resource-a')).toBe(false);
     act(() => publishA('reopened'));
     const reopened = result.current.get('resource-a');
@@ -341,8 +341,8 @@ describe('returning to a Resource’s open edit', () => {
   });
 
   it('drops an old resume command when the same surface starts publishing a different Resource', () => {
-    const { drawer, publishA, selectA } = store();
-    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, null));
+    const { pane, publishA, selectA } = store();
+    const { result } = renderHook(() => useResumeEditCommands(pane, gate, null));
     const previous = result.current.get('resource-a');
     expect(previous).toBeDefined();
     act(() => publishA('another draft', 'resource-c'));
@@ -354,9 +354,9 @@ describe('returning to a Resource’s open edit', () => {
   });
 
   it('selects the requested edit when another tab is drawn selected during handover', () => {
-    const { drawer, selectA } = store();
+    const { pane, selectA } = store();
     const b = Symbol('B');
-    drawer.publish(b, {
+    pane.publish(b, {
       name: 'B',
       shortTitle: 'B',
       resourceId: 'resource-b',
@@ -367,7 +367,7 @@ describe('returning to a Resource’s open edit', () => {
     });
     const { container } = render(
       <>
-        <button role="tab" data-edit-id={drawer.edits().at(-1)?.id} aria-selected="true">
+        <button role="tab" data-edit-id={pane.edits().at(-1)?.id} aria-selected="true">
           B
         </button>
         <div role="tabpanel">
@@ -375,7 +375,7 @@ describe('returning to a Resource’s open edit', () => {
         </div>
       </>,
     );
-    const { result } = renderHook(() => useResumeEditCommands(drawer, gate, container));
+    const { result } = renderHook(() => useResumeEditCommands(pane, gate, container));
     result.current.get('resource-a')?.();
     expect(selectA).toHaveBeenCalledOnce();
     expect(within(container).getByRole('textbox')).not.toHaveFocus();

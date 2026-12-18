@@ -293,7 +293,7 @@ function TestSourceEditor({
       }}
       onChange={(event) => onValueChange(event.target.value)}
       onKeyDown={(event) => {
-        // Escape discards nothing, as in the Editor Drawer (ADR 0193).
+        // Escape discards nothing, as in the Editor Pane (ADR 0193).
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSave?.();
       }}
     />

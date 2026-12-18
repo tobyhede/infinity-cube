@@ -3,9 +3,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   EditorPane,
-  type EditorDrawerFrame,
+  type EditorPaneFrame,
   type EditorPaneProps,
-  type EditorDrawerStorage,
+  type EditorPaneStorage,
 } from '../src/index';
 
 beforeAll(() => {
@@ -34,7 +34,7 @@ afterAll(() => vi.unstubAllGlobals());
 /** A store that remembers, as a browser's does. */
 const memory = (
   initial: Record<string, string> = {},
-): EditorDrawerStorage & {
+): EditorPaneStorage & {
   readonly kept: Map<string, string>;
 } => {
   const kept = new Map(Object.entries(initial));
@@ -47,7 +47,7 @@ const memory = (
   };
 };
 
-/** The drawer over a container with a control behind it, as the canvas is. */
+/** The pane over a container with a control behind it, as the canvas is. */
 function Over({
   storage = null,
   open = true,
@@ -154,7 +154,7 @@ describe('EditorPane', () => {
 
   it('lets an owner keep the reported frame in state through an inline callback', () => {
     function Owner() {
-      const [frame, setFrame] = useState<EditorDrawerFrame | null>(null);
+      const [frame, setFrame] = useState<EditorPaneFrame | null>(null);
       return (
         <>
           <output aria-label="Reported side">{frame?.side}</output>
@@ -189,8 +189,8 @@ describe('EditorPane', () => {
     [
       'holds something else',
       memory({
-        'infinity-cube.editor-drawer.side': 'up',
-        'infinity-cube.editor-drawer.width': 'wide',
+        'infinity-cube.editor-pane.side': 'up',
+        'infinity-cube.editor-pane.width': 'wide',
       }),
     ],
     [
@@ -202,7 +202,7 @@ describe('EditorPane', () => {
         setItem: () => {
           throw new Error('blocked');
         },
-      } satisfies EditorDrawerStorage,
+      } satisfies EditorPaneStorage,
     ],
   ])('draws on the right with its edge, and still moves, when storage %s', (_, storage) => {
     render(<Over storage={storage} />);

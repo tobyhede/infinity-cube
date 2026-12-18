@@ -368,7 +368,7 @@ export interface RenderedMarkdownProps {
 
 /**
  * What the host draws a source editor with, through its editor outlet. The
- * host draws it in its Editor Drawer, never in the Resource's rect (ADR 0192).
+ * host draws it in its Editor Pane, never in the Resource's rect (ADR 0192).
  */
 export interface SourceEditorProps {
   readonly value: string;
@@ -385,7 +385,7 @@ export interface SourceEditorProps {
   /**
    * The edit's Cancel: it ends the edit, committing nothing, except while a
    * Save is under way. A host draws it where it ends the edit; the Editor
-   * Drawer offers it on the edit's tab through Close and Delete. Escape in
+   * Pane offers it on the edit's tab through Close and Delete. Escape in
    * the source editor leaves the edit open (ADR 0193).
    */
   readonly onCancel?: () => void;

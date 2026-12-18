@@ -15,9 +15,9 @@ import {
 } from '../src/projection';
 import type { ResourceContent } from '@project/core';
 import {
-  createSourceEditorDrawerStore,
+  createSourceEditorPaneStore,
   graphPaint,
-  SourceEditorDrawerProvider,
+  SourceEditorPaneProvider,
   type PluginOperations,
 } from '@project/ui';
 import { textAsset, WithTexts } from './markdown-texts';
@@ -808,10 +808,10 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
   };
 
   it('keeps the exits of a running edit, and returns focus to the Resource when it ends, although the Resource is no longer selected', async () => {
-    const drawer = createSourceEditorDrawerStore();
-    const WithDrawer = ({ children }: { readonly children?: ReactNode }) => (
+    const pane = createSourceEditorPaneStore();
+    const WithPane = ({ children }: { readonly children?: ReactNode }) => (
       <WithTexts>
-        <SourceEditorDrawerProvider store={drawer}>{children}</SourceEditorDrawerProvider>
+        <SourceEditorPaneProvider store={pane}>{children}</SourceEditorPaneProvider>
       </WithTexts>
     );
     const inNode = (node: NodeProps<ResourceFlowNode>) => (
@@ -819,15 +819,15 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
         <ResourceNode {...node} />
       </div>
     );
-    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithDrawer });
+    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithPane });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
 
     // The plugin holds a Claim, so its rail stays up while the edit runs.
     rerender(inNode(editable(false)));
     expect(toolbar()).not.toBeNull();
-    // The edit is drawn in the Editor Drawer, whose tab ends it with the edit's Cancel.
-    const [edit] = drawer.edits();
-    if (edit === undefined) throw new Error('The edit was not handed to the Editor Drawer.');
+    // The edit is drawn in the Editor Pane, whose tab ends it with the edit's Cancel.
+    const [edit] = pane.edits();
+    if (edit === undefined) throw new Error('The edit was not handed to the Editor Pane.');
     act(() => edit.editor.onCancel?.());
 
     expect(toolbar()).toBeNull();

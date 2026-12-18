@@ -3698,3 +3698,10 @@ describe('the word for what a person opens is gone (ADR 0164)', () => {
     }
   });
 });
+
+it('uses the current Editor Pane name in code and file names', () => {
+  const retired = new RegExp(['[Ee]ditor', '[Dd]rawer'].join('[ _-]?'));
+  const files = currentVocabularyFiles();
+  expect(files.filter((file) => retired.test(file))).toEqual([]);
+  expectNoRetiredIdentifier(retired, files);
+});

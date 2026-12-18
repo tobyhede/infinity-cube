@@ -22,7 +22,7 @@ import { stubResizeObserver } from './resize-observer';
 /**
  * The framing `EmbeddedMapAuthoring` draws an Open Space Resource's Map at: it
  * stays the authored framing while a source edit inside the Map runs, since
- * that edit is drawn in the Editor Drawer (ADR 0192), and it holds its
+ * that edit is drawn in the Editor Pane (ADR 0192), and it holds its
  * identity while nothing it is made of changes, so the embedded Map does not
  * publish again on every canvas zoom frame.
  *
@@ -238,7 +238,7 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
     expect(publications()).toBe(0);
   });
 
-  it('keeps its authored framing while an edit inside it is drawn in the Editor Drawer', async () => {
+  it('keeps its authored framing while an edit inside it is drawn in the Editor Pane', async () => {
     await mount();
     const authored = translation(embeddedNode(DRAWN_A));
     fireEvent.click(
@@ -255,17 +255,17 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
         name: /Edit Resource/,
       }),
     );
-    const drawer = await screen.findByRole('region', { name: /^Editing / });
+    const pane = await screen.findByRole('region', { name: /^Editing / });
     await waitFor(() =>
-      expect(within(drawer).getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
+      expect(within(pane).getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
         'aria-disabled',
         'true',
       ),
     );
     // Editing changes nothing on the canvas (ADR 0192): the editor is in the
-    // drawer, so the framing does not shift to show it.
+    // pane, so the framing does not shift to show it.
     expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
-    fireEvent.click(within(drawer).getByLabelText(/^Close /));
+    fireEvent.click(within(pane).getByLabelText(/^Close /));
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
     expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
   }, 10_000);

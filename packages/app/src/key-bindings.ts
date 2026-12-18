@@ -8,8 +8,8 @@
  *
  * A source edit's Save stays with the source editor the host gives a plugin
  * (ADR 0142), which this package's bindings cannot reach into; its Cancel is
- * the close control on its tab in the Editor Drawer, with Delete on the
- * focused tab (`EDITOR_DRAWER_KEYS`).
+ * the close control on its tab in the Editor Pane, with Delete on the
+ * focused tab (`EDITOR_PANE_KEYS`).
  */
 
 /**
@@ -139,19 +139,19 @@ export const FULL_VIEW_KEYS = {
 } as const satisfies Record<string, KeyBinding>;
 
 /**
- * The Editor Drawer's own keys (ADR 0193). Delete is answered on a focused
+ * The Editor Pane's own keys (ADR 0193). Delete is answered on a focused
  * edit's tab. `Mod-Enter`, the selected edit's Save, is answered by the source
  * editor the host gives a plugin (`@project/ui`'s `answerSourceEditorKey`),
  * which `packages/app/test/key-bindings.test.tsx` holds to this binding; it is
  * declared here so Save and the shortcut sheet announce it (UI-7). Escape
  * discards nothing there.
  */
-export const EDITOR_DRAWER_KEYS = {
+export const EDITOR_PANE_KEYS = {
   save: {
     keys: ['Enter'],
     press: 'mod',
     ariaKeyShortcuts: 'Meta+Enter Control+Enter',
-    description: 'Save the edit in the drawer',
+    description: 'Save the edit in the pane',
   },
   closeEdit: {
     keys: ['Delete'],
@@ -255,7 +255,7 @@ const DEFAULT_KEYMAP = {
   'presenting.openNotes': PRESENTING_KEYS.openNotes,
   'presenting.toggleNotes': PRESENTING_KEYS.toggleNotes,
   'help.showShortcuts': HELP_KEYS.showShortcuts,
-  'editorDrawer.closeEdit': EDITOR_DRAWER_KEYS.closeEdit,
+  'editorPane.closeEdit': EDITOR_PANE_KEYS.closeEdit,
 } satisfies Readonly<Record<string, KeyBinding>>;
 
 /** The stable name of a command a key performs (ADR 0138). */

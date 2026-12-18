@@ -1,15 +1,15 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * The Editor Drawer a source edit is drawn in (ADR 0193): its region is named
+ * The Editor Pane a source edit is drawn in (ADR 0193): its region is named
  * for the Resource whose source it edits.
  */
-export function editorDrawer(page: Page, name: string): Locator {
+export function editorPane(page: Page, name: string): Locator {
   return page.getByRole('region', { name: `Editing ${name}` });
 }
 
-/** The drawer's Save, which commits the edit and closes it. */
-export function editorDrawerSave(page: Page, name: string): Locator {
+/** The pane's Save, which commits the edit and closes it. */
+export function editorPaneSave(page: Page, name: string): Locator {
   return page.getByRole('button', { name: `Save Resource ${name}` });
 }
 
@@ -19,11 +19,11 @@ export function editorDrawerSave(page: Page, name: string): Locator {
  * expected to ask, so the answer is Discard.
  */
 export async function closeEdit(page: Page, name: string, changed: boolean): Promise<void> {
-  const tab = editorDrawer(page, name).getByRole('tab').first();
+  const tab = editorPane(page, name).getByRole('tab').first();
   await tab.focus();
   await tab.press('Delete');
   const ask = page.getByRole('alertdialog', { name: `Discard your changes to ${name}?` });
   if (changed) await ask.getByRole('button', { name: 'Discard' }).click();
   else await expect(ask).toHaveCount(0);
-  await expect(editorDrawer(page, name)).toHaveCount(0);
+  await expect(editorPane(page, name)).toHaveCount(0);
 }

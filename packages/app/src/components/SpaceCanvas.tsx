@@ -40,7 +40,7 @@ import {
   GraphIcon,
   graphPaint,
   HostMapProvider,
-  type EditorDrawerFrame,
+  type EditorPaneFrame,
   type EntityActionGroup,
   type MapEmbedRequest,
 } from '@project/ui';
@@ -117,7 +117,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
-import { useRevealClearOfEditorDrawer } from '../use-reveal-clear-of-editor-drawer';
+import { useRevealClearOfEditorPane } from '../use-reveal-clear-of-editor-pane';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -188,12 +188,11 @@ const fileDropAt = (
 
 export interface SpaceCanvasProps {
   /**
-   * The open Editor Drawer: where it is docked and the selected edit's id, so the
+   * The open Editor Pane: where it is docked and the selected edit's id, so the
    * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
    * is open.
    */
-  readonly editorDrawer?:
-    { readonly frame: EditorDrawerFrame; readonly editId: string } | undefined;
+  readonly editorPane?: { readonly frame: EditorPaneFrame; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
   /**
@@ -352,7 +351,7 @@ interface EmbeddedConnectionStart {
 }
 
 export function SpaceCanvas({
-  editorDrawer,
+  editorPane,
   surface,
   reading,
   placement,
@@ -1184,10 +1183,10 @@ export function SpaceCanvas({
     [changeNodes, liveEmbeddings],
   );
   const canvasRef = useRef<HTMLDivElement>(null);
-  useRevealClearOfEditorDrawer({
+  useRevealClearOfEditorPane({
     canvas: canvasRef,
-    editorDrawer: editorDrawer?.frame ?? null,
-    editId: editorDrawer?.editId,
+    editorPane: editorPane?.frame ?? null,
+    editId: editorPane?.editId,
     gate,
     moving: cameraMotion.moving,
     getViewport,

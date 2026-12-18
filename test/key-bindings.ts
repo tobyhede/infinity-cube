@@ -145,7 +145,7 @@ export const KEY_BINDINGS: readonly KeyBinding[] = [
     key: 'Escape',
     surface: 'source editor a host gives a plugin',
     behaviour:
-      "run the plugin's Cancel where the host draws the editor in place, and discard nothing in the Editor Drawer",
+      "run the plugin's Cancel where the host draws the editor in place, and discard nothing in the Editor Pane",
   },
   {
     module: 'packages/ui/src/source-editor-keys.ts',

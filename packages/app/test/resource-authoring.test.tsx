@@ -533,14 +533,14 @@ describe('the browser location, from the surface', () => {
   });
 });
 
-/** The Editor Drawer, while an edit of `name` runs. */
-const editorDrawerOf = (name: string): HTMLElement =>
+/** The Editor Pane, while an edit of `name` runs. */
+const editorPaneOf = (name: string): HTMLElement =>
   screen.getByRole('region', { name: `Editing ${name}` });
 
 /** The close control on an edit's tab: a pointer target hidden from assistive technology. */
 const closeControl = (name: string): HTMLElement => screen.getByLabelText(`Close ${name}`);
 
-/** Select Resource A, open it, then begin an edit of its Markdown in the Editor Drawer. */
+/** Select Resource A, open it, then begin an edit of its Markdown in the Editor Pane. */
 async function openEditor(): Promise<void> {
   await selectResource('A');
   fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A' }));
@@ -830,15 +830,15 @@ async function editA(): Promise<HTMLElement> {
   return screen.findByRole('textbox', { name: 'Markdown source of A' });
 }
 
-describe('editing source in the Editor Drawer', () => {
-  it('opens the drawer on Edit of a Closed Resource, with its tab and the caret, and leaves the Resource Closed', async () => {
+describe('editing source in the Editor Pane', () => {
+  it('opens the pane on Edit of a Closed Resource, with its tab and the caret, and leaves the Resource Closed', async () => {
     const session = mount();
     const source = await editA();
 
-    const drawer = editorDrawerOf('A');
-    expect(drawer).toContainElement(source);
+    const pane = editorPaneOf('A');
+    expect(pane).toContainElement(source);
     await waitFor(() => expect(source).toHaveFocus());
-    const tab = within(drawer).getByRole('tab', { name: 'A' });
+    const tab = within(pane).getByRole('tab', { name: 'A' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
     // The Resource is drawn as the Map stores it: Closed, its Open unavailable.
@@ -852,21 +852,21 @@ describe('editing source in the Editor Drawer', () => {
     await settled(session);
   });
 
-  it('begins the edit in the drawer from a press on a selected Open Resource’s body', async () => {
+  it('begins the edit in the pane from a press on a selected Open Resource’s body', async () => {
     const session = mount();
     await selectResource('A');
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Markdown source of A' }));
 
     const source = await screen.findByRole('textbox', { name: 'Markdown source of A' });
-    expect(editorDrawerOf('A')).toContainElement(source);
+    expect(editorPaneOf('A')).toContainElement(source);
     // The Open Resource still draws its stored text, not the draft.
     replaceMarkdownSource('A draft');
     expect(within(screen.getByRole('article', { name: 'A' })).getByText('A source')).toBeVisible();
     await settled(session);
   });
 
-  it('lists the Editor Drawer’s keys in the shortcut sheet only while an edit is open', async () => {
+  it('lists the Editor Pane’s keys in the shortcut sheet only while an edit is open', async () => {
     const session = mount();
     const sheet = () => screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     const showSheet = async () => {
@@ -885,25 +885,25 @@ describe('editing source in the Editor Drawer', () => {
     await editA();
     // Save announces the key the sheet lists, from the one declaration (UI-7).
     expect(
-      within(editorDrawerOf('A')).getByRole('button', { name: 'Save Resource A' }),
+      within(editorPaneOf('A')).getByRole('button', { name: 'Save Resource A' }),
     ).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
 
-    expect(within(await showSheet()).getByText('In the Editor Drawer')).toBeVisible();
-    expect(within(sheet()).getByText('Save the edit in the drawer')).toBeVisible();
+    expect(within(await showSheet()).getByText('In the Editor Pane')).toBeVisible();
+    expect(within(sheet()).getByText('Save the edit in the pane')).toBeVisible();
     await closeSheet();
 
-    fireEvent.keyDown(within(editorDrawerOf('A')).getByRole('tab', { name: 'A' }), {
+    fireEvent.keyDown(within(editorPaneOf('A')).getByRole('tab', { name: 'A' }), {
       key: 'Delete',
     });
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
     );
-    expect(within(await showSheet()).queryByText('In the Editor Drawer')).toBeNull();
+    expect(within(await showSheet()).queryByText('In the Editor Pane')).toBeNull();
     await closeSheet();
     await settled(session);
   });
 
-  it('closes the drawer and discard question when the stored Space replaces the draft', async () => {
+  it('closes the pane and discard question when the stored Space replaces the draft', async () => {
     const backend = new MemorySpaceBackendTestControl();
     const session = mount(snapshot, undefined, backend);
     await editA();
@@ -930,14 +930,14 @@ describe('editing source in the Editor Drawer', () => {
     await settled(session);
   });
 
-  it('commits the draft with Save and closes the drawer', async () => {
+  it('commits the draft with Save and closes the pane', async () => {
     const session = mount();
     await editA();
-    replaceMarkdownSource('Saved from the drawer');
+    replaceMarkdownSource('Saved from the pane');
 
-    fireEvent.click(within(editorDrawerOf('A')).getByRole('button', { name: 'Save Resource A' }));
+    fireEvent.click(within(editorPaneOf('A')).getByRole('button', { name: 'Save Resource A' }));
 
-    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved from the drawer'));
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved from the pane'));
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
     );
@@ -975,7 +975,7 @@ describe('editing source in the Editor Drawer', () => {
     const session = mount();
     await editA();
     replaceMarkdownSource('A changed draft');
-    expect(within(editorDrawerOf('A')).getByRole('img', { name: 'unsaved' })).toBeInTheDocument();
+    expect(within(editorPaneOf('A')).getByRole('img', { name: 'unsaved' })).toBeInTheDocument();
 
     fireEvent.click(closeControl('A'));
     const asking = await screen.findByRole('alertdialog', {
@@ -1001,7 +1001,7 @@ describe('editing source in the Editor Drawer', () => {
   it('ends the edit with Delete on its focused tab and returns focus to the Resource', async () => {
     const session = mount();
     await editA();
-    const tab = within(editorDrawerOf('A')).getByRole('tab', { name: 'A' });
+    const tab = within(editorPaneOf('A')).getByRole('tab', { name: 'A' });
     tab.focus();
 
     fireEvent.keyDown(tab, { key: 'Delete' });
@@ -1012,7 +1012,7 @@ describe('editing source in the Editor Drawer', () => {
     await settled(session);
   });
 
-  it('discards nothing on Escape, and keeps the draft and drawer through a press on the canvas', async () => {
+  it('discards nothing on Escape, and keeps the draft and pane through a press on the canvas', async () => {
     const session = mount();
     await editA();
     const source = replaceMarkdownSource('Kept draft');
@@ -1021,7 +1021,7 @@ describe('editing source in the Editor Drawer', () => {
     fireEvent.click(screen.getByTestId(`rf__node-${OTHER_RESOURCE_ID}`));
     fireEvent.blur(source);
 
-    expect(editorDrawerOf('A')).toBeInTheDocument();
+    expect(editorPaneOf('A')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Markdown source of A' })).toHaveTextContent(
       'Kept draft',
     );
@@ -1045,12 +1045,12 @@ describe('editing source in the Editor Drawer', () => {
   });
 });
 
-/** The Editor Drawer, whichever edit is selected. */
-const editorDrawer = (): HTMLElement => screen.getByRole('region', { name: /^Editing / });
+/** The Editor Pane, whichever edit is selected. */
+const editorPane = (): HTMLElement => screen.getByRole('region', { name: /^Editing / });
 
-/** An edit's tab in the drawer. */
+/** An edit's tab in the pane. */
 const tabOf = (name: string): HTMLElement =>
-  within(editorDrawer()).getByRole('tab', { name: new RegExp(`^${name}`, 'u') });
+  within(editorPane()).getByRole('tab', { name: new RegExp(`^${name}`, 'u') });
 
 /** Replace the text in `name`'s source editor with `value`, as a paste over a select-all does. */
 const replaceSourceOf = (name: string, value: string): HTMLElement => {
@@ -1069,7 +1069,7 @@ async function editAThenB(): Promise<HTMLElement> {
   return screen.findByRole('textbox', { name: 'Markdown source of B' });
 }
 
-describe('several source edits in the Editor Drawer (ADR 0193)', () => {
+describe('several source edits in the Editor Pane (ADR 0193)', () => {
   it('opens a second tab, selected, with the caret, on Edit of another Resource while an edit is open', async () => {
     const session = mount();
     const source = await editAThenB();
@@ -1103,7 +1103,7 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     const resume = await screen.findByRole('button', { name: 'Edit Resource A again' });
     fireEvent.click(resume);
     await waitFor(() => expect(source).toHaveFocus());
-    expect(within(editorDrawer()).getAllByRole('tab')).toHaveLength(2);
+    expect(within(editorPane()).getAllByRole('tab')).toHaveLength(2);
     expect(tabOf('A')).toHaveAttribute('aria-selected', 'true');
     act(() => resume.focus());
     fireEvent.click(resume);
@@ -1151,12 +1151,12 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
 
     await waitFor(() => expect(screen.queryByRole('tab', { name: /^A/u })).toBeNull());
     expect(tabOf('B')).toHaveAttribute('aria-selected', 'true');
-    expect(editorDrawerOf('B')).toBeInTheDocument();
+    expect(editorPaneOf('B')).toBeInTheDocument();
     expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
     await settled(session);
   });
 
-  it('closes the drawer once the last edit ends and returns focus to its Resource', async () => {
+  it('closes the pane once the last edit ends and returns focus to its Resource', async () => {
     const session = mount();
     await editAThenB();
     fireEvent.click(closeControl('B'));
@@ -1209,15 +1209,13 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
       await editA();
       const source = replaceMarkdownSource('Keep this draft');
       fireEvent.click(screen.getByRole('button', { name: 'Save Resource A' }));
-      const drawer = editorDrawerOf('A');
-      expect(await within(drawer).findByRole('alert')).toHaveTextContent(
-        'Cannot store this draft.',
-      );
+      const pane = editorPaneOf('A');
+      expect(await within(pane).findByRole('alert')).toHaveTextContent('Cannot store this draft.');
       const refocus = screen.getByRole('button', { name: 'Edit Resource A' });
       act(() => refocus.focus());
       fireEvent.click(refocus);
       await waitFor(() => expect(source).toHaveFocus());
-      expect(within(drawer).getByRole('alert')).toHaveTextContent('Cannot store this draft.');
+      expect(within(pane).getByRole('alert')).toHaveTextContent('Cannot store this draft.');
       expect(source).toHaveTextContent('Keep this draft');
       expect(bodyOf(session, RESOURCE_ID)).toBe('A source');
     } finally {
@@ -1241,7 +1239,7 @@ describe('several source edits in the Editor Drawer (ADR 0193)', () => {
     expect(refocus).toHaveFocus();
     fireEvent.click(refocus);
     await waitFor(() => expect(source).toHaveFocus());
-    expect(within(editorDrawer()).getAllByRole('tab')).toHaveLength(2);
+    expect(within(editorPane()).getAllByRole('tab')).toHaveLength(2);
     await settled(session);
   });
 });

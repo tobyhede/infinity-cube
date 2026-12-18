@@ -257,7 +257,7 @@ const beginEmbeddedEdit = async (): Promise<void> => {
   fireEvent.click(
     await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', { name: /Edit Resource/ }),
   );
-  // The edit is drawn in the Editor Drawer, whose Save is available once the
+  // The edit is drawn in the Editor Pane, whose Save is available once the
   // edit holds its Claim (ADR 0192).
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
@@ -1436,13 +1436,13 @@ describe('the Map an Open Space Resource draws', () => {
   }, 10_000);
 
   /**
-   * A drawn Resource edits in the one Editor Drawer, as one on the canvas does
+   * A drawn Resource edits in the one Editor Pane, as one on the canvas does
    * (ADR 0192, ADR 0193), and its tab names the Space Resource whose Map draws
    * it, so it reads apart from a Resource of the same name on the outer Map.
    * Its edit nests under the Space Resource's Claim, so Save hands the Map back
    * to the Space Resource's Edit (ADR 0112).
    */
-  it('edits a drawn Resource in the one Editor Drawer, named under its Space Resource, and Save returns to the Space Resource’s Edit', async () => {
+  it('edits a drawn Resource in the one Editor Pane, named under its Space Resource, and Save returns to the Space Resource’s Edit', async () => {
     await mount(
       home({
         title: 'Elsewhere',
@@ -1455,12 +1455,12 @@ describe('the Map an Open Space Resource draws', () => {
     await beginEmbeddedEdit();
 
     expect(screen.getAllByRole('region', { name: /^Editing / })).toHaveLength(1);
-    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
-    const tab = within(drawer).getByRole('tab', { name: 'Elsewhere Intake' });
-    // The tab draws the Resource's kind glyph, as the Editor Drawer design
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const tab = within(pane).getByRole('tab', { name: 'Elsewhere Intake' });
+    // The tab draws the Resource's kind glyph, as the Editor Pane design
     // story › Nested (PR 722) does.
     expect(tab.querySelector('[data-resource-kind="markdown"]')).not.toBeNull();
-    const source = await within(drawer).findByRole('textbox', {
+    const source = await within(pane).findByRole('textbox', {
       name: 'Markdown source of Intake',
     });
     expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
@@ -1468,7 +1468,7 @@ describe('the Map an Open Space Resource draws', () => {
     source.focus();
     fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
     fireEvent.paste(source, { clipboardData: { getData: () => 'Edited in the drawn Map' } });
-    fireEvent.click(within(drawer).getByRole('button', { name: /^Save Resource/ }));
+    fireEvent.click(within(pane).getByRole('button', { name: /^Save Resource/ }));
 
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
     await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('Edited in the drawn Map'));
@@ -1484,7 +1484,7 @@ describe('the Map an Open Space Resource draws', () => {
     ).toBeTruthy();
   }, 10_000);
 
-  it('edits a drawn Mermaid Resource in the one Editor Drawer, named under its Space Resource', async () => {
+  it('edits a drawn Mermaid Resource in the one Editor Pane, named under its Space Resource', async () => {
     const mermaidTarget = spaceSnapshotSchema.parse({
       ...target,
       resources: target.resources.map((resource) =>
@@ -1505,13 +1505,13 @@ describe('the Map an Open Space Resource draws', () => {
     beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
     await beginEmbeddedEdit();
 
-    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
-    const tab = within(drawer).getByRole('tab', { name: 'Elsewhere Intake' });
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const tab = within(pane).getByRole('tab', { name: 'Elsewhere Intake' });
     expect(tab.querySelector('[data-resource-kind="mermaid"]')).not.toBeNull();
-    await within(drawer).findByRole('textbox', { name: 'Mermaid source of Intake' });
+    await within(pane).findByRole('textbox', { name: 'Mermaid source of Intake' });
     expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
 
-    fireEvent.click(within(drawer).getByRole('button', { name: /^Save Resource/ }));
+    fireEvent.click(within(pane).getByRole('button', { name: /^Save Resource/ }));
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
     expect(
       within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
@@ -1531,20 +1531,20 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
     beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
     await beginEmbeddedEdit();
-    const drawer = screen.getByRole('region', { name: 'Editing Intake' });
-    const source = await within(drawer).findByRole('textbox', {
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const source = await within(pane).findByRole('textbox', {
       name: 'Markdown source of Intake',
     });
     source.focus();
     fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
     fireEvent.paste(source, { clipboardData: { getData: () => 'A drawn draft' } });
 
-    // Escape discards nothing in the Editor Drawer (ADR 0193).
+    // Escape discards nothing in the Editor Pane (ADR 0193).
     fireEvent.keyDown(source, { key: 'Escape' });
     expect(screen.getByRole('region', { name: 'Editing Intake' })).toBeInTheDocument();
     expect(source).toHaveTextContent('A drawn draft');
 
-    fireEvent.click(within(drawer).getByLabelText('Close Elsewhere / Intake'));
+    fireEvent.click(within(pane).getByLabelText('Close Elsewhere / Intake'));
     fireEvent.click(
       within(
         await screen.findByRole('alertdialog', {

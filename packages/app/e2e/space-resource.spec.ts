@@ -22,7 +22,7 @@ import {
 } from './space-resource-context-menu';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
-import { closeEdit, editorDrawerSave, editorDrawer } from './editor-drawer';
+import { closeEdit, editorPaneSave, editorPane } from './editor-pane';
 import { seedPositionedMap } from './seed';
 import { expect, test, type Locator, type Page } from './fixtures';
 import { expectEmbeddedResourceToFollowDrag } from './support/embedded-drag';
@@ -823,7 +823,7 @@ test(
   { tag: '@parity:embedded-source-edit-camera-reveal' },
   async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('infinity-cube.editor-drawer.width', String(window.innerWidth - 420));
+      localStorage.setItem('infinity-cube.editor-pane.width', String(window.innerWidth - 420));
     });
     const parent = await openSpaceResourceOnItsMap(page);
     await beginPortalEdit(page, parent);
@@ -843,13 +843,11 @@ test(
     const childBefore = await boxOf(child, 'embedded Resource');
     const parentBefore = await boxOf(parent, 'Space Resource');
     await edit.click();
-    const region = editorDrawer(page, 'Resource 1');
+    const region = editorPane(page, 'Resource 1');
     await expect(region.getByRole('textbox')).toBeFocused();
+    await expect.poll(async () => (await boxOf(region, 'Editor Pane')).x).toBeLessThan(before - 1);
     await expect
-      .poll(async () => (await boxOf(region, 'Editor Drawer')).x)
-      .toBeLessThan(before - 1);
-    await expect
-      .poll(async () => (await rightEdge()) - (await boxOf(region, 'Editor Drawer')).x)
+      .poll(async () => (await rightEdge()) - (await boxOf(region, 'Editor Pane')).x)
       .toBeLessThanOrEqual(1);
     const childAfter = await boxOf(child, 'embedded Resource');
     const parentAfter = await boxOf(parent, 'Space Resource');
@@ -891,7 +889,7 @@ test(
     const editor = page.getByRole('textbox', { name: 'Markdown source of Resource 1' });
     await expect(editor).toBeVisible();
     await editor.fill('Written inside the Space Resource');
-    await editorDrawerSave(page, 'Resource 1').click();
+    await editorPaneSave(page, 'Resource 1').click();
     await expect(embedded).toContainText('Written inside the Space Resource');
     await enterThrough(page, nodeByTitle(page, 'Architecture'), 'Space 1');
     await expect(
@@ -1119,13 +1117,13 @@ const DEEP_DIVE_FIRST_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000007
 const DEEP_DIVE_SECOND_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000074');
 const SECOND_DRAWING_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000d1');
 
-test('an embedded edit is drawn in the Editor Drawer and keeps the authored framing', async ({
+test('an embedded edit is drawn in the Editor Pane and keeps the authored framing', async ({
   page,
 }) => {
   const response = await page.request.get(`/api/spaces/${DEEP_DIVE_SPACE_ID}`);
   expect(response.ok()).toBe(true);
   const loaded = decodeLoadedSpace(await response.json());
-  // An Edit size stored before the Editor Drawer is no longer drawn.
+  // An Edit size stored before the Editor Pane is no longer drawn.
   const editSize = { width: 2000, height: 1500 };
   const updated = await page.request.post('/api/spaces', {
     data: {
@@ -1200,9 +1198,9 @@ test('an embedded edit is drawn in the Editor Drawer and keeps the authored fram
   await edit.press('Enter');
   const source = page.getByRole('textbox', { name: 'Markdown source of Opening in place' });
   await expect(source).toBeVisible();
-  // The edit is drawn in the Editor Drawer, so the Resource keeps its place
+  // The edit is drawn in the Editor Pane, so the Resource keeps its place
   // and size in the window, and nothing pans to fit an editor (ADR 0193).
-  await expect(editorDrawer(page, 'Opening in place')).toBeVisible();
+  await expect(editorPane(page, 'Opening in place')).toBeVisible();
   const editing = await boxOf(child, 'embedded Resource while editing');
   const parentEditing = await boxOf(parent, 'Space Resource while editing');
   expect(editing.x - parentEditing.x).toBeCloseTo(before.x - parentBefore.x, 0);
@@ -2073,6 +2071,6 @@ test('a refused embedded Title keeps focus until corrected before editing the ou
   await endPortalEdit(page, parent);
   await selectResource(outside);
   await edit.click();
-  await expect(editorDrawer(page, 'A').getByRole('textbox')).toBeFocused();
+  await expect(editorPane(page, 'A').getByRole('textbox')).toBeFocused();
   await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
 });

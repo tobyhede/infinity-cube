@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
 import { expect, test } from './fixtures';
-import { closeEdit, editorDrawer } from './editor-drawer';
+import { closeEdit, editorPane } from './editor-pane';
 import { PRIMARY_MODIFIER } from './markdown-source';
 import {
   boxOf,
@@ -178,7 +178,7 @@ test('a Mermaid source that cannot be drawn is refused in Mermaid’s words, nam
   });
 });
 
-test('an edit draws a Mermaid Resource at its size, with its source in the Editor Drawer', async ({
+test('an edit draws a Mermaid Resource at its size, with its source in the Editor Pane', async ({
   page,
 }) => {
   await page.goto('/');
@@ -217,10 +217,10 @@ test('an edit draws a Mermaid Resource at its size, with its source in the Edito
   ).toBeVisible();
   const size = await rect();
 
-  // The source is edited in the Editor Drawer, so the Resource keeps its size
+  // The source is edited in the Editor Pane, so the Resource keeps its size
   // whatever the source (ADR 0193).
   await edit();
-  await expect(editorDrawer(page, 'Sized')).toBeVisible();
+  await expect(editorPane(page, 'Sized')).toBeVisible();
   await expect.poll(rect).toEqual(size);
   await source.fill(
     [

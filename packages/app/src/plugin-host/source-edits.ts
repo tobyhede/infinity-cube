@@ -8,7 +8,7 @@ export interface EndedEdit {
 }
 
 /**
- * The source edits open in the Editor Drawer (ADR 0193), as a pure core over
+ * The source edits open in the Editor Pane (ADR 0193), as a pure core over
  * the Claim chain: the selected edit is the deepest one the held chain holds,
  * with any Claim no edit took nested inside it, and each parked edit keeps its
  * own chain, which holds no Claim until it is selected. A Claim no edit took, as an Open Space Resource's own, outlives the edits

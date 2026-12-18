@@ -11,7 +11,7 @@ import { settleEdits, type SourceEdits } from '../src/plugin-host/source-edits';
 const drawing = (resource: string): Drawing => ({ resource, key: Symbol(resource) });
 const heading = (d: Drawing): ClaimChain => claim(NO_CLAIMS, [d]) ?? NO_CLAIMS;
 
-describe('the source edits open in the Editor Drawer (ADR 0193)', () => {
+describe('the source edits open in the Editor Pane (ADR 0193)', () => {
   const [a, b, c] = [drawing('a'), drawing('b'), drawing('c')];
   const edits = new Map([a, b, c].map(({ key }) => [key, true as const]));
 

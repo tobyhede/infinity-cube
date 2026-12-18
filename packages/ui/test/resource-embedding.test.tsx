@@ -7,10 +7,7 @@ import { mapContentWithoutMap, uuidSchema, type JsonValue, type Resource } from 
 import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import { definePlugin, type Answer } from '@project/resource-api/domain';
 import { definePluginView, Title, type Surface } from '@project/resource-api/view';
-import {
-  createSourceEditorDrawerStore,
-  SourceEditorDrawerProvider,
-} from '../src/source-editor-drawer';
+import { createSourceEditorPaneStore, SourceEditorPaneProvider } from '../src/source-editor-pane';
 import { PluginResource, PresentedPluginResource, type PluginResourceProps } from '../src';
 import {
   BUILD_CATALOG,
@@ -91,14 +88,14 @@ const railCommands = () =>
 describe('an Open Reference drawn through the embedding', () => {
   it('offers a Target’s existing edit only while the Reference drawing may author', async () => {
     const resume = vi.fn();
-    const store = createSourceEditorDrawerStore();
+    const store = createSourceEditorPaneStore();
     const commands = new Map([[TARGET, resume]]);
     const target = markdownTarget();
     const draw = (overrides: Partial<PluginResourceProps>) => (
       <WithTexts>
-        <SourceEditorDrawerProvider store={store} resume={commands}>
+        <SourceEditorPaneProvider store={store} resume={commands}>
           <PluginResource {...openReference([target], overrides)} />
-        </SourceEditorDrawerProvider>
+        </SourceEditorPaneProvider>
       </WithTexts>
     );
     const operations = { kind: 'reference', selectEdit: () => true } as const;
@@ -123,8 +120,8 @@ describe('an Open Reference drawn through the embedding', () => {
     const target = markdownTarget();
     render(
       <WithTexts>
-        <SourceEditorDrawerProvider
-          store={createSourceEditorDrawerStore()}
+        <SourceEditorPaneProvider
+          store={createSourceEditorPaneStore()}
           resume={new Map([[TARGET, resume]])}
         >
           <PluginResource
@@ -139,7 +136,7 @@ describe('an Open Reference drawn through the embedding', () => {
               selectEdit: () => true,
             }}
           />
-        </SourceEditorDrawerProvider>
+        </SourceEditorPaneProvider>
       </WithTexts>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A′' }));
@@ -151,10 +148,10 @@ describe('an Open Reference drawn through the embedding', () => {
   it('clears a refused Claim when this drawing returns to an edit opened elsewhere', async () => {
     const target = markdownTarget();
     const resume = vi.fn();
-    const store = createSourceEditorDrawerStore();
+    const store = createSourceEditorPaneStore();
     const draw = (commands: ResumeEditCommands) => (
       <WithTexts>
-        <SourceEditorDrawerProvider store={store} resume={commands}>
+        <SourceEditorPaneProvider store={store} resume={commands}>
           <PluginResource
             {...openReference([])}
             resourceId={TARGET}
@@ -167,7 +164,7 @@ describe('an Open Reference drawn through the embedding', () => {
               selectEdit: () => true,
             }}
           />
-        </SourceEditorDrawerProvider>
+        </SourceEditorPaneProvider>
       </WithTexts>
     );
     const { rerender } = render(draw(new Map()));

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { expect, test } from './fixtures';
-import { closeEdit, editorDrawer } from './editor-drawer';
+import { closeEdit, editorPane } from './editor-pane';
 import {
   authoringHandle,
   boxOf,
@@ -217,7 +217,7 @@ test('a Reference that returns to a source edit takes no ownership of it', async
     .getByRole('button', { name: 'Edit Resource Recap' })
     .click();
   await expect(source).toBeFocused();
-  await expect(editorDrawer(page, 'A').getByRole('tab')).toHaveCount(1);
+  await expect(editorPane(page, 'A').getByRole('tab')).toHaveCount(1);
 
   const targetMenu = await resourceMenu(page, a, 'A');
   await expect(targetMenu.getByRole('menuitem', { name: /^Delete from Space/u })).toBeDisabled();
@@ -237,7 +237,7 @@ test('a Reference that returns to a source edit takes no ownership of it', async
   await confirmation.getByRole('button', { name: 'Delete Resource' }).click();
   await expect(reference).toHaveCount(0);
   await expect(source).toContainText('A draft returned to from its Reference');
-  await expect(editorDrawer(page, 'A').getByRole('tab')).toHaveCount(1);
+  await expect(editorPane(page, 'A').getByRole('tab')).toHaveCount(1);
   await closeEdit(page, 'A', true);
 });
 
@@ -298,7 +298,7 @@ test('an edit inside an Open Space Resource protects it on the containing Map, a
   await page.keyboard.press('Escape');
   await expect(containing).toHaveCount(0);
   await expect(source).toContainText('A nested draft');
-  const tab = editorDrawer(page, 'Opening in place').getByRole('tab').first();
+  const tab = editorPane(page, 'Opening in place').getByRole('tab').first();
   await tab.focus();
   await tab.press('Delete');
   await page
@@ -326,7 +326,7 @@ test('renaming an edited Resource updates the tab and source name without losing
   await title.press('Enter');
   await expect(page.getByRole('tab')).toHaveCount(1);
   await expect(source).toHaveCount(0);
-  const pane = editorDrawer(page, 'Revised');
+  const pane = editorPane(page, 'Revised');
   await expect(pane.getByRole('tab', { name: /^Revised/u, selected: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Markdown source of Revised' })).toContainText(
     'Draft kept through rename',

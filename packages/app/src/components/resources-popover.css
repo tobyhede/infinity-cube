@@ -15,7 +15,7 @@
   /* Bounded by the room the popover actually has rather than by a constant.
      Base UI publishes `--available-height` on the positioner, and a fixed
      height on a short viewport puts the last rows under the edge of the screen
-     with no way to reach them — which is the failure mode a screen-edge drawer
+     with no way to reach them — which is the failure mode a screen-edge pane
      does not have and an anchored surface does. The floor keeps a usably tall
      list on the shortest screen; the cap keeps a tall screen from drawing a
      column of Resources taller than the canvas beside it.

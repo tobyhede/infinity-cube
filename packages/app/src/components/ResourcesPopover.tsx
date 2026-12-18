@@ -550,7 +550,7 @@ const NOTHING_REFUSED: StandingRefusal = { opening: 0, said: null };
  * way the menus beside it are, so the Dock reads as one surface rather than a
  * bar that sometimes summons a panel; and a drag out of it survives its own
  * dismissal, so adding several Resources costs one disclosure rather than one
- * each. Do not make it a Drawer from the screen edge: that occludes the edge
+ * each. Do not make it a Pane from the screen edge: that occludes the edge
  * of the canvas you are dropping onto, and is a screen-level surface
  * answering a control-level question. Do not make it a docked panel: that is
  * furniture that has to be positioned and stays until closed.

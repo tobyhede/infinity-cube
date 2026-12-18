@@ -1,10 +1,10 @@
 import type { Story } from '@ladle/react';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
-import { EditorDrawerScene } from '../support/EditorDrawerScene';
+import { EditorPaneScene } from '../support/EditorPaneScene';
 import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 
 /** The production Editor Pane alongside a Markdown Resource (ADR 0198). */
-export default { title: 'Components/Editor Drawer' };
+export default { title: 'Components/Editor Pane' };
 
 const FIELD_NOTES = `## Field notes
 
@@ -29,21 +29,21 @@ const FieldNotes = ({ frame }: { readonly frame: ResourceFrameStyle }) => (
 );
 
 /**
- * A Resource in a full-height container. Edit on its rail opens the Editor Drawer on the
+ * A Resource in a full-height container. Edit on its rail opens the Editor Pane on the
  * right, beside the Resource it leaves usable; it moves to the left edge,
  * resizes by its inner edge, and remembers both.
  */
 export const Desktop: Story = () => (
-  <EditorDrawerScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden">
+  <EditorPaneScene className="flex h-dvh w-full flex-wrap items-start gap-8 overflow-hidden">
     <FieldNotes frame={frameOf(420, 280)} />
-  </EditorDrawerScene>
+  </EditorPaneScene>
 );
 Desktop.meta = { iframed: true };
 
 /** The narrow layout reserves the full width for each surface. */
 export const Phone: Story = () => (
-  <EditorDrawerScene className="flex h-[844px] w-full max-w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border">
+  <EditorPaneScene className="flex h-[844px] w-full max-w-[390px] flex-wrap items-start gap-8 overflow-hidden border border-border">
     <FieldNotes frame={frameOf(300, 200)} />
-  </EditorDrawerScene>
+  </EditorPaneScene>
 );
 Phone.meta = { iframed: true };

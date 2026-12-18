@@ -3,7 +3,7 @@ import { ADD_KIND } from './add-kind';
 import {
   bindingOf,
   CANVAS_KEYS,
-  EDITOR_DRAWER_KEYS,
+  EDITOR_PANE_KEYS,
   FULL_VIEW_KEYS,
   type KeyBinding,
 } from './key-bindings';
@@ -89,11 +89,11 @@ const CANVAS_ROWS: readonly KeyBinding[] = [
   bindingOf('help.showShortcuts'),
 ];
 
-// The Editor Drawer's keys: its Save, answered in the source editor, and its
+// The Editor Pane's keys: its Save, answered in the source editor, and its
 // close, answered on a focused tab (ADR 0193).
-const EDITOR_DRAWER_ROWS: readonly KeyBinding[] = [
-  EDITOR_DRAWER_KEYS.save,
-  bindingOf('editorDrawer.closeEdit'),
+const EDITOR_PANE_ROWS: readonly KeyBinding[] = [
+  EDITOR_PANE_KEYS.save,
+  bindingOf('editorPane.closeEdit'),
 ];
 
 const PRESENTING_ROWS: readonly KeyBinding[] = [
@@ -111,7 +111,7 @@ const PRESENTING_ROWS: readonly KeyBinding[] = [
 /** What the sheet says it lists, in each mode. */
 export const SHORTCUT_SHEET_DESCRIPTIONS = {
   authoring: 'The keys the canvas and Full View answer.',
-  editing: 'The keys the canvas, Full View and the Editor Drawer answer.',
+  editing: 'The keys the canvas, Full View and the Editor Pane answer.',
   presenting: 'The keys answered while presenting.',
 } as const;
 
@@ -125,7 +125,7 @@ export const shortcutSheetMode = (presenting: boolean, editing: boolean): Shortc
  * The sheet's sections for the mode the reader is in. A command's key is read
  * by its id, so the sheet shows the key the dispatcher answers; the tests hold
  * each section to every binding of its tables, in their order. The Editor
- * Drawer's keys are listed only while an edit is open in it.
+ * Pane's keys are listed only while an edit is open in it.
  */
 export function shortcutSections(mode: ShortcutSheetMode): readonly KeyboardShortcutSection[] {
   if (mode === 'presenting') return [sectionOf('While presenting', PRESENTING_ROWS)];
@@ -134,6 +134,6 @@ export function shortcutSections(mode: ShortcutSheetMode): readonly KeyboardShor
     sectionOf('In Full View', Object.values(FULL_VIEW_KEYS)),
   ];
   return mode === 'editing'
-    ? [...authoring, sectionOf('In the Editor Drawer', EDITOR_DRAWER_ROWS)]
+    ? [...authoring, sectionOf('In the Editor Pane', EDITOR_PANE_ROWS)]
     : authoring;
 }

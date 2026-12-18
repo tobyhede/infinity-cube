@@ -16,12 +16,12 @@ import {
   AlertIcon,
   AlertTitle,
   AppShell,
-  createSourceEditorDrawerStore,
-  SourceEditorDrawerProvider,
-  type EditorDrawerFrame,
+  createSourceEditorPaneStore,
+  SourceEditorPaneProvider,
+  type EditorPaneFrame,
 } from '@project/ui';
 import { createNonThrowingReporter } from '@project/persistence';
-import { openEditorDrawer } from './reveal-clear-of-editor-drawer';
+import { openEditorPane } from './reveal-clear-of-editor-pane';
 import { useResumeEditCommands } from './use-resume-edit-commands';
 import { useSelectedSourceEdit } from './use-selected-source-edit';
 import type { BrowserLocation } from './browser-location';
@@ -50,7 +50,7 @@ import { CommandDock } from './components/CommandDock';
 import { PlacementFailure } from './components/PlacementFailure';
 import { PlacementPending } from './components/PlacementPending';
 import { PresentingStage } from './components/PresentingStage';
-import { SourceEditDrawer } from './components/SourceEditDrawer';
+import { SourceEditPane } from './components/SourceEditPane';
 import { ShortcutSheet } from './components/ShortcutSheet';
 import { createKeyDispatcher, KeyDispatcherContext, useKeyCover } from './key-dispatcher';
 import { useExclusiveRunning } from './plugin-host/plugin-gate-context';
@@ -279,19 +279,19 @@ export const createApp = (
       setGraphAreaElement(element);
     }, []);
     // Where this Space's surfaces draw their source editors (ADR 0192).
-    const [sourceEdits] = useState(createSourceEditorDrawerStore);
-    const [editorDrawerFrame, setEditorDrawerFrame] = useState<EditorDrawerFrame | null>(null);
+    const [sourceEdits] = useState(createSourceEditorPaneStore);
+    const [editorPaneFrame, setEditorPaneFrame] = useState<EditorPaneFrame | null>(null);
     const openEdits = useSyncExternalStore(sourceEdits.subscribe, sourceEdits.edits);
     const resumeEdits = useResumeEditCommands(
       sourceEdits,
       composition.pluginGate,
-      editorDrawerFrame?.element ?? null,
+      editorPaneFrame?.element ?? null,
     );
     const sourceEditOpen = openEdits.length > 0;
     const editId = useSelectedSourceEdit(openEdits)?.id;
-    const editorDrawer = useMemo(
-      () => openEditorDrawer(editorDrawerFrame, editId),
-      [editorDrawerFrame, editId],
+    const editorPane = useMemo(
+      () => openEditorPane(editorPaneFrame, editId),
+      [editorPaneFrame, editId],
     );
     const canvasLayer = useRef<HTMLDivElement | null>(null);
     // An attribute rather than a prop, because the React this application
@@ -387,9 +387,9 @@ export const createApp = (
         {/* One child, not a row: the Resources list portals over this rather than
             sitting beside it, so a toggle that says nothing about the Map no
             longer re-flows the canvas and re-measures every Resource on it. */}
-        <SourceEditorDrawerProvider store={sourceEdits} resume={resumeEdits}>
-          <SourceEditDrawer
-            onFrame={setEditorDrawerFrame}
+        <SourceEditorPaneProvider store={sourceEdits} resume={resumeEdits}>
+          <SourceEditPane
+            onFrame={setEditorPaneFrame}
             store={sourceEdits}
             container={graphAreaElement}
           >
@@ -445,7 +445,7 @@ export const createApp = (
                       // a Space that is gone, and its raised invalid guard would go on
                       // swallowing clicks in the one that replaced it.
                       key={replacementEpoch}
-                      editorDrawer={editorDrawer}
+                      editorPane={editorPane}
                       surface={composition.surface}
                       reading={reading}
                       placement={placement}
@@ -498,8 +498,8 @@ export const createApp = (
               )}
               <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
             </div>
-          </SourceEditDrawer>
-        </SourceEditorDrawerProvider>
+          </SourceEditPane>
+        </SourceEditorPaneProvider>
       </AppShell>
     );
   }

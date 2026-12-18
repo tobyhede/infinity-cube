@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import type { DrawerSourceEdit } from '@project/ui';
-import { drawnSelection, selectedEdit, type DrawnSelection } from './source-edit-drawer';
+import type { PaneSourceEdit } from '@project/ui';
+import { drawnSelection, selectedEdit, type DrawnSelection } from './source-edit-pane';
 
-/** The selected edit, used by both the drawer and the canvas that pans it into view. */
+/** The selected edit, used by both the pane and the canvas that pans it into view. */
 export function useSelectedSourceEdit(
-  edits: readonly DrawerSourceEdit[],
-): DrawerSourceEdit | undefined {
-  // What the drawer drew selected last, so a render in which the surfaces
+  edits: readonly PaneSourceEdit[],
+): PaneSourceEdit | undefined {
+  // What the pane drew selected last, so a render in which the surfaces
   // disagree draws the edit the gate chose.
   const [drawn, setDrawn] = useState<DrawnSelection>({ edits: [], id: null });
   const selected = selectedEdit(edits, drawn);

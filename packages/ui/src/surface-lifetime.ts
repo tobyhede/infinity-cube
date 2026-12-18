@@ -1,7 +1,7 @@
 import type { ResumeEditCommands } from '@project/resource-api/view/host';
 import type { Claim } from '@project/resource-api/view';
 import type { ClaimHolder, PluginHostClaim, PluginOperations } from './plugin-catalog';
-import type { DrawnClaim } from './source-editor-drawer';
+import type { DrawnClaim } from './source-editor-pane';
 
 /** A Reference's Target inherits this offer from the Reference drawing (ED-84). */
 export function resumeCommandsForSurface(
@@ -78,7 +78,7 @@ export const editClaimOf = (
         return { release: () => held.release() };
       };
 
-/** Whether a surface's drawing holds the Claim, as the drawer reads it (ADR 0193). */
+/** Whether a surface's drawing holds the Claim, as the pane reads it (ADR 0193). */
 export const drawnClaim = (
   claimHolder: ((drawing: symbol) => ClaimHolder) | undefined,
   holder: ClaimHolder,
