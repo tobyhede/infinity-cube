@@ -3,10 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { loadSpaceSnapshot, type Space } from '@project/graph';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
+import { node } from './render-adapter-fixtures';
 import { composeApp } from '../src/compose-app';
 import { DeleteConfirmation } from '../src/components/DeleteConfirmation';
 import { deleteQuestionTitle } from '../src/delete-confirmation';
-import { createMapSurface, type DrawnSurfaceContext } from '../src/map-surface';
+import {
+  createMapSurface,
+  mapSurfaceComposition,
+  type DrawnSurfaceContext,
+} from '../src/map-surface';
 import { mapRemovalWords, removeFromMapAsking } from '../src/map-removal';
 
 /**
@@ -176,6 +181,58 @@ function removalSession() {
 }
 
 describe('answering what Remove from Map asked', () => {
+  it.each(['canvas', 'first drawing', 'second drawing'])(
+    'reads %s selection at invocation and keeps it through confirmation',
+    async (drawing) => {
+      const { app, spaceSession } = removalSession();
+      const drawings = ['first drawing', 'second drawing'].map((occurrence) =>
+        mapSurfaceComposition(
+          app,
+          createMapSurface(app, () => ({
+            kind: 'drawn',
+            mapId: MAP_ID,
+            graphId: STORY,
+            policy: 'authoring',
+            occurrence,
+          })),
+          (id) => id,
+        ),
+      );
+      const compositions = [app, ...drawings];
+      for (const composition of compositions) {
+        const adapter = composition.adapter.getState();
+        adapter.syncProjection(
+          [A, B, C].map((id) => node(id, 0, 0)),
+          [],
+        );
+        adapter.selectResource(C);
+      }
+      const target = compositions.find((composition) =>
+        drawing === 'canvas' ? composition === app : composition.surface.occurrence() === drawing,
+      );
+      if (target === undefined) throw new Error('Missing drawing');
+      const invoke = target.removeFromMap;
+      target.adapter.getState().changeNodes([
+        { type: 'select', id: C, selected: false },
+        { type: 'select', id: A, selected: true },
+        { type: 'select', id: B, selected: true },
+      ]);
+      invoke(C);
+      expect(app.deleteConfirmation.getState().pending?.subject).toEqual({
+        kind: 'removal',
+        name: 'Close',
+      });
+      app.deleteConfirmation.cancel();
+      invoke();
+      target.adapter.getState().selectResource(C);
+      app.deleteConfirmation.confirm();
+      await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+      expect(
+        Object.keys(spaceSession.getState().working.document.maps?.[0]?.positions ?? {}),
+      ).toEqual([C, LONE]);
+    },
+  );
+
   it('commits once per selection, with confirmation only when Edges are lost', async () => {
     const { spaceSession, app } = removalSession();
     const { deleteConfirmation } = app;

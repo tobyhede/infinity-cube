@@ -29,7 +29,6 @@ import {
 } from '../embedded-map';
 import type { OpenSpace } from '../open-spaces';
 import { useSpaceResourceTargets } from '../space-resource-targets';
-import { removeFromMapAsking } from '../map-removal';
 import type { EmbeddedPublication } from '../map-embedding/embedded-publication';
 import { authoredFromDrawn, type SpaceResourceFraming } from '../space-resource-framing';
 import { spaceResourceEmbedCamera } from '../camera';
@@ -122,9 +121,13 @@ export function EmbeddedMapAuthoring({
   const space = entry.app.currentSpace();
   const spaces = useOpenSpaces();
   if (spaces === null) throw new Error('A drawn Map requires its Open Spaces composition.');
+  const resourceNodeId = useCallback(
+    (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
+    [parentId],
+  );
   const contextual = useMemo(
-    () => mapSurfaceComposition(entry.app, composition),
-    [entry, composition],
+    () => mapSurfaceComposition(entry.app, composition, resourceNodeId),
+    [entry, composition, resourceNodeId],
   );
   const contextualEntry = useMemo(() => ({ ...entry, app: contextual }), [entry, contextual]);
   const placement = useResourcePlacement(contextualEntry, {
@@ -136,10 +139,6 @@ export function EmbeddedMapAuthoring({
   const { entityActions, clipboardFailure, dismissClipboardFailure } = useSpaceAddresses(
     spaces.browserLocation,
     space,
-  );
-  const resourceNodeId = useCallback(
-    (resourceId: ResourceId) => embeddedNodeId(parentId, resourceId),
-    [parentId],
   );
   const resourceRailActions = useResourceRailActions(contextual, {
     space,
@@ -382,13 +381,7 @@ export function EmbeddedMapAuthoring({
       origin,
       bodyEditing: authoring.bodyEditing,
       titleEditing: authoring.titleEditing,
-      removeFromMap: removeFromMapAsking({
-        gate: contextual.pluginGate,
-        surface: contextual.surface,
-        commandOutcomes: contextual.commandOutcomes,
-        deleteConfirmation: contextual.deleteConfirmation,
-        nodeIdOf: resourceNodeId,
-      }),
+      removeFromMap: contextual.removeFromMap,
       mayConnectResources: (from, to) =>
         composition.authoring.edgeEligibility({ kind: 'connect', from, to }).kind === 'eligible',
       connectionAppearance: () =>
@@ -447,7 +440,6 @@ export function EmbeddedMapAuthoring({
     top,
     right,
     bottom,
-    resourceNodeId,
   ]);
   useLayoutEffect(() => {
     if (import.meta.env.MODE === 'benchmark')

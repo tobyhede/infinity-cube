@@ -580,6 +580,9 @@ describe('a Resource’s commands on the canvas rail', () => {
       expect(positions?.[RESOURCE_ID]).toBeUndefined();
       expect(positions?.[THIRD_ID]).toBeUndefined();
     });
+    expect(session.getState().working.document.maps?.[0]?.positions).toHaveProperty(
+      OTHER_RESOURCE_ID,
+    );
     expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID, THIRD_ID]);
     await settled(session);
   });

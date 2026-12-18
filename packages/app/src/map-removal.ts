@@ -147,3 +147,23 @@ export const removeFromMapAsking =
       focusFallback,
     });
   };
+
+export type MapRemoval = ReturnType<typeof bindMapRemoval>;
+
+/** Resolve the targets from this drawing each time a command reads them. */
+export function removalTargets(surface: MapSurface, resourceId?: ResourceId): ResourceId[] {
+  const nodes = surface.adapter.getState().projection?.nodes ?? [];
+  const selected = nodes.filter((node) => node.selected).map((node) => node.data.resourceId);
+  if (resourceId === undefined) return selected;
+  return selected.includes(resourceId)
+    ? [resourceId, ...selected.filter((id) => id !== resourceId)]
+    : [resourceId];
+}
+
+export function bindMapRemoval(dependencies: MapRemovalDependencies & { surface: MapSurface }) {
+  const remove = removeFromMapAsking(dependencies);
+  return (resourceId?: ResourceId, focusFallback?: FocusFallback) => {
+    const targets = removalTargets(dependencies.surface, resourceId);
+    if (targets.length > 0) remove(targets, focusFallback);
+  };
+}

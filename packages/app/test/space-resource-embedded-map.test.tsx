@@ -2664,6 +2664,7 @@ it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and rem
     within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove from Map' }),
   );
   await waitFor(() => expect(drawnMap()?.positions).not.toHaveProperty(DRAWN_A));
+  expect(drawnMap()?.positions).toHaveProperty(DRAWN_B);
   expect(drawnMap()?.graphs[0]?.edges).toEqual([]);
   expect(
     spaces

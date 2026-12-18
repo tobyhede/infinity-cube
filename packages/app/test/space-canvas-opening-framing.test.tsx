@@ -181,6 +181,7 @@ describe('opening framing on a mounted canvas', () => {
         <Subscribed spaces={spaces}>
           <ReactFlowProvider>
             <SpaceCanvas
+              removeFromMap={app.removeFromMap}
               surface={surface}
               reading={canvasReading(surface, {
                 projection: { nodes: [resourceNode()], edges: [] },
@@ -284,6 +285,7 @@ describe('opening framing on a mounted canvas', () => {
       <OpenSpacesContext.Provider value={spaces}>
         <ReactFlowProvider>
           <SpaceCanvas
+            removeFromMap={app.removeFromMap}
             surface={surface}
             reading={canvasReading(surface, {
               projection: { nodes: [resourceNode()], edges: [] },

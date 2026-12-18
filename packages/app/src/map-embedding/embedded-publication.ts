@@ -33,7 +33,7 @@ export interface EmbeddedPublication extends EmbeddedPublicationSnapshot {
    * would go with them (`map-removal.ts`), reporting a refusal through command
    * outcomes.
    */
-  readonly removeFromMap: (resourceIds: readonly ResourceId[]) => void;
+  readonly removeFromMap: (resourceId?: ResourceId) => void;
   readonly mayConnectResources: (from: ResourceId, to: ResourceId) => boolean;
   /** How a connection between this embedding's Resources is previewed: as the Graph it joins. */
   readonly connectionAppearance: () => GraphAppearance;

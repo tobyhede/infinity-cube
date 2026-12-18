@@ -47,14 +47,14 @@ describe('what an open source edit makes unavailable', () => {
       collected.push('scan');
       return ['note'];
     };
-    expect(removalReason(gate, gate.sourceEdits(), 'other', alongside, MAP)).toBeUndefined();
+    expect(removalReason(gate, gate.sourceEdits(), alongside, MAP)).toBeUndefined();
     expect(collected).toEqual([]);
     gate.claim(
       [{ resource: 'note', mapId: MAP, title: () => 'Note', key: Symbol() }],
       () => null,
       true,
     );
-    expect(removalReason(gate, gate.sourceEdits(), 'other', alongside, MAP)).toBe(
+    expect(removalReason(gate, gate.sourceEdits(), alongside, MAP)).toBe(
       'Close the “Note” tab first.',
     );
     expect(collected).toEqual(['scan']);

@@ -121,20 +121,14 @@ describe('Remove from Map', () => {
     });
     REMOVE_SELECTION.run({ occurrence: drawn, subject: { kind: 'edge' } });
 
-    expect(drawn.removeFromMap).toHaveBeenCalledWith([ON_GRAPH]);
+    expect(drawn.removeFromMap).toHaveBeenCalledWith(ON_GRAPH);
     expect(drawn.deleteSelectedEdge).toHaveBeenCalledOnce();
   });
 
-  it('removes the Resources selected together with the one it is aimed at, in one removal', () => {
-    const removed: (readonly string[])[] = [];
-    const drawn = occurrence({ removeFromMap: (resourceIds) => removed.push(resourceIds) });
-
-    REMOVE_SELECTION.run({
-      occurrence: drawn,
-      subject: { kind: 'resource', resourceId: ON_GRAPH, alongside: () => [OFF_GRAPH] },
-    });
-
-    expect(removed).toEqual([[ON_GRAPH, OFF_GRAPH]]);
+  it('routes an unfocused keyboard selection to the drawing', () => {
+    const drawn = occurrence();
+    REMOVE_SELECTION.run({ occurrence: drawn, subject: { kind: 'selection' } });
+    expect(drawn.removeFromMap).toHaveBeenCalledWith(undefined);
   });
 
   it('is absent while its Map may not be authored or a body is being edited', () => {
@@ -164,7 +158,7 @@ describe('Remove from Map', () => {
     expect(answer.answer(pressOn(toolbar, 'Delete'))).toBe(false);
     expect(drawn.removeFromMap).not.toHaveBeenCalled();
     expect(answer.answer(pressOn(document.body, 'Delete'))).toBe(true);
-    expect(drawn.removeFromMap).toHaveBeenCalledWith([ON_GRAPH]);
+    expect(drawn.removeFromMap).toHaveBeenCalledWith(ON_GRAPH);
   });
 });
 
