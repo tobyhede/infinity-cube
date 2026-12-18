@@ -82,8 +82,8 @@ export function CanvasContinuation({
   /**
    * The element a target names, against the projection now on screen.
    *
-   * The only place a domain subject becomes a React Flow id: an Edge is named
-   * by subject everywhere else, and the drawn list is what carries the mapping.
+   * An Edge is named by subject, and `occurrenceElements` finds its React Flow
+   * id in the drawn list.
    *
    * A plain function rather than a memo, because the effect below runs on every
    * render anyway and a stable identity would buy nothing.
