@@ -2763,6 +2763,7 @@ async function selectDrawnEdge(parentId: ResourceId) {
   const toolbar = await screen.findByRole('button', { name: 'Delete Edge Intake → Storage' });
   return {
     edge,
+    spaces,
     edgesOfTarget: () =>
       spaces
         .entry(TARGET_ID)
@@ -2807,16 +2808,65 @@ describe.each([
     },
   );
 
-  it('returns the caret to the canvas, not the sibling, when the source is not drawn', async () => {
-    const { ask } = await selectDrawnEdge(parentId);
+  it('returns the caret to the canvas, not the sibling, when its drawing leaves the Map', async () => {
+    const { spaces, ask } = await selectDrawnEdge(parentId);
     const question = await ask('Delete');
-    // React Flow has stopped drawing this source while the sibling still draws its own.
-    embeddedNodeOf(parentId, DRAWN_A).removeAttribute('data-id');
+    const session = spaces.entry(HOME_ID)?.session;
+    if (session === undefined) throw new Error('Home is not open');
+    const { working } = session.getState();
+    act(() =>
+      session.submit({
+        ...working,
+        document: {
+          ...working.document,
+          maps: (working.document.maps ?? []).map((authored) => ({
+            ...authored,
+            positions: Object.fromEntries(
+              Object.entries(authored.positions).filter(([id]) => id !== parentId),
+            ),
+          })),
+        },
+      }),
+    );
+    await waitFor(() => expect(() => embeddedNodeOf(parentId, DRAWN_A)).toThrow());
     fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
 
     await waitFor(() => expect(question).not.toBeInTheDocument());
     expect(embeddedNodeOf(siblingId, DRAWN_A)).toBeInTheDocument();
-    expect(document.querySelector('.react-flow')).toHaveFocus();
+    await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
+  });
+
+  it('refuses an Edge that has left its Graph, keeping the same Edge in another Graph', async () => {
+    const { spaces, ask } = await selectDrawnEdge(parentId);
+    const question = await ask('Delete');
+    const session = spaces.entry(TARGET_ID)?.session;
+    if (session === undefined) throw new Error('The target is not open');
+    const { working } = session.getState();
+    act(() =>
+      session.submit({
+        ...working,
+        document: {
+          ...working.document,
+          maps: (working.document.maps ?? []).map((authored) =>
+            authored.id !== SELECTED_MAP_ID
+              ? authored
+              : {
+                  ...authored,
+                  graphs: [
+                    ...authored.graphs.map((graph) => ({ ...graph, edges: [] })),
+                    { id: newUuid(), title: 'Moved', edges: [{ from: DRAWN_A, to: DRAWN_B }] },
+                  ],
+                },
+          ),
+        },
+      }),
+    );
+    const before = session.getState().working;
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(session.getState().working).toBe(before);
+    await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
   });
 });
 
