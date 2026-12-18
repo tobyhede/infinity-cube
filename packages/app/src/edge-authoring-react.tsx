@@ -42,7 +42,7 @@ import {
   edgeReleaseDrop,
   edgeReleasePointer,
 } from './edge-gesture-action';
-import { type CanvasSelection, type EdgeSubject } from './render-adapter';
+import type { CanvasSelection, EdgeSubject } from './render-adapter';
 import { AuthorableEdge } from './components/AuthorableEdge';
 import {
   EdgeAuthoringContext,
@@ -104,7 +104,7 @@ export interface EdgeAuthoringSurface {
    * a context exists.
    */
   readonly provide: (children: ReactNode) => ReactNode;
-  /** Ask to delete the selected projected Edges, through Edge Authoring. */
+  /** Ask to delete the Edge selected when the command runs. */
   readonly deleteSelectedEdge: () => void;
 }
 

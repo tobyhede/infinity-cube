@@ -483,12 +483,11 @@ describe('the Edge toolbar', () => {
     expect(adapter.getState().selection).toEqual({ kind: 'edge', ...SUBJECT });
   });
 
-  it('deletes the toolbar Edge from its Graph after selection moves', async () => {
+  it('deletes the hovered toolbar Edge while another Edge is selected', async () => {
     const { adapter, session } = await mountCanvas();
-    act(() => adapter.getState().selectEdge(SUBJECT));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
     act(() => adapter.getState().selectEdge({ graphId: OTHER_GRAPH_ID, edge: ASIDE_EDGE }));
+    fireEvent.mouseEnter(edgeElement(EDGES[0]!.id));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
     await confirmDeletion('Delete Edge A → B?');
 
     expect(graphsOf(session.getState().working)).toEqual([

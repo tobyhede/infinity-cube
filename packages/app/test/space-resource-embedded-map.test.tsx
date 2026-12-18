@@ -2795,6 +2795,31 @@ it.each(['Delete', 'Backspace', 'toolbar'])(
   },
 );
 
+it('keeps focus out of the sibling drawing when the deleted Edge has no local source node', async () => {
+  await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+  const edge = (await screen.findAllByLabelText('Edge from Intake to Storage in Overview')).find(
+    (item) => item.getAttribute('data-id')?.includes(SPACE_RESOURCE_ID),
+  );
+  if (!edge) throw new Error('Missing Edge in editing drawing');
+  const siblingSource = embeddedNodeOf(HOME_RESOURCE_ID, DRAWN_A);
+  const siblingFocus = vi.fn();
+  siblingSource.addEventListener('focus', siblingFocus);
+  fireEvent.click(edge);
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  opener.focus();
+  fireEvent.keyDown(edge, { key: 'Delete' });
+  const question = await screen.findByRole('alertdialog');
+  opener.remove();
+  embeddedNode(DRAWN_A).removeAttribute('data-id');
+  fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+  await waitFor(() => expect(question).not.toBeInTheDocument());
+  expect(siblingSource).toBeInTheDocument();
+  expect(siblingFocus).not.toHaveBeenCalled();
+});
+
 it('reports and dismisses a drawn Space Resource menu clipboard refusal', async () => {
   const previousClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   Object.defineProperty(navigator, 'clipboard', {
