@@ -94,14 +94,14 @@ export const namedWithin = (edit: Pick<DrawerSourceEdit, 'within'>, name: string
  * The question asked before a changed draft is discarded, naming its Resource
  * as its tab does, each Title by its short Title, as a sentence quotes one (UI-99).
  */
-export const discardQuestion = (asking: DrawerSourceEdit | null): string => {
-  if (asking === null) return 'Discard your changes to ?';
-  const named =
-    asking.within === undefined
-      ? asking.shortTitle
-      : `${shortTitle(asking.within)} / ${asking.shortTitle}`;
-  return `Discard your changes to ${named}?`;
-};
+export const discardQuestion = (asking: DrawerSourceEdit | null): string =>
+  asking === null
+    ? 'Discard your changes to ?'
+    : `Discard your changes to ${quotedTab(asking.within, asking.shortTitle)}?`;
+
+/** A source edit's tab as a sentence quotes it: each Title by its short Title (UI-99). */
+export const quotedTab = (within: string | undefined, short: string): string =>
+  within === undefined ? short : `${shortTitle(within)} / ${short}`;
 
 /** The edit a discard question still names after its dialog opens or closes. */
 export const askedWhile = (id: string | null, open: boolean): string | null => (open ? id : null);

@@ -121,7 +121,7 @@ export function embedsEditor(
 }
 
 /** The tab name of a source edit whose drawing names no Title. */
-const UNTITLED = 'Untitled';
+export const UNTITLED = 'Untitled';
 
 export function createPluginGate(): PluginGate {
   let chain: ClaimChain = NO_CLAIMS;
@@ -258,6 +258,7 @@ export function createPluginGate(): PluginGate {
 
   return {
     protectedBy: (ids, mapId) => {
+      if (editing.size === 0) return undefined;
       for (const held of [chain, ...parkedChains.values()]) {
         for (const path of held.holders) {
           const owner = path.at(-1);

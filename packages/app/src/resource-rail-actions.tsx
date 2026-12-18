@@ -1,4 +1,4 @@
-import { protectionReason, removalReason, unavailableFor } from './resource-action-availability';
+import { protectionReason, unavailableFor } from './resource-action-availability';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   kindFlags,
@@ -349,16 +349,23 @@ export function useResourceRailActions(
         entityActions({ kind: 'resource', resource, map: selectedMap }),
         connect,
         {
-          removeReason: removalReason(
-            pluginGate,
-            edits,
-            [
-              resourceId,
-              ...selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
-            ],
-            selectedMap.id,
-          ),
-          deleteReason: protectionReason(pluginGate.protectedBy([resourceId])),
+          // Collecting the selection costs a scan of the drawn nodes per
+          // Resource, so it is skipped while no source edit is open.
+          removeReason:
+            edits.size === 0
+              ? undefined
+              : protectionReason(
+                  pluginGate,
+                  [
+                    resourceId,
+                    ...selectedAlongside(
+                      resourceId,
+                      surface.adapter.getState().projection?.nodes ?? [],
+                    ),
+                  ],
+                  selectedMap.id,
+                ),
+          deleteReason: protectionReason(pluginGate, [resourceId]),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
               kind,
