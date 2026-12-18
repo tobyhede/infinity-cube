@@ -42,7 +42,7 @@ import {
   edgeReleaseDrop,
   edgeReleasePointer,
 } from './edge-gesture-action';
-import { edgeSelectionOf, type CanvasSelection, type EdgeSubject } from './render-adapter';
+import { type CanvasSelection, type EdgeSubject } from './render-adapter';
 import { AuthorableEdge } from './components/AuthorableEdge';
 import {
   EdgeAuthoringContext,
@@ -105,7 +105,7 @@ export interface EdgeAuthoringSurface {
    */
   readonly provide: (children: ReactNode) => ReactNode;
   /** Ask to delete the selected projected Edges, through Edge Authoring. */
-  readonly deleteEdges: (edges: readonly Edge[]) => void;
+  readonly deleteSelectedEdge: () => void;
 }
 
 export interface EdgeAuthoringInput {
@@ -403,14 +403,8 @@ export function useEdgeAuthoring({
     [getEdges],
   );
 
-  const deleteEdges = useCallback(
-    (requested: readonly Edge[]) => {
-      const subjects = requested.flatMap((edge) => {
-        const subject = edgeSelectionOf(edge);
-        return subject === null ? [] : [{ graphId: subject.graphId, edge: subject.edge }];
-      });
-      latest.current.authoring.askToDelete(subjects, elementOf);
-    },
+  const deleteSelectedEdge = useCallback(
+    () => latest.current.authoring.askToDeleteSelected(elementOf),
     [elementOf],
   );
 
@@ -676,8 +670,8 @@ export function useEdgeAuthoring({
       reactFlowProps,
       layer,
       provide,
-      deleteEdges,
+      deleteSelectedEdge,
     }),
-    [commands, decorated, reactFlowProps, layer, provide, deleteEdges],
+    [commands, decorated, reactFlowProps, layer, provide, deleteSelectedEdge],
   );
 }

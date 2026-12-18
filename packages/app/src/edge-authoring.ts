@@ -318,6 +318,9 @@ export interface EdgeAuthoring {
     subjects: readonly EdgeSubject[],
     elementOf: (target: EdgeCaretTarget) => HTMLElement | SVGElement | null,
   ) => void;
+  readonly askToDeleteSelected: (
+    elementOf: (target: EdgeCaretTarget) => HTMLElement | SVGElement | null,
+  ) => void;
   readonly deleteEdge: (subject: EdgeSubject) => boolean;
   /** Cancel the topmost Edge surface, producing no Edit. */
   readonly cancelDraft: () => void;
@@ -635,6 +638,28 @@ export function createEdgeAuthoring({
     return deleted;
   };
 
+  const askToDelete: EdgeAuthoring['askToDelete'] = (subjects, elementOf) => {
+    const [first, ...rest] = subjects;
+    if (first === undefined) return;
+    const { session, navigation } = authoring.getState();
+    const mapId = navigation.selectedMapId;
+    deleteConfirmation.arm({
+      ...edgeDeletionWords(session.working, mapId, [first, ...rest]),
+      run: () => {
+        if (authoring.getState().navigation.selectedMapId !== mapId) return;
+        for (const subject of [first, ...rest]) deleteEdge(subject);
+      },
+      focusFallback: () =>
+        authoring.getState().navigation.selectedMapId !== mapId
+          ? null
+          : elementOf(
+              holdsEdge(authoring.getState().session.working, mapId, first)
+                ? { kind: 'edge', ...first }
+                : { kind: 'resource', resourceId: first.edge.from },
+            ),
+    });
+  };
+
   return {
     getState: observable.getState,
     subscribe: observable.subscribe,
@@ -724,23 +749,10 @@ export function createEdgeAuthoring({
       );
     },
 
-    askToDelete: (subjects, elementOf) => {
-      const [first, ...rest] = subjects;
-      if (first === undefined) return;
-      const { session, navigation } = authoring.getState();
-      const mapId = navigation.selectedMapId;
-      deleteConfirmation.arm({
-        ...edgeDeletionWords(session.working, mapId, [first, ...rest]),
-        run: () => {
-          for (const subject of subjects) deleteEdge(subject);
-        },
-        focusFallback: () =>
-          elementOf(
-            holdsEdge(authoring.getState().session.working, mapId, first)
-              ? { kind: 'edge', ...first }
-              : { kind: 'resource', resourceId: first.edge.from },
-          ),
-      });
+    askToDelete,
+    askToDeleteSelected: (elementOf) => {
+      const selected = adapter.getState().selection;
+      if (selected.kind === 'edge') askToDelete([selected], elementOf);
     },
 
     deleteEdge,

@@ -319,6 +319,32 @@ describe('asking before Edges are deleted', () => {
     expect(adapter.getState().selection).toEqual({ kind: 'edge', ...SUBJECT });
   });
 
+  it('keeps the selected subject while the question is open', async () => {
+    const { edges, adapter, session, deleteConfirmation } = open(twoEdges);
+    adapter.getState().selectEdge(SUBJECT);
+    edges.askToDeleteSelected(recording().elementOf);
+    adapter.getState().selectEdge(ASIDE_SUBJECT);
+    deleteConfirmation.confirm();
+    await Promise.resolve();
+    expect(graphsOf(session.getState().working)[0]?.edges).toEqual([
+      { ...ASIDE, title: 'Leads to' },
+    ]);
+  });
+
+  it('keeps the original Graph and abandons focus when the drawing changes Map', async () => {
+    const { edges, navigation, session, deleteConfirmation } = open(twoEdges);
+    const caret = recording();
+    edges.askToDelete([SUBJECT], caret.elementOf);
+    const fallback = deleteConfirmation.getState().pending?.focusFallback;
+    navigation.selectMap(OTHER_MAP_ID);
+    const before = session.getState().working;
+    deleteConfirmation.confirm();
+    await Promise.resolve();
+    expect(session.getState().working).toBe(before);
+    expect(fallback?.()).toBeNull();
+    expect(caret.asked).toEqual([]);
+  });
+
   it('names a titled Edge by its Title', () => {
     const { edges, deleteConfirmation } = open(twoEdges);
     edges.askToDelete([ASIDE_SUBJECT], recording().elementOf);

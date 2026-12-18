@@ -813,8 +813,7 @@ export function SpaceCanvas({
         selection,
         removeFromMap: removeFromCanvasMap,
         edgeAuthoring,
-        deleteSelectedEdge: () =>
-          edgeSurface.deleteEdges(edgeSurface.edges.filter((edge) => edge.selected)),
+        deleteSelectedEdge: edgeSurface.deleteSelectedEdge,
       },
       ...liveEmbeddings.map((value) => ({
         id: value.surface.occurrence(),
@@ -830,21 +829,7 @@ export function SpaceCanvas({
         },
         removeFromMap: value.removeFromMap,
         edgeAuthoring: value.surface.edgeAuthoring,
-        deleteSelectedEdge: () => {
-          const selected = value.surface.adapter.getState().selection;
-          if (selected.kind !== 'edge') return;
-          value.surface.edgeAuthoring.askToDelete([selected], (target) => {
-            if (target.kind !== 'resource') return canvasRef.current;
-            const node = value.nodes.find(
-              (candidate) => candidate.data.resourceId === target.resourceId,
-            );
-            return node === undefined
-              ? canvasRef.current
-              : document.querySelector<HTMLElement>(
-                  `.react-flow__node[data-id="${CSS.escape(node.id)}"]`,
-                );
-          });
-        },
+        deleteSelectedEdge: value.edgeSurface.deleteSelectedEdge,
       })),
     ],
     [
