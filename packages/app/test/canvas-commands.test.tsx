@@ -11,6 +11,7 @@ import {
   presentFromHereCommand,
   REMOVE_SELECTION,
   RENAME_RESOURCE,
+  resourceRemovalSubject,
   showFullViewCommand,
   unavailable,
   type AuthoringOccurrence,
@@ -104,6 +105,14 @@ describe('a Canvas command’s key', () => {
 });
 
 describe('Remove from Map', () => {
+  it('uses the focused node’s Resource when present and the drawing’s selection otherwise', () => {
+    expect(resourceRemovalSubject('drawn-node', ON_GRAPH)).toEqual({
+      kind: 'resource',
+      resourceId: ON_GRAPH,
+    });
+    expect(resourceRemovalSubject(undefined, ON_GRAPH)).toEqual({ kind: 'selection' });
+  });
+
   const occurrence = (overrides: Partial<RemovalOccurrence> = {}) => ({
     authorOnCanvas: true,
     bodyEditing: false,

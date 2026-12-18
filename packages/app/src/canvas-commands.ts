@@ -178,9 +178,9 @@ export interface RemovalOccurrence {
   readonly authorOnCanvas: boolean;
   readonly bodyEditing: boolean;
   /**
-   * Remove these Resources from this Map together, asking first when Edges
-   * would go with them (`map-removal.ts`), and reporting a refusal through
-   * command outcomes.
+   * Omit the ID to remove the drawing’s selection. A selected ID leads the
+   * full selection. An unselected ID acts alone. Removal asks first when Edges
+   * would go with the Resources and reports refusals through command outcomes.
    */
   readonly removeFromMap: (resourceId?: ResourceId) => void;
   readonly deleteSelectedEdge: () => void;
@@ -196,6 +196,13 @@ export interface RemovalTarget {
       }
     | { readonly kind: 'selection' }
     | { readonly kind: 'edge' };
+}
+
+export function resourceRemovalSubject(
+  focusedNodeId: string | undefined,
+  resourceId: ResourceId,
+): RemovalTarget['subject'] {
+  return focusedNodeId === undefined ? { kind: 'selection' } : { kind: 'resource', resourceId };
 }
 
 /**

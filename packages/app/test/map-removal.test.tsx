@@ -217,6 +217,11 @@ describe('answering what Remove from Map asked', () => {
         { type: 'select', id: A, selected: true },
         { type: 'select', id: B, selected: true },
       ]);
+      invoke(B);
+      expect(app.deleteConfirmation.getState().pending?.description).toContain(
+        '“Middle” and “Opening…”',
+      );
+      app.deleteConfirmation.cancel();
       invoke(C);
       expect(app.deleteConfirmation.getState().pending?.subject).toEqual({
         kind: 'removal',

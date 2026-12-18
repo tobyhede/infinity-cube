@@ -29,9 +29,9 @@ export interface EmbeddedPublication extends EmbeddedPublicationSnapshot {
   readonly edges: readonly Edge[];
   readonly changeNodes: (changes: NodeChange<ResourceFlowNode>[]) => void;
   /**
-   * Remove these Resources from this Map together, asking first when Edges
-   * would go with them (`map-removal.ts`), reporting a refusal through command
-   * outcomes.
+   * Omit the ID to remove the drawing’s selection. A selected ID leads the
+   * full selection. An unselected ID acts alone. Removal asks first when Edges
+   * would go with the Resources and reports refusals through command outcomes.
    */
   readonly removeFromMap: (resourceId?: ResourceId) => void;
   readonly mayConnectResources: (from: ResourceId, to: ResourceId) => boolean;

@@ -99,6 +99,7 @@ import {
   presentFromHereCommand,
   REMOVE_SELECTION,
   RENAME_RESOURCE,
+  resourceRemovalSubject,
   showFullViewCommand,
   type AuthoringOccurrence,
   type OwnResourceTarget,
@@ -1371,13 +1372,7 @@ export function SpaceCanvas({
       if (node !== undefined)
         return {
           occurrence: removal,
-          subject:
-            focusedNodeId === undefined
-              ? { kind: 'selection' }
-              : {
-                  kind: 'resource' as const,
-                  resourceId: node.data.resourceId,
-                },
+          subject: resourceRemovalSubject(focusedNodeId, node.data.resourceId),
         };
       return occurrence.selection.kind === 'edge'
         ? { occurrence: removal, subject: { kind: 'edge' as const } }
