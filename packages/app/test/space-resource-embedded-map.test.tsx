@@ -3012,8 +3012,9 @@ it('chooses a Shape inside a drawn Map, writing that Space’s Map and drawing i
   );
 });
 
-it('returns the caret within the Space showing, while the Space it was entered from stays mounted', async () => {
-  const { spaces } = await mountOpenSpaces(
+/** Home and the target both mounted, the target on screen and Home hidden before it. */
+async function enterTargetFromHome() {
+  const { session, spaces } = await mountOpenSpaces(
     home({
       title: 'Elsewhere',
       kind: 'space',
@@ -3023,9 +3024,20 @@ it('returns the caret within the Space showing, while the Space it was entered f
   await act(async () => {
     await spaces.enter(TARGET_ID, SELECTED_MAP_ID, SELECTED_GRAPH_ID, undefined, HOME_ID);
   });
-  const intake = await waitFor(() => containingNode(DRAWN_A));
-  const flows = [...document.querySelectorAll('.react-flow')];
-  expect(flows.map((flow) => flow.closest('[hidden]') !== null)).toEqual([true, false]);
+  await waitFor(() => containingNode(DRAWN_A));
+  const [homeCanvas, targetCanvas, ...others] = document.querySelectorAll('.react-flow');
+  if (!(homeCanvas instanceof HTMLElement) || !(targetCanvas instanceof HTMLElement)) {
+    throw new Error('both Spaces must be mounted');
+  }
+  expect(others).toEqual([]);
+  expect(homeCanvas.closest('[hidden]')).not.toBeNull();
+  expect(targetCanvas.closest('[hidden]')).toBeNull();
+  return { session, spaces, homeCanvas, targetCanvas };
+}
+
+it('returns the caret within the Space showing, while the Space it was entered from stays mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const intake = containingNode(DRAWN_A);
 
   const trigger = () =>
     within(controlsOf(intake)).getByRole('button', { name: 'Actions for Resource Intake' });
@@ -3038,7 +3050,7 @@ it('returns the caret within the Space showing, while the Space it was entered f
   await waitFor(() => expect(trigger()).toHaveFocus());
 
   const edge = await waitFor(() => {
-    const drawn = flows[1]?.querySelector('.react-flow__edge');
+    const drawn = targetCanvas.querySelector('.react-flow__edge');
     if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
     return drawn;
   });
@@ -3049,4 +3061,67 @@ it('returns the caret within the Space showing, while the Space it was entered f
   });
   fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
   await waitFor(() => expect(intake).toHaveFocus());
+});
+
+it('returns focus to the canvas showing when Escape leaves an Edge, with another Space mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const edge = await waitFor(() => {
+    const drawn = targetCanvas.querySelector('.react-flow__edge[tabindex="0"]');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  act(() => {
+    edge.focus();
+  });
+  expect(edge).toHaveFocus();
+
+  fireEvent.keyDown(edge, { key: 'Escape' });
+
+  await waitFor(() => expect(document.body).not.toHaveFocus());
+  expect(targetCanvas).toHaveFocus();
+});
+
+it('returns focus to the first Space’s canvas after a deletion there, once switched back to it', async () => {
+  const { session, spaces, homeCanvas, targetCanvas } = await enterTargetFromHome();
+  await act(async () => {
+    await spaces.switchTo(HOME_ID);
+  });
+  expect(homeCanvas.closest('[hidden]')).toBeNull();
+  expect(targetCanvas.closest('[hidden]')).not.toBeNull();
+
+  fireEvent.click(
+    within(controlsOf(containingNode(HOME_RESOURCE_ID))).getByRole('button', {
+      name: 'Actions for Resource Start here',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Delete from Space/ }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete Resource' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(homeCanvas).toHaveFocus());
+  expect(session.getState().working.resources.map(({ id }) => id)).toEqual([SPACE_RESOURCE_ID]);
+});
+
+it('returns focus to the canvas showing once a Remove from Map that asked is confirmed, with another Space mounted', async () => {
+  const { spaces, targetCanvas } = await enterTargetFromHome();
+  fireEvent.click(
+    within(controlsOf(containingNode(DRAWN_A))).getByRole('button', {
+      name: 'Actions for Resource Intake',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove “Intake” from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(targetCanvas).toHaveFocus());
+  const drawnMap = spaces
+    .entry(TARGET_ID)
+    ?.session.getState()
+    .working.document.maps?.find(({ id }) => id === SELECTED_MAP_ID);
+  expect(Object.keys(drawnMap?.positions ?? {})).toEqual([DRAWN_B]);
 });
