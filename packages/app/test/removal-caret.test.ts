@@ -31,6 +31,8 @@ afterEach(() => {
 describe('the caret once Remove from Map takes nodes off the canvas', () => {
   it('goes to the canvas when the last removed node leaves and drops it on body', async () => {
     const { canvas, nodes } = drawCanvas('embedded:parent:a', 'embedded:parent:b');
+    // Another canvas still draws `a`, which must not count as `a` still drawn here.
+    drawCanvas('embedded:parent:a');
     const [a, b] = nodes;
     a?.focus();
 

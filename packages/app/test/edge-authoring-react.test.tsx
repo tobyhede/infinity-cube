@@ -1113,12 +1113,17 @@ describe('spending a continuation on the canvas', () => {
     // effect of its own. `CanvasContinuation` subscribes to those drawn Edges
     // for exactly this reason, so the spend does not wait on an unrelated
     // render to come along.
+    const outside = document.createElement('button');
+    outside.className = 'react-flow__edge';
+    outside.dataset['id'] = drawnFlowEdge.id;
+    document.body.prepend(outside);
     act(() => adapter.getState().syncProjection(NODES, [...EDGES, drawnFlowEdge]));
 
     expect(continuation.getState().pending).toBeNull();
     expect(document.activeElement).toBe(
-      document.querySelector(`.react-flow__edge[data-id="${drawnFlowEdge.id}"]`),
+      canvasElement().querySelector(`.react-flow__edge[data-id="${drawnFlowEdge.id}"]`),
     );
+    outside.remove();
   });
 
   /**

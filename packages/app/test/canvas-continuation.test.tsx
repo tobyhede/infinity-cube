@@ -40,11 +40,16 @@ afterEach(() => {
 
 describe('a reveal continuation', () => {
   it('focuses its Resource without waiting for the camera move to settle', () => {
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    document.body.append(canvas);
     const node = document.createElement('div');
     node.className = 'react-flow__node';
     node.dataset['id'] = RESOURCE;
     node.tabIndex = 0;
-    document.body.append(node);
+    canvas.append(node);
+    const outside = node.cloneNode();
+    document.body.prepend(outside);
     const continuation = holding({
       target: { kind: 'resource', resourceId: RESOURCE },
       select: true,
@@ -76,12 +81,15 @@ describe('a reveal continuation', () => {
     expect(continuation.getState().pending).toBeNull();
   });
   it('reaches the requesting drawing when the same Resource is drawn twice', () => {
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    document.body.append(canvas);
     const nodes = ['left', 'right'].map((occurrence) => {
       const node = document.createElement('div');
       node.className = 'react-flow__node';
       node.dataset['id'] = `${occurrence}:${RESOURCE}`;
       node.tabIndex = 0;
-      document.body.append(node);
+      canvas.append(node);
       return node;
     });
     const continuation = holding({
@@ -103,5 +111,50 @@ describe('a reveal continuation', () => {
     expect(document.activeElement).toBe(nodes[1]);
     expect(selected).toHaveBeenCalledWith(RESOURCE);
     expect(continuation.getState().pending).toBeNull();
+  });
+  it.each(['left', 'right'])('resolves the %s Edge until that drawing disappears', (side) => {
+    const graphId = uuidSchema.parse('00000000-0000-4000-8000-000000000004');
+    const to = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
+    const edge = { from: RESOURCE, to };
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    document.body.append(canvas);
+    const edges = ['left', 'right'].map((id) => {
+      const element = document.createElement('div');
+      element.className = 'react-flow__edge';
+      element.dataset['id'] = id;
+      element.tabIndex = -1;
+      canvas.append(element);
+      return {
+        id,
+        type: 'embedded',
+        source: id + RESOURCE,
+        target: id + to,
+        data: { graphId, resourceEdge: edge },
+      };
+    });
+    const pending = {
+      target: { kind: 'edge', graphId, edge },
+      select: false,
+      then: 'focus',
+    } as const;
+    const show = (continuation: Continuation) => (
+      <ReactFlowProvider initialEdges={edges}>
+        <CanvasContinuation
+          continuation={continuation}
+          onSelectEdge={vi.fn()}
+          onSelectResource={vi.fn()}
+          resourceNodeId={(id) => side + id}
+        />
+      </ReactFlowProvider>
+    );
+    const view = render(show(holding(pending)));
+    const local = canvas.querySelector(`[data-id="${side}"]`);
+    expect(local).toHaveFocus();
+    local?.remove();
+    const waiting = holding(pending);
+    view.rerender(show(waiting));
+    expect(waiting.getState().pending).toEqual(pending);
+    expect(document.body).toHaveFocus();
   });
 });

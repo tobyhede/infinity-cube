@@ -481,6 +481,12 @@ describe('a Resource’s commands on the canvas rail', () => {
     const trigger = () => screen.getByRole('button', { name: 'Actions for Resource A' });
 
     await selectResource('A');
+    const otherRail = document.createElement('div');
+    otherRail.dataset['resourceRailFor'] = RESOURCE_ID;
+    const otherTrigger = document.createElement('button');
+    otherTrigger.dataset['slot'] = 'entity-actions-trigger';
+    otherRail.append(otherTrigger);
+    document.body.prepend(otherRail);
     for (const answer of ['Cancel', 'Escape'] as const) {
       fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
@@ -492,6 +498,7 @@ describe('a Resource’s commands on the canvas rail', () => {
       await waitFor(() => expect(trigger()).toHaveFocus());
     }
 
+    otherRail.remove();
     expect(session.getState().working).toEqual(joined);
     await settled(session);
   });
