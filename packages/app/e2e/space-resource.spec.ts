@@ -605,6 +605,27 @@ test(
   },
 );
 
+/** No Edge would go, so nothing asks, and no question returns the caret (UI-85). */
+test('Delete on a Resource with no Edge removes it at once and returns focus to the canvas', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await expect(nodeByTitle(page, 'A').first()).toBeVisible();
+  await settled(page);
+  await createSpaceResourceNamed(page, 'Architecture');
+  await settled(page);
+
+  const created = nodeByTitle(page, 'Architecture');
+  await created.focus();
+  await page.keyboard.press('Delete');
+
+  await expect(created).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.locator('.react-flow')).toBeFocused();
+  await settled(page);
+});
+
 /**
  * Remove from Map takes only the placement — the opposite of Delete from
  * Space above, which takes the Resource and, on a last reference, its Space too.
@@ -635,6 +656,7 @@ test('removing a Space Resource from the Map leaves the Resource and its target 
   await settled(page);
   await expect(nodeByTitle(page, 'Architecture')).toHaveCount(0);
   await expect(page.locator('.react-flow__node')).toHaveCount(nodes);
+  await expect(page.locator('.react-flow')).toBeFocused();
 
   await page.getByRole('button', { name: 'Resources' }).click();
   const list = page.getByRole('dialog', { name: 'Resources' });
