@@ -432,6 +432,7 @@ describe('a Resource’s commands on the canvas rail', () => {
       expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID]).toBeUndefined();
     });
     expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID]);
+    await waitFor(() => expect(canvasElement()).toHaveFocus());
     await settled(session);
   });
 
@@ -542,12 +543,14 @@ describe('a Resource’s commands on the canvas rail', () => {
     const session = mount(undefined, undefined, joined);
 
     const node = await selectResource('C');
+    node.focus();
     fireEvent.keyDown(node, { key: 'Delete' });
 
     await waitFor(() => {
       expect(session.getState().working.document.maps?.[0]?.positions[THIRD_ID]).toBeUndefined();
     });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(canvasElement()).toHaveFocus());
     await settled(session);
   });
 
@@ -675,6 +678,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     expect(alert).toHaveTextContent('Resource not removed');
     expect(alert).toHaveTextContent('This Resource is no longer part of the Space.');
     expect(screen.queryByText('Resource not deleted')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Actions for Resource A' })).toHaveFocus(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Resource not removed' }));
     await waitFor(() => expect(screen.queryByText('Resource not removed')).not.toBeInTheDocument());
@@ -696,11 +702,13 @@ describe('a Resource’s commands on the canvas rail', () => {
     });
 
     const node = await selectResource('A');
+    node.focus();
     fireEvent.keyDown(node, { key: 'Delete' });
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Resource not removed');
     expect(alert).toHaveTextContent('This Resource is no longer part of the Space.');
+    expect(node).toHaveFocus();
     expect(resourceIds(session)).toContain(RESOURCE_ID);
     await settled(session);
   });

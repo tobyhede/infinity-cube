@@ -16,6 +16,7 @@ import {
   MemorySpaceBackendTestControl,
   type SpaceSession,
 } from '@project/persistence';
+import { canvasElement } from '../src/canvas-element';
 import { EMBEDDED_EDGE_TYPE, embeddedNodeId } from '../src/embedded-map';
 import { createOpenSpaces, type OpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
@@ -1807,6 +1808,58 @@ describe('the Map an Open Space Resource draws', () => {
       expect(document.activeElement?.isConnected).toBe(true);
     });
   }, 10_000);
+
+  it.each(['the actions menu', 'the Delete key'])(
+    'returns the caret to the canvas when %s removes a Resource with no Edge from a drawn Map',
+    async (route) => {
+      const { spaces } = await mountOpenSpaces(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+        {
+          ...target,
+          document: {
+            ...target.document,
+            maps: target.document.maps?.map((map) => ({
+              ...map,
+              graphs: map.graphs.map((graph) => ({ ...graph, edges: [] })),
+            })),
+          },
+        },
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).not.toBeNull());
+      beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+      await waitFor(() =>
+        expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
+      );
+
+      if (route === 'the Delete key') {
+        act(() => {
+          embeddedNode(DRAWN_B).focus();
+        });
+        fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete' });
+      } else {
+        fireEvent.click(
+          within(controlsOf(embeddedNode(DRAWN_B))).getByRole('button', {
+            name: 'Actions for Resource Storage',
+          }),
+        );
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+      }
+
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(canvasElement()).toHaveFocus());
+      expect(
+        spaces
+          .entry(TARGET_ID)
+          ?.session.getState()
+          .working.document.maps?.find((map) => map.id === SELECTED_MAP_ID)?.positions,
+      ).not.toHaveProperty(DRAWN_B);
+    },
+  );
 
   it('keeps a second-level Map inert while its containing Map is being edited', async () => {
     await mountNested();

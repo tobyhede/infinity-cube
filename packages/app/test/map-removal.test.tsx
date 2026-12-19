@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { loadSpaceSnapshot, type Space } from '@project/graph';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
@@ -343,6 +343,26 @@ describe('answering what Remove from Map asked', () => {
     });
     remove([LONE]);
     expect(commandOutcomes.getState().notices.has('resource-remove')).toBe(false);
+  });
+
+  it('leaves focus where it is when a removal that asks nothing is refused', () => {
+    const { app } = removalSession();
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    canvas.tabIndex = -1;
+    document.body.append(canvas);
+    onTestFinished(() => {
+      canvas.remove();
+    });
+    const remove = removeFromMapAsking(app);
+    remove([LONE]);
+    expect(canvas).toHaveFocus();
+    canvas.blur();
+
+    remove([LONE]);
+
+    expect(app.commandOutcomes.getState().notices.has('resource-remove')).toBe(true);
+    expect(document.body).toHaveFocus();
   });
 
   /**

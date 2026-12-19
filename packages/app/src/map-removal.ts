@@ -99,7 +99,7 @@ const ownId = (resourceId: ResourceId): string => resourceId;
 /**
  * The answer removes only from the Map the question named. When the Occurrence
  * shows another Map by then, as a drawn Map following its Space Resource can,
- * it removes nothing. Once a removal it asked for completes, a caret the
+ * it removes nothing. Asked or not, once the removal completes, a caret the
  * removed nodes drop on `body` goes to the canvas (`caretToCanvasOnceUndrawn`).
  */
 export const removeFromMapAsking =
@@ -113,12 +113,19 @@ export const removeFromMapAsking =
   (resourceIds, focusFallback = canvasElement) => {
     const { space, selectedMap } = surface.view();
     const askedOf = selectedMap.map.id;
-    const remove = (): void => {
-      if (surface.view().selectedMap.map.id !== askedOf) return;
-      commandOutcomes.run(
+    const remove = (): boolean => {
+      if (surface.view().selectedMap.map.id !== askedOf) return false;
+      const outcome = commandOutcomes.run(
         'resource-remove',
         () => surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds }),
         resourceIds.length,
+      );
+      return outcome.kind === 'completed';
+    };
+    const returnCaret = (): void => {
+      caretToCanvasOnceUndrawn(
+        canvasElement(),
+        resourceIds.filter((resourceId) => !placedOnShownMap(surface, resourceId)).map(nodeIdOf),
       );
     };
     const title = gate?.protectedBy(resourceIds, askedOf);
@@ -132,17 +139,14 @@ export const removeFromMapAsking =
     }
     const words = mapRemovalWords(space, selectedMap.map, resourceIds);
     if (words === null) {
-      remove();
+      if (remove()) returnCaret();
       return;
     }
     deleteConfirmation.arm({
       ...words,
       run: () => {
         remove();
-        caretToCanvasOnceUndrawn(
-          canvasElement(),
-          resourceIds.filter((resourceId) => !placedOnShownMap(surface, resourceId)).map(nodeIdOf),
-        );
+        returnCaret();
       },
       focusFallback,
     });
