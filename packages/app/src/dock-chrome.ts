@@ -354,7 +354,8 @@ export function useDockChrome(
       maps: space.maps,
       selected: selectedMap,
       unavailableReason: protectionReason(
-        app.pluginGate.protectedBy(space.resources.map((resource) => resource.id)),
+        app.pluginGate,
+        space.resources.map((resource) => resource.id),
       ),
       onSelect: location.chooseMap,
       // Each Map command is the press built from the capability that answers
@@ -466,7 +467,7 @@ export function useDockChrome(
         // The confirmation the Resource's own Actions menu arms: a Resource no
         // Map places has no toolbar, and this list is where it is still named.
         onDelete: commands.deleteResource,
-        deleteReason: (resource) => protectionReason(app.pluginGate.protectedBy([resource.id])),
+        deleteReason: (resource) => protectionReason(app.pluginGate, [resource.id]),
         onDragStart: placement.startResourceDrag,
         onSpaceDragStart: placement.startSpaceDrag,
         onDragEnd: placement.endDrag,

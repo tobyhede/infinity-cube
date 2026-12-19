@@ -1,5 +1,5 @@
 import { protectionReason, removalReason, unavailableFor } from './resource-action-availability';
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import {
   kindFlags,
   spaceSelection,
@@ -25,14 +25,8 @@ import { isOpenIndependently, type SpaceEntity } from './entity-actions';
 import type { OpenSpaces } from './open-spaces';
 import { railOfferings } from './rail-offerings';
 import { RESOURCE_CREATIONS } from './resource-placement';
-import {
-  ABSENT,
-  bindCommand,
-  REMOVE_SELECTION,
-  selectedAlongside,
-  type BoundCommand,
-} from './canvas-commands';
-import { removeFromMapAsking } from './map-removal';
+import { ABSENT, bindCommand, REMOVE_SELECTION, type BoundCommand } from './canvas-commands';
+import { removalTargets } from './map-removal';
 import { railFocusFallback, railRemovalFocusFallback } from './rail-focus';
 import { referenceTerminal } from './authoring-refusal';
 import { bindingOf } from './key-bindings';
@@ -303,7 +297,7 @@ export function useResourceRailActions(
     surface,
     commandOutcomes,
     currentSpace,
-    deleteConfirmation,
+    removeFromMap,
     resourceDeletion,
     pluginGate,
   }: ComposedApp,
@@ -320,17 +314,6 @@ export function useResourceRailActions(
 ): ResourceRailActions {
   const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
   const edits = useSyncExternalStore(pluginGate.subscribe, pluginGate.sourceEdits);
-  const removeFromMap = useMemo(
-    () =>
-      removeFromMapAsking({
-        surface,
-        commandOutcomes,
-        deleteConfirmation,
-        nodeIdOf,
-        gate: pluginGate,
-      }),
-    [surface, commandOutcomes, deleteConfirmation, nodeIdOf, pluginGate],
-  );
   return useCallback(
     (
       resourceId: ResourceId,
@@ -352,13 +335,10 @@ export function useResourceRailActions(
           removeReason: removalReason(
             pluginGate,
             edits,
-            [
-              resourceId,
-              ...selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
-            ],
+            () => removalTargets(surface, resourceId),
             selectedMap.id,
           ),
-          deleteReason: protectionReason(pluginGate.protectedBy([resourceId])),
+          deleteReason: protectionReason(pluginGate, [resourceId]),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
               kind,
@@ -369,9 +349,9 @@ export function useResourceRailActions(
             occurrence: {
               authorOnCanvas,
               bodyEditing: editingResourceBody,
-              removeFromMap: (resourceIds) =>
+              removeFromMap: () =>
                 removeFromMap(
-                  resourceIds,
+                  resourceId,
                   railRemovalFocusFallback(surface, resourceId, nodeIdOf(resourceId)),
                 ),
               deleteSelectedEdge: () => undefined,
@@ -379,8 +359,6 @@ export function useResourceRailActions(
             subject: {
               kind: 'resource',
               resourceId,
-              alongside: () =>
-                selectedAlongside(resourceId, surface.adapter.getState().projection?.nodes ?? []),
             },
           }),
           deleteFromSpace: deleteResource

@@ -1,3 +1,4 @@
+import { occurrenceElements } from './occurrence-elements';
 import type { ResourceId } from '@project/core';
 import type { MapSurface } from './map-surface';
 
@@ -36,9 +37,8 @@ export const caretToCanvasOnceUndrawn = (
   nodeIds: readonly string[],
 ): void => {
   if (canvas === null || nodeIds.length === 0) return;
-  const selectors = nodeIds.map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`);
-  const drawn = (): boolean =>
-    selectors.some((selector) => canvas.querySelector(selector) !== null);
+  const elements = occurrenceElements(canvas);
+  const drawn = () => nodeIds.some((id) => elements.node(id) !== null);
   const settle = (): boolean => {
     if (!canvas.isConnected) return true;
     if (drawn()) return false;

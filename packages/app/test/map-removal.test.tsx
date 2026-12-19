@@ -1,13 +1,18 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { loadSpaceSnapshot, type Space } from '@project/graph';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
+import { node } from './render-adapter-fixtures';
 import { composeApp } from '../src/compose-app';
 import { DeleteConfirmation } from '../src/components/DeleteConfirmation';
 import { deleteQuestionTitle } from '../src/delete-confirmation';
-import { createMapSurface, type DrawnSurfaceContext } from '../src/map-surface';
-import { mapRemovalWords, removeFromMapAsking } from '../src/map-removal';
+import {
+  createMapSurface,
+  mapSurfaceComposition,
+  type DrawnSurfaceContext,
+} from '../src/map-surface';
+import { bindMapRemoval, mapRemovalWords, removeFromMapAsking } from '../src/map-removal';
 
 /**
  * What Remove from Map asks (UI-85, ADR 0153): nothing while no Edge would go,
@@ -176,6 +181,84 @@ function removalSession() {
 }
 
 describe('answering what Remove from Map asked', () => {
+  it.each(['canvas', 'first drawing', 'second drawing'])(
+    'reads %s selection at invocation and keeps it through confirmation',
+    async (drawing) => {
+      const { app, spaceSession } = removalSession();
+      const drawings = ['first drawing', 'second drawing'].map((occurrence) =>
+        mapSurfaceComposition(
+          app,
+          createMapSurface(app, () => ({
+            kind: 'drawn',
+            mapId: MAP_ID,
+            graphId: STORY,
+            policy: 'authoring',
+            occurrence,
+          })),
+          (id) => id,
+        ),
+      );
+      const compositions = [app, ...drawings];
+      for (const composition of compositions) {
+        const adapter = composition.adapter.getState();
+        adapter.syncProjection(
+          [A, B, C].map((id) => node(id, 0, 0)),
+          [],
+        );
+        adapter.selectResource(C);
+      }
+      const target = compositions.find((composition) =>
+        drawing === 'canvas' ? composition === app : composition.surface.occurrence() === drawing,
+      );
+      if (target === undefined) throw new Error('Missing drawing');
+      const invoke = target.removeFromMap;
+      target.adapter.getState().changeNodes([
+        { type: 'select', id: C, selected: false },
+        { type: 'select', id: A, selected: true },
+        { type: 'select', id: B, selected: true },
+      ]);
+      invoke(B);
+      expect(app.deleteConfirmation.getState().pending?.description).toContain(
+        '“Middle” and “Opening…”',
+      );
+      app.deleteConfirmation.cancel();
+      invoke(C);
+      expect(app.deleteConfirmation.getState().pending?.subject).toEqual({
+        kind: 'removal',
+        name: 'Close',
+      });
+      app.deleteConfirmation.cancel();
+      invoke();
+      target.adapter.getState().selectResource(C);
+      app.deleteConfirmation.confirm();
+      await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+      expect(
+        Object.keys(spaceSession.getState().working.document.maps?.[0]?.positions ?? {}),
+      ).toEqual([C, LONE]);
+    },
+  );
+
+  it('removes none of the selection when an open source edit protects one of them', () => {
+    const { app, spaceSession } = removalSession();
+    const before = spaceSession.getState().working;
+    const adapter = app.adapter.getState();
+    adapter.syncProjection(
+      [A, B].map((resourceId) => node(resourceId, 0, 0)),
+      [],
+    );
+    adapter.changeNodes([A, B].map((id) => ({ type: 'select', id, selected: true })));
+
+    bindMapRemoval({
+      surface: app.surface,
+      commandOutcomes: app.commandOutcomes,
+      deleteConfirmation: app.deleteConfirmation,
+      gate: { protectedBy: (ids) => (ids.includes(B) ? 'Middle' : undefined) },
+    })(A);
+
+    expect(app.deleteConfirmation.getState().pending).toBeNull();
+    expect(spaceSession.getState().working).toBe(before);
+  });
+
   it('commits once per selection, with confirmation only when Edges are lost', async () => {
     const { spaceSession, app } = removalSession();
     const { deleteConfirmation } = app;
@@ -260,6 +343,55 @@ describe('answering what Remove from Map asked', () => {
     });
     remove([LONE]);
     expect(commandOutcomes.getState().notices.has('resource-remove')).toBe(false);
+  });
+
+  it('leaves focus where it is when a removal that asks nothing is refused', () => {
+    const { app } = removalSession();
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    canvas.tabIndex = -1;
+    document.body.append(canvas);
+    onTestFinished(() => {
+      canvas.remove();
+    });
+    const remove = removeFromMapAsking(app);
+    remove([LONE]);
+    expect(canvas).toHaveFocus();
+    canvas.blur();
+
+    remove([LONE]);
+
+    expect(app.commandOutcomes.getState().notices.has('resource-remove')).toBe(true);
+    expect(document.body).toHaveFocus();
+  });
+
+  it('returns the caret to the canvas when a refused answer finds the Resource gone but still drawn', async () => {
+    const { app } = removalSession();
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    canvas.tabIndex = -1;
+    const drawnNode = document.createElement('div');
+    drawnNode.className = 'react-flow__node';
+    drawnNode.dataset['id'] = A;
+    drawnNode.tabIndex = 0;
+    canvas.append(drawnNode);
+    document.body.append(canvas);
+    onTestFinished(() => {
+      canvas.remove();
+    });
+    drawnNode.focus();
+    removeFromMapAsking(app)([A]);
+    expect(
+      app.surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds: [A] }).kind,
+    ).toBe('completed');
+
+    app.deleteConfirmation.confirm();
+    await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+    expect(app.commandOutcomes.getState().notices.has('resource-remove')).toBe(true);
+    expect(drawnNode).toHaveFocus();
+    drawnNode.remove();
+
+    await waitFor(() => expect(canvas).toHaveFocus());
   });
 
   /**

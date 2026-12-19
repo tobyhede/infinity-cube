@@ -605,6 +605,27 @@ test(
   },
 );
 
+/** No Edge would go, so nothing asks, and no question returns the caret (UI-85). */
+test('Delete on a Resource with no Edge removes it at once and returns focus to the canvas', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await expect(nodeByTitle(page, 'A').first()).toBeVisible();
+  await settled(page);
+  await createSpaceResourceNamed(page, 'Architecture');
+  await settled(page);
+
+  const created = nodeByTitle(page, 'Architecture');
+  await created.focus();
+  await page.keyboard.press('Delete');
+
+  await expect(created).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.locator('.react-flow')).toBeFocused();
+  await settled(page);
+});
+
 /**
  * Remove from Map takes only the placement — the opposite of Delete from
  * Space above, which takes the Resource and, on a last reference, its Space too.
@@ -635,6 +656,7 @@ test('removing a Space Resource from the Map leaves the Resource and its target 
   await settled(page);
   await expect(nodeByTitle(page, 'Architecture')).toHaveCount(0);
   await expect(page.locator('.react-flow__node')).toHaveCount(nodes);
+  await expect(page.locator('.react-flow')).toBeFocused();
 
   await page.getByRole('button', { name: 'Resources' }).click();
   const list = page.getByRole('dialog', { name: 'Resources' });
@@ -1618,6 +1640,83 @@ test('Enter on a fixture Space Resource adds its target to Open Spaces', async (
   await page.getByRole('button', { name: 'Go to Map fixture' }).click();
   await expect(showingSpace(page)).toContainText('Map fixture');
   await expect(page.getByRole('button', { name: /^Spaces\. 2 open\.$/ })).toBeVisible();
+});
+
+/**
+ * Enter Presentation from the fixture's Meta Space, which stays mounted and
+ * hidden ahead of it on the page, and return Presentation's canvas.
+ */
+const enterSecondSpace = async (page: Page): Promise<Locator> => {
+  await page.goto('/');
+  await selectCanvas(page, 'Linked Spaces');
+  const resource = nodeByTitle(page, 'Presentation');
+  await expect(resource).toBeVisible();
+  await settled(page);
+  await enterThrough(page, resource, 'Presentation');
+  const canvases = page.locator('.react-flow');
+  await expect(canvases).toHaveCount(2);
+  await expect(canvases.first()).toBeHidden();
+  const showing = page.locator('.react-flow:visible');
+  await expect(showing.locator('.react-flow__edge[tabindex="0"]')).toHaveCount(2);
+  return showing;
+};
+
+/**
+ * In a browser a hidden canvas takes no focus, so asking it for some leaves the
+ * caret on the document.
+ */
+test('Escape on an Edge in the second open Space leaves focus on that Space’s canvas', async ({
+  page,
+}) => {
+  const canvas = await enterSecondSpace(page);
+  const edge = canvas.locator('.react-flow__edge[tabindex="0"]').first();
+  await edge.focus();
+  await expect(edge).toHaveClass(/selected/);
+
+  await page.keyboard.press('Escape');
+
+  await expect(canvas.locator('.react-flow__edge.selected')).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+});
+
+test('a deletion in the second open Space returns focus to it, and it answers the next key', async ({
+  page,
+}) => {
+  const canvas = await enterSecondSpace(page);
+  const nodes = canvas.locator('.react-flow__node');
+  const hiddenNodes = page
+    .locator('.react-flow')
+    .filter({ visible: false })
+    .locator('.react-flow__node');
+  const hiddenBefore = await hiddenNodes.count();
+  await expect(nodes).toHaveCount(5);
+
+  // Deleting an Edge returns the caret to its source, which Space then reads.
+  await canvas.getByLabel('Edge from Opening remarks to The problem in Overview').focus();
+  await page.keyboard.press('Delete');
+  const question = page.getByRole('alertdialog');
+  await expect(question.getByRole('button', { name: 'Delete Edge' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(canvas.locator('.react-flow__edge')).toHaveCount(1);
+  await expect(nodeByTitle(page, 'Opening remarks')).toBeFocused();
+  await page.keyboard.press('Space');
+  const fullView = page.getByRole('region', { name: 'Full View' });
+  await expect(fullView.getByRole('heading', { level: 2 })).toHaveText('Opening remarks');
+  await page.keyboard.press('Escape');
+  await expect(fullView).toHaveCount(0);
+
+  // Removing a Resource leaves no subject, so the caret goes to the canvas.
+  await selectResource(nodeByTitle(page, 'The problem'));
+  await page.keyboard.press('Delete');
+  await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(nodes).toHaveCount(4);
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(nodes).toHaveCount(5);
+  await expect(hiddenNodes).toHaveCount(hiddenBefore);
 });
 
 /**

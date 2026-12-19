@@ -510,3 +510,4 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | [#757](https://github.com/tobyhede/infinity-cube/issues/757#issuecomment-7721576969) | → UI-85. One answer covers the whole selection. The notice explains that refusal leaves the Map unchanged (MG-19, ED-15). |
+| [#785](https://github.com/tobyhede/infinity-cube/issues/785) (19 December 2026) | → UI-85. Where focus goes when nothing is asked, which no ADR decides. |

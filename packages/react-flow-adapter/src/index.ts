@@ -4,7 +4,7 @@ import { ROUTED_EDGE_TYPE, RoutedEdge } from './RoutedEdge';
 
 export * from './projection';
 export { AUTHORING_HANDLE_DIAMETER } from './authoring-handle';
-export { CanvasToolbarPlacement } from './CanvasToolbarPlacement';
+export { CanvasToolbarPlacement, RAISED_EDGE_CHROME_Z_INDEX } from './CanvasToolbarPlacement';
 export { ResourceNode } from './ResourceNode';
 export {
   CONNECTION_TARGET_PROXIMITY,

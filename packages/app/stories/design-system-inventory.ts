@@ -148,7 +148,7 @@ export const handRolledStyles = [
   {
     block: 'edge-control-layer',
     reason:
-      "Placement and pointer events for an Active Graph Edge's Title in the zoomed label layer. The adapter's `CanvasToolbarPlacement` keeps the toolbar and refusal at screen size, and the Edge chrome raises the revealed Title and toolbar above Resources. `EdgeTitle` and `EdgeToolbar` own their appearance.",
+      "Placement and pointer events for an Active Graph Edge's Title in the zoomed label layer. The adapter's `CanvasToolbarPlacement` keeps the toolbar and its refusal at screen size and raises them above Resources. The Edge chrome raises the revealed Title to match. `EdgeTitle` and `EdgeToolbar` own their appearance.",
   },
   {
     block: 'canvas-refusal',

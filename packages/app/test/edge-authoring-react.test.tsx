@@ -327,6 +327,7 @@ function DeleteWhenCommitted({ armed }: { readonly armed: boolean }) {
 
 /** The composition `App` performs, narrowed to what an Edge test needs. */
 function CanvasHarness({
+  removeFromMap,
   surface,
   adapter,
   continuation,
@@ -337,6 +338,7 @@ function CanvasHarness({
   covered,
 }: Pick<
   ReturnType<typeof compose>,
+  | 'removeFromMap'
   | 'surface'
   | 'adapter'
   | 'continuation'
@@ -368,6 +370,7 @@ function CanvasHarness({
       {/* Production's dialog, drawn at the root as `App` draws it. */}
       <ArmedDeleteConfirmation deleteConfirmation={deleteConfirmation} />
       <SpaceCanvas
+        removeFromMap={removeFromMap}
         surface={surface}
         reading={canvasReading(surface, {
           projection,
@@ -483,10 +486,10 @@ describe('the Edge toolbar', () => {
     expect(adapter.getState().selection).toEqual({ kind: 'edge', ...SUBJECT });
   });
 
-  it('deletes the Edge from its Graph on Delete and leaves the Graph standing', async () => {
+  it('deletes the hovered toolbar Edge while another Edge is selected', async () => {
     const { adapter, session } = await mountCanvas();
-    act(() => adapter.getState().selectEdge(SUBJECT));
-
+    act(() => adapter.getState().selectEdge({ graphId: OTHER_GRAPH_ID, edge: ASIDE_EDGE }));
+    fireEvent.mouseEnter(edgeElement(EDGES[0]!.id));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
     await confirmDeletion('Delete Edge A → B?');
 
@@ -528,6 +531,20 @@ describe('the Edge toolbar', () => {
     expect(session.getState().working).toBe(before);
     expect(edgeAuthoring.getState().draft).toBeNull();
     await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
+  });
+
+  it('keeps its toolbar mounted when a measured Title is written again on an untitled Edge', async () => {
+    const { adapter } = await mountCanvas();
+    act(() => adapter.getState().selectEdge(SUBJECT));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edge Title' }), { key: 'Escape' });
+    await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
+    const toolbar = toolbarOf('A → B');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
+
+    expect(screen.getByRole('textbox', { name: 'Edge Title' })).toHaveFocus();
+    expect(toolbarOf('A → B')).toBe(toolbar);
   });
 
   it('completes on blur without taking focus back to the Title', async () => {
@@ -735,6 +752,62 @@ describe("the app's canvas delete key", () => {
       await confirmDeletion('Delete Edge A → B?');
 
       expect(graphsOf(session.getState().working)[0]?.edges).toEqual([]);
+    },
+  );
+
+  it.each([...DELETE_KEYS, 'toolbar'] as const)(
+    'returns the caret to the Edge on Cancel and to its source on Delete when the opener of %s has gone',
+    async (command) => {
+      const { adapter, session } = await mountCanvas();
+      act(() => adapter.getState().selectEdge(SUBJECT));
+      const ask = () => {
+        const opener = document.createElement('button');
+        document.body.append(opener);
+        opener.focus();
+        if (command === 'toolbar')
+          fireEvent.click(screen.getByRole('button', { name: 'Delete Edge A → B' }));
+        else fireEvent.keyDown(canvasElement(), { key: command });
+        opener.remove();
+        return screen.getByRole('alertdialog', { name: 'Delete Edge A → B?' });
+      };
+
+      fireEvent.click(within(ask()).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(edgeElement(EDGES[0]!.id)).toHaveFocus());
+      expectUnasked(session);
+
+      ask();
+      // What is selected while the question stands changes nothing it names.
+      act(() => adapter.getState().selectEdge({ graphId: OTHER_GRAPH_ID, edge: ASIDE_EDGE }));
+      await confirmDeletion('Delete Edge A → B?');
+
+      expect(graphsOf(session.getState().working).map(({ edges }) => edges)).toEqual([
+        [],
+        [ASIDE_EDGE],
+      ]);
+      await waitFor(() =>
+        expect(
+          canvasElement().querySelector(`.react-flow__node[data-id="${RESOURCE_A}"]`),
+        ).toHaveFocus(),
+      );
+    },
+  );
+
+  it.each(DELETE_KEYS)(
+    'keeps every Edge when the deletion %s asked for is refused',
+    async (key) => {
+      const { adapter, edgeAuthoring, session } = await mountCanvas();
+      const before = session.getState().working;
+      // A Graph this Map does not own, so Authoring itself refuses the deletion.
+      act(() => adapter.getState().selectEdge({ graphId: RESOURCE_C, edge: EDGE }));
+
+      fireEvent.keyDown(canvasElement(), { key });
+      await confirmDeletion('Delete Edge A → B?');
+
+      expect(session.getState().working).toBe(before);
+      expect(edgeAuthoring.getState().refusal).toMatchObject({
+        kind: 'command',
+        refusal: { code: 'graph-not-owned' },
+      });
     },
   );
 
@@ -1099,12 +1172,17 @@ describe('spending a continuation on the canvas', () => {
     // effect of its own. `CanvasContinuation` subscribes to those drawn Edges
     // for exactly this reason, so the spend does not wait on an unrelated
     // render to come along.
+    const outside = document.createElement('button');
+    outside.className = 'react-flow__edge';
+    outside.dataset['id'] = drawnFlowEdge.id;
+    document.body.prepend(outside);
     act(() => adapter.getState().syncProjection(NODES, [...EDGES, drawnFlowEdge]));
 
     expect(continuation.getState().pending).toBeNull();
     expect(document.activeElement).toBe(
-      document.querySelector(`.react-flow__edge[data-id="${drawnFlowEdge.id}"]`),
+      canvasElement().querySelector(`.react-flow__edge[data-id="${drawnFlowEdge.id}"]`),
     );
+    outside.remove();
   });
 
   /**

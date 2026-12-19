@@ -1,3 +1,4 @@
+import { occurrenceElements } from './occurrence-elements';
 import type { ResourceId } from '@project/core';
 import { canvasElement } from './canvas-element';
 import type { ComposedApp } from './compose-app';
@@ -8,16 +9,6 @@ import { placedOnShownMap } from './removal-caret';
  * Where a question a Resource's rail armed returns the caret once the menu row
  * that armed it has closed with its menu.
  */
-
-/**
- * The Actions trigger on the rail of the node `nodeId` names, while the rail is
- * drawn. The Occurrence that armed the question names its own node: the Resource's
- * id on the Canvas Map, and the id `embeddedNodeId` makes in a drawn Map.
- */
-const actionsTriggerOf = (nodeId: string): HTMLElement | null =>
-  document.querySelector<HTMLElement>(
-    `[data-resource-rail-for="${CSS.escape(nodeId)}"] [data-slot="entity-actions-trigger"]`,
-  );
 
 /**
  * Where Delete from Space's question returns the caret when the menu row that
@@ -36,8 +27,9 @@ export const railFocusFallback =
     nodeId: string,
   ): FocusFallback =>
   () =>
-    (currentSpace().lookup.resource(resourceId) === undefined ? null : actionsTriggerOf(nodeId)) ??
-    canvasElement();
+    (currentSpace().lookup.resource(resourceId) === undefined
+      ? null
+      : occurrenceElements(canvasElement()).actions(nodeId)) ?? canvasElement();
 
 /**
  * Where Remove from Map's question returns the caret when the menu row that
@@ -48,4 +40,6 @@ export const railFocusFallback =
 export const railRemovalFocusFallback =
   (surface: ComposedApp['surface'], resourceId: ResourceId, nodeId: string): FocusFallback =>
   () =>
-    (placedOnShownMap(surface, resourceId) ? actionsTriggerOf(nodeId) : null) ?? canvasElement();
+    (placedOnShownMap(surface, resourceId)
+      ? occurrenceElements(canvasElement()).actions(nodeId)
+      : null) ?? canvasElement();

@@ -312,10 +312,19 @@ export interface EdgeAuthoring {
    *
    * `elementOf` is the canvas's answer to where a target is drawn: the caret
    * returns to the first Edge while it stands, and to its source Resource once
-   * it has gone, where the deletion's own focus continuation lands.
+   * it has gone, where the deletion's own focus continuation lands. Once the
+   * drawing shows another Map, Delete deletes nothing and the caret goes to the
+   * canvas.
    */
   readonly askToDelete: (
     subjects: readonly EdgeSubject[],
+    elementOf: (target: EdgeCaretTarget) => HTMLElement | SVGElement | null,
+  ) => void;
+  /**
+   * {@link EdgeAuthoring.askToDelete} about the Edge selected now, or nothing
+   * when none is. The question keeps that Edge whatever is selected later.
+   */
+  readonly askToDeleteSelected: (
     elementOf: (target: EdgeCaretTarget) => HTMLElement | SVGElement | null,
   ) => void;
   readonly deleteEdge: (subject: EdgeSubject) => boolean;
@@ -338,7 +347,10 @@ export interface EdgeAuthoringDependencies {
 const IDLE: EdgeAuthoringState = { draft: null, refusal: null };
 
 /** Where the caret can return when an Edge deletion's question closes. */
-export type EdgeCaretTarget = Extract<ContinuationTarget, { readonly kind: 'edge' | 'resource' }>;
+export type EdgeCaretTarget = Extract<
+  ContinuationTarget,
+  { readonly kind: 'edge' | 'resource' | 'canvas' }
+>;
 
 /**
  * An Edge as its toolbar names it — its Title, or its two ends' names — so the
@@ -635,6 +647,28 @@ export function createEdgeAuthoring({
     return deleted;
   };
 
+  const askToDelete: EdgeAuthoring['askToDelete'] = (subjects, elementOf) => {
+    const [first, ...rest] = subjects;
+    if (first === undefined) return;
+    const { session, navigation } = authoring.getState();
+    const mapId = navigation.selectedMapId;
+    const showsAskedMap = () => authoring.getState().navigation.selectedMapId === mapId;
+    const caretTarget = (): EdgeCaretTarget => {
+      if (!showsAskedMap()) return { kind: 'canvas' };
+      return holdsEdge(authoring.getState().session.working, mapId, first)
+        ? { kind: 'edge', ...first }
+        : { kind: 'resource', resourceId: first.edge.from };
+    };
+    deleteConfirmation.arm({
+      ...edgeDeletionWords(session.working, mapId, [first, ...rest]),
+      run: () => {
+        if (!showsAskedMap()) return;
+        for (const subject of subjects) deleteEdge(subject);
+      },
+      focusFallback: () => elementOf(caretTarget()),
+    });
+  };
+
   return {
     getState: observable.getState,
     subscribe: observable.subscribe,
@@ -724,23 +758,10 @@ export function createEdgeAuthoring({
       );
     },
 
-    askToDelete: (subjects, elementOf) => {
-      const [first, ...rest] = subjects;
-      if (first === undefined) return;
-      const { session, navigation } = authoring.getState();
-      const mapId = navigation.selectedMapId;
-      deleteConfirmation.arm({
-        ...edgeDeletionWords(session.working, mapId, [first, ...rest]),
-        run: () => {
-          for (const subject of subjects) deleteEdge(subject);
-        },
-        focusFallback: () =>
-          elementOf(
-            holdsEdge(authoring.getState().session.working, mapId, first)
-              ? { kind: 'edge', ...first }
-              : { kind: 'resource', resourceId: first.edge.from },
-          ),
-      });
+    askToDelete,
+    askToDeleteSelected: (elementOf) => {
+      const selected = adapter.getState().selection;
+      if (selected.kind === 'edge') askToDelete([selected], elementOf);
     },
 
     deleteEdge,

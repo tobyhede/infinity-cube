@@ -16,6 +16,7 @@ import {
   MemorySpaceBackendTestControl,
   type SpaceSession,
 } from '@project/persistence';
+import { canvasElement } from '../src/canvas-element';
 import { EMBEDDED_EDGE_TYPE, embeddedNodeId } from '../src/embedded-map';
 import { createOpenSpaces, type OpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
@@ -1580,33 +1581,7 @@ describe('the Map an Open Space Resource draws', () => {
    * containing Map.
    */
   it('withdraws the containing canvas for a live embedded edit and leaves that embedding its own', async () => {
-    const spaceResource: ResourceDocument = {
-      title: 'Elsewhere',
-      kind: 'space',
-      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
-    };
-    const value = home(spaceResource);
-    await mount({
-      ...value,
-      resources: value.resources.map((resource) =>
-        resource.id === HOME_RESOURCE_ID ? { ...resource, document: spaceResource } : resource,
-      ),
-      document: {
-        ...value.document,
-        maps: value.document.maps?.map((m) => ({
-          ...m,
-          positions: {
-            ...m.positions,
-            [HOME_RESOURCE_ID]: {
-              x: 10,
-              y: 20,
-              content: { open: true },
-              size: { width: 700, height: 500 },
-            },
-          },
-        })),
-      },
-    });
+    await mount(twoDrawingsOfTarget());
     await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
     const editing = containingNode(SPACE_RESOURCE_ID);
     const other = containingNode(HOME_RESOURCE_ID);
@@ -1833,6 +1808,58 @@ describe('the Map an Open Space Resource draws', () => {
       expect(document.activeElement?.isConnected).toBe(true);
     });
   }, 10_000);
+
+  it.each(['the actions menu', 'the Delete key'])(
+    'returns the caret to the canvas when %s removes a Resource with no Edge from a drawn Map',
+    async (route) => {
+      const { spaces } = await mountOpenSpaces(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+        {
+          ...target,
+          document: {
+            ...target.document,
+            maps: target.document.maps?.map((m) => ({
+              ...m,
+              graphs: m.graphs.map((graph) => ({ ...graph, edges: [] })),
+            })),
+          },
+        },
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).not.toBeNull());
+      beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+      await waitFor(() =>
+        expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
+      );
+
+      if (route === 'the Delete key') {
+        act(() => {
+          embeddedNode(DRAWN_B).focus();
+        });
+        fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete' });
+      } else {
+        fireEvent.click(
+          within(controlsOf(embeddedNode(DRAWN_B))).getByRole('button', {
+            name: 'Actions for Resource Storage',
+          }),
+        );
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+      }
+
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(canvasElement()).toHaveFocus());
+      expect(
+        spaces
+          .entry(TARGET_ID)
+          ?.session.getState()
+          .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions,
+      ).not.toHaveProperty(DRAWN_B);
+    },
+  );
 
   it('keeps a second-level Map inert while its containing Map is being edited', async () => {
     await mountNested();
@@ -2690,6 +2717,7 @@ it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and rem
     within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove from Map' }),
   );
   await waitFor(() => expect(drawnMap()?.positions).not.toHaveProperty(DRAWN_A));
+  expect(drawnMap()?.positions).toHaveProperty(DRAWN_B);
   expect(drawnMap()?.graphs[0]?.edges).toEqual([]);
   expect(
     spaces
@@ -2697,6 +2725,42 @@ it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and rem
       ?.session.getState()
       .working.resources.some(({ id }) => id === DRAWN_A),
   ).toBe(true);
+});
+
+it('removes the Resources selected together in one of two drawings of a Map, leaving Home alone', async () => {
+  const { spaces } = await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+  const homeBefore = spaces.entry(HOME_ID)?.session.getState().working;
+  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+  await waitFor(() => expect(queryControlsOf(embeddedNode(DRAWN_A))).not.toBeNull());
+  fireEvent.keyDown(document, { key: 'Meta', metaKey: true });
+  fireEvent.click(embeddedNode(DRAWN_B), { metaKey: true });
+  fireEvent.keyUp(document, { key: 'Meta' });
+  const selected = () =>
+    [...document.querySelectorAll('.react-flow__node.selected')].map((node) =>
+      node.getAttribute('data-id'),
+    );
+  await waitFor(() =>
+    expect(selected()).toEqual(
+      [DRAWN_A, DRAWN_B].map((id) => embeddedNodeId(SPACE_RESOURCE_ID, id)),
+    ),
+  );
+  fireEvent.keyDown(embeddedNode(DRAWN_A), { key: 'Delete' });
+
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove 2 Resources from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+  await waitFor(() =>
+    expect(
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.positions,
+    ).toEqual({}),
+  );
+  expect(spaces.entry(HOME_ID)?.session.getState().working).toBe(homeBefore);
+  await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
 });
 
 it('selects and deletes an embedded Edge, then Connect offers only that drawn Map', async () => {
@@ -2746,35 +2810,157 @@ it('selects and deletes an embedded Edge, then Connect offers only that drawn Ma
   ).toEqual([]);
 });
 
-it('deletes a selected embedded Edge with the Delete key through the same confirmation', async () => {
-  const { spaces } = await mountOpenSpaces(
-    home({
-      title: 'Elsewhere',
-      kind: 'space',
-      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
-    }),
+function twoDrawingsOfTarget() {
+  const spaceResource: ResourceDocument = {
+    title: 'Elsewhere',
+    kind: 'space',
+    content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+  };
+  const value = home(spaceResource);
+  return {
+    ...value,
+    resources: value.resources.map((resource) =>
+      resource.id === HOME_RESOURCE_ID ? { ...resource, document: spaceResource } : resource,
+    ),
+    document: {
+      ...value.document,
+      maps: value.document.maps?.map((m) => ({
+        ...m,
+        positions: {
+          ...m.positions,
+          [HOME_RESOURCE_ID]: {
+            x: 10,
+            y: 20,
+            content: { open: true },
+            size: { width: 700, height: 500 },
+          },
+        },
+      })),
+    },
+  };
+}
+
+/** Author the target in one of its two drawings, with that drawing's Edge selected. */
+async function selectDrawnEdge(parentId: ResourceId) {
+  const { spaces } = await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toBeTruthy());
+  beginPortalEdit(containingNode(parentId));
+  const edge = (await screen.findAllByLabelText('Edge from Intake to Storage in Overview')).find(
+    (item) => item.getAttribute('data-id')?.includes(parentId),
   );
-  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
-  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
-  const edge = await screen.findByLabelText('Edge from Intake to Storage in Overview');
+  if (!edge) throw new Error('Missing Edge in editing drawing');
   fireEvent.click(edge);
-  await screen.findByRole('button', { name: 'Delete Edge Intake → Storage' });
-  fireEvent.keyDown(edge, { key: 'Delete' });
-  const confirmation = await screen.findByRole('alertdialog', {
-    name: 'Delete Edge Intake → Storage?',
-  });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Edge' }));
-  await waitFor(() =>
-    expect(screen.queryByLabelText('Edge from Intake to Storage in Overview')).toBeNull(),
+  const toolbar = await screen.findByRole('button', { name: 'Delete Edge Intake → Storage' });
+  return {
+    edge,
+    spaces,
+    edgesOfTarget: () =>
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.graphs[0]
+        ?.edges,
+    /** Ask through `command`, from an opener that has gone by the time the question is answered. */
+    ask: async (command: string) => {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+      if (command === 'toolbar') fireEvent.click(toolbar);
+      else fireEvent.keyDown(edge, { key: command });
+      const question = await screen.findByRole('alertdialog', {
+        name: 'Delete Edge Intake → Storage?',
+      });
+      opener.remove();
+      return question;
+    },
+  };
+}
+
+describe.each([
+  ['first', SPACE_RESOURCE_ID, HOME_RESOURCE_ID],
+  ['second', HOME_RESOURCE_ID, SPACE_RESOURCE_ID],
+] as const)('deleting an Edge from the %s of two drawings of one Map', (_, parentId, siblingId) => {
+  it.each(['Delete', 'Backspace', 'toolbar'])(
+    'asks through %s, then returns the caret within that drawing',
+    async (command) => {
+      const { edge, edgesOfTarget, ask } = await selectDrawnEdge(parentId);
+
+      fireEvent.click(within(await ask(command)).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(edge).toHaveFocus());
+      expect(edgesOfTarget()).toEqual([{ from: DRAWN_A, to: DRAWN_B }]);
+
+      const question = await ask(command);
+      // What is selected while the question stands changes nothing it names.
+      fireEvent.click(embeddedNodeOf(parentId, DRAWN_B));
+      fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+      await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
+      expect(edgesOfTarget()).toEqual([]);
+    },
   );
-  expect(
-    spaces
-      .entry(TARGET_ID)
-      ?.session.getState()
-      .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.graphs[0]
-      ?.edges,
-  ).toEqual([]);
-  expect(spaces.entry(HOME_ID)?.session.getState().working.resources).toHaveLength(2);
+
+  it('returns the caret to the canvas, not the sibling, when its drawing leaves the Map', async () => {
+    const { spaces, ask } = await selectDrawnEdge(parentId);
+    const question = await ask('Delete');
+    const session = spaces.entry(HOME_ID)?.session;
+    if (session === undefined) throw new Error('Home is not open');
+    const { working } = session.getState();
+    act(() =>
+      session.submit({
+        ...working,
+        document: {
+          ...working.document,
+          maps: (working.document.maps ?? []).map((authored) => ({
+            ...authored,
+            positions: Object.fromEntries(
+              Object.entries(authored.positions).filter(([id]) => id !== parentId),
+            ),
+          })),
+        },
+      }),
+    );
+    await waitFor(() => expect(() => embeddedNodeOf(parentId, DRAWN_A)).toThrow());
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(embeddedNodeOf(siblingId, DRAWN_A)).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
+  });
+
+  it.each(['Delete', 'Backspace', 'toolbar'])(
+    'refuses through %s an Edge that has left its Graph, keeping the same Edge in another Graph',
+    async (command) => {
+      const { spaces, ask } = await selectDrawnEdge(parentId);
+      const question = await ask(command);
+      const session = spaces.entry(TARGET_ID)?.session;
+      if (session === undefined) throw new Error('The target is not open');
+      const { working } = session.getState();
+      act(() =>
+        session.submit({
+          ...working,
+          document: {
+            ...working.document,
+            maps: (working.document.maps ?? []).map((authored) =>
+              authored.id !== SELECTED_MAP_ID
+                ? authored
+                : {
+                    ...authored,
+                    graphs: [
+                      ...authored.graphs.map((graph) => ({ ...graph, edges: [] })),
+                      { id: newUuid(), title: 'Moved', edges: [{ from: DRAWN_A, to: DRAWN_B }] },
+                    ],
+                  },
+            ),
+          },
+        }),
+      );
+      const before = session.getState().working;
+      fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+
+      await waitFor(() => expect(question).not.toBeInTheDocument());
+      expect(session.getState().working).toBe(before);
+      await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
+    },
+  );
 });
 
 it('reports and dismisses a drawn Space Resource menu clipboard refusal', async () => {
@@ -2877,4 +3063,118 @@ it('chooses a Shape inside a drawn Map, writing that Space’s Map and drawing i
       'diamond',
     ),
   );
+});
+
+/** Home and the target both mounted, the target on screen and Home hidden before it. */
+async function enterTargetFromHome() {
+  const { session, spaces } = await mountOpenSpaces(
+    home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    }),
+  );
+  await act(async () => {
+    await spaces.enter(TARGET_ID, SELECTED_MAP_ID, SELECTED_GRAPH_ID, undefined, HOME_ID);
+  });
+  await waitFor(() => containingNode(DRAWN_A));
+  const [homeCanvas, targetCanvas, ...others] = document.querySelectorAll('.react-flow');
+  if (!(homeCanvas instanceof HTMLElement) || !(targetCanvas instanceof HTMLElement)) {
+    throw new Error('both Spaces must be mounted');
+  }
+  expect(others).toEqual([]);
+  expect(homeCanvas.closest('[hidden]')).not.toBeNull();
+  expect(targetCanvas.closest('[hidden]')).toBeNull();
+  return { session, spaces, homeCanvas, targetCanvas };
+}
+
+it('returns the caret within the Space showing, while the Space it was entered from stays mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const intake = containingNode(DRAWN_A);
+
+  const trigger = () =>
+    within(controlsOf(intake)).getByRole('button', { name: 'Actions for Resource Intake' });
+  fireEvent.click(trigger());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(trigger()).toHaveFocus());
+
+  const edge = await waitFor(() => {
+    const drawn = targetCanvas.querySelector('.react-flow__edge');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  fireEvent.click(edge);
+  fireEvent.keyDown(edge, { key: 'Delete' });
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Delete Edge Intake → Storage?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+  await waitFor(() => expect(intake).toHaveFocus());
+});
+
+it('returns focus to the canvas showing when Escape leaves an Edge, with another Space mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const edge = await waitFor(() => {
+    const drawn = targetCanvas.querySelector('.react-flow__edge[tabindex="0"]');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  act(() => {
+    edge.focus();
+  });
+  expect(edge).toHaveFocus();
+
+  fireEvent.keyDown(edge, { key: 'Escape' });
+
+  await waitFor(() => expect(document.body).not.toHaveFocus());
+  expect(targetCanvas).toHaveFocus();
+});
+
+it('returns focus to the first Space’s canvas after a deletion there, once switched back to it', async () => {
+  const { session, spaces, homeCanvas, targetCanvas } = await enterTargetFromHome();
+  await act(async () => {
+    await spaces.switchTo(HOME_ID);
+  });
+  expect(homeCanvas.closest('[hidden]')).toBeNull();
+  expect(targetCanvas.closest('[hidden]')).not.toBeNull();
+
+  fireEvent.click(
+    within(controlsOf(containingNode(HOME_RESOURCE_ID))).getByRole('button', {
+      name: 'Actions for Resource Start here',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Delete from Space/ }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete Resource' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(homeCanvas).toHaveFocus());
+  expect(session.getState().working.resources.map(({ id }) => id)).toEqual([SPACE_RESOURCE_ID]);
+});
+
+it('returns focus to the canvas showing once a Remove from Map that asked is confirmed, with another Space mounted', async () => {
+  const { spaces, targetCanvas } = await enterTargetFromHome();
+  fireEvent.click(
+    within(controlsOf(containingNode(DRAWN_A))).getByRole('button', {
+      name: 'Actions for Resource Intake',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove “Intake” from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(targetCanvas).toHaveFocus());
+  const drawnMap = spaces
+    .entry(TARGET_ID)
+    ?.session.getState()
+    .working.document.maps?.find(({ id }) => id === SELECTED_MAP_ID);
+  expect(Object.keys(drawnMap?.positions ?? {})).toEqual([DRAWN_B]);
 });

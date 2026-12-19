@@ -446,6 +446,7 @@ export const createApp = (
                       // swallowing clicks in the one that replaced it.
                       key={replacementEpoch}
                       editorPane={editorPane}
+                      removeFromMap={composition.removeFromMap}
                       surface={composition.surface}
                       reading={reading}
                       placement={placement}

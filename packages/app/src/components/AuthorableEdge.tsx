@@ -15,6 +15,7 @@ import {
   type RoutedFlowEdge,
 } from '@project/react-flow-adapter';
 import {
+  cn,
   CommandSurface,
   EdgeTitle,
   EdgeToolbar,
@@ -162,11 +163,7 @@ function EdgeChrome({
   };
 
   const onLine = title === null && !editing;
-  const { titleZIndex, toolbarZIndex, toolbarAnchor } = edgeChromePlacement(
-    revealed,
-    onLine,
-    titleBox,
-  );
+  const { titleZIndex, toolbarAnchor } = edgeChromePlacement(revealed, onLine, titleBox);
 
   const hover = authorable ? () => commands.hover(edgeId) : undefined;
   const unhover = authorable ? () => commands.unhover(edgeId) : undefined;
@@ -232,7 +229,6 @@ function EdgeChrome({
           onWithdraw={withdrawToolbar}
           isVisible
           className="nodrag nopan nokey w-max"
-          style={{ zIndex: toolbarZIndex }}
           data-edge-toolbar-for={edgeId}
           onPointerEnter={hover}
           onPointerLeave={unhover}
@@ -251,11 +247,10 @@ function EdgeChrome({
             <CommandSurface
               id={refusalId}
               role="alert"
-              className={
-                onLine
-                  ? 'absolute top-full mt-1 w-max max-w-60 text-chrome-xs text-destructive'
-                  : 'max-w-60 text-chrome-xs text-destructive'
-              }
+              className={cn(
+                'max-w-60 text-chrome-xs text-destructive',
+                onLine && 'absolute top-full mt-1 w-max',
+              )}
             >
               {sentence}
             </CommandSurface>

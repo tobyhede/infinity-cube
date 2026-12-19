@@ -16,7 +16,8 @@ import {
   type Drawing,
   type Embedding,
 } from './claim-chain';
-import { embedsEditor, type PluginGate } from './plugin-gate';
+import { protectionReason } from '../resource-action-availability';
+import { embedsEditor, shortTabName, UNTITLED, type PluginGate } from './plugin-gate';
 
 /**
  * What a plugin surface on the canvas is offered (ADR 0142): a commit per Edit
@@ -220,11 +221,11 @@ export function pluginSurfaceOperations(
           key: drawing,
           mapId: host.mapId,
           title: sourceEdit
-            ? () => {
-                const name = shortTitle(host.document(resourceId)?.title ?? 'Untitled');
-                const within = host.within?.() ?? facts.within;
-                return within === undefined ? name : `${shortTitle(within)} / ${name}`;
-              }
+            ? () =>
+                shortTabName(
+                  host.within?.() ?? facts.within,
+                  shortTitle(host.document(resourceId)?.title ?? UNTITLED),
+                )
             : undefined,
         },
       ],
@@ -258,10 +259,8 @@ export function pluginSurfaceOperations(
   const plainMap = plain.map;
   // A refused Close names the tab whose edit it would drop.
   const editInside = (): Refusal => {
-    const title = host.gate.protectedBy([resourceId]);
-    return title === undefined
-      ? EDIT_INSIDE
-      : { refused: describeAuthoringRefusal({ code: 'open-source-edit', title }) };
+    const refused = protectionReason(host.gate, [resourceId]);
+    return refused === undefined ? EDIT_INSIDE : { refused };
   };
   const commitMap =
     plainMap === undefined || sourceEditInside

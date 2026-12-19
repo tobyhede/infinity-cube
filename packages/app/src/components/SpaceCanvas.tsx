@@ -98,15 +98,15 @@ import {
   NOT_A_CANVAS_COMMAND,
   presentFromHereCommand,
   REMOVE_SELECTION,
-  selectedAlongside,
   RENAME_RESOURCE,
+  resourceRemovalSubject,
   showFullViewCommand,
   type AuthoringOccurrence,
   type OwnResourceTarget,
   type RemovalTarget,
   type PresentFrom,
 } from '../canvas-commands';
-import { removeFromMapAsking } from '../map-removal';
+import type { MapRemoval } from '../map-removal';
 import { useKeyAnswers, useKeyCover } from '../key-dispatcher';
 import type { CanvasRailCommands } from '../resource-rail-actions';
 import {
@@ -195,6 +195,8 @@ export interface SpaceCanvasProps {
   readonly editorPane?: { readonly frame: EditorPaneFrame; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
+  /** Remove from the canvas's own Map, bound to `surface` by the same composition. */
+  readonly removeFromMap: MapRemoval;
   /**
    * What `useMapSurface` answers for `surface` this render. The canvas draws
    * from it alone: the view its projection is built from, the next Resource
@@ -352,6 +354,7 @@ interface EmbeddedConnectionStart {
 
 export function SpaceCanvas({
   editorPane,
+  removeFromMap: removeFromCanvasMap,
   surface,
   reading,
   placement,
@@ -792,13 +795,6 @@ export function SpaceCanvas({
   // (ADR 0065), whose events stop before this canvas handler. Opening is the
   // affordance and the Resource-level keyboard command.
 
-  // Remove from Map on the canvas's own Map, asking first when Edges would go
-  // (UI-85). The caret returns to the Resource the key landed on when the
-  // question is cancelled, and to the canvas once the Resource has gone.
-  const removeFromCanvasMap = useMemo(
-    () => removeFromMapAsking({ surface, commandOutcomes, deleteConfirmation, gate }),
-    [surface, commandOutcomes, deleteConfirmation, gate],
-  );
   const occurrences = useMemo(
     () => [
       {
@@ -812,8 +808,7 @@ export function SpaceCanvas({
         selection,
         removeFromMap: removeFromCanvasMap,
         edgeAuthoring,
-        deleteSelectedEdge: () =>
-          edgeSurface.deleteEdges(edgeSurface.edges.filter((edge) => edge.selected)),
+        deleteSelectedEdge: edgeSurface.deleteSelectedEdge,
       },
       ...liveEmbeddings.map((value) => ({
         id: value.surface.occurrence(),
@@ -829,21 +824,7 @@ export function SpaceCanvas({
         },
         removeFromMap: value.removeFromMap,
         edgeAuthoring: value.surface.edgeAuthoring,
-        deleteSelectedEdge: () => {
-          const selected = value.surface.adapter.getState().selection;
-          if (selected.kind !== 'edge') return;
-          value.surface.edgeAuthoring.askToDelete([selected], (target) => {
-            if (target.kind !== 'resource') return canvasRef.current;
-            const node = value.nodes.find(
-              (candidate) => candidate.data.resourceId === target.resourceId,
-            );
-            return node === undefined
-              ? canvasRef.current
-              : document.querySelector<HTMLElement>(
-                  `.react-flow__node[data-id="${CSS.escape(node.id)}"]`,
-                );
-          });
-        },
+        deleteSelectedEdge: value.edgeSurface.deleteSelectedEdge,
       })),
     ],
     [
@@ -1391,11 +1372,7 @@ export function SpaceCanvas({
       if (node !== undefined)
         return {
           occurrence: removal,
-          subject: {
-            kind: 'resource' as const,
-            resourceId: node.data.resourceId,
-            alongside: () => selectedAlongside(node.data.resourceId, occurrence.nodes),
-          },
+          subject: resourceRemovalSubject(focusedNodeId, node.data.resourceId),
         };
       return occurrence.selection.kind === 'edge'
         ? { occurrence: removal, subject: { kind: 'edge' as const } }
