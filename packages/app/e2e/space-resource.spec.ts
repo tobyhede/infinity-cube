@@ -1636,14 +1636,14 @@ const enterSecondSpace = async (page: Page): Promise<Locator> => {
   const canvases = page.locator('.react-flow');
   await expect(canvases).toHaveCount(2);
   await expect(canvases.first()).toBeHidden();
-  const showing = canvases.last();
+  const showing = page.locator('.react-flow:visible');
   await expect(showing.locator('.react-flow__edge[tabindex="0"]')).toHaveCount(2);
   return showing;
 };
 
 /**
  * In a browser a hidden canvas takes no focus, so asking it for some leaves the
- * caret on the document, where no canvas command can be issued from.
+ * caret on the document.
  */
 test('Escape on an Edge in the second open Space leaves focus on that Space’s canvas', async ({
   page,
@@ -1664,7 +1664,10 @@ test('a deletion in the second open Space returns focus to it, and it answers th
 }) => {
   const canvas = await enterSecondSpace(page);
   const nodes = canvas.locator('.react-flow__node');
-  const hiddenNodes = page.locator('.react-flow').first().locator('.react-flow__node');
+  const hiddenNodes = page
+    .locator('.react-flow')
+    .filter({ visible: false })
+    .locator('.react-flow__node');
   const hiddenBefore = await hiddenNodes.count();
   await expect(nodes).toHaveCount(5);
 
