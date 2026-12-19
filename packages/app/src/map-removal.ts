@@ -146,6 +146,10 @@ export const removeFromMapAsking =
       ...words,
       run: () => {
         remove();
+        // Refused or not: the question can return the caret to a node already
+        // off the Map but still drawn, which drops it on `body` as it goes
+        // (`map-removal.test.tsx`, `returns the caret to the canvas when a
+        // refused answer finds the Resource gone but still drawn`).
         returnCaret();
       },
       focusFallback,

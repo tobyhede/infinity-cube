@@ -365,6 +365,35 @@ describe('answering what Remove from Map asked', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('returns the caret to the canvas when a refused answer finds the Resource gone but still drawn', async () => {
+    const { app } = removalSession();
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    canvas.tabIndex = -1;
+    const drawnNode = document.createElement('div');
+    drawnNode.className = 'react-flow__node';
+    drawnNode.dataset['id'] = A;
+    drawnNode.tabIndex = 0;
+    canvas.append(drawnNode);
+    document.body.append(canvas);
+    onTestFinished(() => {
+      canvas.remove();
+    });
+    drawnNode.focus();
+    removeFromMapAsking(app)([A]);
+    expect(
+      app.surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds: [A] }).kind,
+    ).toBe('completed');
+
+    app.deleteConfirmation.confirm();
+    await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+    expect(app.commandOutcomes.getState().notices.has('resource-remove')).toBe(true);
+    expect(drawnNode).toHaveFocus();
+    drawnNode.remove();
+
+    await waitFor(() => expect(canvas).toHaveFocus());
+  });
+
   /**
    * The question names the Map its drawing showed when it was asked. A drawn
    * Map follows its Space Resource, so the drawing can show another Map by the

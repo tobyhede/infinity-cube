@@ -1822,9 +1822,9 @@ describe('the Map an Open Space Resource draws', () => {
           ...target,
           document: {
             ...target.document,
-            maps: target.document.maps?.map((map) => ({
-              ...map,
-              graphs: map.graphs.map((graph) => ({ ...graph, edges: [] })),
+            maps: target.document.maps?.map((m) => ({
+              ...m,
+              graphs: m.graphs.map((graph) => ({ ...graph, edges: [] })),
             })),
           },
         },
@@ -1856,7 +1856,7 @@ describe('the Map an Open Space Resource draws', () => {
         spaces
           .entry(TARGET_ID)
           ?.session.getState()
-          .working.document.maps?.find((map) => map.id === SELECTED_MAP_ID)?.positions,
+          .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions,
       ).not.toHaveProperty(DRAWN_B);
     },
   );
