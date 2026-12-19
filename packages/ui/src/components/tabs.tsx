@@ -6,7 +6,7 @@ import { cn } from '#lib/utils';
 /*
  * shadcn's `base-nova` Tabs (`registry/base-nova/ui/tabs.tsx`, shadcn 4.24.1)
  * over Base UI, written out by hand because the registry item's install step
- * asks for a package named `cn` (issue #714). It draws the Editor Drawer's
+ * asks for a package named `cn` (issue #714). It draws the Editor Pane's
  * tabs, one for each edit (ADR 0193), in the application's source edits.
  *
  * It differs from that source in four ways, each recorded here so a refresh can

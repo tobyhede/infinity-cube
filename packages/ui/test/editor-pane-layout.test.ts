@@ -10,10 +10,10 @@ import {
   rememberWidth,
   storeFor,
   watchNarrow,
-  type EditorDrawerStorage,
-} from '../src/editor-drawer-layout';
+  type EditorPaneStorage,
+} from '../src/editor-pane-layout';
 
-const memory = (initial: Record<string, string> = {}): EditorDrawerStorage => {
+const memory = (initial: Record<string, string> = {}): EditorPaneStorage => {
   const kept = new Map(Object.entries(initial));
   return {
     getItem: (key) => kept.get(key) ?? null,
@@ -23,7 +23,7 @@ const memory = (initial: Record<string, string> = {}): EditorDrawerStorage => {
   };
 };
 
-describe('what the Editor Drawer remembers', () => {
+describe('what the Editor Pane remembers', () => {
   it('uses the store it is given, and none where it is given null', () => {
     const storage = memory();
     expect(storeFor(storage)).toBe(storage);
@@ -55,11 +55,11 @@ describe('what the Editor Drawer remembers', () => {
   });
 
   it.each([['wide'], ['120'], ['']])('opens at the default width where %j is stored', (stored) => {
-    expect(rememberedWidth(memory({ 'infinity-cube.editor-drawer.width': stored }))).toBe('40%');
+    expect(rememberedWidth(memory({ 'infinity-cube.editor-pane.width': stored }))).toBe('40%');
   });
 });
 
-describe('the room the Editor Drawer takes', () => {
+describe('the room the Editor Pane takes', () => {
   it('remembers height independently of desktop width', () => {
     const storage = memory();
     expect(rememberedHeight(storage)).toBe('40%');

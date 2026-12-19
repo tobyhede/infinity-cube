@@ -19,7 +19,7 @@ export function ShortcutSheet({
   editing,
 }: {
   readonly presenting: boolean;
-  /** Whether a source edit is open in the Editor Drawer. */
+  /** Whether a source edit is open in the Editor Pane. */
   readonly editing: boolean;
 }) {
   const [open, setOpen] = useState(false);

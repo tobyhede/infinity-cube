@@ -12,8 +12,8 @@ const markdownStory = '/?story=components--resource--editing--markdown&mode=prev
  */
 const returnedTo = (page: Page) => page.getByRole('group', { name: 'Strategies on the canvas' });
 
-/** The Editor Drawer the story's source edit is drawn in (ADR 0193). */
-const drawer = (page: Page) => page.getByRole('region', { name: 'Editing Strategies' });
+/** The Editor Pane the story's source edit is drawn in (ADR 0193). */
+const pane = (page: Page) => page.getByRole('region', { name: 'Editing Strategies' });
 const editorSource = (page: Page) =>
   page.getByRole('textbox', { name: 'Markdown source of Strategies' });
 
@@ -22,7 +22,7 @@ const editorSource = (page: Page) =>
  * first, and `changed` says it is expected to, so the answer is Discard.
  */
 const closeEdit = async (page: Page, changed: boolean): Promise<void> => {
-  const tab = drawer(page).getByRole('tab').first();
+  const tab = pane(page).getByRole('tab').first();
   await tab.focus();
   await tab.press('Delete');
   const ask = page.getByRole('alertdialog', { name: 'Discard your changes to Strategies?' });
@@ -392,7 +392,7 @@ test('a selected Open Resource offers only Edit and Close, and its body begins t
 });
 
 test(
-  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the drawer',
+  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the Editor Pane',
   { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
   async ({ page }) => {
     await open(page, markdownStory);
@@ -401,11 +401,11 @@ test(
     await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
     await expect(editorSource(page)).toBeFocused();
 
-    // The edit's ends are the Editor Drawer's: Save in its footer, and its tab's
+    // The edit's ends are the Editor Pane's: Save in its footer, and its tab's
     // close (ADR 0193). The rail keeps Edit, which returns to the tab, and Close,
     // unavailable, in its slot (UI-55).
     await expect(
-      drawer(page).getByRole('button', { name: 'Save Resource Strategies' }),
+      pane(page).getByRole('button', { name: 'Save Resource Strategies' }),
     ).toBeVisible();
     expect(
       await actions
@@ -422,7 +422,7 @@ test(
     await expect(editorSource(page)).not.toBeFocused();
     await edit.press('Enter');
     await expect(editorSource(page)).toBeFocused();
-    await expect(drawer(page).getByRole('tab')).toHaveCount(1);
+    await expect(pane(page).getByRole('tab')).toHaveCount(1);
     // The rail hides its actions at rest and reveals them with the Resource. A running
     // edit is not a hover, so its toolbar stays drawn without one.
     await expect(actions).toHaveCSS('opacity', '1');
@@ -522,7 +522,7 @@ test('an Open Resource running an edit keeps its commands drawn, however it is l
 });
 
 test(
-  'the drawer holds the only ways out, and a press elsewhere keeps the draft',
+  'the Editor Pane holds the only ways out, and a press elsewhere keeps the draft',
   {
     tag: '@parity:open-markdown-resource-owns-its-editing-lifecycle',
   },
@@ -530,12 +530,12 @@ test(
     await open(page, markdownStory);
     const resource = page.getByRole('article', { name: 'Strategies' });
     const editor = editorSource(page);
-    const save = drawer(page).getByRole('button', { name: 'Save Resource Strategies' });
+    const save = pane(page).getByRole('button', { name: 'Save Resource Strategies' });
 
     await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
-    await expect(drawer(page).getByRole('tab', { name: 'Strategies' })).toBeVisible();
+    await expect(pane(page).getByRole('tab', { name: 'Strategies' })).toBeVisible();
     await editor.pressSequentially('Abandoned. ');
-    // Clicking away is not an exit: the draft is still there and the drawer is
+    // Clicking away is not an exit: the draft is still there and the Editor Pane is
     // still up. Escape discards nothing either (ADR 0193).
     await page.getByRole('heading', { name: 'Strategies', exact: true }).click();
     await expect(editor).toHaveCount(1);
@@ -543,7 +543,7 @@ test(
     await editor.press('Escape');
     await expect(editor).toContainText('Abandoned.');
 
-    await drawer(page).locator('button[aria-label="Close Strategies"]').click();
+    await pane(page).locator('button[aria-label="Close Strategies"]').click();
     await page
       .getByRole('alertdialog', { name: 'Discard your changes to Strategies?' })
       .getByRole('button', { name: 'Discard' })
@@ -566,17 +566,17 @@ test(
   },
 );
 
-test("the drawer's Save and tab name the keys that end the edit", async ({ page }) => {
+test("the Editor Pane's Save and tab name the keys that end the edit", async ({ page }) => {
   await open(page, markdownStory);
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
   await expect(editorSource(page)).toBeFocused();
-  const save = drawer(page).getByRole('button', { name: 'Save Resource Strategies' });
+  const save = pane(page).getByRole('button', { name: 'Save Resource Strategies' });
   await expect(save).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
   await expect(save.locator('[data-slot="kbd"]').first()).toBeVisible();
-  const tab = drawer(page).getByRole('tab', { name: 'Strategies' });
+  const tab = pane(page).getByRole('tab', { name: 'Strategies' });
   await expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
   // The close control is the pointer's: the keyboard closes the tab with Delete.
-  const closeControl = drawer(page).locator('button[aria-label="Close Strategies"]');
+  const closeControl = pane(page).locator('button[aria-label="Close Strategies"]');
   await expect(closeControl).toHaveAttribute('aria-hidden', 'true');
   await expect(closeControl).toHaveAttribute('tabindex', '-1');
 });
@@ -592,7 +592,7 @@ test('an edit draws the Resource at its size with its stored text, and the Edito
   await expect(editor).toBeFocused();
   await editor.pressSequentially('Draft. ');
   // The Resource keeps drawing its stored text at its size; the draft is the
-  // drawer's alone.
+  // Editor Pane's alone.
   await expect(resource.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
   await expect(resource).not.toContainText('Draft.');
   await expect(resource.getByRole('textbox')).toHaveCount(0);

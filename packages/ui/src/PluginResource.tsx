@@ -73,10 +73,10 @@ import {
 import {
   DrawnResourceProvider,
   outletEditorFor,
-  useSourceEditorDrawer,
-  useDrawerResumeCommands,
+  useSourceEditorPane,
+  useEditorPaneResumeCommands,
   type DrawnResource,
-} from './source-editor-drawer';
+} from './source-editor-pane';
 import { HostRenderedMarkdown } from './ResourceTextHost';
 import {
   ResourceRailAction,
@@ -349,17 +349,17 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const size = props.size ?? COLLAPSED_RESOURCE_SIZE;
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
-  // The source editor is drawn in the application's Editor Drawer where one is
+  // The source editor is drawn in the application's Editor Pane where one is
   // mounted around this surface, and nowhere where none is (ADR 0192):
-  // `packages/app/test/resource-authoring.test.tsx`, "editing source in the Editor Drawer".
-  const drawer = useSourceEditorDrawer();
-  const editor = useMemo(() => createSourceEditorStore(outletEditorFor(drawer)), [drawer]);
+  // `packages/app/test/resource-authoring.test.tsx`, "editing source in the Editor Pane".
+  const pane = useSourceEditorPane();
+  const editor = useMemo(() => createSourceEditorStore(outletEditorFor(pane)), [pane]);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;
   }, [lifetime]);
   const resumeEdits = resumeCommandsForSurface(
-    useDrawerResumeCommands(),
+    useEditorPaneResumeCommands(),
     props.operations,
     props.readOnly,
   );

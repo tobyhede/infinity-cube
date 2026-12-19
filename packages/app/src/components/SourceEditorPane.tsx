@@ -15,7 +15,7 @@ import {
   AlertTitle,
   Button,
   CloseIcon,
-  DrawerSourceEditor,
+  EditorPaneSourceEditor,
   EditorPane,
   Kbd,
   KbdGroup,
@@ -25,9 +25,9 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  type DrawerSourceEdit,
-  type EditorDrawerFrame,
-  type SourceEditorDrawerStore,
+  type EditorPaneSourceEdit,
+  type EditorPaneFrame,
+  type SourceEditorPaneStore,
 } from '@project/ui';
 import {
   CLOSE_EDIT,
@@ -35,28 +35,28 @@ import {
   closeEdit,
   discardAsked,
   discardQuestion,
-  endDrawerEdit,
+  endEditorPaneEdit,
   focusLost,
   focusReturns,
   focusSelectedEditor,
   selectedEditorIn,
-  keepDrawerFocus,
+  keepEditorPaneFocus,
   paintedIn,
   askedWhile,
-  drawerNames,
+  editorPaneNames,
   namedWithin,
   saveCommand,
   selectTab,
   tabValue,
-} from '../source-edit-drawer';
+} from '../source-editor-pane';
 import { useSelectedSourceEdit } from '../use-selected-source-edit';
-import { useDrawerTabClose } from '../use-drawer-tab-close';
+import { useEditorPaneTabClose } from '../use-editor-pane-tab-close';
 
-export interface SourceEditDrawerProps {
+export interface SourceEditorPaneProps {
   /** Told where the Editor Pane is docked as it mounts, moves and unmounts, for the canvas to pan clear of it. */
-  readonly onFrame?: (frame: EditorDrawerFrame | null) => void;
+  readonly onFrame?: (frame: EditorPaneFrame | null) => void;
   /** The edits the Space's surfaces publish. */
-  readonly store: SourceEditorDrawerStore;
+  readonly store: SourceEditorPaneStore;
   /** The Map element, which supplies the document for focus restoration. */
   readonly container: HTMLElement | null;
   readonly children: ReactNode;
@@ -68,18 +68,18 @@ export interface SourceEditDrawerProps {
  * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
  * is that edit's Cancel, asking first where its draft has changed. Escape in
- * the editor discards nothing. When an edit ends from the drawer, from Save,
+ * the editor discards nothing. When an edit ends from the Editor Pane, from Save,
  * or with the focus nowhere else, the focus returns to its Resource.
  *
  * The close control is a pointer target alone: a tab list may hold only tabs,
  * so it is hidden from assistive technology and out of the Tab order, and the
  * tab declares Delete in its place.
  */
-export function SourceEditDrawer({ store, container, children, onFrame }: SourceEditDrawerProps) {
+export function SourceEditorPane({ store, container, children, onFrame }: SourceEditorPaneProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
   const selected = useSelectedSourceEdit(edits);
   const [lastName, setLastName] = useState('');
-  const { name, region } = drawerNames(selected, lastName);
+  const { name, region } = editorPaneNames(selected, lastName);
   if (lastName !== name) setLastName(name);
   const [askedId, setAskedId] = useState<string | null>(null);
   const asking = edits.find((edit) => edit.id === askedId) ?? null;
@@ -87,20 +87,20 @@ export function SourceEditDrawer({ store, container, children, onFrame }: Source
   const tabList = useRef<HTMLDivElement>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
-  // from here or the focus was in the drawer or nowhere.
-  const drawerEdits = useRef(edits);
+  // from here or the focus was in the Editor Pane or nowhere.
+  const editorPaneEdits = useRef(edits);
   const endedFromTab = useRef(false);
   useLayoutEffect(() => {
     const focused = container?.ownerDocument.activeElement ?? null;
     const returning = focusReturns(
-      drawerEdits.current,
+      editorPaneEdits.current,
       edits,
       endedFromTab.current,
       focused,
       popup.current,
     );
-    const lost = focusLost(drawerEdits.current, edits, focused);
-    drawerEdits.current = edits;
+    const lost = focusLost(editorPaneEdits.current, edits, focused);
+    editorPaneEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
     focusSelectedEditor(lost, popup.current);
@@ -109,13 +109,13 @@ export function SourceEditDrawer({ store, container, children, onFrame }: Source
   // Ends the edit as it is drawn now, not as it was when a question about it
   // opened, so a Save that started meanwhile leaves it running and marks
   // nothing as ended from here.
-  const end = (edit: DrawerSourceEdit): void =>
-    endDrawerEdit(store.edits(), edit, () => {
+  const end = (edit: EditorPaneSourceEdit): void =>
+    endEditorPaneEdit(store.edits(), edit, () => {
       endedFromTab.current = true;
     });
-  const close = (edit: DrawerSourceEdit): void =>
+  const close = (edit: EditorPaneSourceEdit): void =>
     closeEdit(edit, (asked) => setAskedId(asked.id), end);
-  useDrawerTabClose(tabList, edits, close);
+  useEditorPaneTabClose(tabList, edits, close);
   const save = saveCommand(selected, name);
   return (
     <Tabs
@@ -204,7 +204,7 @@ export function SourceEditDrawer({ store, container, children, onFrame }: Source
             aria-keyshortcuts={SAVE_EDIT.ariaKeyShortcuts}
             disabled={save.disabled}
             focusableWhenDisabled
-            onMouseDown={(event) => keepDrawerFocus(event.nativeEvent, popup.current)}
+            onMouseDown={(event) => keepEditorPaneFocus(event.nativeEvent, popup.current)}
             onClick={save.run}
           >
             Save
@@ -227,9 +227,9 @@ export function SourceEditDrawer({ store, container, children, onFrame }: Source
           >
             {/* Positioned, so the editor body, which fills the box it is
                 placed in, fills this one and leaves the refusal and the
-                drawer's footer clear. */}
+                Editor Pane's footer clear. */}
             <div className="relative min-h-0 flex-1">
-              <DrawerSourceEditor {...edit.editor} />
+              <EditorPaneSourceEditor {...edit.editor} />
             </div>
             {edit.editor.refusal !== undefined && edit.editor.refusal !== null && (
               <Alert variant="destructive" className="mx-3 mb-3 w-auto shrink-0">

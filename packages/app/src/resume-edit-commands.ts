@@ -1,7 +1,7 @@
-import type { SourceEditorDrawerStore } from '@project/ui';
+import type { SourceEditorPaneStore } from '@project/ui';
 import type { ResumeEditCommands, ResumeSourceEdit } from '@project/resource-api/view/host';
 import type { PluginGate } from './plugin-host/plugin-gate';
-import { selectedEditorIn } from './source-edit-drawer';
+import { selectedEditorIn } from './source-editor-pane';
 
 /** Edit from another drawing uses the tab that owns the Resource's draft (ED-84). */
 export function resumeEditCommands({
@@ -11,9 +11,9 @@ export function resumeEditCommands({
   gate,
   popup,
 }: {
-  readonly targets: ReturnType<SourceEditorDrawerStore['editTargets']>;
+  readonly targets: ReturnType<SourceEditorPaneStore['editTargets']>;
   readonly exclusive: boolean;
-  readonly store: SourceEditorDrawerStore;
+  readonly store: SourceEditorPaneStore;
   readonly gate: PluginGate;
   readonly popup: HTMLElement | null;
 }): ResumeEditCommands {

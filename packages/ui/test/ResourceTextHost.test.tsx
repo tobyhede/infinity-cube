@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
-import { DrawerSourceEditor, HostRenderedMarkdown } from '../src/ResourceTextHost';
-import { NoSourceEditor, outletEditorFor } from '../src/source-editor-drawer';
+import { EditorPaneSourceEditor, HostRenderedMarkdown } from '../src/ResourceTextHost';
+import { NoSourceEditor, outletEditorFor } from '../src/source-editor-pane';
 
 describe('the text components a host gives a plugin (ADR 0142)', () => {
   it('draws a press target over rendered text only where the plugin offers an edit', () => {
@@ -27,7 +27,7 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     const outside = vi.fn();
     const { container } = render(
       <div onKeyDown={outside}>
-        <DrawerSourceEditor
+        <EditorPaneSourceEditor
           value="Body"
           onValueChange={() => undefined}
           ariaLabel="Markdown source of Notes"
@@ -48,9 +48,9 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     expect(outside).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves a refused Save to the Editor Drawer around it', () => {
+  it('leaves a refused Save to the Editor Pane around it', () => {
     render(
-      <DrawerSourceEditor
+      <EditorPaneSourceEditor
         value="A draft"
         onValueChange={() => undefined}
         ariaLabel="Markdown source of Notes"
@@ -61,7 +61,7 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
   });
 });
 
-describe('a surface with no Editor Drawer around it (ADR 0192)', () => {
+describe('a surface with no Editor Pane around it (ADR 0192)', () => {
   it('draws no source editor, since no edit is drawn in place', () => {
     expect(outletEditorFor(null)).toBe(NoSourceEditor);
     const { container } = render(

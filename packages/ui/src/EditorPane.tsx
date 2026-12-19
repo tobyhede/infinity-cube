@@ -8,7 +8,7 @@ import {
 } from './components/resizable';
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
-  clearDrawerFrameOnUnmount,
+  clearEditorPaneFrameOnUnmount,
   editorSplit,
   paneDimension,
   rememberedHeight,
@@ -16,12 +16,12 @@ import {
   moveLabel,
   rememberedSide,
   rememberedWidth,
-  reportDrawerFrame,
+  reportEditorPaneFrame,
   storeFor,
   watchNarrow,
-  type EditorDrawerFrame,
-  type EditorDrawerStorage,
-} from './editor-drawer-layout';
+  type EditorPaneFrame,
+  type EditorPaneStorage,
+} from './editor-pane-layout';
 import { cn } from './lib/utils';
 
 export interface EditorPaneProps {
@@ -41,12 +41,12 @@ export interface EditorPaneProps {
    * where the page can reach it; `null` remembers nothing. It is read when the
    * pane mounts: a different store given later is not used.
    */
-  readonly storage?: EditorDrawerStorage | null;
+  readonly storage?: EditorPaneStorage | null;
   /**
    * Told where the pane is docked as it mounts and moves sides, and `null`
    * once it unmounts, when the edit ends.
    */
-  readonly onFrame?: ((frame: EditorDrawerFrame | null) => void) | undefined;
+  readonly onFrame?: ((frame: EditorPaneFrame | null) => void) | undefined;
   readonly popupRef?: Ref<HTMLDivElement>;
   readonly className?: string;
 }
@@ -80,10 +80,10 @@ export function EditorPane({
     listener.current = onFrame;
   }, [onFrame]);
   useLayoutEffect(() => {
-    reportDrawerFrame(panelElement, side, listener.current);
+    reportEditorPaneFrame(panelElement, side, listener.current);
   }, [panelElement, side, reportsFrame]);
   useLayoutEffect(
-    () => clearDrawerFrameOnUnmount(panelElement, () => listener.current?.(null)),
+    () => clearEditorPaneFrameOnUnmount(panelElement, () => listener.current?.(null)),
     [panelElement, reportsFrame],
   );
 

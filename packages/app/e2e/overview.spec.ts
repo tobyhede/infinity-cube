@@ -1,7 +1,7 @@
 // `test` comes from ./fixtures, not @playwright/test — it carries the auto-use
 // gate that fails a test if React Flow logged a warning while it ran.
 import { expect, test, type Locator, type Page } from './fixtures';
-import { closeEdit, editorDrawer } from './editor-drawer';
+import { closeEdit, editorPane } from './editor-pane';
 import {
   activateGraph,
   activeGraph,
@@ -98,7 +98,7 @@ test(
     await expect(markdown.getByRole('heading', { name: 'A', exact: true })).toBeVisible();
     await expect(markdown.getByText('entry point')).toBeVisible();
     await controls.getByRole('button', { name: 'Edit Resource A' }).click();
-    const source = editorDrawer(page, 'A').getByRole('textbox', { name: 'Markdown source of A' });
+    const source = editorPane(page, 'A').getByRole('textbox', { name: 'Markdown source of A' });
     await expect(source).toBeFocused();
     await expect(
       (await resourceControls(page, markdown)).getByRole('button', { name: 'Close Resource A' }),

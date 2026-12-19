@@ -233,7 +233,7 @@ export const parityClaims: readonly ParityClaim[] = [
       'While a Markdown Resource’s source edit is open, its rail keeps Edit beside an unavailable Close, and Edit returns focus to the open editor without opening a second tab.',
   },
   {
-    id: 'editor-drawer-keeps-several-source-edits',
+    id: 'editor-pane-keeps-several-source-edits',
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'SeveralEdits',
     claim:
@@ -241,21 +241,21 @@ export const parityClaims: readonly ParityClaim[] = [
   },
   {
     id: 'editor-pane-splits-without-trapping-or-dismissing',
-    storyFile: 'components/editor-drawer.stories.tsx',
+    storyFile: 'components/editor-pane.stories.tsx',
     storyExport: 'Desktop',
     claim:
       'The Editor Pane shares space with the Map, opens with the caret in the editor, allows Tab to leave, and stays open on Escape and outside presses.',
   },
   {
-    id: 'editor-drawer-moves-resizes-and-remembers',
-    storyFile: 'components/editor-drawer.stories.tsx',
+    id: 'editor-pane-moves-resizes-and-remembers',
+    storyFile: 'components/editor-pane.stories.tsx',
     storyExport: 'Desktop',
     claim:
       'The Editor Pane moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
   },
   {
     id: 'editor-pane-stacks-when-narrow',
-    storyFile: 'components/editor-drawer.stories.tsx',
+    storyFile: 'components/editor-pane.stories.tsx',
     storyExport: 'Phone',
     claim:
       'The Editor Pane stacks below a narrow Map, with a resizable divider and no side control.',

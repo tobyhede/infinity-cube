@@ -62,7 +62,7 @@ describe('selecting a parked edit through a surface (ADR 0193)', () => {
   });
 });
 
-describe('where a drawing stands as the Editor Drawer reads it (ADR 0193)', () => {
+describe('where a drawing stands as the Editor Pane reads it (ADR 0193)', () => {
   const says = () => 'this-drawing' as const;
   it.each([
     { case: 'it holds the Claim', claimHolder: says, holder: 'this-drawing', claim: 'selected' },

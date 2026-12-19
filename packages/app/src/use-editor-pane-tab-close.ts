@@ -1,18 +1,18 @@
 import type { RefObject } from 'react';
-import type { DrawerSourceEdit } from '@project/ui';
+import type { EditorPaneSourceEdit } from '@project/ui';
 import { useKeyAnswers } from './key-dispatcher';
-import { closeFocusedTab } from './source-edit-drawer';
+import { closeFocusedTab } from './source-editor-pane';
 
 /** Delete closes the focused edit tab while its Space is answering canvas keys. */
-export function useDrawerTabClose(
+export function useEditorPaneTabClose(
   list: RefObject<HTMLElement | null>,
-  edits: readonly DrawerSourceEdit[],
-  close: (edit: DrawerSourceEdit) => void,
+  edits: readonly EditorPaneSourceEdit[],
+  close: (edit: EditorPaneSourceEdit) => void,
 ): void {
   useKeyAnswers(
     [
       {
-        id: 'editorDrawer.closeEdit',
+        id: 'editorPane.closeEdit',
         answer: (event) => closeFocusedTab(event.target, list.current, edits, close),
       },
     ],

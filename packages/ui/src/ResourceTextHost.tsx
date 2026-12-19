@@ -54,17 +54,17 @@ export function HostRenderedMarkdown({
 }
 
 /**
- * The source editor as the Editor Drawer draws it (ADR 0192), the one place a
+ * The source editor as the Editor Pane draws it (ADR 0192), the one place a
  * source edit is drawn. It handles the two keys the editor withholds from
  * CodeMirror (ADR 0063, `PANE_OWNED_KEYS`): `Mod-Enter` runs `onSave`, and
  * `Escape` discards nothing (ADR 0193). Neither goes further, so no element
  * around the editor acts on it (the case in
- * `packages/ui/test/ResourceTextHost.test.tsx`). The drawer draws Save, the
+ * `packages/ui/test/ResourceTextHost.test.tsx`). The Editor Pane draws Save, the
  * edit's Cancel and a refused Save itself. A focus that leaves ends nothing
  * (ADR 0064). `nodrag` stops a text selection dragging the Resource and `nopan`
  * stops a click-drag panning the canvas.
  */
-export function DrawerSourceEditor({
+export function EditorPaneSourceEditor({
   value,
   onValueChange,
   ariaLabel,

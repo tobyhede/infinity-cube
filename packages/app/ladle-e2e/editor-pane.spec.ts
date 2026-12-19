@@ -1,22 +1,22 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * The Editor Drawer's stable story (ADR 0192, ADR 0193): the behaviour that
+ * The Editor Pane's stable story (ADR 0192, ADR 0193): the behaviour that
  * needs a browser's layout, pointer and storage, on the production
- * `SourceEditDrawer` over a Markdown Resource drawn by its plugin.
+ * `SourceEditorPane` over a Markdown Resource drawn by its plugin.
  */
 
-const story = (name: string): string => `/?story=components--editor-drawer--${name}&mode=preview`;
+const story = (name: string): string => `/?story=components--editor-pane--${name}&mode=preview`;
 
-const drawer = (page: Page): Locator => page.getByRole('region', { name: 'Editing Field notes' });
-const container = (page: Page): Locator => page.getByTestId('editor-drawer-container');
+const pane = (page: Page): Locator => page.getByRole('region', { name: 'Editing Field notes' });
+const container = (page: Page): Locator => page.getByTestId('editor-pane-container');
 const edge = (page: Page): Locator => page.getByRole('separator', { name: 'Resize editor' });
 const source = (page: Page): Locator =>
   page.getByRole('textbox', { name: 'Markdown source of Field notes' });
 
 /** A tab's close control: a pointer target alone, hidden from assistive technology. */
 const closeControl = (page: Page): Locator =>
-  drawer(page).locator('button[aria-label="Close Field notes"]');
+  pane(page).locator('button[aria-label="Close Field notes"]');
 
 const box = async (locator: Locator) => {
   const found = await locator.boundingBox();
@@ -31,7 +31,7 @@ const beginEdit = async (page: Page, name: string): Promise<void> => {
   await expect(source(page)).toBeFocused();
 };
 
-/** Drag the Editor Drawer's inner edge `by` pixels across, as an author resizes it. */
+/** Drag the Editor Pane's inner edge `by` pixels across, as an author resizes it. */
 const dragEdge = async (page: Page, by: number): Promise<void> => {
   const grip = await box(edge(page));
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -40,18 +40,18 @@ const dragEdge = async (page: Page, by: number): Promise<void> => {
   await page.mouse.up();
 };
 
-/** The Editor Drawer once it has stopped sliding in, moving sides or resizing. */
+/** The Editor Pane once it has stopped sliding in, moving sides or resizing. */
 const settled = async (page: Page) => {
   let previous = { x: Number.NaN, width: Number.NaN };
   await expect
     .poll(async () => {
-      const { x, width } = await box(drawer(page));
+      const { x, width } = await box(pane(page));
       const still = x === previous.x && width === previous.width;
       previous = { x, width };
       return still;
     })
     .toBe(true);
-  return box(drawer(page));
+  return box(pane(page));
 };
 
 test(
@@ -63,22 +63,22 @@ test(
     expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(over.x + over.width));
     expect(drawn.width).toBeLessThan(over.width);
 
-    // The Resource behind it takes a press, and the Editor Drawer stays.
+    // The Resource behind it takes a press, and the Editor Pane stays.
     const heading = page.getByRole('heading', { name: 'Field notes', exact: true }).first();
     await heading.click();
-    await expect(drawer(page)).toBeVisible();
+    await expect(pane(page)).toBeVisible();
 
-    // Escape in the editor discards nothing and leaves the Editor Drawer standing.
+    // Escape in the editor discards nothing and leaves the Editor Pane standing.
     await source(page).focus();
     await page.keyboard.type('Kept. ');
     await source(page).press('Escape');
-    await expect(drawer(page)).toBeVisible();
+    await expect(pane(page)).toBeVisible();
     await expect(source(page)).toContainText('Kept.');
 
-    // Non-modal: Shift+Tab walks from the editor out of the Editor Drawer,
+    // Non-modal: Shift+Tab walks from the editor out of the Editor Pane,
     // back to the Resource it is rendered after. Nothing follows the Editor
-    // Drawer here, so forwards there is nowhere in the page to go. The Editor
-    // Drawer is placed inside its container, so arriving on the Resource is
+    // Pane here, so forwards there is nowhere in the page to go. The Editor
+    // Pane is placed inside its container, so arriving on the Resource is
     // the proof, not arriving in the container.
     const resource = page.getByRole('group', { name: 'Field notes on the canvas' });
     const onResource = () =>
@@ -86,13 +86,13 @@ test(
     for (let press = 0; press < 8 && !(await onResource()); press += 1)
       await page.keyboard.press('Shift+Tab');
     expect(await onResource()).toBe(true);
-    await expect(drawer(page)).toBeVisible();
+    await expect(pane(page)).toBeVisible();
   },
 );
 
 test(
   'moves to the left edge and resizes by its edge, and opens there at that width after a reload',
-  { tag: '@parity:editor-drawer-moves-resizes-and-remembers' },
+  { tag: '@parity:editor-pane-moves-resizes-and-remembers' },
   async ({ page }) => {
     await beginEdit(page, 'desktop');
     const before = await settled(page);
@@ -126,7 +126,7 @@ test('opens at the width it was resized to after its edit closes and another sta
   const resized = await settled(page);
 
   await closeControl(page).click();
-  await expect(drawer(page)).toHaveCount(0);
+  await expect(pane(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit Resource Field notes' }).click();
 
   expect(Math.round((await settled(page)).width)).toBe(Math.round(resized.width));
@@ -152,7 +152,7 @@ test('keeps its width between a floor and a strip of its container it always lea
   expect(clear).toBeLessThanOrEqual(301);
 });
 
-test('a drag across the editor selects text and leaves the Editor Drawer where it is', async ({
+test('a drag across the editor selects text and leaves the Editor Pane where it is', async ({
   page,
 }) => {
   await beginEdit(page, 'desktop');
@@ -174,7 +174,7 @@ test(
     await page.setViewportSize({ width: 390, height: 844 });
     await beginEdit(page, 'phone');
 
-    // The container's own border, which the Editor Drawer is drawn inside.
+    // The container's own border, which the Editor Pane is drawn inside.
     const BORDER = 1;
     const [drawn, over] = [await settled(page), await box(container(page))];
     expect(Math.round(drawn.x)).toBe(Math.round(over.x) + BORDER);
@@ -185,7 +185,7 @@ test(
     const taller = await settled(page);
     expect(taller.height).toBeGreaterThan(drawn.height);
     await closeControl(page).click();
-    await expect(drawer(page)).toHaveCount(0);
+    await expect(pane(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit Resource Field notes' }).click();
     expect(Math.round((await settled(page)).height)).toBe(Math.round(taller.height));
     await expect(page.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
@@ -224,7 +224,7 @@ test('keeps the editor, its caret, scroll and an open discard question across or
   await page.keyboard.press('ControlOrMeta+Home');
   for (let press = 0; press < 39; press += 1) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('End');
-  const scroller = drawer(page).locator('.cm-scroller');
+  const scroller = pane(page).locator('.cm-scroller');
   const scrollTop = () => scroller.evaluate((element) => element.scrollTop);
   // The editor brings the caret into view first; the scroll is set after it.
   await expect.poll(scrollTop).toBeGreaterThan(0);
@@ -232,7 +232,7 @@ test('keeps the editor, its caret, scroll and an open discard question across or
     element.scrollTop = 600;
   });
   await expect.poll(scrollTop).toBe(600);
-  await drawer(page).evaluate((element) => {
+  await pane(page).evaluate((element) => {
     element.dataset['probe'] = 'kept';
   });
   const tab = page.getByRole('tab', { name: /^Field notes/ });
@@ -242,7 +242,7 @@ test('keeps the editor, its caret, scroll and an open discard question across or
   await expect(edge(page)).toHaveAttribute('aria-orientation', 'horizontal');
   await settled(page);
   // The same editor, not a new one drawn in its place.
-  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(pane(page)).toHaveAttribute('data-probe', 'kept');
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(source(page)).toBeFocused();
   expect(await scrollTop()).toBe(600);
@@ -259,6 +259,6 @@ test('keeps the editor, its caret, scroll and an open discard question across or
   ).toHaveAttribute('aria-orientation', 'vertical');
   await expect(question).toBeVisible();
   await question.getByRole('button', { name: 'Keep editing' }).click();
-  await expect(drawer(page)).toHaveAttribute('data-probe', 'kept');
+  await expect(pane(page)).toHaveAttribute('data-probe', 'kept');
   await expect(source(page)).toContainText('Line 40X');
 });

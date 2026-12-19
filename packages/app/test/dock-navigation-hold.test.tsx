@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { EMPTY_ASSET_REF, uuidSchema, type SpaceSnapshot } from '@project/core';
 import { MemorySpaceBackend } from '@project/persistence';
-import { createSourceEditorDrawerStore } from '@project/ui';
+import { createSourceEditorPaneStore } from '@project/ui';
 import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { createOpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
@@ -162,9 +162,9 @@ it('withdraws resume commands and refuses a retained command during exclusive wo
   const spaces = openSpaces();
   const metaSpace = await spaces.open(META_ID);
   const otherSpace = await spaces.hold(OTHER_ID);
-  const drawer = createSourceEditorDrawerStore();
+  const pane = createSourceEditorPaneStore();
   const select = vi.fn();
-  drawer.publish(Symbol('source edit'), {
+  pane.publish(Symbol('source edit'), {
     name: 'Resource',
     shortTitle: 'Resource',
     resourceId: META_RESOURCE_ID,
@@ -181,9 +181,7 @@ it('withdraws resume commands and refuses a retained command during exclusive wo
     select,
     returnFocus: () => undefined,
   });
-  const { result } = renderHook(() =>
-    useResumeEditCommands(drawer, metaSpace.app.pluginGate, null),
-  );
+  const { result } = renderHook(() => useResumeEditCommands(pane, metaSpace.app.pluginGate, null));
   const retained = result.current.get(META_RESOURCE_ID);
   expect(retained).toBeDefined();
   let replacement: HeldExclusive | undefined;

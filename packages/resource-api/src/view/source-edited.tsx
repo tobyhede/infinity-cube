@@ -602,7 +602,7 @@ function sourceEditedView<
           </div>
         )}
         {editing !== null && (
-          // Drawn where the host draws editors (ADR 0192): the Editor Drawer
+          // Drawn where the host draws editors (ADR 0192): the Editor Pane
           // in the application, so nothing of it lands in the rect there.
           <editor.Editor
             value={editing.draft}

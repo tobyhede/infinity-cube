@@ -126,7 +126,7 @@ export const UNTITLED = 'Untitled';
 /**
  * A source edit's tab named by short Titles, as a sentence quotes it: its own
  * and, where one draws it, its Space Resource's (UI-99). `namedWithin` in
- * `source-edit-drawer.ts` names the tab by names, without the ellipsis.
+ * `source-editor-pane.ts` names the tab by names, without the ellipsis.
  */
 export const shortTabName = (within: string | undefined, short: string): string =>
   within === undefined ? short : `${shortTitle(within)} / ${short}`;

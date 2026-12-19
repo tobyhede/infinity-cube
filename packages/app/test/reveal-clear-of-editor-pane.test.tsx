@@ -1,135 +1,130 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewport } from '@xyflow/react';
-import type { EditorDrawerSide } from '@project/ui';
+import type { EditorPaneSide } from '@project/ui';
 import type { ClaimChain, Embedding } from '../src/plugin-host/claim-chain';
 import { NO_CLAIMS } from '../src/plugin-host/claim-chain';
-import {
-  panClearOfEditorDrawer,
-  revealClearOfEditorDrawer,
-} from '../src/reveal-clear-of-editor-drawer';
-import { useRevealClearOfEditorDrawer } from '../src/use-reveal-clear-of-editor-drawer';
+import { panClearOfEditorPane, revealClearOfEditorPane } from '../src/reveal-clear-of-editor-pane';
+import { useRevealClearOfEditorPane } from '../src/use-reveal-clear-of-editor-pane';
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
 const canvasBox = { left: 0, top: 0, right: 1000, bottom: 600 };
 
-const rightEditorDrawer = { ...canvasBox, left: 600 };
-const leftEditorDrawer = { ...canvasBox, right: 400 };
+const rightEditorPane = { ...canvasBox, left: 600 };
+const leftEditorPane = { ...canvasBox, right: 400 };
 const toolbarOf = (resource: Box) => ({
   ...resource,
   top: resource.top - 30,
   bottom: resource.top - 4,
 });
 
-describe('panClearOfEditorDrawer', () => {
+describe('panClearOfEditorPane', () => {
   it.each([
     {
-      name: 'leaves 24px beside an Editor Drawer docked on the right',
-      editorDrawer: rightEditorDrawer,
+      name: 'leaves 24px beside an Editor Pane docked on the right',
+      editorPane: rightEditorPane,
       side: 'right' as const,
       resource: { left: 500, right: 700, top: 40, bottom: 200 },
       x: -124,
     },
     {
-      name: 'leaves 24px beside an Editor Drawer docked on the left',
-      editorDrawer: leftEditorDrawer,
+      name: 'leaves 24px beside an Editor Pane docked on the left',
+      editorPane: leftEditorPane,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 40, bottom: 200 },
       x: 124,
     },
     {
-      name: 'leaves a Resource already clear of the Editor Drawer where it is',
-      editorDrawer: rightEditorDrawer,
+      name: 'leaves a Resource already clear of the Editor Pane where it is',
+      editorPane: rightEditorPane,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: 40, bottom: 200 },
       x: 0,
     },
     {
       name: 'leaves a Resource whose toolbar is above the canvas where it is',
-      editorDrawer: rightEditorDrawer,
+      editorPane: rightEditorPane,
       side: 'right' as const,
       resource: { left: 100, right: 300, top: -100, bottom: 200 },
       x: 0,
     },
     {
-      name: 'keeps the full Resource visible with only 8px available beside the Editor Drawer',
-      editorDrawer: rightEditorDrawer,
+      name: 'keeps the full Resource visible with only 8px available beside the Editor Pane',
+      editorPane: rightEditorPane,
       side: 'right' as const,
       resource: { left: 20, right: 612, top: 40, bottom: 200 },
       x: -20,
     },
     {
-      name: 'shows the start of a Resource wider than the canvas beside the Editor Drawer',
-      editorDrawer: rightEditorDrawer,
+      name: 'shows the start of a Resource wider than the canvas beside the Editor Pane',
+      editorPane: rightEditorPane,
       side: 'right' as const,
       resource: { left: 200, right: 1200, top: 40, bottom: 200 },
       x: -200,
     },
     {
-      name: 'leaves the camera alone when the Editor Drawer fills the canvas',
-      editorDrawer: canvasBox,
+      name: 'leaves the camera alone when the Editor Pane fills the canvas',
+      editorPane: canvasBox,
       side: 'left' as const,
       resource: { left: 300, right: 500, top: 40, bottom: 200 },
       x: 0,
     },
-  ])('$name', ({ editorDrawer, side, resource, x }) => {
-    expect(
-      panClearOfEditorDrawer(canvasBox, editorDrawer, side, resource, toolbarOf(resource)),
-    ).toBe(x);
+  ])('$name', ({ editorPane, side, resource, x }) => {
+    expect(panClearOfEditorPane(canvasBox, editorPane, side, resource, toolbarOf(resource))).toBe(
+      x,
+    );
   });
   it('measures available clearance from the toolbar when it extends past the Resource', () => {
     const resource = { left: 300, right: 500, top: 40, bottom: 200 };
     const toolbar = { ...toolbarOf(resource), left: 285 };
-    expect(panClearOfEditorDrawer(canvasBox, leftEditorDrawer, 'left', resource, toolbar)).toBe(
-      139,
-    );
+    expect(panClearOfEditorPane(canvasBox, leftEditorPane, 'left', resource, toolbar)).toBe(139);
   });
 });
 
-describe('revealClearOfEditorDrawer', () => {
+describe('revealClearOfEditorPane', () => {
   const under = { left: 500, right: 700, top: 40, bottom: 200 };
   const clear = { left: 100, right: 300, top: 40, bottom: 200 };
   const measured = (resource: Box) => ({
     canvas: canvasBox,
-    editorDrawer: rightEditorDrawer,
+    editorPane: rightEditorPane,
     resource,
     toolbar: toolbarOf(resource),
   });
   const request = { editId: 'edit-1', resource: 'A', side: 'right' as const };
 
-  it('pans a Resource under the Editor Drawer clear of it, and remembers the reveal', () => {
-    expect(revealClearOfEditorDrawer(undefined, request, measured(under))).toEqual({
+  it('pans a Resource under the Editor Pane clear of it, and remembers the reveal', () => {
+    expect(revealClearOfEditorPane(undefined, request, measured(under))).toEqual({
       revealed: { editId: 'edit-1', resource: 'A' },
       pan: -124,
     });
   });
 
   it('remembers the reveal without a pan for a Resource already clear', () => {
-    expect(revealClearOfEditorDrawer(undefined, request, measured(clear))).toEqual({
+    expect(revealClearOfEditorPane(undefined, request, measured(clear))).toEqual({
       revealed: { editId: 'edit-1', resource: 'A' },
     });
   });
 
   it('pans no more for an edit and Resource already revealed', () => {
     const revealed = { editId: 'edit-1', resource: 'A' };
-    expect(revealClearOfEditorDrawer(revealed, request, measured(under))).toEqual({ revealed });
+    expect(revealClearOfEditorPane(revealed, request, measured(under))).toEqual({ revealed });
   });
 
   it('reveals again for a new edit, or a new Resource in the same edit', () => {
     const revealed = { editId: 'edit-1', resource: 'A' };
     expect(
-      revealClearOfEditorDrawer(revealed, { ...request, editId: 'edit-2' }, measured(under)),
+      revealClearOfEditorPane(revealed, { ...request, editId: 'edit-2' }, measured(under)),
     ).toEqual({ revealed: { editId: 'edit-2', resource: 'A' }, pan: -124 });
     expect(
-      revealClearOfEditorDrawer(revealed, { ...request, resource: 'B' }, measured(under)),
+      revealClearOfEditorPane(revealed, { ...request, resource: 'B' }, measured(under)),
     ).toEqual({ revealed: { editId: 'edit-1', resource: 'B' }, pan: -124 });
   });
 
   it('keeps the vertical position when only the toolbar extends above a bottom Dock', () => {
     const resource = { left: 500, right: 700, top: 400, bottom: 560 };
     expect(
-      revealClearOfEditorDrawer(undefined, request, {
+      revealClearOfEditorPane(undefined, request, {
         ...measured(resource),
         toolbar: { ...toolbarOf(resource), left: 300 },
         dock: { edge: 'bottom', bounds: { left: 170, right: 340, top: 500, bottom: 580 } },
@@ -140,18 +135,18 @@ describe('revealClearOfEditorDrawer', () => {
   it('reveals the drawing above a stacked editor without horizontal drift', () => {
     const resource = { left: 100, right: 300, top: 290, bottom: 470 };
     expect(
-      revealClearOfEditorDrawer(undefined, request, {
+      revealClearOfEditorPane(undefined, request, {
         ...measured(resource),
         canvas: { ...canvasBox, bottom: 400 },
-        editorDrawer: { ...canvasBox, top: 401 },
+        editorPane: { ...canvasBox, top: 401 },
       }),
     ).toEqual({ revealed: { editId: 'edit-1', resource: 'A' }, panY: -94 });
   });
 
   it('waits, revealing nothing, while the Resource is not yet drawn', () => {
     const revealed = { editId: 'edit-0', resource: 'A' };
-    expect(revealClearOfEditorDrawer(revealed, request, undefined)).toEqual({ revealed });
-    expect(revealClearOfEditorDrawer(undefined, request, undefined)).toEqual({
+    expect(revealClearOfEditorPane(revealed, request, undefined)).toEqual({ revealed });
+    expect(revealClearOfEditorPane(undefined, request, undefined)).toEqual({
       revealed: undefined,
     });
   });
@@ -194,7 +189,7 @@ function fakeGate(holders: readonly Embedding[] = []) {
   };
 }
 
-describe('useRevealClearOfEditorDrawer', () => {
+describe('useRevealClearOfEditorPane', () => {
   let view: Viewport;
   let canvas: HTMLDivElement;
   let docked: HTMLDivElement;
@@ -226,14 +221,14 @@ describe('useRevealClearOfEditorDrawer', () => {
   const reveal = (initial: {
     editId?: string;
     moving?: boolean;
-    side?: EditorDrawerSide;
+    side?: EditorPaneSide;
     gate: ReturnType<typeof fakeGate>;
   }) =>
     renderHook(
       (props: { editId: string | undefined; moving: boolean | undefined }) =>
-        useRevealClearOfEditorDrawer({
+        useRevealClearOfEditorPane({
           canvas: { current: canvas },
-          editorDrawer: { element: docked, side: initial.side ?? 'right' },
+          editorPane: { element: docked, side: initial.side ?? 'right' },
           editId: props.editId,
           gate: initial.gate,
           moving: props.moving ?? false,
@@ -381,14 +376,14 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport.mock.calls).toEqual(calls);
   });
 
-  it('pans the edited Resource just clear of the Editor Drawer, across only, keeping the zoom', () => {
+  it('pans the edited Resource just clear of the Editor Pane, across only, keeping the zoom', () => {
     draw('A', { left: 500, right: 700, top: 40, bottom: 200 });
     reveal({ editId: 'edit-1', gate: fakeGate([[drawing('A')]]) });
     vi.advanceTimersToNextFrame();
     expect(setViewport.mock.calls).toEqual([[{ x: -124, y: 0, zoom: 2 }]]);
   });
 
-  it('pans clear of the Editor Drawer on the side it reports', () => {
+  it('pans clear of the Editor Pane on the side it reports', () => {
     docked = boxed(docked, { ...canvasBox, right: 400 });
     draw('A', { left: 300, right: 500, top: 40, bottom: 200 });
     reveal({ editId: 'edit-1', side: 'left', gate: fakeGate([[drawing('A')]]) });
@@ -396,7 +391,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport.mock.calls).toEqual([[{ x: 124, y: 0, zoom: 2 }]]);
   });
 
-  it('pans for a second edit begun while the Editor Drawer is already open', () => {
+  it('pans for a second edit begun while the Editor Pane is already open', () => {
     draw('A', { left: 100, right: 300, top: 40, bottom: 200 });
     draw('B', { left: 650, right: 850, top: 40, bottom: 200 });
     const gate = fakeGate([[drawing('A')]]);
@@ -486,7 +481,7 @@ describe('useRevealClearOfEditorDrawer', () => {
     expect(setViewport).not.toHaveBeenCalled();
   });
 
-  it('pans once the Claim is held, when it lands after the Editor Drawer opens', () => {
+  it('pans once the Claim is held, when it lands after the Editor Pane opens', () => {
     draw('A', { left: 500, right: 700, top: 40, bottom: 200 });
     const gate = fakeGate();
     reveal({ editId: 'edit-1', gate });

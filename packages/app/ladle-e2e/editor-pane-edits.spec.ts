@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * Several source edits in the Editor Drawer (ADR 0193), on real Markdown
+ * Several source edits in the Editor Pane (ADR 0193), on real Markdown
  * Resources over the application's one Claim chain: the behaviour that needs a
- * browser's focus, caret and pointer. The drawer's layout is the review
- * story's, in `editor-drawer.spec.ts`.
+ * browser's focus, caret and pointer. The Editor Pane's layout is the review
+ * story's, in `editor-pane.spec.ts`.
  */
 
 const story = '/?story=components--resource--editing--several-edits&mode=preview';
@@ -35,7 +35,7 @@ const editTwo = async (page: Page): Promise<void> => {
 
 test(
   'Edit on another Resource while an edit is open opens a second tab, selected, with the caret',
-  { tag: '@parity:editor-drawer-keeps-several-source-edits' },
+  { tag: '@parity:editor-pane-keeps-several-source-edits' },
   async ({ page }) => {
     await editTwo(page);
 

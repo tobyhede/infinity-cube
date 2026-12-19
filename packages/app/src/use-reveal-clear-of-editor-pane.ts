@@ -2,39 +2,39 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { nodeIdOfEmbedding } from './embedded-map';
 import type { PluginGate } from './plugin-host/plugin-gate';
 import {
-  scheduleEditorDrawerReveal,
-  type EditorDrawerReveal,
-  type EditorDrawerRevealInputs,
-} from './reveal-clear-of-editor-drawer';
+  scheduleEditorPaneReveal,
+  type EditorPaneReveal,
+  type EditorPaneRevealInputs,
+} from './reveal-clear-of-editor-pane';
 
 /**
  * When a source edit begins, pans the canvas just clear of the Editor Pane
  * (RD-87), once for each edit and the drawing that holds its Claim, as
- * `scheduleEditorDrawerReveal` measures and decides.
+ * `scheduleEditorPaneReveal` measures and decides.
  *
  * It pans the edited drawing on this canvas, including an embedded placement,
  * once the camera rests and both the drawing and its toolbar are present.
  */
-export function useRevealClearOfEditorDrawer({
+export function useRevealClearOfEditorPane({
   canvas,
-  editorDrawer,
+  editorPane,
   editId,
   gate,
   moving,
   getViewport,
   setViewport,
-}: EditorDrawerRevealInputs & { readonly gate: Pick<PluginGate, 'getState' | 'subscribe'> }): void {
+}: EditorPaneRevealInputs & { readonly gate: Pick<PluginGate, 'getState' | 'subscribe'> }): void {
   const resource = useSyncExternalStore(gate.subscribe, () =>
     nodeIdOfEmbedding(gate.getState().holders.at(-1)),
   );
-  const revealed = useRef<EditorDrawerReveal | undefined>(undefined);
+  const revealed = useRef<EditorPaneReveal | undefined>(undefined);
   useEffect(
     () =>
-      scheduleEditorDrawerReveal(
-        { canvas, editorDrawer, editId, moving, getViewport, setViewport },
+      scheduleEditorPaneReveal(
+        { canvas, editorPane, editId, moving, getViewport, setViewport },
         resource,
         revealed,
       ),
-    [canvas, editorDrawer, editId, resource, moving, getViewport, setViewport],
+    [canvas, editorPane, editId, resource, moving, getViewport, setViewport],
   );
 }

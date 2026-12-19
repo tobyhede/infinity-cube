@@ -11,7 +11,7 @@ export interface CameraMoving {
 
 /**
  * Whether the camera is part-way through a move, from React Flow's move start
- * and end, for `useRevealClearOfEditorDrawer`, which waits for it to rest.
+ * and end, for `useRevealClearOfEditorPane`, which waits for it to rest.
  *
  * Read through `useSyncExternalStore`. React Flow reports a move's end a task
  * later, so an end that arrives after the next move has begun and moved the

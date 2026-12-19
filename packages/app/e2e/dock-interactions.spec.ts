@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { editorDrawer } from './editor-drawer';
+import { editorPane } from './editor-pane';
 import {
   boxOf,
   closedResources,
@@ -303,7 +303,7 @@ test('a failed clipboard command reports above an overlapping Dock', async ({ pa
   expect(onTop).toBe(true);
 });
 
-test('the right Dock stays clear of the drawer and a notice receives presses above it', async ({
+test('the right Dock stays clear of the Editor Pane and a notice receives presses above it', async ({
   page,
 }) => {
   const notice = await clipboardFailureNotice(page, 'Middle');
@@ -314,12 +314,12 @@ test('the right Dock stays clear of the drawer and a notice receives presses abo
   )
     .getByRole('button', { name: 'Edit Resource A' })
     .click();
-  const drawer = editorDrawer(page, 'A');
-  await expect(drawer.getByRole('textbox')).toBeFocused();
+  const pane = editorPane(page, 'A');
+  await expect(pane.getByRole('textbox')).toBeFocused();
   const bar = await boxOf(dock(page), 'the right Dock');
-  const editor = await boxOf(drawer, 'the Editor Drawer');
+  const editor = await boxOf(pane, 'the Editor Pane');
   expect(bar.x + bar.width).toBeLessThanOrEqual(editor.x);
-  const overlap = await sharedCorner(drawer, notice);
+  const overlap = await sharedCorner(pane, notice);
   expect(
     await notice.evaluate(
       (element, at) => element.contains(document.elementFromPoint(at.x, at.y)),

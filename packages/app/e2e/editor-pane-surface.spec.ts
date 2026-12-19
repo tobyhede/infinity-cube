@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { editorDrawer, editorDrawerSave } from './editor-drawer';
+import { editorPane, editorPaneSave } from './editor-pane';
 import { boxOf, dock, nodeByTitle, resourceControls, selectCanvas, settled } from './graph';
 
 /**
@@ -25,24 +25,24 @@ async function beginEdit(page: Page) {
   )
     .getByRole('button', { name: 'Edit Resource A' })
     .click();
-  const drawer = editorDrawer(page, 'A');
-  await expect(drawer.getByRole('textbox')).toBeFocused();
-  return drawer;
+  const pane = editorPane(page, 'A');
+  await expect(pane.getByRole('textbox')).toBeFocused();
+  return pane;
 }
 
 /** The Editor Pane's box once it has stopped moving sides or resizing. */
 async function stillBox(page: Page) {
-  const drawer = editorDrawer(page, 'A');
+  const pane = editorPane(page, 'A');
   let previous = { x: Number.NaN, width: Number.NaN };
   await expect
     .poll(async () => {
-      const { x, width } = await boxOf(drawer, 'the Editor Pane');
+      const { x, width } = await boxOf(pane, 'the Editor Pane');
       const still = x === previous.x && width === previous.width;
       previous = { x, width };
       return still;
     })
     .toBe(true);
-  return boxOf(drawer, 'the Editor Pane');
+  return boxOf(pane, 'the Editor Pane');
 }
 
 test(
@@ -50,7 +50,7 @@ test(
   { tag: '@parity:editor-pane-splits-without-trapping-or-dismissing' },
   async ({ page }) => {
     await page.goto('/');
-    const drawer = await beginEdit(page);
+    const pane = await beginEdit(page);
     const drawn = await stillBox(page);
     // The default Dock lies along the top edge, so it insets neither side, and
     // the Editor Pane starts at the Map's right edge.
@@ -62,12 +62,12 @@ test(
 
     // Non-modal: Tab walks from the editor through Save and out of the Editor Pane,
     // and Shift+Tab walks from the editor back onto the adjacent canvas.
-    const source = drawer.getByRole('textbox');
+    const source = pane.getByRole('textbox');
     await page.keyboard.press('Tab');
-    await expect(editorDrawerSave(page, 'A')).toBeFocused();
+    await expect(editorPaneSave(page, 'A')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect
-      .poll(() => drawer.evaluate((region) => region.contains(document.activeElement)))
+      .poll(() => pane.evaluate((region) => region.contains(document.activeElement)))
       .toBe(false);
     await source.focus();
     const onCanvas = () =>
@@ -75,32 +75,32 @@ test(
     for (let press = 0; press < 8 && !(await onCanvas()); press += 1)
       await page.keyboard.press('Shift+Tab');
     expect(await onCanvas()).toBe(true);
-    await expect(drawer).toBeVisible();
+    await expect(pane).toBeVisible();
 
     // A press on the canvas beside it leaves it standing, and Escape in the
     // editor leaves it standing and discards nothing.
     await page.locator('.react-flow__pane').click({ position: { x: 20, y: 140 } });
-    await expect(drawer).toBeVisible();
+    await expect(pane).toBeVisible();
     await source.focus();
     await page.keyboard.type('Kept. ');
     await source.press('Escape');
-    await expect(drawer).toBeVisible();
+    await expect(pane).toBeVisible();
     await expect(source).toContainText('Kept.');
   },
 );
 
 test(
   'the Editor Pane opens on the side and at the width it was moved and resized to',
-  { tag: '@parity:editor-drawer-moves-resizes-and-remembers' },
+  { tag: '@parity:editor-pane-moves-resizes-and-remembers' },
   async ({ page }) => {
     await page.goto('/');
-    const drawer = await beginEdit(page);
+    const pane = await beginEdit(page);
     const before = await stillBox(page);
     // The default Dock lies along the top edge, so it insets neither side.
     await expect(dock(page)).toHaveAttribute('data-orientation', 'horizontal');
     const canvas = await boxOf(graphArea(page), 'the canvas');
 
-    await drawer.getByRole('button', { name: 'Dock editor on the left' }).click();
+    await pane.getByRole('button', { name: 'Dock editor on the left' }).click();
     const moved = await stillBox(page);
     expect(Math.round(moved.x)).toBe(Math.round(canvas.x));
 
@@ -119,7 +119,7 @@ test(
     expect(Math.round(again.x)).toBe(Math.round(resized.x));
     expect(Math.round(again.width)).toBe(Math.round(resized.width));
     await expect(
-      editorDrawer(page, 'A').getByRole('button', { name: 'Dock editor on the right' }),
+      editorPane(page, 'A').getByRole('button', { name: 'Dock editor on the right' }),
     ).toBeVisible();
   },
 );
@@ -131,15 +131,15 @@ test('beside a top Command Dock the Editor Pane starts to its right, with its he
   await expect(dock(page).getByRole('button', { name: /^Move Command Dock/ })).toHaveAccessibleName(
     'Move Command Dock. Top edge, centre.',
   );
-  const drawer = await beginEdit(page);
+  const pane = await beginEdit(page);
   const drawn = await stillBox(page);
   const bar = await boxOf(dock(page), 'the top Dock');
   expect(drawn.x).toBeGreaterThanOrEqual(bar.x + bar.width);
 
   // A trial click succeeds only where nothing covers the control, so the Dock
   // covers neither the tab nor the control that moves the Editor Pane.
-  await drawer.getByRole('tab', { name: 'A' }).click({ trial: true });
-  await drawer.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
+  await pane.getByRole('tab', { name: 'A' }).click({ trial: true });
+  await pane.getByRole('button', { name: 'Dock editor on the left' }).click({ trial: true });
 });
 
 test(
@@ -148,7 +148,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    const drawer = await beginEdit(page);
+    const pane = await beginEdit(page);
     const drawn = await stillBox(page);
     // The Dock lies along an edge at phone width, so it insets neither side,
     // and the Editor Pane spans the canvas from edge to edge.
@@ -158,12 +158,12 @@ test(
     expect(Math.round(drawn.x + drawn.width)).toBe(Math.round(canvas.x + canvas.width));
     await expect(resize(page)).toBeVisible();
     expect(drawn.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-    await expect(drawer.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
+    await expect(pane.getByRole('button', { name: /^Dock editor/ })).toHaveCount(0);
 
     // A trial click succeeds only where nothing covers the control: the Dock
     // covers no part of Save, and the Editor Pane covers no part of the
     // Dock's own controls.
-    await editorDrawerSave(page, 'A').click({ trial: true });
+    await editorPaneSave(page, 'A').click({ trial: true });
     // The Active Graph stays live through an edit (NV-92), unlike leaving the Map.
     await dock(page)
       .getByRole('button', { name: /^Active Graph: / })

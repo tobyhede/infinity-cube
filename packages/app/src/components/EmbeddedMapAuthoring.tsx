@@ -212,7 +212,7 @@ export function EmbeddedMapAuthoring({
   );
   // Held on its numbers, so a canvas render that leaves the framing where it is
   // publishes nothing. A source edit inside the Map is drawn in the Editor
-  // Drawer, so the framing never shifts to show an editor (ADR 0192).
+  // Pane, so the framing never shifts to show an editor (ADR 0192).
   const {
     zoom: framingZoom,
     offset: { x: framingX, y: framingY },

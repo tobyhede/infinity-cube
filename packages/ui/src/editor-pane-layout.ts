@@ -6,25 +6,25 @@
  */
 
 /** The edge of its container the Editor Pane is docked to. */
-export type EditorDrawerSide = 'left' | 'right';
+export type EditorPaneSide = 'left' | 'right';
 
 /** The Editor Pane's resizable panel element and the edge it is docked to. */
-export interface EditorDrawerFrame {
+export interface EditorPaneFrame {
   readonly element: HTMLElement;
-  readonly side: EditorDrawerSide;
+  readonly side: EditorPaneSide;
 }
 
 /** Report the mounted editor panel and its docked side. */
-export const reportDrawerFrame = (
+export const reportEditorPaneFrame = (
   element: HTMLElement | null,
-  side: EditorDrawerSide,
-  report?: (frame: EditorDrawerFrame | null) => void,
+  side: EditorPaneSide,
+  report?: (frame: EditorPaneFrame | null) => void,
 ): void => {
   if (element !== null) report?.({ element, side });
 };
 
 /** A mounted panel clears its last report when it leaves or its owner stops listening. */
-export const clearDrawerFrameOnUnmount = (
+export const clearEditorPaneFrameOnUnmount = (
   element: HTMLElement | null,
   clear: () => void,
 ): (() => void) | undefined => (element === null ? undefined : clear);
@@ -33,10 +33,10 @@ export const clearDrawerFrameOnUnmount = (
  * Where the Editor Pane remembers its side and width: the browser's storage,
  * never the Space, because looking is not authoring (ADR 0028, ADR 0192).
  */
-export type EditorDrawerStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type EditorPaneStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const SIDE_KEY = 'infinity-cube.editor-drawer.side';
-const WIDTH_KEY = 'infinity-cube.editor-drawer.width';
+const SIDE_KEY = 'infinity-cube.editor-pane.side';
+const WIDTH_KEY = 'infinity-cube.editor-pane.width';
 
 const HEIGHT_KEY = 'infinity-cube.editor-pane.height';
 const NARROW = 640;
@@ -44,7 +44,7 @@ const MIN_WIDTH = 320;
 const MIN_HEIGHT = 160;
 type Size = number | '40%';
 
-const browserStorage = (): EditorDrawerStorage | null => {
+const browserStorage = (): EditorPaneStorage | null => {
   try {
     return window.localStorage;
   } catch {
@@ -53,14 +53,14 @@ const browserStorage = (): EditorDrawerStorage | null => {
 };
 
 /**
- * The store a drawer remembers in: the one it is given, where `null` remembers
+ * The store an Editor Pane remembers in: the one it is given, where `null` remembers
  * nothing, or the browser's `localStorage` where the page can reach it.
  */
 export const storeFor = (
-  storage: EditorDrawerStorage | null | undefined,
-): EditorDrawerStorage | null => (storage === undefined ? browserStorage() : storage);
+  storage: EditorPaneStorage | null | undefined,
+): EditorPaneStorage | null => (storage === undefined ? browserStorage() : storage);
 
-const read = (storage: EditorDrawerStorage | null, key: string): string | null => {
+const read = (storage: EditorPaneStorage | null, key: string): string | null => {
   try {
     return storage?.getItem(key) ?? null;
   } catch {
@@ -68,46 +68,46 @@ const read = (storage: EditorDrawerStorage | null, key: string): string | null =
   }
 };
 
-const write = (storage: EditorDrawerStorage | null, key: string, value: string): void => {
+const write = (storage: EditorPaneStorage | null, key: string, value: string): void => {
   try {
     storage?.setItem(key, value);
   } catch {
-    // A browser that refuses the write keeps the drawer where it is for this
+    // A browser that refuses the write keeps the Editor Pane where it is for this
     // page and forgets it afterwards, which is all a preference is owed.
   }
 };
 
 /** The side last chosen, or the right where none was or what is stored names no side. */
-export const rememberedSide = (storage: EditorDrawerStorage | null): EditorDrawerSide =>
+export const rememberedSide = (storage: EditorPaneStorage | null): EditorPaneSide =>
   read(storage, SIDE_KEY) === 'left' ? 'left' : 'right';
 
-function remembered(storage: EditorDrawerStorage | null, key: string, minimum: number): Size {
+function remembered(storage: EditorPaneStorage | null, key: string, minimum: number): Size {
   const size = Number(read(storage, key));
   return Number.isFinite(size) && size >= minimum ? Math.round(size) : '40%';
 }
-export const rememberedWidth = (storage: EditorDrawerStorage | null) =>
+export const rememberedWidth = (storage: EditorPaneStorage | null) =>
   remembered(storage, WIDTH_KEY, MIN_WIDTH);
-export const rememberedHeight = (storage: EditorDrawerStorage | null) =>
+export const rememberedHeight = (storage: EditorPaneStorage | null) =>
   remembered(storage, HEIGHT_KEY, MIN_HEIGHT);
 
-/** The side the drawer moves to from `side`, remembered. */
+/** The side the Editor Pane moves to from `side`, remembered. */
 export const movedFrom = (
-  storage: EditorDrawerStorage | null,
-  side: EditorDrawerSide,
-): EditorDrawerSide => {
+  storage: EditorPaneStorage | null,
+  side: EditorPaneSide,
+): EditorPaneSide => {
   const next = side === 'right' ? 'left' : 'right';
   write(storage, SIDE_KEY, next);
   return next;
 };
 
-/** What the control that moves the drawer from `side` is named. */
-export const moveLabel = (side: EditorDrawerSide): string =>
+/** What the control that moves the Editor Pane from `side` is named. */
+export const moveLabel = (side: EditorPaneSide): string =>
   side === 'right' ? 'Dock editor on the left' : 'Dock editor on the right';
 
 const rememberSize =
   (key: string) =>
   (
-    storage: EditorDrawerStorage | null,
+    storage: EditorPaneStorage | null,
     byAuthor: boolean,
     pixels: number | undefined,
     current: Size,
@@ -135,7 +135,7 @@ export const watchNarrow = (
 export function editorSplit(
   open: boolean,
   narrow: boolean,
-  side: EditorDrawerSide,
+  side: EditorPaneSide,
   width: Size,
   height: Size,
 ) {

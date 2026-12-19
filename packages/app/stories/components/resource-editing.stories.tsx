@@ -6,7 +6,7 @@ import { resourceSizeVars } from '#src/resource';
 import { pluginSurfaceOperations, type PluginHost } from '#src/plugin-host/plugin-commits';
 import { createPluginGate } from '#src/plugin-host/plugin-gate';
 import type { ResourceFrameStyle } from '../support/CanvasResourceSpecimen';
-import { EditorDrawerScene } from '../support/EditorDrawerScene';
+import { EditorPaneScene } from '../support/EditorPaneScene';
 import { EditedMarkdownResource } from '../support/EditedMarkdownResource';
 import { storeStoryText, storyText } from '../support/story-assets';
 
@@ -169,14 +169,14 @@ A **Map** owns explicit Resource rects. A strategy only computes placement.`;
 
 /**
  * An Open Markdown Resource drawn by its plugin through the Map surface's host
- * (ADR 0142), with the application's Editor Drawer rendered after the area it
+ * (ADR 0142), with the application's Editor Pane rendered after the area it
  * lies over, as the Space draws it (ADR 0193). It begins an edit from its
- * rendered body or rail, draws the source in the drawer, keeps blur and Escape
+ * rendered body or rail, draws the source in the Editor Pane, keeps blur and Escape
  * inert, and ends through Save, Mod-Enter or its tab's close, storing its text
  * in the catalogue's asset store.
  */
 export const Markdown: Story = () => (
-  <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3">
+  <EditorPaneScene className="flex h-dvh flex-col items-start gap-3">
     <EditedMarkdownResource
       resourceId="story-markdown"
       title="Strategies"
@@ -184,7 +184,7 @@ export const Markdown: Story = () => (
       graphColor="#ffc53d"
       frame={openFrame}
     />
-  </EditorDrawerScene>
+  </EditorPaneScene>
 );
 
 const SEVERAL = [
@@ -218,7 +218,7 @@ const AUTHORING = { authorOnCanvas: true, editable: true, besideNestedEdit: fals
 /**
  * Three Closed Markdown Resources over the application's one Claim chain
  * (`plugin-gate.ts`), each offered what the canvas offers it, with the Editor
- * Drawer after them: Edit on one while another's edit is open opens a second
+ * Pane after them: Edit on one while another's edit is open opens a second
  * tab, and selecting a tab moves the Claim (ADR 0193). Each Save lands in the
  * story's own state.
  */
@@ -248,7 +248,7 @@ export const SeveralEdits: Story = () => {
   };
   const groups = useRef(new Map<string, HTMLDivElement>());
   return (
-    <EditorDrawerScene className="flex h-dvh flex-col items-start gap-3" gate={gate}>
+    <EditorPaneScene className="flex h-dvh flex-col items-start gap-3" gate={gate}>
       {SEVERAL.map(({ id, title, color }) => (
         <div
           key={id}
@@ -279,6 +279,6 @@ export const SeveralEdits: Story = () => {
           />
         </div>
       ))}
-    </EditorDrawerScene>
+    </EditorPaneScene>
   );
 };

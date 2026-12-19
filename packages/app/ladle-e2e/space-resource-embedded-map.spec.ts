@@ -19,7 +19,7 @@ import {
   exerciseResourceToolbarFloats,
   hostGraphEdgeCount,
 } from '../e2e/space-resource-frame';
-import { closeEdit, editorDrawer } from '../e2e/editor-drawer';
+import { closeEdit, editorPane } from '../e2e/editor-pane';
 import {
   exerciseSpaceResourceContextMenus,
   exerciseSpaceResourceEntityMenu,
@@ -264,21 +264,21 @@ test(
     )
       .getByRole('button', { name: 'Edit Resource Intake' })
       .click();
-    // The source is edited in the one Editor Drawer (ADR 0193), its tab named
+    // The source is edited in the one Editor Pane (ADR 0193), its tab named
     // under the Space Resource whose Map draws the Resource (UI-55).
     await expect(page.getByRole('region', { name: /^Editing / })).toHaveCount(1);
     await expect(
-      editorDrawer(page, 'Intake').getByRole('tab', { name: 'Elsewhere Intake', exact: true }),
+      editorPane(page, 'Intake').getByRole('tab', { name: 'Elsewhere Intake', exact: true }),
     ).toBeVisible();
-    const source = editorDrawer(page, 'Intake').getByRole('textbox', {
+    const source = editorPane(page, 'Intake').getByRole('textbox', {
       name: 'Markdown source of Intake',
     });
     await source.fill('Edited in the embedded Map');
-    // Escape discards nothing in the drawer.
+    // Escape discards nothing in the Editor Pane.
     await source.press('Escape');
     await expect(source).toContainText('Edited in the embedded Map');
     await source.press('ControlOrMeta+Enter');
-    await expect(editorDrawer(page, 'Intake')).toHaveCount(0);
+    await expect(editorPane(page, 'Intake')).toHaveCount(0);
     await expect(embedded).toContainText('Edited in the embedded Map');
     // Ending the edit returns to the Space Resource's Edit, with the focus on
     // the Resource that was edited.
@@ -377,7 +377,7 @@ const TWO_SELECTIONS_STORY =
   '/?story=surfaces--space-resource-embedded-map--two-selections-of-one-target&mode=preview';
 
 test(
-  'Editing pans the nested drawing and its toolbar just clear of the Editor Drawer',
+  'Editing pans the nested drawing and its toolbar just clear of the Editor Pane',
   { tag: '@parity:embedded-source-edit-camera-reveal' },
   async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 720 });
@@ -385,7 +385,7 @@ test(
       ['right', 'The detail', '00000000-0000-4000-8000-000000000024'],
       ['left', 'The overview', '00000000-0000-4000-8000-000000000023'],
     ] as const) {
-      await test.step(`Editor Drawer docked on the ${side}`, async () => {
+      await test.step(`Editor Pane docked on the ${side}`, async () => {
         await page.goto(TWO_SELECTIONS_STORY);
         const copies = embeddedNodes(page).filter({
           has: page.getByRole('heading', { name: 'Storage', exact: true }),
@@ -424,7 +424,7 @@ test(
         const outerBefore = await boxOf(containing, title);
         const childBefore = await boxOf(storage, `Storage in ${title}`);
         await toolbar.getByRole('button', { name: 'Edit Resource Storage' }).click();
-        const editingRegion = editorDrawer(page, 'Storage');
+        const editingRegion = editorPane(page, 'Storage');
         await expect(
           editingRegion.getByRole('tab', { name: `${title} Storage`, exact: true }),
         ).toBeVisible();
@@ -434,7 +434,7 @@ test(
           name: side === 'right' ? 'Dock editor on the left' : 'Dock editor on the right',
         });
         await move.click({ trial: true });
-        const { x, width } = await boxOf(editingRegion, 'Editor Drawer');
+        const { x, width } = await boxOf(editingRegion, 'Editor Pane');
         const boundary = side === 'right' ? x : x + width;
 
         const canvas = await boxOf(page.locator('.react-flow:visible'), 'canvas');

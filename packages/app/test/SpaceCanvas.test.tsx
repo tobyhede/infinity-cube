@@ -27,9 +27,9 @@ import type { MapSurfacePolicy } from '../src/map-surface-policy';
 import { textAsset } from './markdown-texts';
 import { type PluginKind } from '@project/plugins/testing';
 import {
-  createSourceEditorDrawerStore,
-  DrawerSourceEditor,
-  SourceEditorDrawerProvider,
+  createSourceEditorPaneStore,
+  EditorPaneSourceEditor,
+  SourceEditorPaneProvider,
 } from '@project/ui';
 
 const RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -183,19 +183,19 @@ interface Harness {
 }
 
 /**
- * The application's Editor Drawer, reduced to the editor of each source edit
- * the canvas hands it, drawn beside the canvas as `App` draws the drawer.
+ * The application's Editor Pane, reduced to the editor of each source edit
+ * the canvas hands it, drawn beside the canvas as `App` draws the Editor Pane.
  */
-function WithEditorDrawer({ children }: { readonly children: ReactNode }) {
-  const [store] = useState(createSourceEditorDrawerStore);
+function WithEditorPane({ children }: { readonly children: ReactNode }) {
+  const [store] = useState(createSourceEditorPaneStore);
   const edits = useSyncExternalStore(store.subscribe, store.edits);
   return (
-    <SourceEditorDrawerProvider store={store}>
+    <SourceEditorPaneProvider store={store}>
       {children}
       {edits.map((edit) => (
-        <DrawerSourceEditor key={edit.id} {...edit.editor} />
+        <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
       ))}
-    </SourceEditorDrawerProvider>
+    </SourceEditorPaneProvider>
   );
 }
 
@@ -256,7 +256,7 @@ async function mountGraph(
     dropSpace: placeSpace,
   };
   const graph = () => (
-    <WithEditorDrawer>
+    <WithEditorPane>
       <ReactFlowProvider>
         <FullViewOf>
           {(fullViewResourceId) => (
@@ -288,7 +288,7 @@ async function mountGraph(
           )}
         </FullViewOf>
       </ReactFlowProvider>
-    </WithEditorDrawer>
+    </WithEditorPane>
   );
   const view = await mountSettled(graph());
   return {

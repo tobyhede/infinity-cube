@@ -160,18 +160,14 @@ export {
 export type { ResourceBorder } from './resource-border';
 export { EditorPane } from './EditorPane';
 export type { EditorPaneProps } from './EditorPane';
-export type {
-  EditorDrawerFrame,
-  EditorDrawerSide,
-  EditorDrawerStorage,
-} from './editor-drawer-layout';
-export { DrawerSourceEditor } from './ResourceTextHost';
+export type { EditorPaneFrame, EditorPaneSide, EditorPaneStorage } from './editor-pane-layout';
+export { EditorPaneSourceEditor } from './ResourceTextHost';
 export {
-  createSourceEditorDrawerStore,
-  SourceEditorDrawerProvider,
-  useSourceEditorDrawer,
-} from './source-editor-drawer';
-export type { DrawerSourceEdit, SourceEditorDrawerStore } from './source-editor-drawer';
+  createSourceEditorPaneStore,
+  SourceEditorPaneProvider,
+  useSourceEditorPane,
+} from './source-editor-pane';
+export type { EditorPaneSourceEdit, SourceEditorPaneStore } from './source-editor-pane';
 export {
   AbandonEditIcon,
   AlertIcon,

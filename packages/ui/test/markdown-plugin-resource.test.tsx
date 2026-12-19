@@ -6,11 +6,11 @@ import { EMPTY_ASSET, type Answer } from '@project/resource-api/domain';
 import type { ClaimOptions } from '@project/resource-api/view';
 import { markdownPlugin } from '@project/plugin-markdown/domain';
 import {
-  createSourceEditorDrawerStore,
-  DrawerSourceEditor,
+  createSourceEditorPaneStore,
+  EditorPaneSourceEditor,
   PluginResource,
   PresentedPluginResource,
-  SourceEditorDrawerProvider,
+  SourceEditorPaneProvider,
   type PluginHostClaim,
   type PluginResourceProps,
 } from '../src';
@@ -91,18 +91,18 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(commitMap).toHaveBeenCalledWith({ open: true });
   });
 
-  it('takes an edit Claim and reveals its source editor in the Editor Drawer', async () => {
-    const store = createSourceEditorDrawerStore();
-    /** The application's Editor Drawer, reduced to the editor of each edit it is handed. */
-    function WithDrawer({ children }: { readonly children: ReactNode }) {
+  it('takes an edit Claim and reveals its source editor in the Editor Pane', async () => {
+    const store = createSourceEditorPaneStore();
+    /** The application's Editor Pane, reduced to the editor of each edit it is handed. */
+    function WithEditorPane({ children }: { readonly children: ReactNode }) {
       const edits = useSyncExternalStore(store.subscribe, store.edits);
       return (
-        <SourceEditorDrawerProvider store={store}>
+        <SourceEditorPaneProvider store={store}>
           {children}
           {edits.map((edit) => (
-            <DrawerSourceEditor key={edit.id} {...edit.editor} />
+            <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
           ))}
-        </SourceEditorDrawerProvider>
+        </SourceEditorPaneProvider>
       );
     }
     const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => ({
@@ -112,7 +112,7 @@ describe('a Markdown Resource drawn by the application', () => {
     }));
     render(
       <WithTexts>
-        <WithDrawer>
+        <WithEditorPane>
           <PluginResource
             {...onTheMap({
               state: 'selected',
@@ -127,7 +127,7 @@ describe('a Markdown Resource drawn by the application', () => {
               },
             })}
           />
-        </WithDrawer>
+        </WithEditorPane>
       </WithTexts>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));

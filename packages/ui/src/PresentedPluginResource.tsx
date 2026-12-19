@@ -13,7 +13,7 @@ import { readingAssets, usePluginAssets } from './plugin-assets';
 import { EmbeddingProvider, HostEmbed, type Embedding } from './ResourceEmbedding';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
 import { HostRenderedMarkdown } from './ResourceTextHost';
-import { NoSourceEditor } from './source-editor-drawer';
+import { NoSourceEditor } from './source-editor-pane';
 
 /**
  * The Stage's host for a Resource a plugin draws (ADR 0142): the frame is the

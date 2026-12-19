@@ -1,9 +1,9 @@
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DrawerSourceEditor } from '@project/ui';
+import { EditorPaneSourceEditor } from '@project/ui';
 import {
   CANVAS_KEYS,
-  EDITOR_DRAWER_KEYS,
+  EDITOR_PANE_KEYS,
   FULL_VIEW_KEYS,
   HELP_KEYS,
   keyBelongsElsewhere,
@@ -16,7 +16,7 @@ const ALL_BINDINGS: readonly (readonly [string, KeyBinding])[] = [
   ...Object.entries(CANVAS_KEYS),
   ...Object.entries(FULL_VIEW_KEYS),
   ...Object.entries(PRESENTING_KEYS),
-  ...Object.entries(EDITOR_DRAWER_KEYS),
+  ...Object.entries(EDITOR_PANE_KEYS),
 ];
 
 const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) => {
@@ -93,7 +93,7 @@ describe('the binding table', () => {
   it('saves from the source editor on exactly the presses the Save binding declares', () => {
     const onSave = vi.fn();
     const { container } = render(
-      <DrawerSourceEditor
+      <EditorPaneSourceEditor
         value="Body"
         onValueChange={() => undefined}
         ariaLabel="Markdown source of Notes"
@@ -113,7 +113,7 @@ describe('the binding table', () => {
     for (const init of presses) {
       onSave.mockClear();
       fireEvent.keyDown(editor, init);
-      const declared = pressesBinding(EDITOR_DRAWER_KEYS.save, new KeyboardEvent('keydown', init));
+      const declared = pressesBinding(EDITOR_PANE_KEYS.save, new KeyboardEvent('keydown', init));
       expect([init, onSave.mock.calls.length]).toEqual([init, declared ? 1 : 0]);
     }
   });
