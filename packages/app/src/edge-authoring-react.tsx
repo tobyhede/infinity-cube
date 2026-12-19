@@ -430,7 +430,7 @@ export function useEdgeAuthoring({
   const repairFocus = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      document.querySelector<HTMLElement>('.react-flow')?.focus();
+      canvasElement()?.focus();
     });
   }, []);
 
