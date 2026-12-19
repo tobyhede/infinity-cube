@@ -171,7 +171,7 @@ A **Map** owns explicit Resource rects. A strategy only computes placement.`;
  * An Open Markdown Resource drawn by its plugin through the Map surface's host
  * (ADR 0142), with the application's Editor Pane rendered after the area it
  * lies over, as the Space draws it (ADR 0193). It begins an edit from its
- * rendered body or rail, draws the source in the pane, keeps blur and Escape
+ * rendered body or rail, draws the source in the Editor Pane, keeps blur and Escape
  * inert, and ends through Save, Mod-Enter or its tab's close, storing its text
  * in the catalogue's asset store.
  */

@@ -47,7 +47,7 @@ const memory = (
   };
 };
 
-/** The pane over a container with a control behind it, as the canvas is. */
+/** The Editor Pane over a container with a control behind it, as the canvas is. */
 function Over({
   storage = null,
   open = true,

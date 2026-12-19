@@ -8,7 +8,7 @@ export function editorPane(page: Page, name: string): Locator {
   return page.getByRole('region', { name: `Editing ${name}` });
 }
 
-/** The pane's Save, which commits the edit and closes it. */
+/** The Editor Pane's Save, which commits the edit and closes it. */
 export function editorPaneSave(page: Page, name: string): Locator {
   return page.getByRole('button', { name: `Save Resource ${name}` });
 }

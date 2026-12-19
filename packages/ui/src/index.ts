@@ -161,13 +161,13 @@ export type { ResourceBorder } from './resource-border';
 export { EditorPane } from './EditorPane';
 export type { EditorPaneProps } from './EditorPane';
 export type { EditorPaneFrame, EditorPaneSide, EditorPaneStorage } from './editor-pane-layout';
-export { PaneSourceEditor } from './ResourceTextHost';
+export { EditorPaneSourceEditor } from './ResourceTextHost';
 export {
   createSourceEditorPaneStore,
   SourceEditorPaneProvider,
   useSourceEditorPane,
 } from './source-editor-pane';
-export type { PaneSourceEdit, SourceEditorPaneStore } from './source-editor-pane';
+export type { EditorPaneSourceEdit, SourceEditorPaneStore } from './source-editor-pane';
 export {
   AbandonEditIcon,
   AlertIcon,

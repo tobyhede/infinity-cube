@@ -7,7 +7,7 @@ import type { ClaimOptions } from '@project/resource-api/view';
 import { markdownPlugin } from '@project/plugin-markdown/domain';
 import {
   createSourceEditorPaneStore,
-  PaneSourceEditor,
+  EditorPaneSourceEditor,
   PluginResource,
   PresentedPluginResource,
   SourceEditorPaneProvider,
@@ -94,13 +94,13 @@ describe('a Markdown Resource drawn by the application', () => {
   it('takes an edit Claim and reveals its source editor in the Editor Pane', async () => {
     const store = createSourceEditorPaneStore();
     /** The application's Editor Pane, reduced to the editor of each edit it is handed. */
-    function WithPane({ children }: { readonly children: ReactNode }) {
+    function WithEditorPane({ children }: { readonly children: ReactNode }) {
       const edits = useSyncExternalStore(store.subscribe, store.edits);
       return (
         <SourceEditorPaneProvider store={store}>
           {children}
           {edits.map((edit) => (
-            <PaneSourceEditor key={edit.id} {...edit.editor} />
+            <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
           ))}
         </SourceEditorPaneProvider>
       );
@@ -112,7 +112,7 @@ describe('a Markdown Resource drawn by the application', () => {
     }));
     render(
       <WithTexts>
-        <WithPane>
+        <WithEditorPane>
           <PluginResource
             {...onTheMap({
               state: 'selected',
@@ -127,7 +127,7 @@ describe('a Markdown Resource drawn by the application', () => {
               },
             })}
           />
-        </WithPane>
+        </WithEditorPane>
       </WithTexts>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));

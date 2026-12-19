@@ -263,7 +263,7 @@ describe('the framing of a Map embedded in an Open Space Resource', () => {
       ),
     );
     // Editing changes nothing on the canvas (ADR 0192): the editor is in the
-    // pane, so the framing does not shift to show it.
+    // Editor Pane, so the framing does not shift to show it.
     expect(translation(embeddedNode(DRAWN_A))).toEqual(authored);
     fireEvent.click(within(pane).getByLabelText(/^Close /));
     await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());

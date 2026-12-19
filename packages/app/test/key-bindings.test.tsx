@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PaneSourceEditor } from '@project/ui';
+import { EditorPaneSourceEditor } from '@project/ui';
 import {
   CANVAS_KEYS,
   EDITOR_PANE_KEYS,
@@ -93,7 +93,7 @@ describe('the binding table', () => {
   it('saves from the source editor on exactly the presses the Save binding declares', () => {
     const onSave = vi.fn();
     const { container } = render(
-      <PaneSourceEditor
+      <EditorPaneSourceEditor
         value="Body"
         onValueChange={() => undefined}
         ariaLabel="Markdown source of Notes"

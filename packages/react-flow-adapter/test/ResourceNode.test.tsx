@@ -809,7 +809,7 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
 
   it('keeps the exits of a running edit, and returns focus to the Resource when it ends, although the Resource is no longer selected', async () => {
     const pane = createSourceEditorPaneStore();
-    const WithPane = ({ children }: { readonly children?: ReactNode }) => (
+    const WithEditorPane = ({ children }: { readonly children?: ReactNode }) => (
       <WithTexts>
         <SourceEditorPaneProvider store={pane}>{children}</SourceEditorPaneProvider>
       </WithTexts>
@@ -819,7 +819,7 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
         <ResourceNode {...node} />
       </div>
     );
-    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithPane });
+    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithEditorPane });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
 
     // The plugin holds a Claim, so its rail stays up while the edit runs.

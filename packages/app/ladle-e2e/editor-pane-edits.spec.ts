@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 /**
  * Several source edits in the Editor Pane (ADR 0193), on real Markdown
  * Resources over the application's one Claim chain: the behaviour that needs a
- * browser's focus, caret and pointer. The pane's layout is the review
+ * browser's focus, caret and pointer. The Editor Pane's layout is the review
  * story's, in `editor-pane.spec.ts`.
  */
 

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 /**
  * The Editor Pane's stable story (ADR 0192, ADR 0193): the behaviour that
  * needs a browser's layout, pointer and storage, on the production
- * `SourceEditPane` over a Markdown Resource drawn by its plugin.
+ * `SourceEditorPane` over a Markdown Resource drawn by its plugin.
  */
 
 const story = (name: string): string => `/?story=components--editor-pane--${name}&mode=preview`;

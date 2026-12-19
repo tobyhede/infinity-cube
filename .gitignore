@@ -66,6 +66,8 @@ test-results/
 # ADR 0101's, likewise — one script for both words this time, so there is one
 # entry rather than two.
 !.scratch/map-and-resource/rename-*.mjs
+# ADR 0198's, from Editor Drawer to Editor Pane.
+!.scratch/editor-pane/rename-*.mjs
 # Ticket 04's impact calibration is tracked for a similar reason: the decision
 # it backs names the conditions that reopen it, and whoever reopens it re-runs
 # this script rather than rebuilding a parser from the ticket's prose. It goes

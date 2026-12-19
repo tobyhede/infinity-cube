@@ -1,13 +1,13 @@
 import type { RefObject } from 'react';
-import type { PaneSourceEdit } from '@project/ui';
+import type { EditorPaneSourceEdit } from '@project/ui';
 import { useKeyAnswers } from './key-dispatcher';
-import { closeFocusedTab } from './source-edit-pane';
+import { closeFocusedTab } from './source-editor-pane';
 
 /** Delete closes the focused edit tab while its Space is answering canvas keys. */
-export function usePaneTabClose(
+export function useEditorPaneTabClose(
   list: RefObject<HTMLElement | null>,
-  edits: readonly PaneSourceEdit[],
-  close: (edit: PaneSourceEdit) => void,
+  edits: readonly EditorPaneSourceEdit[],
+  close: (edit: EditorPaneSourceEdit) => void,
 ): void {
   useKeyAnswers(
     [

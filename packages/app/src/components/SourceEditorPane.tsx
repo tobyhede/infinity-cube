@@ -15,7 +15,7 @@ import {
   AlertTitle,
   Button,
   CloseIcon,
-  PaneSourceEditor,
+  EditorPaneSourceEditor,
   EditorPane,
   Kbd,
   KbdGroup,
@@ -25,7 +25,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  type PaneSourceEdit,
+  type EditorPaneSourceEdit,
   type EditorPaneFrame,
   type SourceEditorPaneStore,
 } from '@project/ui';
@@ -35,24 +35,24 @@ import {
   closeEdit,
   discardAsked,
   discardQuestion,
-  endPaneEdit,
+  endEditorPaneEdit,
   focusLost,
   focusReturns,
   focusSelectedEditor,
   selectedEditorIn,
-  keepPaneFocus,
+  keepEditorPaneFocus,
   paintedIn,
   askedWhile,
-  paneNames,
+  editorPaneNames,
   namedWithin,
   saveCommand,
   selectTab,
   tabValue,
-} from '../source-edit-pane';
+} from '../source-editor-pane';
 import { useSelectedSourceEdit } from '../use-selected-source-edit';
-import { usePaneTabClose } from '../use-pane-tab-close';
+import { useEditorPaneTabClose } from '../use-editor-pane-tab-close';
 
-export interface SourceEditPaneProps {
+export interface SourceEditorPaneProps {
   /** Told where the Editor Pane is docked as it mounts, moves and unmounts, for the canvas to pan clear of it. */
   readonly onFrame?: (frame: EditorPaneFrame | null) => void;
   /** The edits the Space's surfaces publish. */
@@ -68,18 +68,18 @@ export interface SourceEditPaneProps {
  * kind's glyph, in its Graph's colour, the selected edit's editor, a refused Save above Save, and Save
  * alone at the foot. Each tab's close control, and Delete on the focused tab,
  * is that edit's Cancel, asking first where its draft has changed. Escape in
- * the editor discards nothing. When an edit ends from the pane, from Save,
+ * the editor discards nothing. When an edit ends from the Editor Pane, from Save,
  * or with the focus nowhere else, the focus returns to its Resource.
  *
  * The close control is a pointer target alone: a tab list may hold only tabs,
  * so it is hidden from assistive technology and out of the Tab order, and the
  * tab declares Delete in its place.
  */
-export function SourceEditPane({ store, container, children, onFrame }: SourceEditPaneProps) {
+export function SourceEditorPane({ store, container, children, onFrame }: SourceEditorPaneProps) {
   const edits = useSyncExternalStore(store.subscribe, store.edits, store.edits);
   const selected = useSelectedSourceEdit(edits);
   const [lastName, setLastName] = useState('');
-  const { name, region } = paneNames(selected, lastName);
+  const { name, region } = editorPaneNames(selected, lastName);
   if (lastName !== name) setLastName(name);
   const [askedId, setAskedId] = useState<string | null>(null);
   const asking = edits.find((edit) => edit.id === askedId) ?? null;
@@ -87,20 +87,20 @@ export function SourceEditPane({ store, container, children, onFrame }: SourceEd
   const tabList = useRef<HTMLDivElement>(null);
 
   // Return the focus to the Resource of each edit that ended, where it ended
-  // from here or the focus was in the pane or nowhere.
-  const paneEdits = useRef(edits);
+  // from here or the focus was in the Editor Pane or nowhere.
+  const editorPaneEdits = useRef(edits);
   const endedFromTab = useRef(false);
   useLayoutEffect(() => {
     const focused = container?.ownerDocument.activeElement ?? null;
     const returning = focusReturns(
-      paneEdits.current,
+      editorPaneEdits.current,
       edits,
       endedFromTab.current,
       focused,
       popup.current,
     );
-    const lost = focusLost(paneEdits.current, edits, focused);
-    paneEdits.current = edits;
+    const lost = focusLost(editorPaneEdits.current, edits, focused);
+    editorPaneEdits.current = edits;
     endedFromTab.current = false;
     for (const edit of returning) edit.returnFocus();
     focusSelectedEditor(lost, popup.current);
@@ -109,13 +109,13 @@ export function SourceEditPane({ store, container, children, onFrame }: SourceEd
   // Ends the edit as it is drawn now, not as it was when a question about it
   // opened, so a Save that started meanwhile leaves it running and marks
   // nothing as ended from here.
-  const end = (edit: PaneSourceEdit): void =>
-    endPaneEdit(store.edits(), edit, () => {
+  const end = (edit: EditorPaneSourceEdit): void =>
+    endEditorPaneEdit(store.edits(), edit, () => {
       endedFromTab.current = true;
     });
-  const close = (edit: PaneSourceEdit): void =>
+  const close = (edit: EditorPaneSourceEdit): void =>
     closeEdit(edit, (asked) => setAskedId(asked.id), end);
-  usePaneTabClose(tabList, edits, close);
+  useEditorPaneTabClose(tabList, edits, close);
   const save = saveCommand(selected, name);
   return (
     <Tabs
@@ -204,7 +204,7 @@ export function SourceEditPane({ store, container, children, onFrame }: SourceEd
             aria-keyshortcuts={SAVE_EDIT.ariaKeyShortcuts}
             disabled={save.disabled}
             focusableWhenDisabled
-            onMouseDown={(event) => keepPaneFocus(event.nativeEvent, popup.current)}
+            onMouseDown={(event) => keepEditorPaneFocus(event.nativeEvent, popup.current)}
             onClick={save.run}
           >
             Save
@@ -227,9 +227,9 @@ export function SourceEditPane({ store, container, children, onFrame }: SourceEd
           >
             {/* Positioned, so the editor body, which fills the box it is
                 placed in, fills this one and leaves the refusal and the
-                pane's footer clear. */}
+                Editor Pane's footer clear. */}
             <div className="relative min-h-0 flex-1">
-              <PaneSourceEditor {...edit.editor} />
+              <EditorPaneSourceEditor {...edit.editor} />
             </div>
             {edit.editor.refusal !== undefined && edit.editor.refusal !== null && (
               <Alert variant="destructive" className="mx-3 mb-3 w-auto shrink-0">

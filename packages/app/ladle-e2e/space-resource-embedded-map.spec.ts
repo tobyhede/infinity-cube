@@ -274,7 +274,7 @@ test(
       name: 'Markdown source of Intake',
     });
     await source.fill('Edited in the embedded Map');
-    // Escape discards nothing in the pane.
+    // Escape discards nothing in the Editor Pane.
     await source.press('Escape');
     await expect(source).toContainText('Edited in the embedded Map');
     await source.press('ControlOrMeta+Enter');

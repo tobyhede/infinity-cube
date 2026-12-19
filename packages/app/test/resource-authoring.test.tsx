@@ -831,7 +831,7 @@ async function editA(): Promise<HTMLElement> {
 }
 
 describe('editing source in the Editor Pane', () => {
-  it('opens the pane on Edit of a Closed Resource, with its tab and the caret, and leaves the Resource Closed', async () => {
+  it('opens the Editor Pane on Edit of a Closed Resource, with its tab and the caret, and leaves the Resource Closed', async () => {
     const session = mount();
     const source = await editA();
 
@@ -852,7 +852,7 @@ describe('editing source in the Editor Pane', () => {
     await settled(session);
   });
 
-  it('begins the edit in the pane from a press on a selected Open Resource’s body', async () => {
+  it('begins the edit in the Editor Pane from a press on a selected Open Resource’s body', async () => {
     const session = mount();
     await selectResource('A');
     fireEvent.click(await screen.findByRole('button', { name: 'Open Resource A' }));
@@ -889,7 +889,7 @@ describe('editing source in the Editor Pane', () => {
     ).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
 
     expect(within(await showSheet()).getByText('In the Editor Pane')).toBeVisible();
-    expect(within(sheet()).getByText('Save the edit in the pane')).toBeVisible();
+    expect(within(sheet()).getByText('Save the edit in the Editor Pane')).toBeVisible();
     await closeSheet();
 
     fireEvent.keyDown(within(editorPaneOf('A')).getByRole('tab', { name: 'A' }), {
@@ -903,7 +903,7 @@ describe('editing source in the Editor Pane', () => {
     await settled(session);
   });
 
-  it('closes the pane and discard question when the stored Space replaces the draft', async () => {
+  it('closes the Editor Pane and discard question when the stored Space replaces the draft', async () => {
     const backend = new MemorySpaceBackendTestControl();
     const session = mount(snapshot, undefined, backend);
     await editA();
@@ -930,14 +930,14 @@ describe('editing source in the Editor Pane', () => {
     await settled(session);
   });
 
-  it('commits the draft with Save and closes the pane', async () => {
+  it('commits the draft with Save and closes the Editor Pane', async () => {
     const session = mount();
     await editA();
-    replaceMarkdownSource('Saved from the pane');
+    replaceMarkdownSource('Saved from the Editor Pane');
 
     fireEvent.click(within(editorPaneOf('A')).getByRole('button', { name: 'Save Resource A' }));
 
-    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved from the pane'));
+    await waitFor(() => expect(bodyOf(session, RESOURCE_ID)).toBe('Saved from the Editor Pane'));
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Editing A' })).not.toBeInTheDocument(),
     );
@@ -1012,7 +1012,7 @@ describe('editing source in the Editor Pane', () => {
     await settled(session);
   });
 
-  it('discards nothing on Escape, and keeps the draft and pane through a press on the canvas', async () => {
+  it('discards nothing on Escape, and keeps the draft and Editor Pane through a press on the canvas', async () => {
     const session = mount();
     await editA();
     const source = replaceMarkdownSource('Kept draft');
@@ -1048,7 +1048,7 @@ describe('editing source in the Editor Pane', () => {
 /** The Editor Pane, whichever edit is selected. */
 const editorPane = (): HTMLElement => screen.getByRole('region', { name: /^Editing / });
 
-/** An edit's tab in the pane. */
+/** An edit's tab in the Editor Pane. */
 const tabOf = (name: string): HTMLElement =>
   within(editorPane()).getByRole('tab', { name: new RegExp(`^${name}`, 'u') });
 
@@ -1156,7 +1156,7 @@ describe('several source edits in the Editor Pane (ADR 0193)', () => {
     await settled(session);
   });
 
-  it('closes the pane once the last edit ends and returns focus to its Resource', async () => {
+  it('closes the Editor Pane once the last edit ends and returns focus to its Resource', async () => {
     const session = mount();
     await editAThenB();
     fireEvent.click(closeControl('B'));

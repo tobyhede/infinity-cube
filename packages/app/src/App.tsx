@@ -50,7 +50,7 @@ import { CommandDock } from './components/CommandDock';
 import { PlacementFailure } from './components/PlacementFailure';
 import { PlacementPending } from './components/PlacementPending';
 import { PresentingStage } from './components/PresentingStage';
-import { SourceEditPane } from './components/SourceEditPane';
+import { SourceEditorPane } from './components/SourceEditorPane';
 import { ShortcutSheet } from './components/ShortcutSheet';
 import { createKeyDispatcher, KeyDispatcherContext, useKeyCover } from './key-dispatcher';
 import { useExclusiveRunning } from './plugin-host/plugin-gate-context';
@@ -388,7 +388,7 @@ export const createApp = (
             sitting beside it, so a toggle that says nothing about the Map no
             longer re-flows the canvas and re-measures every Resource on it. */}
         <SourceEditorPaneProvider store={sourceEdits} resume={resumeEdits}>
-          <SourceEditPane
+          <SourceEditorPane
             onFrame={setEditorPaneFrame}
             store={sourceEdits}
             container={graphAreaElement}
@@ -499,7 +499,7 @@ export const createApp = (
               )}
               <ShortcutSheet presenting={presenting} editing={sourceEditOpen} />
             </div>
-          </SourceEditPane>
+          </SourceEditorPane>
         </SourceEditorPaneProvider>
       </AppShell>
     );

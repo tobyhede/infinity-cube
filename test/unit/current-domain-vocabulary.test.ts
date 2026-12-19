@@ -3699,9 +3699,72 @@ describe('the word for what a person opens is gone (ADR 0164)', () => {
   });
 });
 
-it('uses the current Editor Pane name in code and file names', () => {
-  const retired = new RegExp(['[Ee]ditor', '[Dd]rawer'].join('[ _-]?'));
-  const files = currentVocabularyFiles();
-  expect(files.filter((file) => retired.test(file))).toEqual([]);
-  expectNoRetiredIdentifier(retired, files);
+/**
+ * The Editor Pane replaced a surface named for another kind of furniture. The
+ * bare noun is not retired: it names a panel at the edge of the screen, shadcn's
+ * component, and the thing that draws a Resource's content. So the guard reads
+ * the name in full and the compounds the code wrote without "editor".
+ */
+describe('the Editor Pane is named once (ADR 0198)', () => {
+  const RETIRED_SURFACE = ['draw', 'er'].join('');
+  const RetiredSurface = capitalised(RETIRED_SURFACE);
+  const anySurface = `(?:${RETIRED_SURFACE}|${RetiredSurface})`;
+  const retiredEditorSurface = new RegExp(
+    [
+      // The full name, or "edit" for "editor", in any case and across a wrapped comment.
+      `[Ee]dit(?:or)?[\\s*/_-]*${anySurface}`,
+      `EDIT(?:OR)?_${RETIRED_SURFACE.toUpperCase()}`,
+      // The compounds, in camel, Pascal and kebab case.
+      `${anySurface}(?:Source|Outlet|Tab|Resume|Edit|Names|Focus|Frame|Dimension)`,
+      `${RETIRED_SURFACE}-(?:source|outlet|tab|resume|edit)`,
+      `\\b(?:in|With)${RetiredSurface}\\b`,
+    ].join('|'),
+  );
+
+  it('finds the retired name in no code and no file name', () => {
+    expectNoRetiredFileName(retiredEditorSurface);
+    expectNoRetiredIdentifier(retiredEditorSurface);
+  });
+
+  it.each([
+    `Editor ${RetiredSurface}`,
+    `the editor ${RETIRED_SURFACE}s`,
+    ` * the Editor\n * ${RetiredSurface} after them`,
+    `editor${RetiredSurface}.closeEdit`,
+    `Editor${RetiredSurface}Frame`,
+    `SourceEditor${RetiredSurface}Store`,
+    `reveal-clear-of-editor-${RETIRED_SURFACE}.ts`,
+    `infinity-cube.editor-${RETIRED_SURFACE}.side`,
+    `EDITOR_${RETIRED_SURFACE.toUpperCase()}_KEYS`,
+    `SourceEdit${RetiredSurface}`,
+    `source-edit-${RETIRED_SURFACE}.ts`,
+    `${RetiredSurface}SourceEdit`,
+    `${RetiredSurface}SourceEditor`,
+    `${RetiredSurface}OutletEditor`,
+    `use${RetiredSurface}TabClose`,
+    `use-${RETIRED_SURFACE}-tab-close.ts`,
+    `use${RetiredSurface}ResumeCommands`,
+    `end${RetiredSurface}Edit`,
+    `${RETIRED_SURFACE}Edits`,
+    `${RETIRED_SURFACE}Names`,
+    `keep${RetiredSurface}Focus`,
+    `report${RetiredSurface}Frame`,
+    `${RETIRED_SURFACE}Dimension`,
+    `in${RetiredSurface}(editor())`,
+    `<With${RetiredSurface}>`,
+  ])('reads the retired name in %j', (written) => {
+    expect(spanningHits(written, retiredEditorSurface)).not.toEqual([]);
+  });
+
+  it.each([
+    'EditorPaneFrame',
+    'use-editor-pane-tab-close.ts',
+    `a ${RetiredSurface} from the screen edge`,
+    `a screen-edge ${RETIRED_SURFACE}`,
+    `interface ${RetiredSurface}<D> {`,
+    `const { draw } = ${RETIRED_SURFACE};`,
+    `<${RetiredSurface}Title>`,
+  ])('stays silent on %j', (written) => {
+    expect(spanningHits(written, retiredEditorSurface)).toEqual([]);
+  });
 });

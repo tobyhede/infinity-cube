@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
-import { PaneSourceEditor, HostRenderedMarkdown } from '../src/ResourceTextHost';
+import { EditorPaneSourceEditor, HostRenderedMarkdown } from '../src/ResourceTextHost';
 import { NoSourceEditor, outletEditorFor } from '../src/source-editor-pane';
 
 describe('the text components a host gives a plugin (ADR 0142)', () => {
@@ -27,7 +27,7 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
     const outside = vi.fn();
     const { container } = render(
       <div onKeyDown={outside}>
-        <PaneSourceEditor
+        <EditorPaneSourceEditor
           value="Body"
           onValueChange={() => undefined}
           ariaLabel="Markdown source of Notes"
@@ -50,7 +50,7 @@ describe('the text components a host gives a plugin (ADR 0142)', () => {
 
   it('leaves a refused Save to the Editor Pane around it', () => {
     render(
-      <PaneSourceEditor
+      <EditorPaneSourceEditor
         value="A draft"
         onValueChange={() => undefined}
         ariaLabel="Markdown source of Notes"

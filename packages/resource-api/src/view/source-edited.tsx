@@ -239,7 +239,7 @@ const createKnownText = (): KnownText => {
  * the text, where `atOnce` answers, and otherwise later, by `draw`. Without
  * `draw`, `atOnce` answers every text.
  */
-interface Pane<D> {
+interface Drawer<D> {
   readonly atOnce: (text: string) => D | undefined;
   readonly draw?: ((text: string, at: SourceDrawAt) => Promise<D>) | undefined;
 }
@@ -298,12 +298,12 @@ function useScheme(at: RefObject<Element | null>, wanted: boolean): SourceScheme
 function useDrawing<D>(
   text: string | null,
   scheme: SourceScheme,
-  pane: Pane<D>,
+  drawer: Drawer<D>,
   scratch: RefObject<HTMLElement | null>,
 ): SourceDrawing<D> | null {
   const [kept, setKept] = useState<Drawn<SourceDrawing<D>> | null>(null);
   const [failed, setFailed] = useState<Drawn<SourceDrawing<D>> | null>(null);
-  const atOnce = text === null ? undefined : pane.atOnce(text);
+  const atOnce = text === null ? undefined : drawer.atOnce(text);
   const {
     failed: nextFailure,
     visible,
@@ -319,7 +319,7 @@ function useDrawing<D>(
   useLayoutEffect(() => {
     queueMicrotask(() => setFailed((current) => (current === failed ? nextFailure : current)));
   }, [failed, nextFailure]);
-  const { draw } = pane;
+  const { draw } = drawer;
   useEffect(() => {
     if (drawText === null || draw === undefined) return undefined;
     const container = scratch.current;
@@ -394,7 +394,7 @@ const EditIcon = () => (
 interface ViewParts<D> {
   readonly kindName: string;
   readonly words: SourceEditedWords;
-  readonly pane: Pane<D>;
+  readonly drawer: Drawer<D>;
   readonly Drawn: ComponentType<SourceDrawnProps<D>>;
 }
 
@@ -403,7 +403,7 @@ function sourceEditedView<
   C extends { readonly url: AssetRef },
   M extends { readonly open: boolean },
   D,
->({ kindName, words, pane, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
+>({ kindName, words, drawer, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
   const { mediaType, names, Glyph, opensOnSave = false } = words;
   const unsaved = `${names.unsaved} ${DRAFT_KEPT}`;
 
@@ -448,7 +448,7 @@ function sourceEditedView<
     const root = useRef<HTMLDivElement | null>(null);
     const scratch = useRef<HTMLDivElement | null>(null);
     // Only a drawing drawn later is drawn in a scheme, so only its view reads one.
-    const scheme = useScheme(root, pane.draw !== undefined);
+    const scheme = useScheme(root, drawer.draw !== undefined);
     const railBand = useRailBand();
 
     const mayAuthor = mayBegin(offered);
@@ -467,7 +467,7 @@ function sourceEditedView<
     const readable = text.state === 'read' ? text.text : null;
     // Open content is drawn while it is Open, an edit or none: the editor is
     // the host's to draw, so the Resource stays as the Map stores it (ADR 0192).
-    const drawing = useDrawing(open ? readable : null, scheme, pane, scratch);
+    const drawing = useDrawing(open ? readable : null, scheme, drawer, scratch);
     const { editor, resumeEdits } = useResourceHost('SourceEditedView');
     const resumeEdit = resumeEdits?.get(resourceId);
     const mayEdit = resumeEdit !== undefined || (readable !== null && mayAuthor);
@@ -552,7 +552,7 @@ function sourceEditedView<
         >
           <Title />
         </div>
-        {pane.draw !== undefined && (
+        {drawer.draw !== undefined && (
           <div
             // Where `draw` lays its drawing out: unseen, in the rect's own
             // fonts, and never the document body, which it would grow.
@@ -660,13 +660,13 @@ export function defineSourceEditedView<
       ? sourceEditedView<C, M, string>({
           kindName: plugin.name,
           words: inputs,
-          pane: { atOnce: (text) => text },
+          drawer: { atOnce: (text) => text },
           Drawn: inputs.Drawn,
         })
       : sourceEditedView<C, M, D>({
           kindName: plugin.name,
           words: inputs,
-          pane: { atOnce: inputs.drawAtOnce ?? (() => undefined), draw: inputs.draw },
+          drawer: { atOnce: inputs.drawAtOnce ?? (() => undefined), draw: inputs.draw },
           Drawn: inputs.Drawn,
         });
   return definePluginView(plugin, { View, Glyph: inputs.Glyph, creates });

@@ -151,7 +151,7 @@ export const EDITOR_PANE_KEYS = {
     keys: ['Enter'],
     press: 'mod',
     ariaKeyShortcuts: 'Meta+Enter Control+Enter',
-    description: 'Save the edit in the pane',
+    description: 'Save the edit in the Editor Pane',
   },
   closeEdit: {
     keys: ['Delete'],

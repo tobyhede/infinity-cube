@@ -15,7 +15,7 @@ export interface EditorPaneFrame {
 }
 
 /** Report the mounted editor panel and its docked side. */
-export const reportPaneFrame = (
+export const reportEditorPaneFrame = (
   element: HTMLElement | null,
   side: EditorPaneSide,
   report?: (frame: EditorPaneFrame | null) => void,
@@ -24,7 +24,7 @@ export const reportPaneFrame = (
 };
 
 /** A mounted panel clears its last report when it leaves or its owner stops listening. */
-export const clearPaneFrameOnUnmount = (
+export const clearEditorPaneFrameOnUnmount = (
   element: HTMLElement | null,
   clear: () => void,
 ): (() => void) | undefined => (element === null ? undefined : clear);
@@ -53,7 +53,7 @@ const browserStorage = (): EditorPaneStorage | null => {
 };
 
 /**
- * The store a pane remembers in: the one it is given, where `null` remembers
+ * The store an Editor Pane remembers in: the one it is given, where `null` remembers
  * nothing, or the browser's `localStorage` where the page can reach it.
  */
 export const storeFor = (
@@ -72,7 +72,7 @@ const write = (storage: EditorPaneStorage | null, key: string, value: string): v
   try {
     storage?.setItem(key, value);
   } catch {
-    // A browser that refuses the write keeps the pane where it is for this
+    // A browser that refuses the write keeps the Editor Pane where it is for this
     // page and forgets it afterwards, which is all a preference is owed.
   }
 };
@@ -90,7 +90,7 @@ export const rememberedWidth = (storage: EditorPaneStorage | null) =>
 export const rememberedHeight = (storage: EditorPaneStorage | null) =>
   remembered(storage, HEIGHT_KEY, MIN_HEIGHT);
 
-/** The side the pane moves to from `side`, remembered. */
+/** The side the Editor Pane moves to from `side`, remembered. */
 export const movedFrom = (
   storage: EditorPaneStorage | null,
   side: EditorPaneSide,
@@ -100,7 +100,7 @@ export const movedFrom = (
   return next;
 };
 
-/** What the control that moves the pane from `side` is named. */
+/** What the control that moves the Editor Pane from `side` is named. */
 export const moveLabel = (side: EditorPaneSide): string =>
   side === 'right' ? 'Dock editor on the left' : 'Dock editor on the right';
 

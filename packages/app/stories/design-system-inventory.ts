@@ -178,7 +178,7 @@ export const interactiveDeviations = [
     whyCompositionIsInsufficient: 'Tabs supplies tab navigation but has no close command.',
     customBehaviour:
       'A close button beside the tab serves pointers. The Space answers Delete on the tab for keyboard users.',
-    tests: 'resource-open.spec.ts, editing.spec.ts, and source-edit-pane.test.tsx',
+    tests: 'resource-open.spec.ts, editing.spec.ts, and source-editor-pane.test.tsx',
   },
   {
     subject: 'Resource resize with Shift held at start',

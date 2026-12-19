@@ -8,7 +8,7 @@ import {
 } from './components/resizable';
 import { DockLeftIcon, DockRightIcon } from './icons';
 import {
-  clearPaneFrameOnUnmount,
+  clearEditorPaneFrameOnUnmount,
   editorSplit,
   paneDimension,
   rememberedHeight,
@@ -16,7 +16,7 @@ import {
   moveLabel,
   rememberedSide,
   rememberedWidth,
-  reportPaneFrame,
+  reportEditorPaneFrame,
   storeFor,
   watchNarrow,
   type EditorPaneFrame,
@@ -80,10 +80,10 @@ export function EditorPane({
     listener.current = onFrame;
   }, [onFrame]);
   useLayoutEffect(() => {
-    reportPaneFrame(panelElement, side, listener.current);
+    reportEditorPaneFrame(panelElement, side, listener.current);
   }, [panelElement, side, reportsFrame]);
   useLayoutEffect(
-    () => clearPaneFrameOnUnmount(panelElement, () => listener.current?.(null)),
+    () => clearEditorPaneFrameOnUnmount(panelElement, () => listener.current?.(null)),
     [panelElement, reportsFrame],
   );
 

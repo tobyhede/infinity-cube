@@ -1,17 +1,17 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import { createSourceEditorPaneStore, type PaneSourceEdit } from '@project/ui';
+import { createSourceEditorPaneStore, type EditorPaneSourceEdit } from '@project/ui';
 import type { SourceEditorProps } from '@project/resource-api/view';
-import { SourceEditPane } from '../src/components/SourceEditPane';
+import { SourceEditorPane } from '../src/components/SourceEditorPane';
 import { createKeyDispatcher, KeyDispatcherContext } from '../src/key-dispatcher';
 import {
   drawnSelection,
-  endPaneEdit,
+  endEditorPaneEdit,
   saveCommand,
   selectedEdit,
   selectTab,
   tabValue,
-} from '../src/source-edit-pane';
+} from '../src/source-editor-pane';
 import { createPluginGate } from '../src/plugin-host/plugin-gate';
 import { useResumeEditCommands } from '../src/use-resume-edit-commands';
 import { stubResizeObserver } from './resize-observer';
@@ -35,8 +35,8 @@ const editor = (overrides: Partial<SourceEditorProps> = {}): SourceEditorProps =
   ...overrides,
 });
 
-/** The pane over a canvas, with one edit published as a surface publishes it. */
-function inPane(props: SourceEditorProps, shortTitle = 'Notes', within?: string) {
+/** The Editor Pane over a canvas, with one edit published as a surface publishes it. */
+function inEditorPane(props: SourceEditorProps, shortTitle = 'Notes', within?: string) {
   const store = createSourceEditorPaneStore();
   const canvas = document.createElement('div');
   document.body.append(canvas);
@@ -62,9 +62,9 @@ function inPane(props: SourceEditorProps, shortTitle = 'Notes', within?: string)
   const dispatcher = createKeyDispatcher(window);
   render(
     <KeyDispatcherContext.Provider value={dispatcher}>
-      <SourceEditPane store={store} container={canvas}>
+      <SourceEditorPane store={store} container={canvas}>
         <div />
-      </SourceEditPane>
+      </SourceEditorPane>
     </KeyDispatcherContext.Provider>,
   );
   publish(props);
@@ -81,7 +81,7 @@ const pressDelete = () => {
 
 describe('the application’s Editor Pane', () => {
   it('shows a refused Save above Save, keeping the draft', async () => {
-    inPane(editor({ refusal: 'Notes changed elsewhere.' }));
+    inEditorPane(editor({ refusal: 'Notes changed elsewhere.' }));
 
     const pane = screen.getByRole('region', { name: 'Editing Notes' });
     expect(within(pane).getByRole('alert')).toHaveTextContent('Notes changed elsewhere.');
@@ -95,7 +95,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('preserves focus for a pointer Save from the editor and accepts focus from outside', async () => {
-    inPane(editor());
+    inEditorPane(editor());
     const field = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
     const save = screen.getByRole('button', { name: 'Save Resource Notes' });
     act(() => field.focus());
@@ -106,7 +106,7 @@ describe('the application’s Editor Pane', () => {
 
   it('draws Save unavailable while a Save runs, or where the surface offers none', () => {
     const onSave = vi.fn();
-    const { publish } = inPane(editor({ saving: true, onSave }));
+    const { publish } = inEditorPane(editor({ saving: true, onSave }));
     const save = () => screen.getByRole('button', { name: 'Save Resource Notes' });
     expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(save()).toBeEnabled();
@@ -121,7 +121,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('quotes the short Title in the discard question while the tab uses the name', () => {
-    inPane(editor(), 'Notes…');
+    inEditorPane(editor(), 'Notes…');
     pressDelete();
     expect(
       screen.getByRole('alertdialog', { name: 'Discard your changes to Notes…?' }),
@@ -129,7 +129,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('draws the Resource’s kind glyph on its tab, beside its name and out of the tab’s name', () => {
-    inPane(editor({ changed: false }), 'Notes', 'Elsewhere');
+    inEditorPane(editor({ changed: false }), 'Notes', 'Elsewhere');
     // The slash is a mark too, so the tab is named by the two names alone.
     const tab = screen.getByRole('tab', { name: 'Elsewhere Notes' });
     // The glyph names nothing: the Editor Pane design story › Nested (PR 722) draws it as a mark.
@@ -138,7 +138,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('shortens both names alike in the discard question, and names both by their first line on the tab and its close control', () => {
-    inPane(editor(), 'Notes…', 'Architecture\nv2');
+    inEditorPane(editor(), 'Notes…', 'Architecture\nv2');
     expect(screen.getByRole('tab', { name: 'Architecture Notes unsaved' })).toBeVisible();
     fireEvent.click(screen.getByLabelText('Close Architecture / Notes'));
     expect(
@@ -147,7 +147,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('names the Space Resource a drawn Resource is under on its close control and in the discard question', () => {
-    inPane(editor(), 'Notes', 'Elsewhere');
+    inEditorPane(editor(), 'Notes', 'Elsewhere');
     const close = screen.getByLabelText('Close Elsewhere / Notes');
     fireEvent.click(close);
     expect(
@@ -156,7 +156,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('drops a discard question when its edit is withdrawn', () => {
-    const { withdraw } = inPane(editor());
+    const { withdraw } = inEditorPane(editor());
     pressDelete();
     expect(screen.getByRole('alertdialog')).toBeVisible();
     withdraw();
@@ -164,7 +164,7 @@ describe('the application’s Editor Pane', () => {
   });
 
   it('leaves Delete unanswered when the Space is covered', () => {
-    const { dispatcher } = inPane(editor());
+    const { dispatcher } = inEditorPane(editor());
     dispatcher.cover('off-screen');
     pressDelete();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -176,7 +176,7 @@ describe('the application’s Editor Pane', () => {
 
   it('closes nothing on Delete while a Save runs', () => {
     const onCancel = vi.fn();
-    inPane(editor({ saving: true, onCancel }));
+    inEditorPane(editor({ saving: true, onCancel }));
 
     pressDelete();
 
@@ -186,7 +186,7 @@ describe('the application’s Editor Pane', () => {
 
   it('leaves the focus where the author put it once a Discard a Save outran has passed', () => {
     const onCancel = vi.fn();
-    const { publish, withdraw, returnFocus } = inPane(editor({ onCancel }));
+    const { publish, withdraw, returnFocus } = inEditorPane(editor({ onCancel }));
     pressDelete();
     const ask = screen.getByRole('alertdialog', { name: 'Discard your changes to Notes?' });
     // A Save starts while the question is open, so Cancel waits for it.
@@ -207,7 +207,7 @@ describe('the application’s Editor Pane', () => {
 });
 
 describe('ending an edit as it is drawn now', () => {
-  const edit = (id: string, props: SourceEditorProps = editor()): PaneSourceEdit => ({
+  const edit = (id: string, props: SourceEditorProps = editor()): EditorPaneSourceEdit => ({
     id,
     name: 'Notes',
     shortTitle: 'Notes',
@@ -230,7 +230,7 @@ describe('ending an edit as it is drawn now', () => {
     const props = editor({ saving, onCancel });
     const current = edit(drawnId, offersCancel ? props : withoutCancel(props));
 
-    endPaneEdit([current], edit('a'), ending);
+    endEditorPaneEdit([current], edit('a'), ending);
 
     expect(ending).toHaveBeenCalledTimes(calls);
     expect(onCancel).toHaveBeenCalledTimes(calls);
@@ -238,7 +238,7 @@ describe('ending an edit as it is drawn now', () => {
 });
 
 describe('the selected tab while surfaces say who holds the Claim (ADR 0193)', () => {
-  const edit = (id: string, selected: boolean): PaneSourceEdit => ({
+  const edit = (id: string, selected: boolean): EditorPaneSourceEdit => ({
     id,
     name: id,
     shortTitle: id,

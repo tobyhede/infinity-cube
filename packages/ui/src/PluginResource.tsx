@@ -74,7 +74,7 @@ import {
   DrawnResourceProvider,
   outletEditorFor,
   useSourceEditorPane,
-  usePaneResumeCommands,
+  useEditorPaneResumeCommands,
   type DrawnResource,
 } from './source-editor-pane';
 import { HostRenderedMarkdown } from './ResourceTextHost';
@@ -359,7 +359,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     return lifetime.end;
   }, [lifetime]);
   const resumeEdits = resumeCommandsForSurface(
-    usePaneResumeCommands(),
+    useEditorPaneResumeCommands(),
     props.operations,
     props.readOnly,
   );

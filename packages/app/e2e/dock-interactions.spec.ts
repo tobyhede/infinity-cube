@@ -303,7 +303,7 @@ test('a failed clipboard command reports above an overlapping Dock', async ({ pa
   expect(onTop).toBe(true);
 });
 
-test('the right Dock stays clear of the pane and a notice receives presses above it', async ({
+test('the right Dock stays clear of the Editor Pane and a notice receives presses above it', async ({
   page,
 }) => {
   const notice = await clipboardFailureNotice(page, 'Middle');

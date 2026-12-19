@@ -392,7 +392,7 @@ test('a selected Open Resource offers only Edit and Close, and its body begins t
 });
 
 test(
-  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the pane',
+  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the Editor Pane',
   { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
   async ({ page }) => {
     await open(page, markdownStory);
@@ -522,7 +522,7 @@ test('an Open Resource running an edit keeps its commands drawn, however it is l
 });
 
 test(
-  'the pane holds the only ways out, and a press elsewhere keeps the draft',
+  'the Editor Pane holds the only ways out, and a press elsewhere keeps the draft',
   {
     tag: '@parity:open-markdown-resource-owns-its-editing-lifecycle',
   },
@@ -535,7 +535,7 @@ test(
     await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
     await expect(pane(page).getByRole('tab', { name: 'Strategies' })).toBeVisible();
     await editor.pressSequentially('Abandoned. ');
-    // Clicking away is not an exit: the draft is still there and the pane is
+    // Clicking away is not an exit: the draft is still there and the Editor Pane is
     // still up. Escape discards nothing either (ADR 0193).
     await page.getByRole('heading', { name: 'Strategies', exact: true }).click();
     await expect(editor).toHaveCount(1);
@@ -566,7 +566,7 @@ test(
   },
 );
 
-test("the pane's Save and tab name the keys that end the edit", async ({ page }) => {
+test("the Editor Pane's Save and tab name the keys that end the edit", async ({ page }) => {
   await open(page, markdownStory);
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
   await expect(editorSource(page)).toBeFocused();
@@ -592,7 +592,7 @@ test('an edit draws the Resource at its size with its stored text, and the Edito
   await expect(editor).toBeFocused();
   await editor.pressSequentially('Draft. ');
   // The Resource keeps drawing its stored text at its size; the draft is the
-  // pane's alone.
+  // Editor Pane's alone.
   await expect(resource.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
   await expect(resource).not.toContainText('Draft.');
   await expect(resource.getByRole('textbox')).toHaveCount(0);

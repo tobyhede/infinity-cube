@@ -522,7 +522,7 @@ test(
     await source.press(`${PRIMARY_MODIFIER}+Shift+z`);
     await expect(source).toContainText('two spaces and `code`');
 
-    // A press on the canvas keeps the draft and the pane, and Escape
+    // A press on the canvas keeps the draft and the Editor Pane, and Escape
     // discards nothing (ADR 0193).
     await page.locator('.react-flow__pane').click({ position: { x: 20, y: 140 } });
     await expect(source).toBeVisible();
@@ -595,7 +595,9 @@ test("the tab's close discards edited source once asked", async ({ page }) => {
   );
 });
 
-test('a long edit tab leaves its close control reachable in a narrow pane', async ({ page }) => {
+test('a long edit tab leaves its close control reachable in a narrow Editor Pane', async ({
+  page,
+}) => {
   await page.goto('/');
   await selectCanvas(page, 'Collection 1');
   const resource = nodeByTitle(page, 'A').first();
@@ -621,7 +623,9 @@ test('a long edit tab leaves its close control reachable in a narrow pane', asyn
   ).toBeVisible();
 });
 
-test('a refused pointer Save keeps the draft and typing focus in the pane', async ({ page }) => {
+test('a refused pointer Save keeps the draft and typing focus in the Editor Pane', async ({
+  page,
+}) => {
   await page.goto('/');
   await selectCanvas(page, 'Collection 1');
   const resource = nodeByTitle(page, 'A').first();
@@ -685,7 +689,7 @@ test('the Markdown editor code loads only when a Markdown Resource opens', async
  * return the editor to the generic dark pane with every other assertion still
  * green.
  */
-test('the opened Resource keeps its paper face, and its editor takes the pane surface', async ({
+test('the opened Resource keeps its paper face, and its editor takes the Editor Pane surface', async ({
   page,
 }) => {
   await page.goto('/');

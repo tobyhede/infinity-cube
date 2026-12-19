@@ -28,7 +28,7 @@ import { textAsset } from './markdown-texts';
 import { type PluginKind } from '@project/plugins/testing';
 import {
   createSourceEditorPaneStore,
-  PaneSourceEditor,
+  EditorPaneSourceEditor,
   SourceEditorPaneProvider,
 } from '@project/ui';
 
@@ -184,7 +184,7 @@ interface Harness {
 
 /**
  * The application's Editor Pane, reduced to the editor of each source edit
- * the canvas hands it, drawn beside the canvas as `App` draws the pane.
+ * the canvas hands it, drawn beside the canvas as `App` draws the Editor Pane.
  */
 function WithEditorPane({ children }: { readonly children: ReactNode }) {
   const [store] = useState(createSourceEditorPaneStore);
@@ -193,7 +193,7 @@ function WithEditorPane({ children }: { readonly children: ReactNode }) {
     <SourceEditorPaneProvider store={store}>
       {children}
       {edits.map((edit) => (
-        <PaneSourceEditor key={edit.id} {...edit.editor} />
+        <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
       ))}
     </SourceEditorPaneProvider>
   );

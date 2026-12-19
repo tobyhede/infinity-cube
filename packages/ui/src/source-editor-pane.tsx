@@ -14,7 +14,7 @@ import type { SourceEditorProps } from '@project/resource-api/view';
 /**
  * Where the Map surface draws source editors when the application mounts an
  * Editor Pane (ADR 0192): a store each surface's editor outlet publishes its
- * running edit to, and the pane reads back. The pane is the only place a
+ * running edit to, and the Editor Pane reads back. The Editor Pane is the only place a
  * source edit is drawn: a surface with no store around it draws no editor
  * (`NoSourceEditor`), since ADR 0192 offers no editing in place.
  */
@@ -54,25 +54,25 @@ export interface DrawnResource extends NamedResource {
   readonly select?: (() => void) | undefined;
 }
 
-/** One running source edit, as the pane draws it. */
-export interface PaneSourceEdit extends NamedResource {
+/** One running source edit, as the Editor Pane draws it. */
+export interface EditorPaneSourceEdit extends NamedResource {
   /** Stable for the edit's life, to key what is drawn for it. */
   readonly id: string;
   /** What the edit hands its host's editor. */
   readonly editor: SourceEditorProps;
-  /** Whether this edit holds the Claim: the pane's selected tab (ADR 0193). */
+  /** Whether this edit holds the Claim: the Editor Pane's selected tab (ADR 0193). */
   readonly selected: boolean;
   /** Select this edit, parking the selected one. */
   readonly select: () => void;
 }
 
 export interface SourceEditorPaneStore {
-  readonly publish: (source: symbol, edit: Omit<PaneSourceEdit, 'id'>) => void;
+  readonly publish: (source: symbol, edit: Omit<EditorPaneSourceEdit, 'id'>) => void;
   readonly withdraw: (source: symbol) => void;
   /** The running edits, in the order they were first published; the same value until one changes. */
-  readonly edits: () => readonly PaneSourceEdit[];
+  readonly edits: () => readonly EditorPaneSourceEdit[];
   /** Resource and edit ids for resume commands. Typing and tab selection preserve this snapshot. */
-  readonly editTargets: () => readonly Pick<PaneSourceEdit, 'resourceId' | 'id'>[];
+  readonly editTargets: () => readonly Pick<EditorPaneSourceEdit, 'resourceId' | 'id'>[];
   readonly subscribe: (listener: () => void) => () => void;
 }
 
@@ -101,11 +101,11 @@ function sameEditor(a: SourceEditorProps, b: SourceEditorProps): boolean {
 
 /** A store for the source edits a Space's surfaces draw in its Editor Pane. */
 export function createSourceEditorPaneStore(): SourceEditorPaneStore {
-  const published = new Map<symbol, PaneSourceEdit>();
+  const published = new Map<symbol, EditorPaneSourceEdit>();
   const listeners = new Set<() => void>();
-  let snapshot: readonly PaneSourceEdit[] = [];
+  let snapshot: readonly EditorPaneSourceEdit[] = [];
   let minted = 0;
-  let targets: readonly Pick<PaneSourceEdit, 'resourceId' | 'id'>[] = [];
+  let targets: readonly Pick<EditorPaneSourceEdit, 'resourceId' | 'id'>[] = [];
   const changed = (targetsChanged: boolean) => {
     snapshot = [...published.values()];
     if (targetsChanged) targets = snapshot.map(({ resourceId, id }) => ({ resourceId, id }));
@@ -149,7 +149,7 @@ const SourceEditorPaneContext = createContext<SourceEditorPaneStore | null>(null
 const ResumeEditContext = createContext<ResumeEditCommands | undefined>(undefined);
 const DrawnResourceContext = createContext<DrawnResource | null>(null);
 
-/** Draw the source editors of every surface inside this in the pane that reads `store`. */
+/** Draw the source editors of every surface inside this in the Editor Pane that reads `store`. */
 export function SourceEditorPaneProvider({
   store,
   resume,
@@ -167,9 +167,9 @@ export function SourceEditorPaneProvider({
 }
 
 /** The open edits an authoring Map drawing can return to through its host. */
-export const usePaneResumeCommands = () => useContext(ResumeEditContext);
+export const useEditorPaneResumeCommands = () => useContext(ResumeEditContext);
 
-/** The pane store the surfaces inside publish to, or `null` where they draw no source editor. */
+/** The Editor Pane store the surfaces inside publish to, or `null` where they draw no source editor. */
 export const useSourceEditorPane = (): SourceEditorPaneStore | null =>
   useContext(SourceEditorPaneContext);
 
@@ -185,15 +185,15 @@ export function DrawnResourceProvider({
 }
 
 /**
- * The editor outlet's editor where a pane store is provided: it draws
+ * The editor outlet's editor where an Editor Pane store is provided: it draws
  * nothing in the Resource, and publishes the edit, with the Resource it
  * edits, for as long as it is drawn.
  */
-export function PaneOutletEditor(props: SourceEditorProps) {
+export function EditorPaneOutletEditor(props: SourceEditorProps) {
   const store = useSourceEditorPane();
   const resource = useContext(DrawnResourceContext);
-  const [source] = useState(() => Symbol('pane source edit'));
-  // The surface's focus return may change every render; the pane calls the latest.
+  const [source] = useState(() => Symbol('Editor Pane source edit'));
+  // The surface's focus return may change every render; the Editor Pane calls the latest.
   const latestReturn = useRef(resource?.returnFocus);
   const [returnFocus] = useState(() => () => latestReturn.current?.());
   const latestSelect = useRef(resource?.select);
@@ -229,9 +229,9 @@ export function PaneOutletEditor(props: SourceEditorProps) {
 export const NoSourceEditor: ComponentType<SourceEditorProps> = () => null;
 
 /**
- * The editor a surface's outlet draws: published to the pane where a store
+ * The editor a surface's outlet draws: published to the Editor Pane where a store
  * is provided, and nothing where none is.
  */
 export const outletEditorFor = (
   store: SourceEditorPaneStore | null,
-): ComponentType<SourceEditorProps> => (store === null ? NoSourceEditor : PaneOutletEditor);
+): ComponentType<SourceEditorProps> => (store === null ? NoSourceEditor : EditorPaneOutletEditor);

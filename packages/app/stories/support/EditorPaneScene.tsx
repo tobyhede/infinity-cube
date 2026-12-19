@@ -4,7 +4,7 @@ import {
   SourceEditorPaneProvider,
   type EditorPaneFrame,
 } from '@project/ui';
-import { SourceEditPane } from '#components/SourceEditPane';
+import { SourceEditorPane } from '#components/SourceEditorPane';
 import type { PluginGate } from '#src/plugin-host/plugin-gate';
 import { usePluginGate } from '#src/plugin-host/plugin-gate-context';
 import { useResumeEditCommands } from '#src/use-resume-edit-commands';
@@ -26,11 +26,11 @@ export function EditorPaneScene({
   return (
     <SourceEditorPaneProvider store={edits} resume={resume}>
       <div ref={setContainer} data-testid="editor-pane-container" className={className}>
-        <SourceEditPane store={edits} container={container} onFrame={setFrame}>
+        <SourceEditorPane store={edits} container={container} onFrame={setFrame}>
           <div className="flex size-full flex-wrap items-start gap-3 overflow-auto p-8">
             {children}
           </div>
-        </SourceEditPane>
+        </SourceEditorPane>
       </div>
     </SourceEditorPaneProvider>
   );
