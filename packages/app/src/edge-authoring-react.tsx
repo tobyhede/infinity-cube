@@ -42,7 +42,7 @@ import {
   edgeReleaseDrop,
   edgeReleasePointer,
 } from './edge-gesture-action';
-import { edgeSelectionOf, type CanvasSelection, type EdgeSubject } from './render-adapter';
+import type { CanvasSelection, EdgeSubject } from './render-adapter';
 import { AuthorableEdge } from './components/AuthorableEdge';
 import {
   EdgeAuthoringContext,
@@ -104,8 +104,8 @@ export interface EdgeAuthoringSurface {
    * a context exists.
    */
   readonly provide: (children: ReactNode) => ReactNode;
-  /** Ask to delete the selected projected Edges, through Edge Authoring. */
-  readonly deleteEdges: (edges: readonly Edge[]) => void;
+  /** Ask to delete the Edge selected when the command runs. */
+  readonly deleteSelectedEdge: () => void;
 }
 
 export interface EdgeAuthoringInput {
@@ -389,28 +389,21 @@ export function useEdgeAuthoring({
 
   /**
    * Where a caret target is drawn, read when the delete confirmation closes:
-   * an Edge through the list React Flow drew, which carries its id, and a
-   * Resource by its node.
+   * an Edge through the list React Flow drew, which carries its id, a Resource
+   * by its node, and the canvas in place of either when it is not drawn.
    */
   const elementOf = useCallback(
     (target: EdgeCaretTarget): HTMLElement | SVGElement | null => {
       const elements = occurrenceElements(canvasElement(), latest.current.resourceNodeId);
-      if (target.kind === 'resource') return elements.resource(target.resourceId);
       const localIds = new Set(latest.current.edges.map((edge) => edge.id));
       const localEdges = getEdges().filter((candidate) => localIds.has(candidate.id));
-      return elements.edge(target, localEdges);
+      return elements.caret(target, localEdges);
     },
     [getEdges],
   );
 
-  const deleteEdges = useCallback(
-    (requested: readonly Edge[]) => {
-      const subjects = requested.flatMap((edge) => {
-        const subject = edgeSelectionOf(edge);
-        return subject === null ? [] : [{ graphId: subject.graphId, edge: subject.edge }];
-      });
-      latest.current.authoring.askToDelete(subjects, elementOf);
-    },
+  const deleteSelectedEdge = useCallback(
+    () => latest.current.authoring.askToDeleteSelected(elementOf),
     [elementOf],
   );
 
@@ -676,8 +669,8 @@ export function useEdgeAuthoring({
       reactFlowProps,
       layer,
       provide,
-      deleteEdges,
+      deleteSelectedEdge,
     }),
-    [commands, decorated, reactFlowProps, layer, provide, deleteEdges],
+    [commands, decorated, reactFlowProps, layer, provide, deleteSelectedEdge],
   );
 }
