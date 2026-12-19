@@ -327,6 +327,7 @@ function DeleteWhenCommitted({ armed }: { readonly armed: boolean }) {
 
 /** The composition `App` performs, narrowed to what an Edge test needs. */
 function CanvasHarness({
+  removeFromMap,
   surface,
   adapter,
   continuation,
@@ -337,6 +338,7 @@ function CanvasHarness({
   covered,
 }: Pick<
   ReturnType<typeof compose>,
+  | 'removeFromMap'
   | 'surface'
   | 'adapter'
   | 'continuation'
@@ -368,6 +370,7 @@ function CanvasHarness({
       {/* Production's dialog, drawn at the root as `App` draws it. */}
       <ArmedDeleteConfirmation deleteConfirmation={deleteConfirmation} />
       <SpaceCanvas
+        removeFromMap={removeFromMap}
         surface={surface}
         reading={canvasReading(surface, {
           projection,

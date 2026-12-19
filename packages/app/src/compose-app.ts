@@ -1,3 +1,4 @@
+import { bindMapRemoval, type MapRemoval } from './map-removal';
 import { newUuid, type MapId, type UUID } from '@project/core';
 import type { Space } from '@project/graph';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
@@ -170,6 +171,7 @@ export interface ComposedApp extends AppCore {
   readonly pluginGate: PluginGate;
   readonly adapter: RenderAdapter;
   readonly surface: MapSurface;
+  readonly removeFromMap: MapRemoval;
   /**
    * Where the finished Edit leaves the author.
    *
@@ -315,6 +317,12 @@ export function composeApp(dependencies: ComposeAppDependencies): ComposedApp {
     pluginGate,
     adapter,
     surface,
+    removeFromMap: bindMapRemoval({
+      surface,
+      commandOutcomes,
+      deleteConfirmation,
+      gate: pluginGate,
+    }),
     continuation,
     edgeAuthoring,
     commandOutcomes,

@@ -246,7 +246,7 @@ async function mountGraph(
   let sourceEditing = false;
   const stored = { snapshot, revision: 0n, exportedRevision: null };
   const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(stored), stored);
-  const { surface, commandOutcomes, deleteConfirmation } = composeApp({
+  const { surface, commandOutcomes, deleteConfirmation, removeFromMap } = composeApp({
     spaceSession,
   });
   const placement = {
@@ -261,6 +261,7 @@ async function mountGraph(
         <FullViewOf>
           {(fullViewResourceId) => (
             <SpaceCanvas
+              removeFromMap={removeFromMap}
               surface={surface}
               reading={canvasReading(surface, {
                 // What the render adapter holds, and whether the Map's placement has

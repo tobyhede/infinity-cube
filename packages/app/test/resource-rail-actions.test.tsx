@@ -580,7 +580,36 @@ describe('a Resource’s commands on the canvas rail', () => {
       expect(positions?.[RESOURCE_ID]).toBeUndefined();
       expect(positions?.[THIRD_ID]).toBeUndefined();
     });
+    expect(session.getState().working.document.maps?.[0]?.positions).toHaveProperty(
+      OTHER_RESOURCE_ID,
+    );
     expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID, THIRD_ID]);
+    await settled(session);
+  });
+
+  it('removes what is selected when the menu row is chosen, not when the menu opened', async () => {
+    let app: ComposedApp | undefined;
+    const session = mount(undefined, undefined, joined, (composed) => {
+      app = composed;
+    });
+    await selectResource('A');
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
+    const row = await screen.findByRole('menuitem', { name: 'Remove from Map' });
+    // Committing the selection would redraw the menu, so it changes in the same turn as the choice.
+    act(() => {
+      app?.adapter.getState().changeNodes([{ type: 'select', id: THIRD_ID, selected: true }]);
+      fireEvent.click(row);
+    });
+
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 Resources from “Map”?',
+    });
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+    await waitFor(() =>
+      expect(Object.keys(session.getState().working.document.maps?.[0]?.positions ?? {})).toEqual([
+        OTHER_RESOURCE_ID,
+      ]),
+    );
     await settled(session);
   });
 

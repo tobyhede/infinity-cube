@@ -1,3 +1,4 @@
+import { bindMapRemoval } from './map-removal';
 import type { GraphId, MapId, ResourceId } from '@project/core';
 import { Placement, type LayoutStrategyGraph } from '@project/graph';
 import { createObservableState } from '@project/persistence';
@@ -249,10 +250,21 @@ export function createMapSurface(
  * confirmation, image work — stay the Space's; the drawn collaborators are
  * the surface's.
  */
-export function mapSurfaceComposition(app: ComposedApp, surface: MapSurface): ComposedApp {
+export function mapSurfaceComposition(
+  app: ComposedApp,
+  surface: MapSurface,
+  nodeIdOf: (id: ResourceId) => string,
+): ComposedApp {
   return {
     ...app,
     surface,
+    removeFromMap: bindMapRemoval({
+      surface,
+      commandOutcomes: app.commandOutcomes,
+      deleteConfirmation: app.deleteConfirmation,
+      gate: app.pluginGate,
+      nodeIdOf,
+    }),
     continuation: surface.continuation,
     adapter: surface.adapter,
     edgeAuthoring: surface.edgeAuthoring,
