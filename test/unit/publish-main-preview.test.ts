@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
+import { commitFeed, readCurlArguments } from '../support/preview-lookup';
 
 const publish = resolve(import.meta.dirname, '../../release/publish-main-preview.sh');
 const installer = resolve(import.meta.dirname, '../../release/install.sh');
@@ -148,11 +149,10 @@ it('names the release that the installer looks for', async () => {
   await executable(tools, 'uname', ['case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac']);
   for (const name of ['hdiutil', 'ditto', 'codesign']) await executable(tools, name, ['exit 1']);
   await executable(tools, 'curl', [
-    'while [ $# -gt 0 ]; do case "$1" in -D) shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+    readCurlArguments,
     'echo "$url" >> "$HOME/urls"',
     'case "$url" in',
-    '*/commits/desktop-preview.atom)' +
-      ` echo '<entry><id>tag:github.com,2008:Grit::Commit/${source}</id><updated>${date}</updated></entry>' > "$out"; echo 200 ;;`,
+    `*/commits/desktop-preview.atom) printf '%s' '${commitFeed(source, date)}' > "$out"; echo 200 ;;`,
     '*) echo 500 ;;',
     'esac',
   ]);

@@ -106,18 +106,41 @@ release_lookup_failed() {
 	fail "could not ask GitHub for $1's releases. GitHub allows 60 unauthenticated API requests an hour from one address; set INFINITY_CUBE_VERSION to install a tagged release"
 }
 
+# header <name> <file>: the value of the last header matching the name, a sed
+# pattern, or nothing.
+header() {
+	LC_ALL=C tr -cd '[:print:]\n' < "$2" | LC_ALL=C sed -n "s/^$1: *\(.*[^ ]\) *\$/\1/p" | tail -n 1
+}
+
+# utc_time <epoch seconds>: that time in UTC. BSD date, which macOS ships,
+# reads the seconds from -r; GNU date reads them from -d.
+utc_time() {
+	date -u -r "$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null ||
+		date -u -d "@$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null
+}
+
 # refusal <status> <body> <headers>: the status, with what the server said about
-# it (a page's title or a short message) and how long it asks callers to wait.
+# it (a page's title, or else its text) and when it says to try again.
 refusal() {
 	said="HTTP $1"
 	if [ -s "$2" ]; then
 		reason="$(LC_ALL=C tr -cs '[:print:]' ' ' < "$2" |
-			LC_ALL=C sed -e 's|.*<title>\([^<]*\)</title>.*|\1|' -e '/</d' -e 's/^ *//' -e 's/ *$//' | cut -c 1-200)"
+			LC_ALL=C sed -e 's|.*<title>\([^<]*\)</title>.*|\1|' -e 's/<[^>]*>/ /g' -e 's/  */ /g' -e 's/^ //' -e 's/ $//' | cut -c 1-200)"
 		[ -z "$reason" ] || said="$said: $reason"
 	fi
 	if [ -s "$3" ]; then
-		wait="$(tr -d '\r' < "$3" | sed -n 's/^[Rr]etry-[Aa]fter: *\([0-9][0-9]*\)$/\1/p' | tail -n 1)"
-		[ -z "$wait" ] || said="$said; retry after $wait seconds"
+		# Retry-After holds either seconds or a date.
+		delay="$(header '[Rr]etry-[Aa]fter' "$3")"
+		case "$delay" in
+		'')
+			if [ "$(header '[Xx]-[Rr]ate[Ll]imit-[Rr]emaining' "$3")" = 0 ]; then
+				resets="$(utc_time "$(header '[Xx]-[Rr]ate[Ll]imit-[Rr]eset' "$3")")" || resets=""
+				[ -z "$resets" ] || said="$said; the limit resets at $resets"
+			fi
+			;;
+		*[!0-9]*) said="$said; retry after $delay" ;;
+		*) said="$said; retry after $delay seconds" ;;
+		esac
 	fi
 	say "$said"
 }

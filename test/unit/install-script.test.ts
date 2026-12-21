@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { commitFeed, readCurlArguments } from '../support/preview-lookup';
 
 // Runs release/install.sh (Storage ST-129) as a person runs it, against a
 // fake release on disk. Each build job in .github/workflows/release.yml
@@ -150,13 +151,13 @@ async function fakeDesktopRelease(root: string): Promise<string> {
 }
 
 // The case pattern for the installer's desktop preview lookup.
-const commitsLookup = 'https://github.com/*/commits/desktop-preview.atom';
+const previewFeedUrl = 'https://github.com/*/commits/desktop-preview.atom';
 
 // The opening of a curl stand-in for the desktop preview lookup. Its VERSION
 // arm prints the HTTP status, as curl -w does.
 function previewCurl(downloads: string): readonly string[] {
   return [
-    'while [ $# -gt 0 ]; do case "$1" in -D) shift 2 ;; -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+    readCurlArguments,
     'case "$url" in',
     `${downloads}*/VERSION) if cp "$HOME/\${url#${downloads}}" "$out" 2>/dev/null; then echo 200; else echo 404; fi ;;`,
   ];
@@ -173,28 +174,6 @@ async function previewRelease(root: string, tag: string, image: string): Promise
     join(release, 'SHA256SUMS'),
     `${createHash('sha256').update(image).digest('hex')}  ${archive}\n`,
   );
-}
-
-// Shaped like GitHub's Atom feed of a branch: newest commit first, dated by its
-// committer. The feed's own id and date precede the entries, and the commit
-// message, which GitHub escapes, repeats the elements the installer reads.
-function commitFeed(source: string, updated = '2026-12-04T06:00:00Z'): string {
-  const entry = (sha: string, date: string): string => `  <entry>
-    <id>tag:github.com,2008:Grit::Commit/${sha}</id>
-    <title>
-        Say &lt;id&gt;tag:github.com,2008:Grit::Commit/${'c'.repeat(40)}&lt;/id&gt;
-    </title>
-    <updated>${date}</updated>
-    <content type="html">&lt;updated&gt;1999-01-01T00:00:00Z&lt;/updated&gt;</content>
-  </entry>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <id>tag:github.com,2008:/owner/repo/commits/desktop-preview</id>
-  <updated>2026-12-05T00:00:00Z</updated>
-${entry(source, updated)}
-${entry('d'.repeat(40), '2026-12-03T06:00:00Z')}
-</feed>
-`;
 }
 
 // The app goes in root/Applications in place of /Applications, and HOME is
@@ -609,7 +588,7 @@ describe('release/install.sh', () => {
         'curl',
         [
           ...previewCurl(downloads),
-          `${commitsLookup}) cat "$HOME/selected" > "$out"; echo ${status} ;;`,
+          `${previewFeedUrl}) cat "$HOME/selected" > "$out"; echo ${status} ;;`,
           // Shared addresses use up the API's anonymous limit, so finding a
           // main preview must not depend on it.
           status === 200
@@ -662,7 +641,7 @@ describe('release/install.sh', () => {
       'curl',
       [
         ...previewCurl(downloads),
-        `${commitsLookup}) cat "$HOME/selected" > "$out"; echo 200 ;;`,
+        `${previewFeedUrl}) cat "$HOME/selected" > "$out"; echo 200 ;;`,
         '*) exit 22 ;;',
         'esac',
       ].join('\n'),
@@ -684,6 +663,41 @@ describe('release/install.sh', () => {
       body: '<html><head>\n<title>Too many requests</title></head><body>Slow down</body></html>',
       headers: 'HTTP/2 429\nretry-after: 60',
       error: '(HTTP 429: Too many requests; retry after 60 seconds); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 403 with a page that has no title',
+      status: 403,
+      body: '<html><body>\n<h1>Access denied</h1>\n<p>Slow <b>down</b></p></body></html>',
+      error: '(HTTP 403: Access denied Slow down); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 429 with a date to retry after',
+      status: 429,
+      body: '',
+      headers: 'HTTP/1.1 429\r\nRetry-After: Mon, 21 Dec 2026 11:00:00 GMT\r\n',
+      error: '(HTTP 429; retry after Mon, 21 Dec 2026 11:00:00 GMT); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 403 with an exhausted rate limit',
+      status: 403,
+      body: '',
+      headers: 'HTTP/2 403\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 1797850800\r\n',
+      error: '(HTTP 403; the limit resets at 2026-12-21T11:00:00Z); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 403 with rate limit to spare',
+      status: 403,
+      body: '',
+      headers: 'HTTP/2 403\r\nx-ratelimit-remaining: 12\r\nx-ratelimit-reset: 1797850800\r\n',
+      error: '(HTTP 403); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 429 with both a wait and an exhausted rate limit',
+      status: 429,
+      body: '',
+      headers:
+        'HTTP/2 429\r\nretry-after: 60\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 1797850800\r\n',
+      error: '(HTTP 429; retry after 60 seconds); set INFINITY_CUBE_VERSION',
     },
     {
       name: 'HTTP 403 with a plain message',
@@ -736,9 +750,9 @@ describe('release/install.sh', () => {
         join(root, 'tools'),
         'curl',
         [
-          'while [ $# -gt 0 ]; do case "$1" in -D) headers="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+          readCurlArguments,
           'case "$url" in',
-          `${commitsLookup}) echo '${headers}' > "$headers"; printf '%s' '${body}' > "$out"; echo ${status} ;;`,
+          `${previewFeedUrl}) echo '${headers}' > "$headers"; printf '%s' '${body}' > "$out"; echo ${status} ;;`,
           `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out"; echo ${probe} ;;`,
           '*) exit 22 ;;',
           'esac',
@@ -760,7 +774,7 @@ describe('release/install.sh', () => {
       tools,
       'curl',
       [
-        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -w) format="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        readCurlArguments,
         'case "$url" in',
         '*"page=2"*) exit 22 ;;',
         `*/releases\\?*) echo '[{"tag_name":"main-preview-aaa"}]' > "$out" ;;`,
@@ -792,7 +806,7 @@ describe('release/install.sh', () => {
       tools,
       'curl',
       [
-        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        readCurlArguments,
         'case "$url" in',
         `https://api.github.com/repos/owner/repo/releases*) printf '%s' '[{"url":"https://api.github.com/x","tag_name":"v${version}","draft":false,"prerelease":true}]' > "$out" ;;`,
         `https://github.com/owner/repo/releases/download/v${version}/*) cp "${served}/\${url##*/}" "$out" ;;`,
@@ -821,7 +835,7 @@ describe('release/install.sh', () => {
       tools,
       'curl',
       [
-        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+        readCurlArguments,
         'case "$url" in',
         `https://api.github.com/repos/owner/repo/releases*) printf '%s' '[{"tag_name":"nightly","prerelease":true},{"tag_name":"v${version}","prerelease":true}]' > "$out" ;;`,
         `https://github.com/owner/repo/releases/download/v${version}/*) cp "${served}/\${url##*/}" "$out" ;;`,
