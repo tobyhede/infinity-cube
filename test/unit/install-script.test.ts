@@ -150,13 +150,13 @@ async function fakeDesktopRelease(root: string): Promise<string> {
 }
 
 // The case pattern for the installer's desktop preview lookup.
-const commitsLookup = String.raw`*/commits\?sha=desktop-preview\&per_page=1`;
+const commitsLookup = 'https://github.com/*/commits/desktop-preview.atom';
 
 // The opening of a curl stand-in for the desktop preview lookup. Its VERSION
 // arm prints the HTTP status, as curl -w does.
 function previewCurl(downloads: string): readonly string[] {
   return [
-    'while [ $# -gt 0 ]; do case "$1" in -H) accept="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+    'while [ $# -gt 0 ]; do case "$1" in -D) shift 2 ;; -o) out="$2"; shift 2 ;; -w) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
     'case "$url" in',
     `${downloads}*/VERSION) if cp "$HOME/\${url#${downloads}}" "$out" 2>/dev/null; then echo 200; else echo 404; fi ;;`,
   ];
@@ -175,24 +175,26 @@ async function previewRelease(root: string, tag: string, image: string): Promise
   );
 }
 
-// Shaped like GitHub's one-commit list: the author's date, the tree's sha and
-// the committer's account sit around the fields the installer reads, and the
-// committer's name holds a brace.
-function commitReply(source: string): string {
-  return JSON.stringify([
-    {
-      sha: source,
-      node_id: 'C_node',
-      commit: {
-        author: { name: 'A', email: 'a@example.com', date: '2026-11-30T23:00:00Z' },
-        committer: { name: 'C {x}', email: 'c@example.com', date: '2026-12-04T06:00:00Z' },
-        message: 'Say "sha": "x" and "committer": {"date": "1999-01-01T00:00:00Z"}',
-        tree: { sha: 'c'.repeat(40) },
-      },
-      author: { login: 'a' },
-      committer: { login: 'c' },
-    },
-  ]);
+// Shaped like GitHub's Atom feed of a branch: newest commit first, dated by its
+// committer. The feed's own id and date precede the entries, and the commit
+// message, which GitHub escapes, repeats the elements the installer reads.
+function commitFeed(source: string, updated = '2026-12-04T06:00:00Z'): string {
+  const entry = (sha: string, date: string): string => `  <entry>
+    <id>tag:github.com,2008:Grit::Commit/${sha}</id>
+    <title>
+        Say &lt;id&gt;tag:github.com,2008:Grit::Commit/${'c'.repeat(40)}&lt;/id&gt;
+    </title>
+    <updated>${date}</updated>
+    <content type="html">&lt;updated&gt;1999-01-01T00:00:00Z&lt;/updated&gt;</content>
+  </entry>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>tag:github.com,2008:/owner/repo/commits/desktop-preview</id>
+  <updated>2026-12-05T00:00:00Z</updated>
+${entry(source, updated)}
+${entry('d'.repeat(40), '2026-12-03T06:00:00Z')}
+</feed>
+`;
 }
 
 // The app goes in root/Applications in place of /Applications, and HOME is
@@ -601,15 +603,18 @@ describe('release/install.sh', () => {
     async (status) => {
       const root = await temporaryDirectory();
       const path = await fakeDesktopRelease(root);
-      const api = 'https://api.github.com/repos/owner/repo';
       const downloads = 'https://github.com/owner/repo/releases/download/';
       await executable(
         join(root, 'tools'),
         'curl',
         [
           ...previewCurl(downloads),
-          `${api}${commitsLookup.slice(1)}) test "$accept" = 'Accept: application/vnd.github+json' || exit 1; cat "$HOME/selected" > "$out"; echo ${status} ;;`,
-          `${api}/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
+          `${commitsLookup}) cat "$HOME/selected" > "$out"; echo ${status} ;;`,
+          // Shared addresses use up the API's anonymous limit, so finding a
+          // main preview must not depend on it.
+          status === 200
+            ? 'https://api.github.com/*) echo "asked the API" >&2; echo 403 ;;'
+            : `https://api.github.com/repos/owner/repo/releases*) echo '[{"tag_name":"v${version}"}]' > "$out" ;;`,
           `${downloads}*) cp "$HOME/\${url#${downloads}}" "$out" ;;`,
           '*) exit 22 ;;',
           'esac',
@@ -625,7 +630,7 @@ describe('release/install.sh', () => {
           status === 200 ? `main-preview-2026-12-04-${source.slice(0, 8)}` : `v${version}`;
         const image = `image from ${source}`;
         await previewRelease(root, tag, image);
-        await writeFile(join(root, 'selected'), commitReply(source));
+        await writeFile(join(root, 'selected'), commitFeed(source));
         const destination = join(root, `Applications-${source}`);
         const run = install(
           path,
@@ -662,7 +667,7 @@ describe('release/install.sh', () => {
         'esac',
       ].join('\n'),
     );
-    await writeFile(join(root, 'selected'), commitReply('a'.repeat(40)));
+    await writeFile(join(root, 'selected'), commitFeed('a'.repeat(40)));
     const run = install(path, root, { INFINITY_CUBE_REPO: 'owner/repo' }, []);
     expect(run.status).not.toBe(0);
     expect(run.stderr).toContain(
@@ -672,20 +677,40 @@ describe('release/install.sh', () => {
   });
 
   const sha = 'a'.repeat(40);
-  const reply = (fields: { readonly sha?: string }): string =>
-    JSON.stringify([{ commit: { committer: { date: '2026-12-04T06:00:00Z' } }, ...fields }]);
   it.each([
-    { name: 'HTTP 429', status: 429, body: reply({ sha }), error: 'HTTP 429' },
-    { name: 'a short sha', body: reply({ sha: 'short' }), error: 'invalid desktop preview commit' },
+    {
+      name: 'HTTP 429 with a page',
+      status: 429,
+      body: '<html><head>\n<title>Too many requests</title></head><body>Slow down</body></html>',
+      headers: 'HTTP/2 429\nretry-after: 60',
+      error: '(HTTP 429: Too many requests; retry after 60 seconds); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 403 with a plain message',
+      status: 403,
+      body: 'Access is\nrestricted',
+      error: '(HTTP 403: Access is restricted); set INFINITY_CUBE_VERSION',
+    },
+    {
+      name: 'HTTP 500 with no explanation',
+      status: 500,
+      body: '',
+      error: '(HTTP 500); set INFINITY_CUBE_VERSION',
+    },
+    { name: 'a short sha', body: commitFeed('short'), error: 'invalid desktop preview commit' },
     {
       name: 'a seven-character sha',
-      body: reply({ sha: 'a'.repeat(7) }),
+      body: commitFeed('a'.repeat(7)),
       error: 'invalid desktop preview commit',
     },
-    { name: 'no sha', body: reply({}), error: 'invalid desktop preview commit' },
+    {
+      name: 'a feed with no commits',
+      body: '<feed></feed>',
+      error: 'invalid desktop preview commit',
+    },
     {
       name: 'a date without Z',
-      body: JSON.stringify([{ sha, commit: { committer: { date: '2026-12-04T06:00:00+00:00' } } }]),
+      body: commitFeed(sha, '2026-12-04T06:00:00+00:00'),
       error: 'invalid desktop preview date',
     },
     { name: 'a bad version', buildVersion: '../bad', error: 'invalid desktop preview version' },
@@ -697,16 +722,23 @@ describe('release/install.sh', () => {
     },
   ])(
     'leaves the desktop app alone after $name',
-    async ({ status = 200, body = reply({ sha }), probe = 200, buildVersion = version, error }) => {
+    async ({
+      status = 200,
+      body = commitFeed(sha),
+      headers = '',
+      probe = 200,
+      buildVersion = version,
+      error,
+    }) => {
       const root = await temporaryDirectory();
       const path = await fakeDesktopRelease(root);
       await executable(
         join(root, 'tools'),
         'curl',
         [
-          'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+          'while [ $# -gt 0 ]; do case "$1" in -D) headers="$2"; shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
           'case "$url" in',
-          `${commitsLookup}) echo '${body}' > "$out"; echo ${status} ;;`,
+          `${commitsLookup}) echo '${headers}' > "$headers"; printf '%s' '${body}' > "$out"; echo ${status} ;;`,
           `*/VERSION) test -n '${buildVersion}' || exit 22; echo '${buildVersion}' > "$out"; echo ${probe} ;;`,
           '*) exit 22 ;;',
           'esac',

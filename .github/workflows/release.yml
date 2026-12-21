@@ -396,7 +396,7 @@ jobs:
         run: |
           set -o pipefail
           # The public script and commit lookup can briefly serve the previous
-          # build after promotion, or exhaust an anonymous runner's API quota.
+          # build after promotion.
           verified=false
           for delay in 0 30 60 120 120; do
             sleep "$delay"

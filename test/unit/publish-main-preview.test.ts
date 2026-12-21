@@ -137,7 +137,7 @@ it('names the release that the installer looks for', async () => {
   const { calls } = await runPublish(directory, source, { lookupError: 'HTTP 503' });
   expect(calls).toEqual([`release view ${tag}`]);
 
-  // GitHub gives the committer date in UTC.
+  // GitHub's Atom feed gives the committer date in UTC.
   const date = execFileSync(
     'git',
     ['show', '-s', '--format=%cd', '--date=format-local:%Y-%m-%dT%H:%M:%SZ', source],
@@ -148,11 +148,11 @@ it('names the release that the installer looks for', async () => {
   await executable(tools, 'uname', ['case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac']);
   for (const name of ['hdiutil', 'ditto', 'codesign']) await executable(tools, name, ['exit 1']);
   await executable(tools, 'curl', [
-    'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
+    'while [ $# -gt 0 ]; do case "$1" in -D) shift 2 ;; -o) out="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac; done',
     'echo "$url" >> "$HOME/urls"',
     'case "$url" in',
-    String.raw`*/commits\?sha=desktop-preview\&per_page=1)` +
-      ` echo '[{"sha":"${source}","commit":{"committer":{"date":"${date}"}}}]' > "$out"; echo 200 ;;`,
+    '*/commits/desktop-preview.atom)' +
+      ` echo '<entry><id>tag:github.com,2008:Grit::Commit/${source}</id><updated>${date}</updated></entry>' > "$out"; echo 200 ;;`,
     '*) echo 500 ;;',
     'esac',
   ]);
