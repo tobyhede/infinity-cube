@@ -106,6 +106,47 @@ release_lookup_failed() {
 	fail "could not ask GitHub for $1's releases. GitHub allows 60 unauthenticated API requests an hour from one address; set INFINITY_CUBE_VERSION to install a tagged release"
 }
 
+# header <name> <file>: the value of the last header matching the name, a sed
+# pattern, or nothing.
+header() {
+	LC_ALL=C tr -cd '[:print:]\n' < "$2" | LC_ALL=C sed -n "s/^$1: *\(.*[^ ]\) *\$/\1/p" | tail -n 1
+}
+
+# utc_time <epoch seconds>: that time in UTC, or a failure without a number,
+# which BSD date would read as 1970. BSD date, which macOS ships, reads the
+# seconds from -r; GNU date reads them from -d.
+utc_time() {
+	case "$1" in *[!0-9]* | '') return 1 ;; esac
+	date -u -r "$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null ||
+		date -u -d "@$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null
+}
+
+# refusal <status> <body> <headers>: the status, with what the server said about
+# it (a page's title, or else its text) and when it says to try again.
+refusal() {
+	said="HTTP $1"
+	if [ -s "$2" ]; then
+		reason="$(LC_ALL=C tr -cs '[:print:]' ' ' < "$2" |
+			LC_ALL=C sed -e 's|.*<title>\([^<]*\)</title>.*|\1|' -e 's/<[^>]*>/ /g' -e 's/  */ /g' -e 's/^ //' -e 's/ $//' | cut -c 1-200)"
+		[ -z "$reason" ] || said="$said: $reason"
+	fi
+	if [ -s "$3" ]; then
+		# Retry-After holds either seconds or a date.
+		delay="$(header '[Rr]etry-[Aa]fter' "$3")"
+		case "$delay" in
+		'')
+			if [ "$(header '[Xx]-[Rr]ate[Ll]imit-[Rr]emaining' "$3")" = 0 ]; then
+				resets="$(utc_time "$(header '[Xx]-[Rr]ate[Ll]imit-[Rr]eset' "$3")")" || resets=""
+				[ -z "$resets" ] || said="$said; the limit resets at $resets"
+			fi
+			;;
+		*[!0-9]*) said="$said; retry after $delay" ;;
+		*) said="$said; retry after $delay seconds" ;;
+		esac
+	fi
+	say "$said"
+}
+
 # Anonymous release listings omit drafts but include versioned prereleases.
 # Usually the first page contains one. When main previews fill it, look up
 # only version tags and compare publication dates; a bare tag has no release.
@@ -345,29 +386,25 @@ main() {
 	elif [ -n "$download_url" ]; then
 		fail "INFINITY_CUBE_DOWNLOAD_URL needs INFINITY_CUBE_VERSION"
 	elif [ "$mode" = desktop ]; then
-		status="$(request '=https' -H 'Accept: application/vnd.github+json' \
-			-o "$work/source" -w '%{http_code}' "https://api.github.com/repos/$repo/commits?sha=desktop-preview&per_page=1")" ||
+		# The branch's Atom feed, not api.github.com: the API allows 60 anonymous
+		# requests an hour from one address, which CI runners and offices share.
+		status="$(request '=https' -D "$work/headers" -o "$work/feed" -w '%{http_code}' \
+			"https://github.com/$repo/commits/desktop-preview.atom")" ||
 			fail "could not resolve the desktop preview"
 		case "$status" in
 		200)
-			# grep, awk and sed, not jq, so a stock macOS can run it; the test
-			# "installs the desktop preview when the main lookup returns 200" in
-			# test/unit/install-script.test.ts runs with a jq that fails. The commit list,
-			# unlike a single commit, carries no file patches. This reads the
-			# first "sha", which GitHub lists first as the commit's own,
-			# and the first "date" after the first "committer" object, which is
-			# commit.committer. A quote inside a JSON string is escaped, so no
-			# name, email or message can pose as either key.
-			tr -d '\r\n' < "$work/source" > "$work/source.json"
-			source="$(grep -o '"sha" *: *"[^"]*"' "$work/source.json" | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')"
+			# tr, sed and grep, not an XML parser or jq, so a stock macOS can run
+			# it; the test "installs the desktop preview when the main lookup
+			# returns 200" in test/unit/install-script.test.ts runs with a jq that
+			# fails. The first entry is the branch's newest commit, and its
+			# <updated> is the committer date in UTC. GitHub escapes < in titles
+			# and messages, so no commit text can pose as either element.
+			LC_ALL=C tr -d '\r\n' < "$work/feed" |
+				LC_ALL=C sed -e 's|</entry>.*||' -e 's|.*<entry>||' > "$work/entry"
+			source="$(grep -o '<id>tag:github.com,2008:Grit::Commit/[^<]*</id>' "$work/entry" | head -n 1 | sed 's|.*/\([^/]*\)</id>$|\1|')"
 			case "$source" in *[!0-9a-f]* | '') fail "invalid desktop preview commit" ;; esac
 			[ "${#source}" -eq 40 ] || fail "invalid desktop preview commit"
-			day="$(awk '{
-				if (!match($0, /"committer" *: *[{]/)) exit
-				rest = substr($0, RSTART)
-				if (match(rest, /"date" *: *"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[^"]*Z"/))
-					print substr(rest, RSTART, RLENGTH)
-			}' "$work/source.json" | sed 's/.*"\([0-9-]\{10\}\)T.*/\1/')"
+			day="$(grep -o '<updated>[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:]*Z</updated>' "$work/entry" | head -n 1 | sed 's/<updated>\([0-9-]*\)T.*/\1/')"
 			[ -n "$day" ] || fail "invalid desktop preview date"
 			# publish-main-preview.sh builds the same tag; the test "names the
 			# release that the installer looks for" in
@@ -387,7 +424,7 @@ main() {
 			tag="$(latest_tag "$repo" "$work")"
 			say "No main preview is available yet. Installing tagged release $tag."
 			;;
-		*) fail "could not resolve the desktop preview (HTTP $status); set INFINITY_CUBE_VERSION to install a tagged release" ;;
+		*) fail "could not resolve the desktop preview ($(refusal "$status" "$work/feed" "$work/headers")); set INFINITY_CUBE_VERSION to install a tagged release" ;;
 		esac
 	else
 		tag="$(latest_tag "$repo" "$work")"
