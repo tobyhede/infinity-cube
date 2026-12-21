@@ -685,6 +685,13 @@ describe('release/install.sh', () => {
       error: '(HTTP 403; the limit resets at 2026-12-21T11:00:00Z); set INFINITY_CUBE_VERSION',
     },
     {
+      name: 'HTTP 403 with an exhausted rate limit and no reset time',
+      status: 403,
+      body: '',
+      headers: 'HTTP/2 403\r\nx-ratelimit-remaining: 0\r\n',
+      error: '(HTTP 403); set INFINITY_CUBE_VERSION',
+    },
+    {
       name: 'HTTP 403 with rate limit to spare',
       status: 403,
       body: '',

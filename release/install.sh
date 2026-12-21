@@ -112,9 +112,11 @@ header() {
 	LC_ALL=C tr -cd '[:print:]\n' < "$2" | LC_ALL=C sed -n "s/^$1: *\(.*[^ ]\) *\$/\1/p" | tail -n 1
 }
 
-# utc_time <epoch seconds>: that time in UTC. BSD date, which macOS ships,
-# reads the seconds from -r; GNU date reads them from -d.
+# utc_time <epoch seconds>: that time in UTC, or a failure without a number,
+# which BSD date would read as 1970. BSD date, which macOS ships, reads the
+# seconds from -r; GNU date reads them from -d.
 utc_time() {
+	case "$1" in *[!0-9]* | '') return 1 ;; esac
 	date -u -r "$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null ||
 		date -u -d "@$1" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null
 }
