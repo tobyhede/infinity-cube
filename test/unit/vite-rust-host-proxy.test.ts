@@ -83,7 +83,7 @@ const startUpstream = async (
 };
 
 /** A Vite stand-in: the middleware, then `vite` for whatever it passes on. */
-const startFront = async (upstreamPort: number): Promise<number> => {
+const startViteStandIn = async (upstreamPort: number): Promise<number> => {
   const middleware = rustHostMiddleware(upstreamPort);
   return listen(
     createServer((request, response) => {
@@ -135,9 +135,9 @@ describe('passing requests to the Rust host', () => {
       body: 'from rust',
       headers: { 'x-from': 'rust' },
     }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    const answer = await send(front, method, path);
+    const answer = await send(vite, method, path);
 
     expect(answer).toMatchObject({ status: 201, body: 'from rust' });
     expect(answer.headers['x-from']).toBe('rust');
@@ -146,18 +146,18 @@ describe('passing requests to the Rust host', () => {
 
   it('names the Rust host in Host, as it refuses any other (Storage ST-114)', async () => {
     const upstream = await startUpstream(() => ({ status: 200, body: '' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    await send(front, 'GET', '/api/spaces');
+    await send(vite, 'GET', '/api/spaces');
 
     expect(upstream.received[0]?.headers.host).toBe(`127.0.0.1:${String(upstream.port)}`);
   });
 
   it('carries a request body and the query to the Rust host', async () => {
     const upstream = await startUpstream(() => ({ status: 200, body: 'committed' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    await send(front, 'POST', '/api/spaces?x=1', { 'content-type': 'application/json' }, '{"a":1}');
+    await send(vite, 'POST', '/api/spaces?x=1', { 'content-type': 'application/json' }, '{"a":1}');
 
     expect(upstream.received[0]).toMatchObject({
       method: 'POST',
@@ -169,19 +169,19 @@ describe('passing requests to the Rust host', () => {
 
   it('names the Rust host in an Origin that named the Vite host, so a same-origin change stays same-origin', async () => {
     const upstream = await startUpstream(() => ({ status: 200, body: '' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    await send(front, 'POST', '/api/spaces', { origin: `http://127.0.0.1:${String(front)}` }, '{}');
+    await send(vite, 'POST', '/api/spaces', { origin: `http://127.0.0.1:${String(vite)}` }, '{}');
 
     expect(upstream.received[0]?.headers.origin).toBe(`http://127.0.0.1:${String(upstream.port)}`);
   });
 
   it('passes an Origin naming another site unchanged, so the Rust host still refuses it', async () => {
     const upstream = await startUpstream(() => ({ status: 403, body: 'cross-site' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
     const answer = await send(
-      front,
+      vite,
       'POST',
       '/api/spaces',
       { origin: 'http://attacker.example' },
@@ -200,9 +200,9 @@ describe('passing requests to the Rust host', () => {
     '/node_modules/.vite/deps/react.js',
   ])('leaves %s, which is not a product address or the API, to Vite', async (path) => {
     const upstream = await startUpstream(() => ({ status: 500, body: 'rust' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    const answer = await send(front, 'GET', path);
+    const answer = await send(vite, 'GET', path);
 
     expect(answer.body).toBe('vite');
     expect(upstream.received).toEqual([]);
@@ -221,9 +221,9 @@ describe('product addresses', () => {
       body: 'product answer',
       headers: { location: '/spaces/AAAAAAAAQACAAAAAAAAAQA' },
     }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    const answer = await send(front, 'GET', path);
+    const answer = await send(vite, 'GET', path);
 
     expect(answer).toMatchObject({ status, body: 'product answer' });
     expect(answer.headers.location).toBe('/spaces/AAAAAAAAQACAAAAAAAAAQA');
@@ -231,9 +231,9 @@ describe('product addresses', () => {
 
   it('leaves an address the Rust host resolves to Vite, which serves the application', async () => {
     const upstream = await startUpstream(() => ({ status: 200, body: '<html>placeholder</html>' }));
-    const front = await startFront(upstream.port);
+    const vite = await startViteStandIn(upstream.port);
 
-    const answer = await send(front, 'GET', '/spaces/AAAAAAAAQACAAAAAAAAAQA');
+    const answer = await send(vite, 'GET', '/spaces/AAAAAAAAQACAAAAAAAAAQA');
 
     expect(answer).toMatchObject({ status: 200, body: 'vite' });
     expect(upstream.received.map(({ url }) => url)).toEqual(['/spaces/AAAAAAAAQACAAAAAAAAAQA']);
@@ -244,10 +244,66 @@ describe('a Rust host that cannot be reached', () => {
   it('hands the failure to Vite rather than hanging the request', async () => {
     const closed = await listen(createServer());
     await new Promise<void>((resolve) => servers.pop()?.close(() => resolve()));
-    const front = await startFront(closed);
+    const vite = await startViteStandIn(closed);
 
-    const answer = await send(front, 'GET', '/api/spaces');
+    const answer = await send(vite, 'GET', '/api/spaces');
 
     expect(answer).toMatchObject({ status: 502, body: 'failed' });
+  });
+});
+
+describe('a Rust host that stops part-way through an answer', () => {
+  it('ends the response rather than leaving the request waiting', async () => {
+    const port = await listen(
+      createServer((request, response) => {
+        request.resume();
+        response.writeHead(200, { 'content-length': '1000' });
+        response.write('part of ');
+        setImmediate(() => response.socket?.destroy());
+      }),
+    );
+    const vite = await startViteStandIn(port);
+
+    const outcome = await send(vite, 'GET', '/api/spaces').then(
+      () => 'completed',
+      () => 'failed',
+    );
+
+    expect(outcome).toBe('failed');
+  });
+});
+
+describe('a request the browser abandons', () => {
+  it('abandons the request to the Rust host too', async () => {
+    let upstreamClosed: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => {
+      upstreamClosed = resolve;
+    });
+    let reached: () => void = () => undefined;
+    const reachedUpstream = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const port = await listen(
+      createServer((request) => {
+        request.on('data', () => reached());
+        request.socket.once('close', () => upstreamClosed());
+      }),
+    );
+    const vite = await startViteStandIn(port);
+
+    const outgoing = httpRequest({
+      host: '127.0.0.1',
+      port: vite,
+      method: 'POST',
+      path: '/api/spaces',
+      headers: { 'content-length': '1000' },
+      agent: false,
+    });
+    outgoing.on('error', () => undefined);
+    outgoing.write('part of a body');
+    await reachedUpstream;
+    outgoing.destroy();
+
+    await closed;
   });
 });

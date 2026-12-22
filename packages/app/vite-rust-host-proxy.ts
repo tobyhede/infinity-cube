@@ -4,6 +4,7 @@ import {
   type OutgoingHttpHeaders,
   type ServerResponse,
 } from 'node:http';
+import { pipeline } from 'node:stream';
 import type { Plugin } from 'vite';
 import { isApplicationPathname, isProductPathname, pathnameOf } from './host-paths';
 
@@ -61,9 +62,16 @@ const forwardedHeaders = (request: IncomingMessage, rustHost: string): OutgoingH
   return headers;
 };
 
+/**
+ * Once the headers are written, a Rust host that stops part-way through the
+ * body can only be reported by ending the connection, so the browser sees a
+ * failed request rather than waiting on the rest.
+ */
 const writeUpstream = (response: ServerResponse, upstream: IncomingMessage): void => {
   response.writeHead(upstream.statusCode ?? 502, endToEnd(upstream.headers));
-  upstream.pipe(response);
+  pipeline(upstream, response, (error) => {
+    if (error) response.destroy(error);
+  });
 };
 
 /**
@@ -78,7 +86,8 @@ const writeUpstream = (response: ServerResponse, upstream: IncomingMessage): voi
  * application from source.
  *
  * A Rust host that cannot be reached is handed to `next` as an error, so the
- * request fails rather than hanging.
+ * request fails rather than hanging. A request the browser abandons is
+ * abandoned at the Rust host too.
  */
 export const rustHostMiddleware = (port: number): RustHostMiddleware => {
   const rustHost = `127.0.0.1:${String(port)}`;
@@ -111,8 +120,11 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
         writeUpstream(response, upstream);
       },
     );
-    outgoing.once('error', next);
-    request.pipe(outgoing);
+    pipeline(request, outgoing, (error) => {
+      if (!error) return;
+      if (response.headersSent) response.destroy(error);
+      else next(error);
+    });
   };
 };
 
