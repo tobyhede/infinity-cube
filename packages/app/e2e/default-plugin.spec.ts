@@ -1,7 +1,6 @@
 // `test` comes from ./fixtures, not @playwright/test — it carries the auto-use
 // guards every suite shares.
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encodeCompactUuid, isMissingKindId, uuidSchema, type UUID } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
@@ -188,13 +187,11 @@ const HELD_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f2');
 const HELD_UNPLUGGED_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f3');
 
 /**
- * The tracked fixture with one Space added that nothing refers to, holding the
- * aggregate's one Resource whose plugin is missing: Import holds that Space
- * rather than refusing it (ADR 0142), which no commit can make.
+ * Add to a copy of the tracked fixture one Space that nothing refers to,
+ * holding the aggregate's one Resource whose plugin is missing: Import holds
+ * that Space rather than refusing it (ADR 0142), which no commit can make.
  */
-async function writeHeldAggregate(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'infinity-cube-held-'));
-  await cp(TRACKED_FIXTURE, directory, { recursive: true });
+async function addHeldSpace(directory: string): Promise<void> {
   const held = join(directory, HELD_SPACE_ID);
   await mkdir(join(held, 'resources'), { recursive: true });
   const space = {
@@ -218,21 +215,19 @@ async function writeHeldAggregate(): Promise<string> {
     join(held, 'resources', `${HELD_UNPLUGGED_ID}.json`),
     `${JSON.stringify(resource, null, 2)}\n`,
   );
-  return directory;
 }
 
 /**
- * This file's tests over a Rust host that ran a copy of
- * {@link writeHeldAggregate}'s directory, which is removed afterwards.
+ * This file's tests over a Rust host that runs a copy of the tracked fixture
+ * with {@link addHeldSpace}'s Space added, in the directory the host removes.
  */
 const heldTest = test.extend({
   e2eServer: async ({ browserName: _browserName }, run, testInfo) => {
-    const directory = await writeHeldAggregate();
-    try {
-      await withE2eHost({ kind: 'copy', from: directory }, testInfo.workerIndex, run);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+    await withE2eHost(
+      { kind: 'copy', from: TRACKED_FIXTURE, amend: addHeldSpace },
+      testInfo.workerIndex,
+      run,
+    );
   },
 });
 

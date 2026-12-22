@@ -29,18 +29,26 @@ export const TRACKED_FIXTURE = fileURLToPath(new URL('../fixture', import.meta.u
 export const E2E_DIRECTORY_PREFIX = 'infinity-cube-e2e-';
 
 /**
- * What a host runs: a fresh copy of an Aggregate directory, or a directory
- * `init` writes. `run <dir>` writes every Edit back to the directory it runs,
- * so a host never runs the source itself.
+ * What a host runs: a fresh copy of an Aggregate directory, which `amend` may
+ * then change before the run, or a directory `init` writes. `run <dir>` writes
+ * every Edit back to the directory it runs, so a host never runs the source
+ * itself.
  */
 export type E2eAggregate =
-  { readonly kind: 'copy'; readonly from: string } | { readonly kind: 'init' };
+  | {
+      readonly kind: 'copy';
+      readonly from: string;
+      readonly amend?: (directory: string) => Promise<void>;
+    }
+  | { readonly kind: 'init' };
 
 export interface E2eRustHostOptions {
   /** The CLI as a program and its leading arguments: {@link RUST_CLI} by default. */
   readonly cli?: readonly string[];
   /** Handed a way to kill the process as soon as it is spawned. */
   readonly onSpawn?: (kill: () => void) => void;
+  /** How long `init` has to exit before it is killed: {@link INIT_DEADLINE_MS} by default. */
+  readonly initDeadlineMs?: number;
 }
 
 /** One browser test's Rust host, listening on loopback. */
@@ -55,6 +63,9 @@ export interface E2eRustHost {
 
 /** How long the process has to announce itself, inside a test's 30s timeout. */
 const ANNOUNCE_DEADLINE_MS = 20_000;
+
+/** How long `init` has to exit before it is killed, leaving the run its announce deadline. */
+const INIT_DEADLINE_MS = 5_000;
 
 /** How long the process has to exit on SIGINT before it is killed. */
 const STOP_DEADLINE_MS = 15_000;
@@ -153,15 +164,6 @@ const spawnFailure = (child: ChildProcess, name: string): Promise<never> => {
   return failed;
 };
 
-const runToExit = async (program: string, args: readonly string[]): Promise<void> => {
-  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-  const stderr = collectStderr(child);
-  const code = await Promise.race([exitOf(child), spawnFailure(child, 'infinity-cube init')]);
-  if (code !== 0) {
-    throw new Error(`${[program, ...args].join(' ')} exited ${String(code)}\n${stderr()}`);
-  }
-};
-
 const withDeadline = async <T>(
   work: Promise<T>,
   deadlineMs: number,
@@ -176,6 +178,46 @@ const withDeadline = async <T>(
   } finally {
     clearTimeout(timer);
   }
+};
+
+/** A child process's kill: SIGKILL, unless it has already exited. */
+const killerOf =
+  (child: ChildProcess): (() => void) =>
+  (): void => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  };
+
+/**
+ * Run `init` to its exit, handing its kill to `onSpawn` first. One that fails
+ * to spawn, exits non-zero or does not exit within `deadlineMs` fails, its
+ * process gone first.
+ */
+const runInit = async (
+  program: string,
+  args: readonly string[],
+  deadlineMs: number,
+  onSpawn: (kill: () => void) => void,
+): Promise<void> => {
+  const command = [program, ...args].join(' ');
+  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const kill = killerOf(child);
+  onSpawn(kill);
+  const stderr = collectStderr(child);
+  const exited = exitOf(child);
+  let code: number | null;
+  try {
+    code = await withDeadline(
+      Promise.race([exited, spawnFailure(child, 'infinity-cube init')]),
+      deadlineMs,
+      () => new Error(`${command} did not exit within ${String(deadlineMs)}ms\n${stderr()}`),
+    );
+  } catch (error) {
+    kill();
+    // A process that never spawned has no pid, and may never emit 'exit'.
+    if (child.pid !== undefined) await exited;
+    throw error;
+  }
+  if (code !== 0) throw new Error(`${command} exited ${String(code)}\n${stderr()}`);
 };
 
 /** The announcement `child` writes first, or `undefined` once its output ends without one. */
@@ -219,9 +261,7 @@ const startRun = async (
   onSpawn: (kill: () => void) => void,
 ): Promise<Listening> => {
   const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  const kill = (): void => {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-  };
+  const kill = killerOf(child);
   onSpawn(kill);
   const stderr = collectStderr(child);
   const exited = exitOf(child);
@@ -295,18 +335,29 @@ export const startE2eRustHost = async (
     await rm(scratch, { recursive: true, force: true });
     unstopped.delete(tracked);
   };
+  // Whichever process is running, `init` or `run`, is the one the exit hook kills.
+  const onSpawn = (kill: () => void): void => {
+    tracked.kill = kill;
+    options.onSpawn?.(kill);
+  };
   let listening: Listening;
   try {
-    if (aggregate.kind === 'copy') await cp(aggregate.from, directory, { recursive: true });
-    else await runToExit(program, [...leading, 'init', directory]);
+    if (aggregate.kind === 'copy') {
+      await cp(aggregate.from, directory, { recursive: true });
+      await aggregate.amend?.(directory);
+    } else {
+      await runInit(
+        program,
+        [...leading, 'init', directory],
+        options.initDeadlineMs ?? INIT_DEADLINE_MS,
+        onSpawn,
+      );
+    }
     const port = await freePort();
     listening = await startRun(
       program,
       [...leading, 'run', directory, '--port', String(port), '--no-open'],
-      (kill) => {
-        tracked.kill = kill;
-        options.onSpawn?.(kill);
-      },
+      onSpawn,
     );
   } catch (error) {
     await removeScratch();

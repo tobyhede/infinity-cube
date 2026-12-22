@@ -11,7 +11,9 @@ import { startE2eRustHost, type E2eRustHost } from '../../packages/app/e2e/rust-
 /**
  * The `infinity-cube` process one browser test owns (`packages/app/e2e/rust-host.ts`),
  * driven here with a stand-in CLI under Node so no Rust build is needed: it
- * answers `init <dir>` by writing `aggregate.json`, and `run <dir> --port <port>
+ * answers `init <dir>` by writing `aggregate.json` (or, with
+ * `STAND_IN_INIT_HANG` naming a file, by writing its pid there and never
+ * exiting), and `run <dir> --port <port>
  * --no-open` by serving its pid and the directory it runs, writing an Edit
  * into that directory, and exiting zero on SIGINT, as the real one does.
  */
@@ -20,6 +22,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const [verb, directory, ...rest] = process.argv.slice(1);
 if (verb === 'init') {
+  if (process.env.STAND_IN_INIT_HANG) {
+    fs.writeFileSync(process.env.STAND_IN_INIT_HANG, String(process.pid));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  }
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(path.join(directory, 'aggregate.json'), '{"initialized":true}');
   process.exit(Number(process.env.STAND_IN_INIT_EXIT ?? 0));
@@ -50,6 +56,7 @@ afterEach(() => {
   delete process.env['STAND_IN_REFUSE'];
   delete process.env['STAND_IN_STOP_EXIT'];
   delete process.env['STAND_IN_INIT_EXIT'];
+  delete process.env['STAND_IN_INIT_HANG'];
 });
 
 const isAlive = (pid: number): boolean => {
@@ -61,8 +68,26 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
-const start = (aggregate: Parameters<typeof startE2eRustHost>[0]): Promise<E2eRustHost> =>
-  startE2eRustHost(aggregate, { cli: standIn, onSpawn: (kill) => kills.push(kill) });
+const start = (
+  aggregate: Parameters<typeof startE2eRustHost>[0],
+  options: { readonly initDeadlineMs?: number } = {},
+): Promise<E2eRustHost> =>
+  startE2eRustHost(aggregate, { ...options, cli: standIn, onSpawn: (kill) => kills.push(kill) });
+
+/** A file a hanging `init` writes its pid to, and the pid once it is there. */
+const initPidFile = async (): Promise<{ file: string; pid: () => Promise<number> }> => {
+  const directory = await mkdtemp(join(tmpdir(), 'e2e-rust-host-pid-'));
+  scratch.push(directory);
+  const file = join(directory, 'init.pid');
+  const pid = async (): Promise<number> => {
+    await expect.poll(() => existsSync(file)).toBe(true);
+    return z.coerce
+      .number()
+      .int()
+      .parse(await readFile(file, 'utf8'));
+  };
+  return { file, pid };
+};
 
 /** What the stand-in answers: its pid and the directory it runs. */
 const servedSchema = z.object({ pid: z.number().int(), directory: z.string() });
@@ -92,6 +117,22 @@ describe('a browser test’s Rust host over a copy of an Aggregate', () => {
     } finally {
       await host.stop();
     }
+  });
+
+  it('runs the copy as amended before the run, and removes it on stop', async () => {
+    const source = await sourceAggregate();
+    const host = await start({
+      kind: 'copy',
+      from: source,
+      amend: (directory) => writeFile(join(directory, 'amended.json'), '{}'),
+    });
+    const { directory } = await served(host);
+    expect(existsSync(join(directory, 'amended.json'))).toBe(true);
+    expect(await readdir(source)).toEqual(['aggregate.json']);
+
+    await host.stop();
+
+    expect(existsSync(directory)).toBe(false);
   });
 
   it('gives two hosts over one source two separate copies', async () => {
@@ -146,6 +187,19 @@ describe('a browser test’s Rust host over a new Space', () => {
 
     await expect(start({ kind: 'init' })).rejects.toThrow(/init .* exited 1/);
 
+    expect(await e2eDirectories()).toEqual(before);
+  });
+
+  it('kills an `init` that does not exit in time, leaving no directory behind', async () => {
+    const hang = await initPidFile();
+    process.env['STAND_IN_INIT_HANG'] = hang.file;
+    const before = await e2eDirectories();
+
+    await expect(start({ kind: 'init' }, { initDeadlineMs: 500 })).rejects.toThrow(
+      /init .* did not exit within 500ms/,
+    );
+
+    expect(isAlive(await hang.pid())).toBe(false);
     expect(await e2eDirectories()).toEqual(before);
   });
 });
@@ -205,5 +259,39 @@ describe('a test process that exits without stopping its host', () => {
 
     await expect.poll(() => isAlive(pid)).toBe(false);
     expect(existsSync(directory)).toBe(false);
+  });
+
+  it('takes an `init` still running, and its directory, with it', async () => {
+    const module = fileURLToPath(new URL('../../packages/app/e2e/rust-host.ts', import.meta.url));
+    const hang = await initPidFile();
+    const before = await e2eDirectories();
+    const script = `
+      const { readFileSync, existsSync } = await import('node:fs');
+      const { startE2eRustHost } = await import(${JSON.stringify(module)});
+      void startE2eRustHost({ kind: 'init' }, { cli: ${JSON.stringify(standIn)} });
+      const file = ${JSON.stringify(hang.file)};
+      const waiting = setInterval(() => {
+        if (!existsSync(file) || readFileSync(file, 'utf8') === '') return;
+        clearInterval(waiting);
+        process.exit(3);
+      }, 20);
+    `;
+    const child = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', script],
+      {
+        encoding: 'utf8',
+        timeout: 30_000,
+        env: { ...process.env, STAND_IN_INIT_HANG: hang.file },
+      },
+    );
+    expect(child.status, child.stderr).toBe(3);
+    const pid = await hang.pid();
+    kills.push(() => {
+      if (isAlive(pid)) process.kill(pid, 'SIGKILL');
+    });
+
+    await expect.poll(() => isAlive(pid)).toBe(false);
+    expect(await e2eDirectories()).toEqual(before);
   });
 });
