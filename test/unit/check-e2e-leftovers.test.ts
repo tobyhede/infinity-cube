@@ -20,7 +20,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const scratch = (): { proc: string; temp: string } => {
+const scratch = () => {
   const root = mkdtempSync(join(tmpdir(), 'check-e2e-leftovers-'));
   roots.push(root);
   const proc = join(root, 'proc');
