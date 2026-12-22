@@ -51,12 +51,12 @@ InfinityCube has one domain context across its packages. See [Domain docs](docs/
 - **`eslint-suppressions.json` only shrinks:** it is generated, never hand-edited or regenerated to admit a new assertion. See [Anti-slop](docs/agents/anti-slop.md#the-suppressions-baseline).
 - **A module bundled into a Vite config imports `@project/*` by relative path**, or the dev server will not start. See [Build and tooling](docs/agents/build-tooling.md).
 - **When the chrome changes, search `test/e2e/` too:** the PostgreSQL and SQLite restart proofs drive it and run only in CI's database jobs.
-- **The browser suites run on the Rust CLI, which they never build:** run `cargo build -p infinity-cube --locked` before `pnpm exec playwright test`, and `pnpm --filter @project/app exec vite build` too before a restart proof. Each `pnpm e2e` test runs its own `infinity-cube run` over a temporary copy of `packages/app/fixture` (or a directory `init` wrote) behind its own Vite host. See [Storage ST-132](docs/requirements/storage.md#running).
+- **Browser suites run the Rust CLI:** `cargo build -p infinity-cube --locked` first.
 - **A schema change is a new plain-SQL file in each of `migrations-sql/postgres/` and `migrations-sql/sqlite/`.** `infinity-cube migrate` is the only migrator (ADR 0174); until rust-host 20 the same change updates the Prisma Next contract. See [Build and tooling](docs/agents/build-tooling.md#database-contracts).
 
 ## Before claiming done
 
-**The full bar runs in CI, on a draft PR.** `pnpm verify`, `pnpm e2e` and `pnpm e2e:ladle` overload the local machine, so the laptop runs targeted checks and CI runs the suite. CI's `rust-cli` job builds the binary every `e2e` shard starts.
+**The full bar runs in CI, on a draft PR.** `pnpm verify`, `pnpm e2e` and `pnpm e2e:ladle` overload the local machine, so the laptop runs targeted checks and CI runs the suite. CI's `rust-cli` job builds `e2e`'s binary.
 
 1. **Check locally, aimed at the change.** For TypeScript, run `pnpm typecheck:toolchain` first, then `pnpm typecheck` and `pnpm typecheck:packages`, `pnpm exec eslint <files>`, `pnpm exec vitest run <files>`, and `pnpm exec playwright test <spec>` when iterating on one UI behaviour (`-c playwright.ladle.config.ts` for a story spec under `packages/app/ladle-e2e/`). `pnpm verify:local` is the whole-repo static bar plus coverage at two workers and the TypeScript CRAP gate.
 2. **Open a draft PR at the first commit.** Branch off `main`, push, `gh pr create --draft`. CI runs on pull requests and pushes to `main` only, so a pushed branch with no PR is never checked. Asking for the work authorises pushing its branch and opening its draft PR; marking it ready, merging and pushing to `main` wait for the user.
@@ -74,25 +74,25 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
 | Migrate, Import or Export a database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `pnpm cube`/`infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or edit an Aggregate (`infinity-cube mcp`) | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
-| Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs (all on `target/debug/infinity-cube`: `cargo build -p infinity-cube --locked` first) | [Verification commands](docs/agents/verification.md#verification-commands), [Storage ST-132](docs/requirements/storage.md#running), [CI](.github/workflows/ci.yml) |
+| Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs (on the Rust CLI) | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |
 
 ### Set up mise shims
 
-[`mise.toml`](mise.toml) pins Node and pnpm. Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then add this line to the startup files for the shells you use. The line puts mise's shims ahead of any other Node and pnpm on `PATH`.
+[`mise.toml`](mise.toml) pins Node and pnpm. Rust stays in `rust-toolchain.toml` (ADR 0185). Install [mise](https://mise.jdx.dev/), then add this line, which puts mise's shims ahead of any other Node and pnpm on `PATH`, to the startup files for the shells you use.
 
 ```sh
 export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
 ```
 
 - **zsh** — Add the line to `~/.zshenv`. Both interactive and non-interactive zsh read it. On macOS, repeat it at the end of `~/.zprofile`, after any `brew shellenv` command. Login zsh runs macOS's `path_helper` and then `~/.zprofile` after `~/.zshenv`. Either can move other directories ahead of the shims.
-- **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash reads the first available file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. Add the line at the end of that file too, or have it source `~/.bashrc` at the end.
-- **Non-interactive bash** — Add the line to a file such as `~/.bash_env` and export its absolute path as `BASH_ENV`, for example `export BASH_ENV="$HOME/.bash_env"`. Bash reads the file only if `BASH_ENV` is set in its environment. Export it from the login file your shell actually reads, following the order above for Bash. If a launcher starts Bash without a login shell, as a GUI app might, set it in the launcher. Do not rely on `~/.bashrc` for `bash -lc`: an interactive-only guard can skip the shims line. Bash in POSIX mode and non-interactive `sh` ignore `BASH_ENV`. For those shells, put the shims first on `PATH` in the environment they inherit.
-- **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file. Interactive zsh reads `~/.zshrc` after `~/.zshenv` and any `~/.zprofile`. If you run `nvm use` later, or a directory-change hook runs it, run the shims line again to put mise back first.
+- **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash reads the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists. Add the line at the end of that file too, or have it source `~/.bashrc` at the end.
+- **Non-interactive bash** — Add the line to a file such as `~/.bash_env` and export its absolute path as `BASH_ENV`, for example `export BASH_ENV="$HOME/.bash_env"`. Bash reads it only when `BASH_ENV` is set, so export that from the login file Bash reads (order above). If a launcher starts Bash without a login shell, as a GUI app might, set it in the launcher. Do not rely on `~/.bashrc` for `bash -lc`: an interactive-only guard can skip the shims line. Bash in POSIX mode and non-interactive `sh` ignore `BASH_ENV`. For those shells, put the shims first on `PATH` in the environment they inherit.
+- **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file. Interactive zsh reads `~/.zshrc` after `~/.zshenv` and any `~/.zprofile`. After a later `nvm use`, by hand or from a directory-change hook, run the shims line again.
 
-Open a new shell with that setup. At the clone root, run `mise install`. Run `command -v node` and `command -v pnpm` to check that both paths are under `mise/shims`.
+Open a new shell, run `mise install` at the clone root, and check that `command -v node` and `command -v pnpm` print paths under `mise/shims`.
 
-From the environment that starts your scripts or agent, check the non-interactive shell too. Run `zsh -c 'command -v node; command -v pnpm'` for zsh or `bash -c 'command -v node; command -v pnpm'` for Bash. Both paths should be under `mise/shims`. At the clone root, check the pins with `node --version` and `pnpm --version`, then run `pnpm install`.
+From the environment that starts your scripts or agent, check the non-interactive shell too: `zsh -c 'command -v node; command -v pnpm'`, or `bash -c` with the same commands, should print both under `mise/shims`. At the clone root, check the pins with `node --version` and `pnpm --version`, then run `pnpm install`.
 
 ### mise tasks
 
