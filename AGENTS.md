@@ -51,11 +51,12 @@ InfinityCube has one domain context across its packages. See [Domain docs](docs/
 - **`eslint-suppressions.json` only shrinks:** it is generated, never hand-edited or regenerated to admit a new assertion. See [Anti-slop](docs/agents/anti-slop.md#the-suppressions-baseline).
 - **A module bundled into a Vite config imports `@project/*` by relative path**, or the dev server will not start. See [Build and tooling](docs/agents/build-tooling.md).
 - **When the chrome changes, search `test/e2e/` too:** the PostgreSQL and SQLite restart proofs drive it and run only in CI's database jobs.
+- **The browser suites run on the Rust CLI, which they never build:** run `cargo build -p infinity-cube --locked` before `pnpm exec playwright test`, and `pnpm --filter @project/app exec vite build` too before a restart proof. Each `pnpm e2e` test runs its own `infinity-cube run` over a temporary copy of `packages/app/fixture` (or a directory `init` wrote) behind its own Vite host. See [Storage ST-132](docs/requirements/storage.md#running).
 - **A schema change is a new plain-SQL file in each of `migrations-sql/postgres/` and `migrations-sql/sqlite/`.** `infinity-cube migrate` is the only migrator (ADR 0174); until rust-host 20 the same change updates the Prisma Next contract. See [Build and tooling](docs/agents/build-tooling.md#database-contracts).
 
 ## Before claiming done
 
-**The full bar runs in CI, on a draft PR.** `pnpm verify`, `pnpm e2e` and `pnpm e2e:ladle` overload the local machine, so the laptop runs targeted checks and CI runs the suite.
+**The full bar runs in CI, on a draft PR.** `pnpm verify`, `pnpm e2e` and `pnpm e2e:ladle` overload the local machine, so the laptop runs targeted checks and CI runs the suite. CI's `rust-cli` job builds the binary every `e2e` shard starts.
 
 1. **Check locally, aimed at the change.** For TypeScript, run `pnpm typecheck:toolchain` first, then `pnpm typecheck` and `pnpm typecheck:packages`, `pnpm exec eslint <files>`, `pnpm exec vitest run <files>`, and `pnpm exec playwright test <spec>` when iterating on one UI behaviour (`-c playwright.ladle.config.ts` for a story spec under `packages/app/ladle-e2e/`). `pnpm verify:local` is the whole-repo static bar plus coverage at two workers and the TypeScript CRAP gate.
 2. **Open a draft PR at the first commit.** Branch off `main`, push, `gh pr create --draft`. CI runs on pull requests and pushes to `main` only, so a pushed branch with no PR is never checked. Asking for the work authorises pushing its branch and opening its draft PR; marking it ready, merging and pushing to `main` wait for the user.
@@ -73,7 +74,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
 | Migrate, Import or Export a database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `pnpm cube`/`infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or edit an Aggregate (`infinity-cube mcp`) | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
-| Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
+| Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs (all on `target/debug/infinity-cube`: `cargo build -p infinity-cube --locked` first) | [Verification commands](docs/agents/verification.md#verification-commands), [Storage ST-132](docs/requirements/storage.md#running), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |
 
 ### Set up mise shims

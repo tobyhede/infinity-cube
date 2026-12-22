@@ -3,8 +3,6 @@
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
 import { encodeCompactUuid, isMissingKindId, uuidSchema, type UUID } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
 import { expect, test, type Page } from './fixtures';
@@ -22,9 +20,8 @@ import {
   stageFrame,
 } from './graph';
 import { SEEDED_MAP_ID, seedPositionedMap } from './seed';
-import { E2E_PORT_BASE, workerScopedViteCacheDir } from './projects';
-import { keepIdleSocketsOpen } from './vite-server';
-import { directoryViteConfig } from '../database-vite-config';
+import { TRACKED_FIXTURE } from './rust-host';
+import { withE2eHost } from './vite-server';
 
 /**
  * ADR 0142: a stored Resource whose kind names no plugin in this build is drawn
@@ -189,7 +186,6 @@ const HELD_SPACE_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f0');
 const HELD_MAP_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f1');
 const HELD_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f2');
 const HELD_UNPLUGGED_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000f3');
-const appRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /**
  * The tracked fixture with one Space added that nothing refers to, holding the
@@ -198,7 +194,7 @@ const appRoot = fileURLToPath(new URL('..', import.meta.url));
  */
 async function writeHeldAggregate(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'infinity-cube-held-'));
-  await cp(fileURLToPath(new URL('../fixture', import.meta.url)), directory, { recursive: true });
+  await cp(TRACKED_FIXTURE, directory, { recursive: true });
   const held = join(directory, HELD_SPACE_ID);
   await mkdir(join(held, 'resources'), { recursive: true });
   const space = {
@@ -225,24 +221,17 @@ async function writeHeldAggregate(): Promise<string> {
   return directory;
 }
 
-/** This file's tests over a host that imported {@link writeHeldAggregate}'s directory. */
+/**
+ * This file's tests over a Rust host that ran a copy of
+ * {@link writeHeldAggregate}'s directory, which is removed afterwards.
+ */
 const heldTest = test.extend({
   e2eServer: async ({ browserName: _browserName }, run, testInfo) => {
     const directory = await writeHeldAggregate();
-    const server = await createServer({
-      ...directoryViteConfig(directory),
-      configFile: false,
-      root: appRoot,
-      cacheDir: workerScopedViteCacheDir(appRoot, testInfo.workerIndex),
-      server: { host: '127.0.0.1', port: E2E_PORT_BASE + testInfo.workerIndex, strictPort: true },
-    });
     try {
-      keepIdleSocketsOpen(server);
-      await server.listen();
-      await run(server);
+      await withE2eHost({ kind: 'copy', from: directory }, testInfo.workerIndex, run);
     } finally {
-      await server.close();
-      await rm(directory, { recursive: true });
+      await rm(directory, { recursive: true, force: true });
     }
   },
 });

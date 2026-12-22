@@ -9,9 +9,7 @@ import type { Plugin } from 'vite';
 // this host writes is the one the runtime composes, rather than a second copy
 // of it here, which is what the two had already become.
 import type { ProductRequestResolver, ProductResponse } from '../http/src/index';
-// Relative for the same reason, and a runtime import: the module imports
-// nothing, so bundling it brings nothing else of the package with it.
-import { ASSET_COLLECTION_PATH, assetHashOfPath } from '../core/src/asset-hash';
+import { isApplicationPathname, pathnameOf } from './host-paths';
 
 export interface FetchApplication extends ProductRequestResolver {
   fetch(request: Request, env?: unknown): Response | Promise<Response>;
@@ -58,42 +56,17 @@ const defaultPreviewLoader = async (modulePath: string): Promise<unknown> =>
 type Next = (error?: unknown) => void;
 
 /**
- * The collection the Fetch application serves whole: the API.
- */
-const APPLICATION_COLLECTIONS = ['/api'] as const;
-
-/**
- * Whether `pathname` is the stored asset collection or one stored asset
- * (ADR 0142), which live outside `/api` because an asset's URL is recorded in
- * `content` and read by the browser directly. Only a valid hash is the
- * application's: the built application's own scripts are served under the
- * same `/assets/`, and those belong to Vite.
- */
-const isAssetPath = (pathname: string): boolean =>
-  pathname === ASSET_COLLECTION_PATH || assetHashOfPath(pathname) !== undefined;
-
-/**
- * Node's parser is more permissive than the URL parser: it accepts request
- * targets that are not valid URL references — `//[` among them, an empty IPv6
- * host — and hands them to middleware verbatim. `new URL` throws on those, and
- * this runs synchronously inside the request handler, so the throw escapes the
- * middleware entirely; the host never answers and the socket hangs. A target we
- * cannot parse is certainly not one of the application's paths, so it belongs
- * to Vite.
+ * Whether the request is one the Fetch application owns outright
+ * (`host-paths.ts`). A target the URL parser cannot read belongs to Vite: the
+ * parse runs synchronously in the request handler, so a throw would escape the
+ * middleware and leave the socket hanging.
  */
 const isApplicationRequest = (request: IncomingMessage): boolean => {
-  const pathname = URL.parse(request.url ?? '/', 'http://infinity-cube.invalid')?.pathname;
-  if (pathname === undefined) return false;
-  return (
-    isAssetPath(pathname) ||
-    APPLICATION_COLLECTIONS.some(
-      (collection) => pathname === collection || pathname.startsWith(`${collection}/`),
-    )
-  );
+  const pathname = pathnameOf(request.url);
+  return pathname !== undefined && isApplicationPathname(pathname);
 };
 
-const pathname = (request: IncomingMessage): string | undefined =>
-  URL.parse(request.url ?? '/', 'http://infinity-cube.invalid')?.pathname ?? undefined;
+const pathname = (request: IncomingMessage): string | undefined => pathnameOf(request.url);
 
 const writeProductResponse = (
   response: ServerResponse,

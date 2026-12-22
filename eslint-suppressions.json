@@ -79,11 +79,6 @@
       "count": 1
     }
   },
-  "test/unit/e2e-vite-server.test.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "test/unit/http-node-builtin-restrictions.test.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1

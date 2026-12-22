@@ -1,7 +1,5 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { newUuid } from '@project/core';
-import { createServer } from 'vite';
 import { SqlSpaceRepository } from '../../src/persistence/sql-space-repository';
 import { createSqliteDatabase, requireConfiguredSqlitePath } from '../../src/sqlite/db';
 import { sqliteSqlStore } from '../../src/sqlite/sql-store';
@@ -18,45 +16,15 @@ import {
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
-  startRestartProofHost,
+  startCommandHost,
   type StartedRestartProofHost,
 } from '../support/restart-proof-host';
 import { runWithCleanup } from '../support/run-with-cleanup';
-import { SQLITE_E2E_PORT } from '../../packages/app/e2e/projects';
 
-const appRoot = fileURLToPath(new URL('../../packages/app', import.meta.url));
-const configFile = fileURLToPath(
-  new URL('../../packages/app/vite.sqlite.config.ts', import.meta.url),
-);
-
-const startViteHost = async (): Promise<StartedRestartProofHost> => {
-  const server = await createServer({
-    root: appRoot,
-    configFile,
-    // Below the default suite's `E2E_PORT_BASE + workerIndex` range and
-    // distinct from the PostgreSQL proof's own fixed port, so this project can
-    // run beside `pnpm e2e` and `pnpm e2e:postgres`. `strictPort` turns any
-    // overlap into a failure that blames the wrong resource.
-    server: { host: '127.0.0.1', port: SQLITE_E2E_PORT, strictPort: true },
-  });
-  try {
-    await server.listen();
-    const baseURL = server.resolvedUrls?.local[0];
-    if (baseURL === undefined) throw new Error('Vite did not publish a loopback URL');
-    return { baseURL, stop: () => server.close() };
-  } catch (error) {
-    // The caller only learns of a server it can close on success, so a failure
-    // between here and the return would strand one holding the fixed port —
-    // and the retry of a `strictPort` host then fails for the wrong reason.
-    await server.close();
-    throw error;
-  }
-};
-
-// The Vite host unless `INFINITY_CUBE_RESTART_PROOF_HOST` names a command
-// (`test/support/restart-proof-host.ts`), so the same proof runs against
-// another runtime's host over the same file.
-const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE]);
+// The Rust CLI's `serve --store sqlite` unless `INFINITY_CUBE_RESTART_PROOF_HOST`
+// names another command (`test/support/restart-proof-host.ts`), so the same
+// proof runs against another build of the host over the same file.
+const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'sqlite');
 
 // Every host process this test has spawned, killed after it however it ended.
 // A test that times out while a host starts never learns of that host from
@@ -68,10 +36,7 @@ test.afterEach(() => {
 });
 
 const startHost = (): Promise<StartedRestartProofHost> =>
-  startRestartProofHost(host, {
-    startVite: startViteHost,
-    onSpawn: (kill) => spawnedHosts.push(kill),
-  });
+  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
 
 test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   // `SQLITE_PATH` as the job (or a developer's own export) provides it —
@@ -147,12 +112,8 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     firstHost = undefined;
     await first.stop();
 
-    // The two hosts run in sequence, never together. Closing the first Vite
-    // server does not close its SQLite runtime's database — neither
-    // `sqlite-http-runtime.ts` nor `vite-space-http-plugin.ts` has a close
-    // hook — so what keeps this safe is that no request is in flight, not that
-    // the handle is gone. A host started by command has exited, its process
-    // gone, before `stop` answers (`test/unit/restart-proof-host.test.ts`,
+    // The two hosts run in sequence, never together, and each has exited,
+    // its process and its handle on the file gone, before `stop` answers (`test/unit/restart-proof-host.test.ts`,
     // "serves at the port it announced ... and stops on SIGINT").
     const afterFirstDatabase = createSqliteDatabase(path);
     try {

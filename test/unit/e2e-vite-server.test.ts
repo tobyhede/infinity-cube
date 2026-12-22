@@ -1,29 +1,49 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createSecureServer } from 'node:http2';
-import { describe, expect, it, vi } from 'vitest';
-import type { InlineConfig, ViteDevServer } from 'vite';
-import { createE2eViteServer, keepIdleSocketsOpen } from '../../packages/app/e2e/vite-server';
+import { describe, expect, it } from 'vitest';
+import type { InlineConfig } from 'vite';
+import { E2E_PORT_BASE } from '../../packages/app/e2e/projects';
+import { e2eViteConfig, keepIdleSocketsOpen } from '../../packages/app/e2e/vite-server';
+
+const pluginNames = (config: InlineConfig): string[] =>
+  (config.plugins ?? [])
+    .flat(3)
+    .flatMap((plugin) =>
+      plugin instanceof Object && !(plugin instanceof Promise) && 'name' in plugin
+        ? [plugin.name]
+        : [],
+    );
 
 describe('E2E Vite host startup', () => {
-  it('hands concurrent workers different dependency optimizer caches', async () => {
-    const configurations: InlineConfig[] = [];
-    const factory = vi.fn((config: InlineConfig) => {
-      configurations.push(config);
-      // SAFETY: this test only inspects the `config` each call was given
-      // (pushed above) — the resolved server itself is never read, so an
-      // empty stub is enough to satisfy the factory's declared return type.
-      return Promise.resolve({} as ViteDevServer);
-    });
+  it('hands concurrent workers different dependency optimizer caches', () => {
+    const first = e2eViteConfig(4100, 0);
+    const second = e2eViteConfig(4101, 1);
 
-    await Promise.all([
-      createE2eViteServer('chromium', 0, factory),
-      createE2eViteServer('chromium', 1, factory),
+    expect(first.cacheDir).toBeTypeOf('string');
+    expect(second.cacheDir).toBeTypeOf('string');
+    expect(first.cacheDir).not.toBe(second.cacheDir);
+  });
+
+  it('hosts no TypeScript HTTP application, passing server requests to the Rust host instead', () => {
+    const config = e2eViteConfig(4100, 0);
+
+    // No config file, whose `space-http-persistence` plugin would load the
+    // TypeScript runtime in the Vite process.
+    expect(config.configFile).toBe(false);
+    expect(pluginNames(config)).toContain('rust-host-proxy');
+    expect(pluginNames(config)).not.toContain('space-http-persistence');
+  });
+
+  it('keeps each worker on its own strict Vite port', () => {
+    expect(
+      [e2eViteConfig(4100, 0), e2eViteConfig(4101, 3)].map(({ server }) => [
+        server?.port,
+        server?.strictPort,
+      ]),
+    ).toEqual([
+      [E2E_PORT_BASE, true],
+      [E2E_PORT_BASE + 3, true],
     ]);
-
-    expect(factory).toHaveBeenCalledTimes(2);
-    expect(configurations[0]?.cacheDir).toBeTypeOf('string');
-    expect(configurations[1]?.cacheDir).toBeTypeOf('string');
-    expect(configurations[0]?.cacheDir).not.toBe(configurations[1]?.cacheDir);
   });
 
   it('turns off the idle keep-alive timeout on an HTTP/1 host', () => {
