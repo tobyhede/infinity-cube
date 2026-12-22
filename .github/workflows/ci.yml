@@ -153,8 +153,8 @@ jobs:
         run: |
           python3 scripts/check-agent-instructions.py
           python3 .scratch/requirements-rewrite/check-links.py --agent-docs
-      - name: ShellCheck the Nextest installer
-        run: shellcheck scripts/install-nextest.sh
+      - name: ShellCheck the Nextest installer and the e2e leftovers check
+        run: shellcheck scripts/install-nextest.sh scripts/check-e2e-leftovers.sh
       - name: Check requirements snapshot
         run: python3 scripts/adr_snapshot.py check --github
       # Node and pnpm as `mise.toml` pins them, the one place a laptop reads
@@ -636,16 +636,18 @@ jobs:
       # `init` wrote) in a temporary directory, never the fixture itself, and
       # stopping a host stops its process and removes its directory whatever
       # the test's outcome. These hold the run to that, failed tests included.
+      #
+      # `safe.directory` because the workspace is not owned by the container's
+      # user, and `checkout` trusts it only under a `HOME` of its own: without
+      # it Git takes the clone for no repository, and `git diff` fails
+      # whatever the fixture holds. The script reads processes from `/proc`,
+      # since the image need not ship `pgrep`.
       - name: Check the run left the fixture, processes and directories as it found them
         if: ${{ !cancelled() }}
         run: |
-          git diff --exit-code -- packages/app/fixture
-          test -z "$(git status --porcelain -- packages/app/fixture)"
-          if pgrep -f 'target/debug/infinity-cube' >/dev/null; then
-            echo "A Rust host outlived the run:"; pgrep -af 'target/debug/infinity-cube'; exit 1
-          fi
-          left="$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'infinity-cube-e2e-*')"
-          if [ -n "$left" ]; then echo "Temporary directories outlived the run:"; echo "$left"; exit 1; fi
+          git -c safe.directory="$GITHUB_WORKSPACE" diff --exit-code -- packages/app/fixture
+          test -z "$(git -c safe.directory="$GITHUB_WORKSPACE" status --porcelain -- packages/app/fixture)"
+          sh scripts/check-e2e-leftovers.sh
 
       # Its own artifact name per shard. `upload-artifact` refuses a second
       # upload under a name already claimed in the same run, and all three

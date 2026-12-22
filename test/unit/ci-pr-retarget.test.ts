@@ -22,9 +22,11 @@ it('subscribes to a base edit on an existing PR without dropping the usual CI ev
 
 const fullEvent = `(github.event.action != 'edited' || (${baseChangedToMain}))`;
 const gate = workflow.split(/^ {2}ci:\n/m)[1] ?? '';
-const jobsBehindGate = (/^ {4}needs:\n {6}\[(.+)\]$/m.exec(gate)?.[1] ?? '')
-  .split(', ')
-  .filter((id) => id !== 'reuse-pr-ci');
+// A flow sequence on one line, or wrapped one id per line once it outgrows it.
+const jobsBehindGate = (/^ {4}needs:\n\s*\[([^\]]+)\]$/m.exec(gate)?.[1] ?? '')
+  .split(',')
+  .map((id) => id.trim())
+  .filter((id) => id !== '' && id !== 'reuse-pr-ci');
 
 it('keeps metadata edits out of both the full run queue and the required check', () => {
   const group = /^ {2}group: (.+)$/m.exec(workflow)?.[1];
