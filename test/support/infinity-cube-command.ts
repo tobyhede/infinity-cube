@@ -32,7 +32,8 @@ const DEFAULT_TIMEOUT_LABEL = 'command';
  *
  * Exported so a test can inject a short-lived, deterministic reproduction
  * (`test/unit/infinity-cube-command.test.ts`) without spawning a real `cube` CLI.
- * `runInfinityCubeScript` below is the one production caller.
+ * `runInfinityCubeScript` below and `runRustCli` in `restart-proof-cli.ts`
+ * call it.
  *
  * `detached: true` makes the spawned process the leader of its own POSIX
  * process group rather than joining ours, so a grandchild it starts without
@@ -41,8 +42,10 @@ const DEFAULT_TIMEOUT_LABEL = 'command';
  * (`process.kill(-pid, 'SIGKILL')`), not just the direct child: killing only
  * the direct child can leave such a grandchild alive holding the
  * stdout/stderr pipes open, and `close` never fires while any process still
- * holds a write end open. We also settle on the direct child's own `exit`
- * once we know we have timed out, rather than only on `close`, so a
+ * holds a write end open. The group is signalled until the promise settles,
+ * so a grandchild that outlives the direct child is killed too. We also settle
+ * on the direct child's own `exit` once we know we have timed out, or at the
+ * timeout when it has already exited, rather than only on `close`, so a
  * still-open stream elsewhere cannot keep the promise pending after we have
  * already given up on the command.
  */
@@ -107,7 +110,7 @@ export const runCommand = (
     child.once('exit', handleTimedOutExit);
     const killGroup = (): void => {
       const pid = child.pid;
-      if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+      if (pid === undefined || settled) return;
       try {
         process.kill(-pid, 'SIGKILL');
       } catch {
@@ -119,6 +122,9 @@ export const runCommand = (
     const timeout = setTimeout(() => {
       timedOut = true;
       killGroup();
+      if (child.exitCode !== null || child.signalCode !== null) {
+        settle(() => reject(timedOutError()));
+      }
     }, timeoutMs);
     options.onSpawn?.(killGroup);
   });

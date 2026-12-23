@@ -38,17 +38,24 @@ const isCreateRequire = (callee: ts.Expression): boolean =>
 
 /**
  * Every module specifier the source `text` of `file` loads at run time: a
- * static or dynamic import or re-export, or a string-literal argument to
- * `require`, a function `createRequire` answered, or `getBuiltinModule`.
+ * static or dynamic import or re-export, or the argument to `require`, a
+ * function `createRequire` answered, or `getBuiltinModule`. A load whose
+ * argument is not a string literal, or a template literal with no
+ * substitution, throws, so a module the walk cannot name is never skipped.
  */
 const specifiersIn = (file: string, text: string): readonly string[] => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
   const specifiers: string[] = [];
   // The bare names that load a module, those bound to a function
-  // `createRequire` answered among them, and the calls of a bare name with a
-  // string literal, kept until every such binding is known.
+  // `createRequire` answered among them, and the calls of a bare name, kept
+  // until every such binding is known.
   const requireNames = new Set(['require', 'getBuiltinModule']);
-  const namedCalls: { readonly name: string; readonly specifier: string }[] = [];
+  const namedCalls: { readonly name: string; readonly call: ts.CallExpression }[] = [];
+  const specifierOf = (call: ts.CallExpression): string => {
+    const [argument] = call.arguments;
+    if (argument !== undefined && ts.isStringLiteralLike(argument)) return argument.text;
+    throw new Error(`${file} loads a module it does not name literally: ${call.getText(source)}`);
+  };
   const visit = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node) &&
@@ -71,28 +78,23 @@ const specifiersIn = (file: string, text: string): readonly string[] => {
       isCreateRequire(node.initializer.expression)
     ) {
       requireNames.add(node.name.text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.arguments[0] !== undefined &&
-      ts.isStringLiteral(node.arguments[0])
-    ) {
+    } else if (ts.isCallExpression(node)) {
       const callee = node.expression;
-      const specifier = node.arguments[0].text;
       if (
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isPropertyAccessExpression(callee) && callee.name.text === 'getBuiltinModule') ||
         (ts.isCallExpression(callee) && isCreateRequire(callee.expression))
       ) {
-        specifiers.push(specifier);
+        specifiers.push(specifierOf(node));
       } else if (ts.isIdentifier(callee)) {
-        namedCalls.push({ name: callee.text, specifier });
+        namedCalls.push({ name: callee.text, call: node });
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  for (const { name, specifier } of namedCalls) {
-    if (requireNames.has(name)) specifiers.push(specifier);
+  for (const { name, call } of namedCalls) {
+    if (requireNames.has(name)) specifiers.push(specifierOf(call));
   }
   return specifiers;
 };
@@ -166,6 +168,11 @@ describe('the module walk', () => {
     ['a static import', "import { a } from 'static';", ['static']],
     ['a re-export', "export { a } from 'reexported';", ['reexported']],
     ['a dynamic import', "await import('dynamic');", ['dynamic']],
+    [
+      'a dynamic import of a template literal with no substitution',
+      'await import(`template`);',
+      ['template'],
+    ],
     ['a type-only import, which it skips', "import type { A } from 'types';", []],
     ['a type-only re-export, which it skips', "export type { A } from 'types';", []],
     [
@@ -186,6 +193,21 @@ describe('the module walk', () => {
     ],
   ])('reads %s', (_name, text, specifiers) => {
     expect([...specifiersIn('module.ts', text)].sort()).toEqual([...specifiers].sort());
+  });
+
+  it.each([
+    ['a dynamic import of a substituted template literal', 'await import(`../${name}`);'],
+    ['a dynamic import of a variable', 'await import(path);'],
+    ['a `require` of a variable', 'require(path);'],
+    [
+      'a function `createRequire` answered, called with a variable',
+      'const load = createRequire(import.meta.url);\nload(path);',
+    ],
+    ['`getBuiltinModule` called with a variable', 'process.getBuiltinModule(name);'],
+  ])('fails on %s, which it cannot follow', (_name, text) => {
+    expect(() => specifiersIn('module.ts', text)).toThrow(
+      /^module\.ts loads a module it does not name literally: /u,
+    );
   });
 
   it.each([

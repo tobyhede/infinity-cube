@@ -125,6 +125,14 @@ describe('runRustCli', () => {
     );
   });
 
+  it('fails a CLI that is not built, naming the build command', async () => {
+    const missing = join(await freshWorkdir(), 'target', 'debug', 'infinity-cube');
+
+    await expect(runRustCli(['export', 'out'], { cli: [missing] })).rejects.toThrow(
+      `The restart proof runs the Rust CLI at ${missing}, which is not built. Build it first: cargo build -p infinity-cube --locked`,
+    );
+  });
+
   it('fails a command killed by a signal, naming the signal', async () => {
     const killed = runRustCli(['import', 'seed'], {
       cli: shell('echo "printed before the kill"; kill -KILL $$'),

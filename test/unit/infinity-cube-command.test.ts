@@ -2,7 +2,11 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCommand, type CommandResult } from '../support/infinity-cube-command';
+import {
+  runCommand,
+  type CommandResult,
+  type RunCommandOptions,
+} from '../support/infinity-cube-command';
 
 /**
  * F2 (ledger): a command that spawns a grandchild inheriting stdout/stderr
@@ -42,20 +46,28 @@ describe('runCommand', () => {
     | { readonly kind: 'rejected'; readonly error: unknown }
     | { readonly kind: 'race-guard-fired' };
 
-  const settleCommand = async (command: string, args: readonly string[]): Promise<Settled> => {
+  const settleCommand = async (
+    command: string,
+    args: readonly string[],
+    options: RunCommandOptions,
+  ): Promise<Settled> => {
     try {
-      const result = await runCommand(command, args, { timeoutMs: TIMEOUT_MS });
+      const result = await runCommand(command, args, options);
       return { kind: 'resolved', result };
     } catch (error) {
       return { kind: 'rejected', error };
     }
   };
 
-  const raceAgainstGuard = async (command: string, args: readonly string[]): Promise<Settled> => {
+  const raceAgainstGuard = async (
+    command: string,
+    args: readonly string[],
+    options: RunCommandOptions = { timeoutMs: TIMEOUT_MS },
+  ): Promise<Settled> => {
     const guardFired = new Promise<Settled>((resolve) => {
       setTimeout(() => resolve({ kind: 'race-guard-fired' }), RACE_GUARD_MS);
     });
-    return Promise.race([settleCommand(command, args), guardFired]);
+    return Promise.race([settleCommand(command, args, options), guardFired]);
   };
 
   const isProcessAlive = (pid: number): boolean => {
@@ -120,6 +132,56 @@ describe('runCommand', () => {
         `grandchild pid ${grandchildPid} was still alive ${GRANDCHILD_EXIT_DEADLINE_MS}ms after runCommand settled`,
       );
     }
+  });
+
+  const grandchildPidIn = async (pidFile: string): Promise<number> => {
+    const grandchildPid = Number.parseInt((await readFile(pidFile, 'utf8')).trim(), 10);
+    expect(Number.isInteger(grandchildPid)).toBe(true);
+    return grandchildPid;
+  };
+
+  const expectGrandchildGone = async (pid: number): Promise<void> => {
+    const exited = await waitForProcessExit(pid, GRANDCHILD_EXIT_DEADLINE_MS);
+    if (!exited) {
+      throw new Error(
+        `grandchild pid ${pid} was still alive ${GRANDCHILD_EXIT_DEADLINE_MS}ms after runCommand settled`,
+      );
+    }
+  };
+
+  // The shell exits at once, leaving a backgrounded grandchild in its process
+  // group holding stdout/stderr open, so only killing that group ends the
+  // command's output.
+  const exitingParentScript = (pidFile: string): string =>
+    `sleep ${GRANDCHILD_SLEEP_SECONDS} & echo $! > '${pidFile}'; exit 0`;
+
+  it('kills the group at the timeout after the direct child has exited', async () => {
+    workdir = await mkdtemp(join(tmpdir(), 'infinity-cube-command-'));
+    const pidFile = join(workdir, 'grandchild.pid');
+
+    const settled = await raceAgainstGuard('sh', ['-c', exitingParentScript(pidFile)]);
+
+    expect(settled.kind).toBe('rejected');
+    if (settled.kind !== 'rejected') return;
+    expect(settled.error).toBeInstanceOf(Error);
+    if (!(settled.error instanceof Error)) return;
+    expect(settled.error.message).toMatch(
+      new RegExp(`^command timed out after ${TIMEOUT_MS}ms\\n`, 'u'),
+    );
+    await expectGrandchildGone(await grandchildPidIn(pidFile));
+  });
+
+  it('kills the group from onSpawn after the direct child has exited', async () => {
+    workdir = await mkdtemp(join(tmpdir(), 'infinity-cube-command-'));
+    const pidFile = join(workdir, 'grandchild.pid');
+    const settled = raceAgainstGuard('sh', ['-c', exitingParentScript(pidFile)], {
+      onSpawn: (kill) => {
+        setTimeout(kill, TIMEOUT_MS);
+      },
+    });
+
+    expect((await settled).kind).not.toBe('race-guard-fired');
+    await expectGrandchildGone(await grandchildPidIn(pidFile));
   });
 
   it('rejects a command still running at its deadline with everything it printed', async () => {

@@ -11,7 +11,8 @@ import { inTemporaryDirectory } from './temporary-directory';
  * The Rust CLI steps a restart proof seeds and checks its store through, so
  * the proof loads no TypeScript store, repository, Export or ORM code.
  * The file names are written out here rather than imported from
- * `@project/aggregate`, whose entry point loads the memory repository.
+ * `@project/aggregate`: importing it would fail
+ * `test/unit/restart-proof-imports.test.ts`.
  */
 
 /** How long one `import` or `export` is given to exit before it is killed. */
@@ -35,12 +36,16 @@ export interface RustCliOutput {
   readonly stderr: string;
 }
 
+/** Whether spawning failed because the program is not there. */
+const isMissingProgram = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
 /**
  * Run one Rust CLI command to exit and answer what it printed. A command that
  * exits non-zero, is killed by a signal or is still running at its deadline
  * fails, naming the command and how it ended with everything it printed, so a
  * failed proof shows why. An empty `cli` is refused rather than read as the
- * default.
+ * default, and a program that is not there fails naming the build command.
  */
 export const runRustCli = async (
   args: readonly string[],
@@ -53,6 +58,13 @@ export const runRustCli = async (
     timeoutMs: CLI_DEADLINE_MS,
     timeoutLabel: command,
     onSpawn: (kill) => options.onSpawn?.(kill),
+  }).catch((error: unknown) => {
+    throw isMissingProgram(error)
+      ? new Error(
+          `The restart proof runs the Rust CLI at ${program}, which is not built. Build it first: cargo build -p infinity-cube --locked`,
+          { cause: error },
+        )
+      : error;
   });
   if (result.status !== 0) {
     throw new Error(
