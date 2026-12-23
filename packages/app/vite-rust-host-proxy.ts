@@ -48,9 +48,10 @@ const originAuthority = (origin: string): string | undefined => URL.parse(origin
 /**
  * The request's headers as the Rust host must see them. It refuses any `Host`
  * but its own (Storage ST-120), and refuses a change whose `Origin` names
- * another authority than its `Host`. So `Host` names the Rust host, and an
- * `Origin` that named the Vite host, the page's own origin, names the Rust
- * host too; any other `Origin` passes unchanged and is still refused there.
+ * another authority than its `Host` (Storage ST-123). So `Host` names the
+ * Rust host, and an `Origin` that named the Vite host, the page's own origin,
+ * names the Rust host too; any other `Origin` passes unchanged and is still
+ * refused there.
  */
 const forwardedHeaders = (request: IncomingMessage, rustHost: string): OutgoingHttpHeaders => {
   const headers = endToEnd(request.headers);
@@ -120,6 +121,9 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
         writeUpstream(response, upstream);
       },
     );
+    response.once('close', () => {
+      if (!response.writableFinished) outgoing.destroy();
+    });
     pipeline(request, outgoing, (error) => {
       if (!error) return;
       if (response.headersSent) response.destroy(error);

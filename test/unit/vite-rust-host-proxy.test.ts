@@ -307,3 +307,89 @@ describe('a request the browser abandons', () => {
     await closed;
   });
 });
+
+describe('a request the browser abandons once its body has ended', () => {
+  it('abandons the request to the Rust host too, before it answers', async () => {
+    let upstreamClosed: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => {
+      upstreamClosed = resolve;
+    });
+    let reached: () => void = () => undefined;
+    const reachedUpstream = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const port = await listen(
+      createServer((request) => {
+        request.resume();
+        request.socket.once('close', () => upstreamClosed());
+        reached();
+      }),
+    );
+    const vite = await startViteStandIn(port);
+
+    const outgoing = httpRequest({
+      host: '127.0.0.1',
+      port: vite,
+      method: 'GET',
+      path: '/api/spaces',
+      agent: false,
+    });
+    outgoing.on('error', () => undefined);
+    outgoing.end();
+    await reachedUpstream;
+    outgoing.destroy();
+
+    await closed;
+  });
+
+  it('survives the Rust host answering after the browser has gone', async () => {
+    let answerUpstream: () => void = () => undefined;
+    let upstreamAnswered: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      upstreamAnswered = resolve;
+    });
+    let reachedUpstream: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => {
+      reachedUpstream = resolve;
+    });
+    const port = await listen(
+      createServer((request, response) => {
+        request.resume();
+        answerUpstream = () => {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end('{}', () => upstreamAnswered());
+          response.once('close', () => upstreamAnswered());
+        };
+        reachedUpstream();
+      }),
+    );
+    let browserGone: () => void = () => undefined;
+    const gone = new Promise<void>((resolve) => {
+      browserGone = resolve;
+    });
+    const middleware = rustHostMiddleware(port);
+    const vite = await listen(
+      createServer((request, response) => {
+        response.once('close', () => browserGone());
+        middleware(request, response, () => response.end('vite'));
+      }),
+    );
+
+    const outgoing = httpRequest({
+      host: '127.0.0.1',
+      port: vite,
+      method: 'GET',
+      path: '/api/spaces',
+      agent: false,
+    });
+    outgoing.on('error', () => undefined);
+    outgoing.end();
+    await reached;
+    outgoing.destroy();
+    await gone;
+    answerUpstream();
+
+    await answered;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+});
