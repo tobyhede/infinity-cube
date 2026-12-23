@@ -72,4 +72,4 @@ A module that mints identities, reads time or otherwise depends on a nondetermin
 
 ## React applies decisions
 
-The React decision ratchet in `test/unit/react-applies-decisions.test.ts` tracks calculations, branches, and render-time state writes in components and hooks. It reports syntax, not whether a function is pure. When a refactor lowers a count, lower that ceiling in the same commit. Remove entries at zero.
+The React decision ratchet in `test/unit/react-applies-decisions.test.ts` tracks calculations, branches, and render-time state writes in components and hooks. It reports syntax, not whether a function is pure. This independent baseline can count presentation branches allowed by the proposed ADR 0184 policy; the proposal does not set the ratchet limits. When a refactor lowers a count, lower that ceiling in the same commit. Remove entries at zero.
