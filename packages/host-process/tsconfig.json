@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    // No project package: the protocol is Node's processes, pipes and sockets.
+    "paths": {}
+  },
+  "include": ["src"]
+}

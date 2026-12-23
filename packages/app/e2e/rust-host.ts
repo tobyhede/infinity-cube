@@ -1,12 +1,15 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { constants, rmSync } from 'node:fs';
 import { access, cp, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
+import {
+  freePort,
+  readStartupMessage,
+  runProcessToExit,
+  startHostProcess,
+  type SpawnHook,
+} from '@project/host-process';
 import { runWithCleanup } from './run-with-cleanup';
 
 /**
@@ -46,7 +49,7 @@ export interface E2eRustHostOptions {
   /** The CLI as a program and its leading arguments: {@link RUST_CLI} by default. */
   readonly cli?: readonly string[];
   /** Handed a way to kill the process as soon as it is spawned. */
-  readonly onSpawn?: (kill: () => void) => void;
+  readonly onSpawn?: SpawnHook;
   /** How long `init` has to exit before it is killed: {@link INIT_DEADLINE_MS} by default. */
   readonly initDeadlineMs?: number;
 }
@@ -69,29 +72,6 @@ const INIT_DEADLINE_MS = 5_000;
 
 /** How long the process has to exit on SIGINT before it is killed. */
 const STOP_DEADLINE_MS = 15_000;
-
-/**
- * The one line the CLI writes to standard output (Storage ST-120): that it
- * listens, or why it will not. `conformance/http/host-process.ts` reads the
- * same line, and the same goes for `freePort` below; this package cannot
- * import that module, because the lint rule against relative imports leaving
- * a package forbids it, so each keeps its own copy until #797 gives them one
- * package to share.
- */
-const announcementSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('listening'), port: z.number().int().min(1).max(65_535) }),
-  z.object({ kind: z.literal('refused'), message: z.string() }),
-]);
-type Announcement = z.infer<typeof announcementSchema>;
-
-const announcementOf = (line: string): Announcement | undefined => {
-  try {
-    const parsed = announcementSchema.safeParse(JSON.parse(line));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 /** A host not yet stopped: how to kill its process, and the directory it ran. */
 interface Unstopped {
@@ -128,128 +108,6 @@ const assertBuilt = async (program: string): Promise<void> => {
   }
 };
 
-/**
- * A loopback port free when this answers. It is closed again before the CLI
- * binds it, so another process can take it in between; the CLI then refuses
- * the taken port and the start fails, naming it, rather than passing wrongly.
- */
-const freePort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => {
-        if (address instanceof Object) resolve(address.port);
-        else reject(new Error('The loopback listener reported no port'));
-      });
-    });
-  });
-
-/** A spawned child's exit code once it has exited; `null` when a signal ended it. */
-const exitOf = (child: ChildProcess): Promise<number | null> =>
-  child.exitCode !== null || child.signalCode !== null
-    ? Promise.resolve(child.exitCode)
-    : new Promise((resolve) => child.once('exit', resolve));
-
-const collectStderr = (child: ChildProcess): (() => string) => {
-  let stderr = '';
-  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
-    stderr += chunk;
-  });
-  return () => stderr;
-};
-
-/** Rejects when `child` cannot be spawned, which emits 'error' and may never emit 'exit'. */
-const spawnFailure = (child: ChildProcess, name: string): Promise<never> => {
-  const failed = new Promise<never>((_, reject) => {
-    child.once('error', (error) => {
-      reject(new Error(`${name} could not be started: ${error.message}`));
-    });
-  });
-  failed.catch(() => undefined);
-  return failed;
-};
-
-const withDeadline = async <T>(
-  work: Promise<T>,
-  deadlineMs: number,
-  timedOut: () => Error,
-): Promise<T> => {
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(timedOut()), deadlineMs);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
-/** A child process's kill: SIGKILL, unless it has already exited. */
-const killerOf =
-  (child: ChildProcess): (() => void) =>
-  (): void => {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-  };
-
-/**
- * Run `init` to its exit, handing its kill to `onSpawn` first. One that fails
- * to spawn, exits non-zero or does not exit within `deadlineMs` fails, its
- * process gone first.
- */
-const runInit = async (
-  program: string,
-  args: readonly string[],
-  deadlineMs: number,
-  onSpawn: (kill: () => void) => void,
-): Promise<void> => {
-  const command = [program, ...args].join(' ');
-  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-  const kill = killerOf(child);
-  onSpawn(kill);
-  const stderr = collectStderr(child);
-  const exited = exitOf(child);
-  let code: number | null;
-  try {
-    code = await withDeadline(
-      Promise.race([exited, spawnFailure(child, 'infinity-cube init')]),
-      deadlineMs,
-      () => new Error(`${command} did not exit within ${String(deadlineMs)}ms\n${stderr()}`),
-    );
-  } catch (error) {
-    kill();
-    // A process that never spawned has no pid, and may never emit 'exit'.
-    if (child.pid !== undefined) await exited;
-    throw error;
-  }
-  if (code !== 0) throw new Error(`${command} exited ${String(code)}\n${stderr()}`);
-};
-
-/** The announcement `child` writes first, or `undefined` once its output ends without one. */
-const firstAnnouncement = (child: ChildProcess): Promise<Announcement | undefined> =>
-  new Promise((resolve) => {
-    const { stdout } = child;
-    if (stdout === null) {
-      resolve(undefined);
-      return;
-    }
-    const lines = createInterface({ input: stdout });
-    lines.on('line', (line) => {
-      const announcement = announcementOf(line);
-      if (announcement === undefined) return;
-      lines.removeAllListeners('line');
-      resolve(announcement);
-    });
-    // Standard output ends after the last line has been read, which 'exit'
-    // does not wait for.
-    lines.once('close', () => resolve(undefined));
-    // Standard output keeps flowing after the announcement, so the process
-    // never blocks on a full pipe.
-    stdout.resume();
-  });
-
 /** A listening `run`: its port, and how to stop it. */
 interface Listening {
   readonly port: number;
@@ -257,69 +115,36 @@ interface Listening {
 }
 
 /**
- * Spawn `run`, wait for its announcement, and answer how to stop it: SIGINT,
- * which writes any Edit not yet on disk (Storage ST-63), killed after
- * {@link STOP_DEADLINE_MS}. A run that refuses, fails to spawn or does not
- * announce in time fails the start, its process gone first.
+ * Spawn `run` and wait for the line it writes to standard output (Storage
+ * ST-120), answering how to stop it: SIGINT, which writes any Edit not yet on
+ * disk (Storage ST-63), killed after {@link STOP_DEADLINE_MS}. A run that
+ * refuses, fails to spawn or does not announce in time fails the start, its
+ * process gone first.
  */
 const startRun = async (
   program: string,
   args: readonly string[],
-  onSpawn: (kill: () => void) => void,
+  onSpawn: SpawnHook,
 ): Promise<Listening> => {
-  const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  const kill = killerOf(child);
-  onSpawn(kill);
-  const stderr = collectStderr(child);
-  const exited = exitOf(child);
-  const failed = spawnFailure(child, 'infinity-cube run');
-
-  let announcement: Announcement | undefined;
-  try {
-    announcement = await withDeadline(
-      Promise.race([firstAnnouncement(child), failed]),
-      ANNOUNCE_DEADLINE_MS,
-      () =>
-        new Error(
-          `infinity-cube run did not announce within ${String(ANNOUNCE_DEADLINE_MS)}ms\n${stderr()}`,
-        ),
-    );
-  } catch (error) {
-    kill();
-    // A process that never spawned has no pid, and may never emit 'exit'.
-    if (child.pid !== undefined) await exited;
-    throw error;
-  }
-  if (announcement?.kind !== 'listening') {
-    kill();
-    const code = await exited;
+  const started = await startHostProcess(
+    { name: 'infinity-cube run', program, args },
+    {
+      readStartupMessage,
+      startupDeadlineMs: ANNOUNCE_DEADLINE_MS,
+      // A refusal is killed at once: the start has already failed.
+      refusedExitDeadlineMs: 0,
+      onSpawn,
+    },
+  );
+  if (started.kind === 'refused') {
     throw new Error(
-      `infinity-cube run refused to start: ${announcement?.message ?? '(no announcement)'} (exit ${String(code)})\n${stderr()}`,
+      `infinity-cube run refused to start: ${started.message ?? '(no announcement)'} (exit ${String(started.exitCode)})\n${started.stderr}`,
     );
   }
-
-  const stop = async (): Promise<void> => {
-    child.kill('SIGINT');
-    let code: number | null;
-    try {
-      code = await withDeadline(
-        exited,
-        STOP_DEADLINE_MS,
-        () =>
-          new Error(
-            `infinity-cube run did not exit within ${String(STOP_DEADLINE_MS)}ms of SIGINT, and was killed\n${stderr()}`,
-          ),
-      );
-    } catch (error) {
-      kill();
-      await exited;
-      throw error;
-    }
-    if (code !== 0) {
-      throw new Error(`infinity-cube run exited ${String(code)} on SIGINT\n${stderr()}`);
-    }
+  return {
+    port: started.message.port,
+    stop: () => started.process.stop(STOP_DEADLINE_MS),
   };
-  return { port: announcement.port, stop };
 };
 
 /**
@@ -353,11 +178,10 @@ export const startE2eRustHost = async (
       await cp(aggregate.from, directory, { recursive: true });
       await aggregate.amend?.(directory);
     } else {
-      await runInit(
-        program,
-        [...leading, 'init', directory],
-        options.initDeadlineMs ?? INIT_DEADLINE_MS,
-        onSpawn,
+      const args = [...leading, 'init', directory];
+      await runProcessToExit(
+        { name: [program, ...args].join(' '), program, args },
+        { deadlineMs: options.initDeadlineMs ?? INIT_DEADLINE_MS, onSpawn },
       );
     }
     const port = await freePort();

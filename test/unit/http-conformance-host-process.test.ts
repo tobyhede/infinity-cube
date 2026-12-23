@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import fc from 'fast-check';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { removeTemporaryDirectories, temporaryDirectory } from '../../conformance/http/fixture';
+import { freePort } from '@project/host-process';
 import {
-  freePort,
   readJsonAnnouncement,
   sendOnWire,
   startHost,

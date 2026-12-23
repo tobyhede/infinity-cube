@@ -37,6 +37,7 @@
       "@project/aggregate": ["./packages/aggregate/src/index.ts"],
       "@project/core": ["./packages/core/src/index.ts"],
       "@project/graph": ["./packages/graph/src/index.ts"],
+      "@project/host-process": ["./packages/host-process/src/index.ts"],
       "@project/http": ["./packages/http/src/index.ts"],
       "@project/persistence": ["./packages/persistence/src/index.ts"],
       "@project/persistence/test-support": ["./packages/persistence/test/backend-contract.ts"],

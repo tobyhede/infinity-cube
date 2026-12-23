@@ -21,6 +21,7 @@
       "@project/resource-api/view": ["../resource-api/src/view/index.tsx"],
       "@project/resource-api/view/host": ["../resource-api/src/view/host.tsx"],
       "@project/graph": ["../graph/src/index.ts"],
+      "@project/host-process": ["../host-process/src/index.ts"],
       "@project/http": ["../http/src/index.ts"],
       "@project/persistence": ["../persistence/src/index.ts"],
       "@project/react-flow-adapter": ["../react-flow-adapter/src/index.ts"],

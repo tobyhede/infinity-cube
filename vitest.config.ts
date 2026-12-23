@@ -34,6 +34,10 @@ export default defineConfig({
       { find: '@project/aggregate', replacement: resolve('./packages/aggregate/src/index.ts') },
       { find: '@project/core', replacement: resolve('./packages/core/src/index.ts') },
       { find: '@project/graph', replacement: resolve('./packages/graph/src/index.ts') },
+      {
+        find: '@project/host-process',
+        replacement: resolve('./packages/host-process/src/index.ts'),
+      },
       { find: '@project/http', replacement: resolve('./packages/http/src/index.ts') },
       {
         find: '@project/persistence/test-support',

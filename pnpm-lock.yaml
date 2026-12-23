@@ -418,6 +418,9 @@ importers:
       '@ladle/react':
         specifier: ^5.1.1
         version: 5.1.1(patch_hash=52b979010c81dd2a75b0d82bc972901adac9083ea7f9dfe7f31c4d57c52dede4)(@types/node@24.13.3)(@types/react@18.3.31)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(lightningcss@1.32.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(supports-color@10.2.2)(tsx@4.20.6)
+      '@project/host-process':
+        specifier: workspace:*
+        version: link:../host-process
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@6.4.3(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.20.6))
@@ -448,6 +451,12 @@ importers:
       '@project/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/host-process:
+    dependencies:
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
 
   packages/http:
     dependencies:
