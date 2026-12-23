@@ -1,7 +1,7 @@
 # The Rust PostgreSQL store's unlocked writes run READ COMMITTED
 
-Status: proposed
-Date: 2026-11-28
+Status: accepted
+Date: 2026-12-23
 Refines: 0177
 Related: 0095, 0174
 
