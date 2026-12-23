@@ -39,12 +39,29 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
-/** A file a stand-in writes its pid to, and the pid once it is there. */
-const pidFile = async (): Promise<{ file: string; pid: () => Promise<number> }> => {
+/**
+ * A file a stand-in writes its pid to; the pid once it is there; and, for a
+ * stand-in that has exited, whether it is gone. One killed before its first
+ * statement wrote no pid, and is gone too.
+ */
+const pidFile = async (): Promise<{
+  file: string;
+  pid: () => Promise<number>;
+  gone: () => Promise<boolean>;
+}> => {
   const directory = await mkdtemp(join(tmpdir(), 'host-process-test-'));
   scratch.push(directory);
   const file = join(directory, 'pid');
-  return { file, pid: async () => Number(await readFile(file, 'utf8')) };
+  const pid = async () => Number(await readFile(file, 'utf8'));
+  const gone = async () => {
+    try {
+      return !isAlive(await pid());
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return true;
+      throw error;
+    }
+  };
+  return { file, pid, gone };
 };
 
 /** A command running `script` under Node, which first writes its pid to `pid`. */
@@ -58,8 +75,15 @@ const nodeCommand = (script: string, pid: string): HostProcessCommand => ({
 });
 
 /** A stand-in that listens on a port of its own and announces it, exiting `code` on SIGINT. */
-const LISTENS = (code: number) =>
+const listens = (code: number) =>
   `const server = require('node:net').createServer().listen(0, '127.0.0.1', () => { console.log('starting'); console.log(JSON.stringify({ kind: 'listening', port: server.address().port })); }); process.on('SIGINT', () => process.exit(${String(code)}));`;
+
+/**
+ * A stand-in script that starts a process sharing its standard error, which
+ * writes `late` there `afterMs` after the stand-in has exited, and then exits.
+ */
+const writesStderrAfterExit = (afterMs: number) =>
+  `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(`setTimeout(() => process.stderr.write('late\\n'), ${String(afterMs)})`)}], { stdio: ['ignore', 'ignore', 'inherit'] }).unref();`;
 
 const options = { startupDeadlineMs: 5_000, refusedExitDeadlineMs: 5_000 };
 
@@ -127,7 +151,7 @@ describe('starting and stopping a host process', () => {
   it('answers the port a host announces, after the lines before it, and stops it with SIGINT', async () => {
     const pid = await pidFile();
     let killed: (() => void) | undefined;
-    const started = await startHostProcess(nodeCommand(LISTENS(0), pid.file), {
+    const started = await startHostProcess(nodeCommand(listens(0), pid.file), {
       ...options,
       readStartupMessage,
       onSpawn: (kill) => {
@@ -137,7 +161,6 @@ describe('starting and stopping a host process', () => {
     });
     expect(killed).toBeDefined();
     if (started.kind !== 'listening') throw new Error(`refused: ${String(started.message)}`);
-    expect(started.message.kind).toBe('listening');
     expect(started.message.port).toBeGreaterThan(0);
 
     await started.process.stop(5_000);
@@ -148,7 +171,7 @@ describe('starting and stopping a host process', () => {
 
   it('fails a stop that ends in a non-zero exit, naming the code', async () => {
     const pid = await pidFile();
-    const started = await startHostProcess(nodeCommand(LISTENS(1), pid.file), {
+    const started = await startHostProcess(nodeCommand(listens(1), pid.file), {
       ...options,
       readStartupMessage,
       onSpawn: (kill) => kills.push(kill),
@@ -201,6 +224,26 @@ describe('starting and stopping a host process', () => {
     });
   });
 
+  it('answers a refusal with the standard error written before the stream ends, after the exit', async () => {
+    const pid = await pidFile();
+    const started = await startHostProcess(
+      nodeCommand(`${writesStderrAfterExit(200)} process.exitCode = 2;`, pid.file),
+      { ...options, readStartupMessage },
+    );
+    expect(started).toEqual({ kind: 'refused', message: undefined, exitCode: 2, stderr: 'late\n' });
+  });
+
+  it('answers a refusal without waiting for a standard error held open long after the exit', async () => {
+    const pid = await pidFile();
+    const begun = Date.now();
+    const started = await startHostProcess(
+      nodeCommand(`${writesStderrAfterExit(8_000)} process.exitCode = 2;`, pid.file),
+      { ...options, readStartupMessage },
+    );
+    expect(started).toEqual({ kind: 'refused', message: undefined, exitCode: 2, stderr: '' });
+    expect(Date.now() - begun).toBeLessThan(5_000);
+  });
+
   it('kills a host that refuses and stays up once the refusal deadline passes', async () => {
     const pid = await pidFile();
     const started = await startHostProcess(
@@ -223,7 +266,7 @@ describe('starting and stopping a host process', () => {
         readStartupMessage,
       }),
     ).rejects.toThrow(/stand-in host did not announce within 500ms/);
-    expect(isAlive(await pid.pid())).toBe(false);
+    expect(await pid.gone()).toBe(true);
   });
 
   it('fails a host whose program cannot be started, promptly', async () => {
@@ -289,6 +332,18 @@ describe('running a process to its exit', () => {
     ).rejects.toThrow(/stand-in host exited 4\nbad/);
   });
 
+  it('names the standard error written before the stream ends, after the exit', async () => {
+    const pid = await pidFile();
+    await expect(
+      runProcessToExit(
+        nodeCommand(`${writesStderrAfterExit(200)} process.exitCode = 4;`, pid.file),
+        {
+          deadlineMs: 5_000,
+        },
+      ),
+    ).rejects.toThrow(/^stand-in host exited 4\nlate\n$/);
+  });
+
   it('kills a process that does not exit within the deadline, handing its kill over first', async () => {
     const pid = await pidFile();
     let handed = false;
@@ -301,6 +356,6 @@ describe('running a process to its exit', () => {
       }),
     ).rejects.toThrow(/stand-in host did not exit within 500ms/);
     expect(handed).toBe(true);
-    expect(isAlive(await pid.pid())).toBe(false);
+    expect(await pid.gone()).toBe(true);
   });
 });

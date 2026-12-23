@@ -248,7 +248,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 
 ## Toolchain
 
-These are engineering decisions, restated in [Build and tooling](../agents/build-tooling.md) and [Anti-slop](../agents/anti-slop.md) rather than in a requirements document.
+These are engineering decisions, restated in [Build and tooling](../agents/build-tooling.md), [Anti-slop](../agents/anti-slop.md) and [Package boundaries](../agents/architecture.md) rather than in a requirements document.
 
 | ADR | Binds |
 | --- | --- |

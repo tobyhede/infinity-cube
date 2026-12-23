@@ -26,7 +26,9 @@ export type StartupMessageReader<M extends StartupMessage> = (line: string) => M
 /**
  * A reader for a startup message `schema` describes: the protocol's own, or an
  * extension of it, as the HTTP conformance suite adds the desktop sidecar's
- * launch secret to `listening`. A key the schema does not name is dropped.
+ * launch secret to `listening` (`test/unit/http-conformance-host-process.test.ts`
+ * reads every sidecar announcement through it). A key the schema does not name
+ * is dropped.
  */
 export const startupMessageReader =
   <M extends StartupMessage>(

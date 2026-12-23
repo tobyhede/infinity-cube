@@ -13,7 +13,8 @@ export interface HostProcessCommand {
   readonly env?: Readonly<Record<string, string>> | undefined;
   /**
    * `pipe` for a host stopped by closing its standard input, as the desktop
-   * sidecar is; `ignore` by default.
+   * sidecar is (`test/integration/desktop-sidecar.test.ts`); `ignore` by
+   * default.
    */
   readonly stdin?: 'pipe' | 'ignore';
 }
@@ -23,12 +24,18 @@ export type SpawnHook = (kill: () => void) => void;
 
 /** A host process that announced it is listening. */
 export interface HostProcess {
-  /** Resolves with the exit code once the process exits; `null` when a signal ended it. */
+  /**
+   * Resolves with the exit code once the process has exited and its standard
+   * error has ended, or `STDERR_DRAIN_MS` after the exit while a process it
+   * started holds standard error open; `null` when a signal ended it.
+   */
   readonly exited: Promise<number | null>;
   /** Everything the process wrote to standard error, so far. */
   readonly stderr: () => string;
   /** SIGKILL, unless the process has already exited. */
   readonly kill: () => void;
+  /** SIGKILL, unless the process has already exited, answering once it has. */
+  readonly killAndWait: () => Promise<void>;
   readonly signal: (signal: NodeJS.Signals) => void;
   /** Close the process's standard input; nothing for one started with it ignored. */
   readonly closeStdin: () => void;
@@ -61,6 +68,26 @@ export interface HostProcessStartOptions<M extends StartupMessage> {
   readonly refusedExitDeadlineMs: number;
   readonly onSpawn?: SpawnHook | undefined;
 }
+
+/**
+ * How long a process's standard error may stay open after it exits before
+ * `exited` answers without the rest: a process it started that shares the
+ * stream can hold it open past the exit, or past a SIGKILL.
+ */
+const STDERR_DRAIN_MS = 1_000;
+
+/** Answers once `work` settles, or once `ms` pass, whichever is first. */
+const settledWithin = async (work: Promise<void>, ms: number): Promise<void> => {
+  let timer: NodeJS.Timeout | undefined;
+  const elapsed = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([work, elapsed]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /** A spawned child, watched from the moment it is spawned. */
 interface Watched {
@@ -95,10 +122,26 @@ const watch = (
   });
   failed.catch(() => undefined);
   let stderr = '';
-  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
-    stderr += chunk;
+  const stderrEnded = new Promise<void>((resolve) => {
+    if (child.stderr === null) {
+      resolve();
+      return;
+    }
+    child.stderr
+      .setEncoding('utf8')
+      .on('data', (chunk: string) => {
+        stderr += chunk;
+      })
+      .once('close', resolve);
   });
-  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  // 'exit' can come before the last of standard error has been read, so the
+  // exit answers once the stream has ended, within a bound.
+  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve)).then(
+    async (code) => {
+      await settledWithin(stderrEnded, STDERR_DRAIN_MS);
+      return code;
+    },
+  );
   const killAndWait = async (): Promise<void> => {
     kill();
     // A process that never spawned has no pid, and may never emit 'exit'.
@@ -222,6 +265,7 @@ export const startHostProcess = async <M extends StartupMessage>(
       exited,
       stderr,
       kill,
+      killAndWait: watched.killAndWait,
       signal: (name) => child.kill(name),
       closeStdin: () => child.stdin?.end(),
       stop,

@@ -18,7 +18,8 @@ import type { ConformanceHost, Exchange } from './host';
  * input or by SIGINT. `README.md` beside this file states the contract a host
  * command must keep, in words that do not depend on the language it is written
  * in. Spawning, reading the line and the deadlines are `@project/host-process`,
- * which the browser suites' Rust hosts share.
+ * which the browser suites' Rust hosts share (`test/unit/e2e-rust-host.test.ts`
+ * drives them).
  */
 
 /** What a host says once it can be reached, or why it cannot. */
@@ -305,9 +306,7 @@ export const startHost = async (
         );
       }
     } catch (error) {
-      // A host that announced was spawned, so it emits 'exit' once killed.
-      hostProcess.kill();
-      await hostProcess.exited;
+      await hostProcess.killAndWait();
       throw error;
     } finally {
       clearTimeout(launchTimer);

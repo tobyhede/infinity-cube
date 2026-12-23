@@ -116,8 +116,7 @@ export const startCommandHost = async (
   }
   const { host } = started;
   if (host.secret !== undefined) {
-    host.kill();
-    await host.exited;
+    await host.killAndWait();
     throw new Error(
       `${command.name} announced a launch secret, which the restart proof cannot present: its browser would hold no session cookie`,
     );
