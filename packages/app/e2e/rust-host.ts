@@ -103,6 +103,9 @@ const unstopped = new Set<Unstopped>();
  * would outlive the worker, running over a directory nobody removes. Every
  * host not yet stopped is killed, and its directory removed, as the process
  * exits. Only synchronous work runs in an `exit` listener, which both are.
+ * A worker killed by a signal fires no `exit`, as one Playwright SIGKILLs for
+ * not exiting in time does, so its hosts and directories survive it; CI's
+ * `e2e` job reports them (`scripts/check-e2e-leftovers.sh`).
  */
 process.once('exit', () => {
   for (const host of unstopped) {
