@@ -1,7 +1,5 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { newUuid } from '@project/core';
-import { createServer } from 'vite';
 import { SqlSpaceRepository } from '../../src/persistence/sql-space-repository';
 import { postgresSqlStore } from '../../src/prisma/sql-store';
 import { clearInfinityCubeContent } from '../support/clear-infinity-cube-content';
@@ -18,44 +16,15 @@ import {
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
-  startRestartProofHost,
+  startCommandHost,
   type StartedRestartProofHost,
 } from '../support/restart-proof-host';
 import { runWithCleanup } from '../support/run-with-cleanup';
-import { POSTGRES_E2E_PORT } from '../../packages/app/e2e/projects';
 
-const appRoot = fileURLToPath(new URL('../../packages/app', import.meta.url));
-const configFile = fileURLToPath(new URL('../../packages/app/vite.config.ts', import.meta.url));
-
-const startViteHost = async (): Promise<StartedRestartProofHost> => {
-  const server = await createServer({
-    root: appRoot,
-    configFile,
-    mode: 'postgres-e2e',
-    // Below the default suite's `E2E_PORT_BASE + workerIndex` range, which no
-    // worker index can reach downward: this project is opt-in and may be running
-    // beside a normal `pnpm e2e`, and `strictPort` turns any overlap into a
-    // failure that blames the wrong resource.
-    server: { host: '127.0.0.1', port: POSTGRES_E2E_PORT, strictPort: true },
-  });
-  try {
-    await server.listen();
-    const baseURL = server.resolvedUrls?.local[0];
-    if (baseURL === undefined) throw new Error('Vite did not publish a loopback URL');
-    return { baseURL, stop: () => server.close() };
-  } catch (error) {
-    // The caller only learns of a server it can close on success, so a failure
-    // between here and the return would strand one holding the fixed port —
-    // and the retry of a `strictPort` host then fails for the wrong reason.
-    await server.close();
-    throw error;
-  }
-};
-
-// The Vite host unless `INFINITY_CUBE_RESTART_PROOF_HOST` names a command
-// (`test/support/restart-proof-host.ts`), so the same proof runs against
-// another runtime's host over the same database, as the SQLite proof does.
-const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE]);
+// The Rust CLI's `serve --store postgres` unless `INFINITY_CUBE_RESTART_PROOF_HOST`
+// names another command (`test/support/restart-proof-host.ts`), so the same
+// proof runs against another build of the host over the same database.
+const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'postgres');
 
 // Every host process this test has spawned, killed after it however it ended,
 // for the reason `sqlite-persistence.spec.ts` gives.
@@ -65,10 +34,7 @@ test.afterEach(() => {
 });
 
 const startHost = (): Promise<StartedRestartProofHost> =>
-  startRestartProofHost(host, {
-    startVite: startViteHost,
-    onSpawn: (kill) => spawnedHosts.push(kill),
-  });
+  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
 
 test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
   // The same handle `clearInfinityCubeContent` holds, not a second one beside it.

@@ -32,7 +32,10 @@ export type HostAnnouncement =
  * The announcement every host writes: one JSON line, the shape the desktop
  * sidecar writes (`src/desktop/announcement.ts`), with the secret optional.
  * `test/unit/http-conformance-host-process.test.ts` reads every sidecar
- * announcement through it.
+ * announcement through it. `packages/app/e2e/rust-host.ts` keeps its own copy
+ * of this schema and of `freePort`, which the lint rule against relative
+ * imports leaving a package stops it importing from here, until #797 gives
+ * both one package to share.
  */
 const announcementLineSchema = z.discriminatedUnion('kind', [
   z.object({
