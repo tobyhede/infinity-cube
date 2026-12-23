@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process';
 
+/** What a command that exited printed, and the status it exited with. */
 export interface CommandResult {
-  status: number | null;
-  /** The signal that ended the command, when one did: then `status` is null. */
-  signal: NodeJS.Signals | null;
+  status: number;
   stdout: string;
   stderr: string;
 }
@@ -12,6 +11,7 @@ export interface RunCommandOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
+  /** Names the command in the error a timeout or a signal rejects with. */
   readonly timeoutLabel?: string;
   /**
    * Handed a way to kill the command's process group as soon as it is
@@ -24,7 +24,11 @@ const CLI_PROCESS_TIMEOUT_MS = 10_000;
 const DEFAULT_TIMEOUT_LABEL = 'command';
 
 /**
- * Run one command, capturing stdout/stderr and enforcing a timeout.
+ * Run one command, capturing stdout/stderr and enforcing a timeout. It
+ * answers the status of a command that exits, whatever the status. A command
+ * killed by a signal, or still running at the timeout, rejects instead, with
+ * an error naming `timeoutLabel`, how the command ended and everything it
+ * printed.
  *
  * Exported so a test can inject a short-lived, deterministic reproduction
  * (`test/unit/infinity-cube-command.test.ts`) without spawning a real `cube` CLI.
@@ -71,7 +75,9 @@ export const runCommand = (
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const timeoutError = new Error(`${timeoutLabel} timed out after ${timeoutMs}ms`);
+    const endedEarly = (how: string): Error =>
+      new Error(`${timeoutLabel} ${how}\nstdout:\n${stdout}\nstderr:\n${stderr}`);
+    const timedOutError = (): Error => endedEarly(`timed out after ${timeoutMs}ms`);
     const captureStdout = (chunk: string): void => {
       stdout += chunk;
     };
@@ -79,17 +85,18 @@ export const runCommand = (
       stderr += chunk;
     };
     const handleError = (error: Error): void => {
-      settle(() => reject(timedOut ? timeoutError : error));
+      settle(() => reject(timedOut ? timedOutError() : error));
     };
     const handleClose = (status: number | null, signal: NodeJS.Signals | null): void => {
       settle(() => {
-        if (timedOut) reject(timeoutError);
-        else resolve({ status, signal, stdout, stderr });
+        if (timedOut) reject(timedOutError());
+        else if (status === null) reject(endedEarly(`was killed by ${String(signal)}`));
+        else resolve({ status, stdout, stderr });
       });
     };
     const handleTimedOutExit = (): void => {
       if (!timedOut) return;
-      settle(() => reject(timeoutError));
+      settle(() => reject(timedOutError()));
     };
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');

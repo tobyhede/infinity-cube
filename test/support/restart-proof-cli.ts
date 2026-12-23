@@ -1,15 +1,15 @@
 import { deepStrictEqual } from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import type { SpaceSnapshot } from '@project/core';
 import { RUST_CLI } from '../../packages/app/e2e/rust-host';
 import { runCommand } from './infinity-cube-command';
 import type { RestartProofStore } from './restart-proof-host';
+import { inTemporaryDirectory } from './temporary-directory';
 
 /**
  * The Rust CLI steps a restart proof seeds and checks its store through, so
- * the proof loads no TypeScript store, repository, Export or ORM code (#794).
+ * the proof loads no TypeScript store, repository, Export or ORM code.
  * The file names are written out here rather than imported from
  * `@project/aggregate`, whose entry point loads the memory repository.
  */
@@ -37,9 +37,10 @@ export interface RustCliOutput {
 
 /**
  * Run one Rust CLI command to exit and answer what it printed. A command that
- * exits non-zero or is killed by a signal fails, naming the command and its
- * exit status or signal with everything it printed, so a failed proof shows
- * why. An empty `cli` is refused rather than read as the default.
+ * exits non-zero, is killed by a signal or is still running at its deadline
+ * fails, naming the command and how it ended with everything it printed, so a
+ * failed proof shows why. An empty `cli` is refused rather than read as the
+ * default.
  */
 export const runRustCli = async (
   args: readonly string[],
@@ -54,11 +55,9 @@ export const runRustCli = async (
     onSpawn: (kill) => options.onSpawn?.(kill),
   });
   if (result.status !== 0) {
-    const ended =
-      result.status === null
-        ? `was killed by ${String(result.signal)}`
-        : `exited ${String(result.status)}`;
-    throw new Error(`${command} ${ended}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+    throw new Error(
+      `${command} exited ${String(result.status)}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+    );
   }
   return { stdout: result.stdout, stderr: result.stderr };
 };
@@ -84,19 +83,6 @@ const writeAggregateDirectory = async (root: string, space: SpaceSnapshot): Prom
       join(resources, `${resource.id}.json`),
       `${JSON.stringify({ id: resource.id, ...resource.document }, null, 2)}\n`,
     );
-  }
-};
-
-/** Run `body` with a fresh temporary directory, removed however it ends. */
-const inTemporaryDirectory = async <T>(
-  prefix: string,
-  body: (directory: string) => Promise<T>,
-): Promise<T> => {
-  const directory = await mkdtemp(join(tmpdir(), prefix));
-  try {
-    return await body(directory);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
   }
 };
 

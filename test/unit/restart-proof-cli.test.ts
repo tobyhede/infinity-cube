@@ -28,17 +28,17 @@ const shell = (script: string, ...leading: readonly string[]): readonly string[]
 // A stand-in store kept as a directory: `import <dir> --store <store>
 // --dangerous-replace` replaces it with a copy of `<dir>`, and `export <dir>
 // --store <store>` copies it into `<dir>`, printing `says` on standard output
-// and `warns` on standard error. `stamp` makes each export also write a file
-// whose bytes differ from the last export's.
+// and `warns` on standard error. `shouldStamp` makes each export also write a
+// file whose bytes differ from the last export's.
 interface DirectoryStoreExport {
   readonly says?: string;
   readonly warns?: string;
-  readonly stamp?: boolean;
+  readonly shouldStamp?: boolean;
 }
 
 const directoryStore = (
   store: string,
-  { says = '', warns = '', stamp = false }: DirectoryStoreExport = {},
+  { says = '', warns = '', shouldStamp = false }: DirectoryStoreExport = {},
 ): readonly string[] =>
   shell(
     [
@@ -46,7 +46,7 @@ const directoryStore = (
       'case "$verb" in',
       '  import) [ "$8" = --dangerous-replace ] || exit 9; rm -rf "$store"; cp -R "$dir" "$store" ;;',
       '  export) mkdir -p "$dir"; cp -R "$store"/. "$dir"/; ' +
-        (stamp ? 'echo "$$" > "$dir/stamp"; ' : '') +
+        (shouldStamp ? 'echo "$$" > "$dir/stamp"; ' : '') +
         'printf "%s" "$says"; printf "%s" "$warns" >&2 ;;',
       '  *) exit 8 ;;',
       'esac',
@@ -259,7 +259,7 @@ describe('expectRestartProofCliExport', () => {
 
     await expect(
       expectRestartProofCliExport('sqlite', fixture, 2, {
-        cli: directoryStore(store, { says: exportedAtRevision2, stamp: true }),
+        cli: directoryStore(store, { says: exportedAtRevision2, shouldStamp: true }),
       }),
     ).rejects.toThrow(/stamp/);
   });

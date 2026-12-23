@@ -106,7 +106,9 @@ describe('runCommand', () => {
     if (settled.kind !== 'rejected') return;
     expect(settled.error).toBeInstanceOf(Error);
     if (!(settled.error instanceof Error)) return;
-    expect(settled.error.message).toBe(`command timed out after ${TIMEOUT_MS}ms`);
+    expect(settled.error.message).toMatch(
+      new RegExp(`^command timed out after ${TIMEOUT_MS}ms\\n`, 'u'),
+    );
 
     const pidText = await readFile(pidFile, 'utf8');
     const grandchildPid = Number.parseInt(pidText.trim(), 10);
@@ -118,5 +120,39 @@ describe('runCommand', () => {
         `grandchild pid ${grandchildPid} was still alive ${GRANDCHILD_EXIT_DEADLINE_MS}ms after runCommand settled`,
       );
     }
+  });
+
+  it('rejects a command still running at its deadline with everything it printed', async () => {
+    const running = runCommand(
+      'sh',
+      ['-c', 'echo "printed on stdout"; echo "printed on stderr" >&2; sleep 5'],
+      { timeoutMs: TIMEOUT_MS, timeoutLabel: 'slow step' },
+    );
+
+    await expect(running).rejects.toThrow(
+      `slow step timed out after ${TIMEOUT_MS}ms\nstdout:\nprinted on stdout\n\nstderr:\nprinted on stderr\n`,
+    );
+  });
+
+  it('rejects a command killed by a signal, naming the signal, with everything it printed', async () => {
+    const killed = runCommand(
+      'sh',
+      ['-c', 'echo "printed on stdout"; echo "printed on stderr" >&2; kill -TERM $$'],
+      { timeoutLabel: 'killed step' },
+    );
+
+    await expect(killed).rejects.toThrow(
+      'killed step was killed by SIGTERM\nstdout:\nprinted on stdout\n\nstderr:\nprinted on stderr\n',
+    );
+  });
+
+  it('answers the exit status and output of a command that exits', async () => {
+    await expect(
+      runCommand('sh', ['-c', 'echo "printed on stdout"; echo "printed on stderr" >&2; exit 3']),
+    ).resolves.toEqual({
+      status: 3,
+      stdout: 'printed on stdout\n',
+      stderr: 'printed on stderr\n',
+    });
   });
 });

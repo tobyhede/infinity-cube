@@ -430,8 +430,12 @@ jobs:
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      - name: Prove a SQLite edit survives a fresh host
-        run: pnpm e2e:sqlite
+      # Twice against the same file, so the second run shows the seed replaces
+      # whatever the first left there.
+      - name: Prove a SQLite edit survives a fresh host, twice against one file
+        run: |
+          pnpm e2e:sqlite
+          pnpm e2e:sqlite
 
       # Its own artifact name, for the reason the `e2e` job below records:
       # `upload-artifact` refuses a second upload under a name already claimed in

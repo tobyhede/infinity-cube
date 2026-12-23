@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 /**
- * #794: the SQLite restart proof seeds and checks its store through the Rust
- * CLI alone, so nothing it loads, however indirectly, reaches the TypeScript
+ * The SQLite restart proof seeds and checks its store through the Rust CLI
+ * alone, so nothing it loads, however indirectly, reaches the TypeScript
  * store, repository, Export or ORM code. This walks the modules the proof
  * loads from its own source: a type-only import loads nothing, so it is not
  * followed.

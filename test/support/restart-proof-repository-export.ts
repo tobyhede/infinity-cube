@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpaceSnapshot } from '@project/core';
 import { type SpaceRepository, AGGREGATE_FILE_NAME } from '@project/aggregate';
 import { exportAggregate } from '../../src/export/export-aggregate';
+import { inTemporaryDirectory } from './temporary-directory';
 
 /**
  * The PostgreSQL restart proof's Export check, through the TypeScript
@@ -17,8 +17,7 @@ export async function expectRestartProofExport(
   repository: SpaceRepository,
   expected: SpaceSnapshot,
 ): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), 'infinity-cube-restart-proof-export-'));
-  try {
+  await inTemporaryDirectory('infinity-cube-restart-proof-export-', async (directory) => {
     await expect(exportAggregate(repository, directory)).resolves.toMatchObject({
       kind: 'exported',
     });
@@ -34,7 +33,5 @@ export async function expectRestartProofExport(
       revision: 2n,
       exportedRevision: 2n,
     });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  });
 }
