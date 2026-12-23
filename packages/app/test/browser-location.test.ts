@@ -9,7 +9,11 @@ import {
 import { productDestinationPath } from '@project/http';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { createBrowserHistory } from '../src/browser-history';
-import { createBrowserLocation, NavigationUnavailableError } from '../src/browser-location';
+import {
+  createBrowserLocation,
+  NavigationUnavailableError,
+  type NavigationHold,
+} from '../src/browser-location';
 import { composeApp } from '../src/compose-app';
 import { pinSource } from '../src/mount/mount-source';
 import { carriedAddress, sourceParameter } from '../src/source-parameter';
@@ -114,7 +118,7 @@ const compose = (opened: SpaceSnapshot = snapshot) => {
 };
 
 /** The hold for a location whose open set is replacing no image. */
-const nothingHeld = (): boolean => false;
+const nothingHeld = (): NavigationHold => 'none';
 
 /** An Image Resource no Map places, so a replacement has something to replace. */
 const IMAGE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000009');
@@ -157,7 +161,7 @@ it('holds Maps, Graphs and browser traversal during replacement, then permits na
   const { app, gate, replace, release } = composeReplacing();
   const history = recordingHistory(mapPath(MAP_ID));
   const location = createBrowserLocation(history, {
-    isNavigationHeld: () => gate.exclusiveRunning(),
+    navigationHold: () => (gate.exclusiveRunning() ? 'all' : 'none'),
   });
   location.follow(app);
   const pending = replace();
@@ -176,12 +180,59 @@ it('holds Maps, Graphs and browser traversal during replacement, then permits na
   location.dispose();
 });
 
+it('holds leaving the Map during a source edit and keeps Graphs live', () => {
+  const app = compose();
+  let hold: NavigationHold = 'leaving-map';
+  const history = recordingHistory(mapPath(MAP_ID));
+  const opened: string[] = [];
+  const location = createBrowserLocation(history, {
+    navigationHold: () => hold,
+    openPath: (pathname) => {
+      opened.push(pathname);
+      return Promise.resolve();
+    },
+  });
+  location.follow(app);
+
+  // Another Map is held, by choice and by Back or Forward, and nothing is opened.
+  location.chooseMap(OTHER_MAP_ID);
+  history.popTo(mapPath(OTHER_MAP_ID));
+  expect(app.navigation.getState().selectedMapId).toBe(MAP_ID);
+  expect(history.pathname()).toBe(mapPath(MAP_ID));
+  expect(history.writes).toEqual([]);
+  expect(opened).toEqual([]);
+
+  // A Graph of this Map is live, by choice and by Back or Forward.
+  location.activateGraph(SECOND_GRAPH_ID);
+  expect(app.navigation.getState().activeGraphId).toBe(SECOND_GRAPH_ID);
+  expect(history.pathname()).toBe(mapGraphPath(MAP_ID, SECOND_GRAPH_ID));
+  history.popTo(mapGraphPath(MAP_ID, GRAPH_ID));
+  expect(history.pathname()).toBe(mapGraphPath(MAP_ID, GRAPH_ID));
+  expect(app.navigation.getState().activeGraphId).toBe(GRAPH_ID);
+  expect(app.navigation.getState().selectedMapId).toBe(MAP_ID);
+
+  // A presentation would cover the edit, and an address that names nothing leaves the Map.
+  history.popTo(presentationPath);
+  expect(history.pathname()).toBe(mapGraphPath(MAP_ID, GRAPH_ID));
+  expect(app.navigation.getState().mode).toBe('overview');
+  history.popTo(deadPath);
+  expect(history.pathname()).toBe(mapGraphPath(MAP_ID, GRAPH_ID));
+  expect(location.getState().destinationNotFound).toBe(false);
+  expect(opened).toEqual([]);
+
+  // Ending the edit makes the Map leavable again.
+  hold = 'none';
+  location.chooseMap(OTHER_MAP_ID);
+  expect(app.navigation.getState().selectedMapId).toBe(OTHER_MAP_ID);
+  location.dispose();
+});
+
 it('holds Back, Forward and deliberate navigation when another composed Space replaces an image', async () => {
   const app = compose();
   const other = composeReplacing();
   const history = recordingHistory(mapPath(MAP_ID));
   const location = createBrowserLocation(history, {
-    isNavigationHeld: () => other.gate.exclusiveRunning(),
+    navigationHold: () => (other.gate.exclusiveRunning() ? 'all' : 'none'),
   });
   location.follow(app);
   const pending = other.replace();
@@ -219,7 +270,7 @@ it('holds a Back refused by a replacement while a later held Back is still retur
       openings.push(opening);
       return opening.promise;
     },
-    isNavigationHeld: () => gate.exclusiveRunning(),
+    navigationHold: () => (gate.exclusiveRunning() ? 'all' : 'none'),
   });
   location.follow(app);
   stand.back();
@@ -254,7 +305,7 @@ describe('the browser location', () => {
   it('writes nothing when it begins following, whatever the location says', () => {
     const app = compose();
     const history = recordingHistory(mapPath(OTHER_MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
 
     location.follow(app);
 
@@ -272,7 +323,7 @@ describe('the browser location', () => {
   it('writes nothing when the same position is decided a second time', () => {
     const app = compose();
     const history = recordingHistory(mapPath(OTHER_MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
 
     location.follow(app);
     location.follow(app);
@@ -291,7 +342,7 @@ describe('the browser location', () => {
   it('reports a Back onto a dead address rather than correcting it', () => {
     const app = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
 
     history.popTo(deadPath);
@@ -319,7 +370,7 @@ describe('the browser location', () => {
     const settled = refusal.catch(() => undefined);
     const location = createBrowserLocation(history, {
       openPath: () => refusal,
-      isNavigationHeld: nothingHeld,
+      navigationHold: nothingHeld,
     });
     location.follow(app);
 
@@ -339,7 +390,7 @@ describe('the browser location', () => {
     const settled = refusal.catch(() => undefined);
     const location = createBrowserLocation(history, {
       openPath: () => refusal,
-      isNavigationHeld: nothingHeld,
+      navigationHold: nothingHeld,
     });
     location.follow(app);
 
@@ -362,7 +413,7 @@ describe('the browser location', () => {
   it('corrects an unresolved location when a repeated Map choice answers the report', () => {
     const app = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
     history.popTo(deadPath);
 
@@ -383,7 +434,7 @@ describe('the browser location', () => {
   it('clears the report and takes one entry when presenting moves off an unresolved location', () => {
     const app = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
     history.popTo(deadPath);
 
@@ -402,7 +453,7 @@ describe('the browser location', () => {
   it('takes one entry for a presentation a self-Edge never moves', () => {
     const app = compose(selfEdge);
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
 
     app.navigation.present();
@@ -429,7 +480,7 @@ describe('the browser location', () => {
         resourceId: RESOURCE_A,
       }),
     );
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
     app.adapter.getState().syncProjection([], []);
     expect(location.getState().addressedResourceId).toBe(RESOURCE_A);
@@ -450,7 +501,7 @@ describe('the browser location', () => {
   it('clears the published projection when a choice changes the Map', () => {
     const app = compose();
     const location = createBrowserLocation(recordingHistory(mapPath(MAP_ID)), {
-      isNavigationHeld: nothingHeld,
+      navigationHold: nothingHeld,
     });
     location.follow(app);
     app.adapter.getState().syncProjection([], []);
@@ -465,7 +516,7 @@ describe('the browser location', () => {
   it('resolves a destination against the current location for the clipboard', () => {
     const app = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
 
     expect(location.href({ kind: 'map', spaceId: SPACE_ID, mapId: OTHER_MAP_ID })).toBe(
@@ -488,7 +539,7 @@ describe('the browser location', () => {
   it('restores a Back onto a resolvable Resource location without earning an entry', () => {
     const app = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
     location.chooseMap(OTHER_MAP_ID);
     expect(history.writes).toEqual([{ method: 'push', path: mapPath(OTHER_MAP_ID) }]);
@@ -514,7 +565,7 @@ describe('the browser location', () => {
     const first = compose();
     const second = compose();
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
 
     location.follow(first);
     location.follow(second);
@@ -528,7 +579,7 @@ describe('the browser location', () => {
 
   it('releases the Back listener it registered when disposed', () => {
     const history = recordingHistory(mapPath(MAP_ID));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(compose());
     expect(history.listenerCount()).toBe(1);
 
@@ -552,7 +603,7 @@ describe('the browser location', () => {
           resourceId: RESOURCE_B,
         }),
       ),
-      { isNavigationHeld: nothingHeld },
+      { navigationHold: nothingHeld },
     );
 
     location.follow(app);
@@ -574,7 +625,7 @@ const ENTERED_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000012'
 const sourced = (path: string, source = SOURCE): string => `${path}?source=${source}`;
 
 /** A Mounting session's options: its addresses carry the `source`. */
-const mountedOptions = { isNavigationHeld: nothingHeld, carriesSource: true };
+const mountedOptions = { navigationHold: nothingHeld, carriesSource: true };
 
 /**
  * A mounted page names its GitHub location in the `source` query parameter
@@ -736,7 +787,7 @@ describe('the mounted source in the address', () => {
   it('carries no source on a page that is not mounted', () => {
     const app = compose();
     const history = recordingHistory(sourced(mapPath(MAP_ID)));
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
 
     location.chooseMap(OTHER_MAP_ID);
@@ -768,7 +819,7 @@ describe('the mounted source in the address', () => {
   it('carries the rest of the query on a page that is not mounted, but no source or hash', () => {
     const app = compose();
     const history = recordingHistory(`${mapPath(MAP_ID)}?utm=feed&source=${SOURCE}#notes`);
-    const location = createBrowserLocation(history, { isNavigationHeld: nothingHeld });
+    const location = createBrowserLocation(history, { navigationHold: nothingHeld });
     location.follow(app);
 
     location.chooseMap(OTHER_MAP_ID);

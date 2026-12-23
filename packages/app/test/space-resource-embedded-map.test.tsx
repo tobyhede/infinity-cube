@@ -16,6 +16,7 @@ import {
   MemorySpaceBackendTestControl,
   type SpaceSession,
 } from '@project/persistence';
+import { canvasElement } from '../src/canvas-element';
 import { EMBEDDED_EDGE_TYPE, embeddedNodeId } from '../src/embedded-map';
 import { createOpenSpaces, type OpenSpaces } from '../src/open-spaces';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
@@ -257,11 +258,13 @@ const beginEmbeddedEdit = async (): Promise<void> => {
   fireEvent.click(
     await within(controlsOf(embeddedNode(DRAWN_A))).findByRole('button', { name: /Edit Resource/ }),
   );
-  // Save becomes available once the mounted source editor has taken its Claim.
+  // The edit is drawn in the Editor Pane, whose Save is available once the
+  // edit holds its Claim (ADR 0192).
   await waitFor(() =>
-    expect(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Save/ }),
-    ).toHaveAttribute('aria-disabled', 'false'),
+    expect(screen.getByRole('button', { name: /^Save Resource/ })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    ),
   );
 };
 
@@ -1148,7 +1151,7 @@ describe('the Map an Open Space Resource draws', () => {
     expect(resource.document.content.framing?.zoom).toBe(1.1);
   });
 
-  it('keeps an embedded draft safe from containing controls and sibling editors', async () => {
+  it('keeps an embedded draft safe while offering Edit on a containing Resource', async () => {
     const value = home({
       title: 'Elsewhere',
       kind: 'space',
@@ -1173,26 +1176,197 @@ describe('the Map an Open Space Resource draws', () => {
     await beginEmbeddedEdit();
     const parent = document.querySelector(`.react-flow__node[data-id="${SPACE_RESOURCE_ID}"]`);
     if (!(parent instanceof HTMLElement)) throw new Error('Space Resource missing');
-    expect(within(controlsOf(parent)).queryByRole('button', { name: /Close Resource/ })).toBeNull();
-    // The Space Resource's own commit is withdrawn, so its chooser is drawn disabled.
-    expect(within(controlsOf(parent)).getByTestId('space-resource-map')).toHaveAttribute(
+    expect(
+      within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    // Its view choice stays, so its chooser is drawn available (ED-83).
+    expect(within(controlsOf(parent)).getByTestId('space-resource-map')).not.toHaveAttribute(
       'aria-disabled',
       'true',
     );
     const sibling = document.querySelector(`.react-flow__node[data-id="${HOME_RESOURCE_ID}"]`);
     if (!(sibling instanceof HTMLElement)) throw new Error('Containing Markdown Resource missing');
-    expect(queryCommand(sibling, /Edit Resource/)).toBeNull();
-    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeNull();
+    expect(queryCommand(sibling, /Edit Resource/)).toBeInTheDocument();
+    expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).toBeInTheDocument();
     expect(unavailable(anyPresentControl())).toBe(true);
+    // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Cancel/ }),
+      within(screen.getByRole('region', { name: /^Editing / })).getByLabelText(/^Close /),
     );
     await waitFor(() =>
       expect(
         within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ }),
-      ).toBeTruthy(),
+      ).not.toHaveAttribute('aria-disabled', 'true'),
     );
   }, 10_000);
+
+  describe('while a source edit is open in the drawn Map, naming the tab to close first', () => {
+    const REASON = 'Close the “Elsewhere / Intake” tab first.';
+    const editInside = async (): Promise<HTMLElement> => {
+      await mount(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+      beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+      await beginEmbeddedEdit();
+      return containingNode(SPACE_RESOURCE_ID);
+    };
+
+    it('draws Close unavailable', async () => {
+      const parent = await editInside();
+      const close = within(controlsOf(parent)).getByRole('button', { name: /Close Resource/ });
+      expect(close).toHaveAttribute('aria-disabled', 'true');
+      expect(close).toHaveAccessibleDescription(REASON);
+      fireEvent.click(close);
+      expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull();
+    }, 10_000);
+
+    it('draws choosing another Map unavailable and leaves the Graph choice available', async () => {
+      const parent = await editInside();
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-map'));
+      const other = await screen.findByRole('menuitemradio', { name: 'Collection 2' });
+      expect(other).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('menu')).toHaveTextContent(REASON);
+      fireEvent.click(other);
+      expect(screen.getByRole('menuitemradio', { name: 'Collection 1' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull();
+      expect(screen.getByRole('button', { name: /^Save Resource/ })).toBeEnabled();
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-graph'));
+      expect(await screen.findByRole('menuitemradio', { name: 'Overview' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    }, 10_000);
+
+    it('draws Delete of the drawn Map unavailable', async () => {
+      const parent = await editInside();
+      fireEvent.click(within(controlsOf(parent)).getByTestId('space-resource-map'));
+      const remove = await screen.findByRole('menuitem', { name: /^Delete Collection 1/ });
+      expect(remove).toHaveAttribute('aria-disabled', 'true');
+      expect(remove).toHaveTextContent(REASON);
+      fireEvent.click(remove);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }, 10_000);
+  });
+
+  it('parks edits in the same drawn Map and restores a nested draft from the containing canvas', async () => {
+    const session = await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    const controls = (node: HTMLElement) => within(controlsOf(node));
+    const outside = containingNode(HOME_RESOURCE_ID);
+    const outsideContent = () =>
+      session.getState().working.resources.find(({ id }) => id === HOME_RESOURCE_ID)?.document
+        .content;
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    const storage = embeddedNode(DRAWN_B);
+    await beginEmbeddedEdit();
+    const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
+    fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+    // Away from either end of the draft, so the second paste shows where the caret is.
+    for (const _ of ' draft') fireEvent.keyDown(intake, { key: 'ArrowLeft', keyCode: 37 });
+    fireEvent.click(await controls(storage).findByRole('button', { name: /Edit Resource/ }));
+    await screen.findByRole('textbox', { name: 'Markdown source of Storage' });
+    fireEvent.click(await controls(outside).findByRole('button', { name: /Edit Resource/ }));
+    const outerSource = await screen.findByRole('textbox', {
+      name: 'Markdown source of Start here',
+    });
+    fireEvent.paste(outerSource, { clipboardData: { getData: () => 'outside draft' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
+    await waitFor(() => expect(intake).toHaveFocus());
+    fireEvent.paste(intake, { clipboardData: { getData: () => ' restored' } });
+    expect(intake).toHaveTextContent('nested restored draft');
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested restored draft'));
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+    expect(outsideContent()).toEqual({ url: EMPTY_ASSET_REF });
+    fireEvent.click(screen.getByRole('tab', { name: /Start here/ }));
+    await waitFor(() => expect(outerSource).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Start here/ })).toBeNull());
+    expect(outsideContent()).not.toEqual({ url: EMPTY_ASSET_REF });
+    expect(
+      await screen.findByRole('textbox', { name: 'Markdown source of Storage' }),
+    ).toBeVisible();
+  }, 15_000);
+
+  /**
+   * Done would release the Space Resource's Claim and draw its Map inert under
+   * an edit still open in it, leaving the draft no Save and, parked, no way back
+   * to its tab. It waits for the last edit inside instead (UI-109).
+   */
+  it.each(['selected', 'parked'] as const)(
+    'keeps Done unavailable while an edit inside is %s, so its draft can still be saved',
+    async (state) => {
+      await mount(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+      const space = containingNode(SPACE_RESOURCE_ID);
+      const done = () =>
+        within(controlsOf(space)).getByRole('button', { name: /^Done editing Resource/ });
+      beginPortalEdit(space);
+      expect(unavailable(done())).toBe(false);
+      await beginEmbeddedEdit();
+      const intake = await screen.findByRole('textbox', { name: 'Markdown source of Intake' });
+      fireEvent.paste(intake, { clipboardData: { getData: () => 'nested draft' } });
+      if (state === 'parked') {
+        fireEvent.click(
+          await within(controlsOf(containingNode(HOME_RESOURCE_ID))).findByRole('button', {
+            name: /Edit Resource/,
+          }),
+        );
+        await screen.findByRole('textbox', { name: 'Markdown source of Start here' });
+      }
+      fireEvent.click(done());
+      expect(unavailable(done())).toBe(true);
+      if (state === 'parked') {
+        fireEvent.click(screen.getByRole('tab', { name: /Elsewhere Intake/ }));
+        await waitFor(() => expect(intake).toHaveFocus());
+      }
+      fireEvent.click(screen.getByRole('button', { name: /^Save Resource/ }));
+      await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('nested draft'));
+      // The last edit inside has ended, so Done is offered again and ends Edit.
+      await waitFor(() => expect(unavailable(done())).toBe(false));
+      fireEvent.click(done());
+      await waitFor(() => expect(queryCommand(space, /^Done editing Resource/)).toBeNull());
+    },
+    15_000,
+  );
+
+  it('names a draft in a drawn Map under its Space Resource when it protects a removal', async () => {
+    const { spaces } = await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+    expect(screen.getByRole('tab', { name: /Elsewhere Intake/ })).toBeInTheDocument();
+    expect(spaces.pluginGate.protectedBy([DRAWN_A], SELECTED_MAP_ID)).toBe('Elsewhere / Intake');
+  }, 15_000);
 
   it('allows only one content editor across two embeddings of the same target', async () => {
     const document: ResourceDocument = {
@@ -1239,13 +1413,154 @@ describe('the Map an Open Space Resource draws', () => {
     expect(queryCommand(duplicate, /Save/)).toBeNull();
     expect(queryCommand(duplicate, /Edit Resource/)).toBeNull();
     expect(await screen.findAllByRole('textbox', { name: /Markdown source/ })).toHaveLength(1);
+    // The unchanged edit ends at once from its tab's close control (ADR 0193).
     fireEvent.click(
-      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Cancel/ }),
+      within(screen.getByRole('region', { name: /^Editing / })).getByLabelText(/^Close /),
     );
     await waitFor(() =>
       expect(screen.queryAllByRole('textbox', { name: /Markdown source/ })).toHaveLength(0),
     );
-  });
+    // Either embedding can author this Resource once its own Space Resource
+    // is in Edit. Switching which embedding may author requires ending the
+    // first Space Resource's Edit (ED-37).
+    fireEvent.click(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    );
+    beginPortalEdit(containingNode(HOME_RESOURCE_ID));
+    fireEvent.click(
+      await within(controlsOf(duplicate)).findByRole('button', { name: /Edit Resource/ }),
+    );
+    expect(await screen.findByRole('textbox', { name: /Markdown source/ })).toBeTruthy();
+    expect(queryCommand(embeddedNode(DRAWN_A), /Edit Resource/)).toBeNull();
+  }, 10_000);
+
+  /**
+   * A drawn Resource edits in the one Editor Pane, as one on the canvas does
+   * (ADR 0192, ADR 0193), and its tab names the Space Resource whose Map draws
+   * it, so it reads apart from a Resource of the same name on the outer Map.
+   * Its edit nests under the Space Resource's Claim, so Save hands the Map back
+   * to the Space Resource's Edit (ADR 0112).
+   */
+  it('edits a drawn Resource in the one Editor Pane, named under its Space Resource, and Save returns to the Space Resource’s Edit', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+
+    expect(screen.getAllByRole('region', { name: /^Editing / })).toHaveLength(1);
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const tab = within(pane).getByRole('tab', { name: 'Elsewhere Intake' });
+    // The tab draws the Resource's kind glyph, as the Editor Pane design
+    // story › Nested (PR 722) does.
+    expect(tab.querySelector('[data-resource-kind="markdown"]')).not.toBeNull();
+    const source = await within(pane).findByRole('textbox', {
+      name: 'Markdown source of Intake',
+    });
+    expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
+
+    source.focus();
+    fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
+    fireEvent.paste(source, { clipboardData: { getData: () => 'Edited in the drawn Map' } });
+    fireEvent.click(within(pane).getByRole('button', { name: /^Save Resource/ }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveTextContent('Edited in the drawn Map'));
+    // The Space Resource's Edit still runs: its Done is drawn and the drawn
+    // Map still authors, and the focus is back on the drawn Resource.
+    const parent = containingNode(SPACE_RESOURCE_ID);
+    expect(
+      within(controlsOf(parent)).getByRole('button', { name: /^Done editing Resource/ }),
+    ).toBeTruthy();
+    await waitFor(() => expect(embeddedNode(DRAWN_A)).toHaveFocus());
+    expect(
+      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', { name: /Edit Resource/ }),
+    ).toBeTruthy();
+  }, 10_000);
+
+  it('edits a drawn Mermaid Resource in the one Editor Pane, named under its Space Resource', async () => {
+    const mermaidTarget = spaceSnapshotSchema.parse({
+      ...target,
+      resources: target.resources.map((resource) =>
+        resource.id === DRAWN_A
+          ? { ...resource, document: { ...resource.document, kind: 'mermaid' } }
+          : resource,
+      ),
+    });
+    await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+      mermaidTarget,
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const tab = within(pane).getByRole('tab', { name: 'Elsewhere Intake' });
+    expect(tab.querySelector('[data-resource-kind="mermaid"]')).not.toBeNull();
+    await within(pane).findByRole('textbox', { name: 'Mermaid source of Intake' });
+    expect(within(embeddedNode(DRAWN_A)).queryByRole('textbox')).toBeNull();
+
+    fireEvent.click(within(pane).getByRole('button', { name: /^Save Resource/ }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    expect(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    ).toBeTruthy();
+  }, 10_000);
+
+  it('keeps a drawn Resource’s draft through Escape, and asks before its tab discards it', async () => {
+    await mount(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await beginEmbeddedEdit();
+    const pane = screen.getByRole('region', { name: 'Editing Intake' });
+    const source = await within(pane).findByRole('textbox', {
+      name: 'Markdown source of Intake',
+    });
+    source.focus();
+    fireEvent.keyDown(source, { key: 'a', ctrlKey: true });
+    fireEvent.paste(source, { clipboardData: { getData: () => 'A drawn draft' } });
+
+    // Escape discards nothing in the Editor Pane (ADR 0193).
+    fireEvent.keyDown(source, { key: 'Escape' });
+    expect(screen.getByRole('region', { name: 'Editing Intake' })).toBeInTheDocument();
+    expect(source).toHaveTextContent('A drawn draft');
+
+    fireEvent.click(within(pane).getByLabelText('Close Elsewhere / Intake'));
+    fireEvent.click(
+      within(
+        await screen.findByRole('alertdialog', {
+          name: 'Discard your changes to Elsewhere / Intake?',
+        }),
+      ).getByRole('button', { name: 'Discard' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('region', { name: /^Editing / })).toBeNull());
+    expect(embeddedNode(DRAWN_A)).not.toHaveTextContent('A drawn draft');
+    expect(
+      within(controlsOf(containingNode(SPACE_RESOURCE_ID))).getByRole('button', {
+        name: /^Done editing Resource/,
+      }),
+    ).toBeTruthy();
+  }, 10_000);
 
   /**
    * The two questions the containing canvas asks of one live embedded edit,
@@ -1266,33 +1581,7 @@ describe('the Map an Open Space Resource draws', () => {
    * containing Map.
    */
   it('withdraws the containing canvas for a live embedded edit and leaves that embedding its own', async () => {
-    const spaceResource: ResourceDocument = {
-      title: 'Elsewhere',
-      kind: 'space',
-      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
-    };
-    const value = home(spaceResource);
-    await mount({
-      ...value,
-      resources: value.resources.map((resource) =>
-        resource.id === HOME_RESOURCE_ID ? { ...resource, document: spaceResource } : resource,
-      ),
-      document: {
-        ...value.document,
-        maps: value.document.maps?.map((m) => ({
-          ...m,
-          positions: {
-            ...m.positions,
-            [HOME_RESOURCE_ID]: {
-              x: 10,
-              y: 20,
-              content: { open: true },
-              size: { width: 700, height: 500 },
-            },
-          },
-        })),
-      },
-    });
+    await mount(twoDrawingsOfTarget());
     await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
     const editing = containingNode(SPACE_RESOURCE_ID);
     const other = containingNode(HOME_RESOURCE_ID);
@@ -1422,8 +1711,33 @@ describe('the Map an Open Space Resource draws', () => {
     await waitFor(() =>
       expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
     );
+    const placedB = () =>
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions;
+    // Storage ends an Edge in Overview, so its removal asks first (UI-85), and
+    // Escape keeps it.
     fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
-    await waitFor(() => expect(spaces.entry(TARGET_ID)).not.toBeUndefined());
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove “Storage” from “Collection 1”?',
+    });
+    expect(
+      within(within(question).getByRole('region', { name: 'Graphs that lose Edges' })).getByText(
+        'Overview',
+      ),
+    ).toBeVisible();
+    expect(placedB()).toHaveProperty(DRAWN_B);
+    fireEvent.keyDown(question, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(placedB()).toHaveProperty(DRAWN_B);
+    fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove from Map',
+      }),
+    );
+    await waitFor(() => expect(placedB()).not.toHaveProperty(DRAWN_B));
     expect(
       spaces
         .entry(TARGET_ID)
@@ -1436,6 +1750,116 @@ describe('the Map an Open Space Resource draws', () => {
         .working.resources.some((resource) => resource.id === SPACE_RESOURCE_ID),
     ).toBe(true);
   });
+
+  it('returns the caret to the drawn node on Escape, and to a live element once Remove from Map takes it', async () => {
+    const value = home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    });
+    const backend = new MemorySpaceBackend(
+      META_ID,
+      [meta, value, target].map((snapshot) => ({ snapshot, revision: 0n, exportedRevision: null })),
+    );
+    const spaces = createOpenSpaces({
+      fullscreen: refusingFullscreen,
+      presentations: unlinkedPresentations,
+      backend,
+      metaSpaceId: META_ID,
+      metaSpaceTitle: meta.document.title,
+      newId: newUuid,
+      history: recordingHistory(),
+    });
+    const initial = await spaces.open(HOME_ID);
+    render(withTestAssets(<OpenSpacesApplication spaces={spaces} initial={initial} />));
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    await waitFor(() =>
+      expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
+    );
+    const placedB = () =>
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions;
+
+    act(() => {
+      embeddedNode(DRAWN_B).focus();
+    });
+    fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
+    fireEvent.keyDown(
+      await screen.findByRole('alertdialog', { name: 'Remove “Storage” from “Collection 1”?' }),
+      { key: 'Escape' },
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(embeddedNode(DRAWN_B)).toHaveFocus());
+
+    fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete', bubbles: true });
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove from Map',
+      }),
+    );
+    await waitFor(() => expect(placedB()).not.toHaveProperty(DRAWN_B));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).toBeNull());
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.isConnected).toBe(true);
+    });
+  }, 10_000);
+
+  it.each(['the actions menu', 'the Delete key'])(
+    'returns the caret to the canvas when %s removes a Resource with no Edge from a drawn Map',
+    async (route) => {
+      const { spaces } = await mountOpenSpaces(
+        home({
+          title: 'Elsewhere',
+          kind: 'space',
+          content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+        }),
+        {
+          ...target,
+          document: {
+            ...target.document,
+            maps: target.document.maps?.map((m) => ({
+              ...m,
+              graphs: m.graphs.map((graph) => ({ ...graph, edges: [] })),
+            })),
+          },
+        },
+      );
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).not.toBeNull());
+      beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+      await waitFor(() =>
+        expect(queryCommand(embeddedNode(DRAWN_B), /Open Resource/)).not.toBeNull(),
+      );
+
+      if (route === 'the Delete key') {
+        act(() => {
+          embeddedNode(DRAWN_B).focus();
+        });
+        fireEvent.keyDown(embeddedNode(DRAWN_B), { key: 'Delete' });
+      } else {
+        fireEvent.click(
+          within(controlsOf(embeddedNode(DRAWN_B))).getByRole('button', {
+            name: 'Actions for Resource Storage',
+          }),
+        );
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+      }
+
+      await waitFor(() => expect(queryEmbeddedNode(DRAWN_B)).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(canvasElement()).toHaveFocus());
+      expect(
+        spaces
+          .entry(TARGET_ID)
+          ?.session.getState()
+          .working.document.maps?.find((m) => m.id === SELECTED_MAP_ID)?.positions,
+      ).not.toHaveProperty(DRAWN_B);
+    },
+  );
 
   it('keeps a second-level Map inert while its containing Map is being edited', async () => {
     await mountNested();
@@ -2227,6 +2651,118 @@ it('offers the full entity menu while editing a drawn Map and creates its Refere
   ).toBe(false);
 });
 
+it.each(['Cancel', 'Escape'])(
+  'returns focus to Actions in the drawn Map after %s on Delete from Space',
+  async (answer) => {
+    await mountOpenSpaces(
+      home({
+        title: 'Elsewhere',
+        kind: 'space',
+        content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+      }),
+    );
+    await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+    beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+    const trigger = () =>
+      within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', {
+        name: 'Actions for Resource Intake',
+      });
+    fireEvent.click(trigger());
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from Space' }));
+    const question = await screen.findByRole('alertdialog');
+    if (answer === 'Escape') fireEvent.keyDown(question, { key: 'Escape' });
+    else fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(trigger()).toHaveFocus());
+  },
+);
+
+it('asks before Remove from Map takes an Edge endpoint from a drawn Map, and removes it there only', async () => {
+  const { spaces } = await mountOpenSpaces(
+    home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    }),
+  );
+  const drawnMap = () =>
+    spaces
+      .entry(TARGET_ID)
+      ?.session.getState()
+      .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID);
+  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+  const trigger = () =>
+    within(controlsOf(embeddedNode(DRAWN_A))).getByRole('button', {
+      name: 'Actions for Resource Intake',
+    });
+  fireEvent.click(trigger());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove “Intake” from “Collection 1”?',
+  });
+  expect(question).toHaveTextContent(
+    'Removes “Intake” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
+  );
+  expect(drawnMap()?.positions).toHaveProperty(DRAWN_A);
+  fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(trigger()).toHaveFocus());
+  expect(drawnMap()?.graphs[0]?.edges).toEqual([{ from: DRAWN_A, to: DRAWN_B }]);
+
+  fireEvent.click(trigger());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove from Map' }),
+  );
+  await waitFor(() => expect(drawnMap()?.positions).not.toHaveProperty(DRAWN_A));
+  expect(drawnMap()?.positions).toHaveProperty(DRAWN_B);
+  expect(drawnMap()?.graphs[0]?.edges).toEqual([]);
+  expect(
+    spaces
+      .entry(TARGET_ID)
+      ?.session.getState()
+      .working.resources.some(({ id }) => id === DRAWN_A),
+  ).toBe(true);
+});
+
+it('removes the Resources selected together in one of two drawings of a Map, leaving Home alone', async () => {
+  const { spaces } = await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
+  const homeBefore = spaces.entry(HOME_ID)?.session.getState().working;
+  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
+  await waitFor(() => expect(queryControlsOf(embeddedNode(DRAWN_A))).not.toBeNull());
+  fireEvent.keyDown(document, { key: 'Meta', metaKey: true });
+  fireEvent.click(embeddedNode(DRAWN_B), { metaKey: true });
+  fireEvent.keyUp(document, { key: 'Meta' });
+  const selected = () =>
+    [...document.querySelectorAll('.react-flow__node.selected')].map((node) =>
+      node.getAttribute('data-id'),
+    );
+  await waitFor(() =>
+    expect(selected()).toEqual(
+      [DRAWN_A, DRAWN_B].map((id) => embeddedNodeId(SPACE_RESOURCE_ID, id)),
+    ),
+  );
+  fireEvent.keyDown(embeddedNode(DRAWN_A), { key: 'Delete' });
+
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove 2 Resources from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+  await waitFor(() =>
+    expect(
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.positions,
+    ).toEqual({}),
+  );
+  expect(spaces.entry(HOME_ID)?.session.getState().working).toBe(homeBefore);
+  await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
+});
+
 it('selects and deletes an embedded Edge, then Connect offers only that drawn Map', async () => {
   const { spaces } = await mountOpenSpaces(
     home({
@@ -2274,35 +2810,157 @@ it('selects and deletes an embedded Edge, then Connect offers only that drawn Ma
   ).toEqual([]);
 });
 
-it('deletes a selected embedded Edge with the Delete key through the same confirmation', async () => {
-  const { spaces } = await mountOpenSpaces(
-    home({
-      title: 'Elsewhere',
-      kind: 'space',
-      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
-    }),
+function twoDrawingsOfTarget() {
+  const spaceResource: ResourceDocument = {
+    title: 'Elsewhere',
+    kind: 'space',
+    content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+  };
+  const value = home(spaceResource);
+  return {
+    ...value,
+    resources: value.resources.map((resource) =>
+      resource.id === HOME_RESOURCE_ID ? { ...resource, document: spaceResource } : resource,
+    ),
+    document: {
+      ...value.document,
+      maps: value.document.maps?.map((m) => ({
+        ...m,
+        positions: {
+          ...m.positions,
+          [HOME_RESOURCE_ID]: {
+            x: 10,
+            y: 20,
+            content: { open: true },
+            size: { width: 700, height: 500 },
+          },
+        },
+      })),
+    },
+  };
+}
+
+/** Author the target in one of its two drawings, with that drawing's Edge selected. */
+async function selectDrawnEdge(parentId: ResourceId) {
+  const { spaces } = await mountOpenSpaces(twoDrawingsOfTarget());
+  await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toBeTruthy());
+  beginPortalEdit(containingNode(parentId));
+  const edge = (await screen.findAllByLabelText('Edge from Intake to Storage in Overview')).find(
+    (item) => item.getAttribute('data-id')?.includes(parentId),
   );
-  await waitFor(() => expect(queryEmbeddedNode(DRAWN_A)).not.toBeNull());
-  beginPortalEdit(containingNode(SPACE_RESOURCE_ID));
-  const edge = await screen.findByLabelText('Edge from Intake to Storage in Overview');
+  if (!edge) throw new Error('Missing Edge in editing drawing');
   fireEvent.click(edge);
-  await screen.findByRole('button', { name: 'Delete Edge Intake → Storage' });
-  fireEvent.keyDown(edge, { key: 'Delete' });
-  const confirmation = await screen.findByRole('alertdialog', {
-    name: 'Delete Edge Intake → Storage?',
-  });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Delete Edge' }));
-  await waitFor(() =>
-    expect(screen.queryByLabelText('Edge from Intake to Storage in Overview')).toBeNull(),
+  const toolbar = await screen.findByRole('button', { name: 'Delete Edge Intake → Storage' });
+  return {
+    edge,
+    spaces,
+    edgesOfTarget: () =>
+      spaces
+        .entry(TARGET_ID)
+        ?.session.getState()
+        .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.graphs[0]
+        ?.edges,
+    /** Ask through `command`, from an opener that has gone by the time the question is answered. */
+    ask: async (command: string) => {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+      if (command === 'toolbar') fireEvent.click(toolbar);
+      else fireEvent.keyDown(edge, { key: command });
+      const question = await screen.findByRole('alertdialog', {
+        name: 'Delete Edge Intake → Storage?',
+      });
+      opener.remove();
+      return question;
+    },
+  };
+}
+
+describe.each([
+  ['first', SPACE_RESOURCE_ID, HOME_RESOURCE_ID],
+  ['second', HOME_RESOURCE_ID, SPACE_RESOURCE_ID],
+] as const)('deleting an Edge from the %s of two drawings of one Map', (_, parentId, siblingId) => {
+  it.each(['Delete', 'Backspace', 'toolbar'])(
+    'asks through %s, then returns the caret within that drawing',
+    async (command) => {
+      const { edge, edgesOfTarget, ask } = await selectDrawnEdge(parentId);
+
+      fireEvent.click(within(await ask(command)).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(edge).toHaveFocus());
+      expect(edgesOfTarget()).toEqual([{ from: DRAWN_A, to: DRAWN_B }]);
+
+      const question = await ask(command);
+      // What is selected while the question stands changes nothing it names.
+      fireEvent.click(embeddedNodeOf(parentId, DRAWN_B));
+      fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+      await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
+      expect(edgesOfTarget()).toEqual([]);
+    },
   );
-  expect(
-    spaces
-      .entry(TARGET_ID)
-      ?.session.getState()
-      .working.document.maps?.find((candidate) => candidate.id === SELECTED_MAP_ID)?.graphs[0]
-      ?.edges,
-  ).toEqual([]);
-  expect(spaces.entry(HOME_ID)?.session.getState().working.resources).toHaveLength(2);
+
+  it('returns the caret to the canvas, not the sibling, when its drawing leaves the Map', async () => {
+    const { spaces, ask } = await selectDrawnEdge(parentId);
+    const question = await ask('Delete');
+    const session = spaces.entry(HOME_ID)?.session;
+    if (session === undefined) throw new Error('Home is not open');
+    const { working } = session.getState();
+    act(() =>
+      session.submit({
+        ...working,
+        document: {
+          ...working.document,
+          maps: (working.document.maps ?? []).map((authored) => ({
+            ...authored,
+            positions: Object.fromEntries(
+              Object.entries(authored.positions).filter(([id]) => id !== parentId),
+            ),
+          })),
+        },
+      }),
+    );
+    await waitFor(() => expect(() => embeddedNodeOf(parentId, DRAWN_A)).toThrow());
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(embeddedNodeOf(siblingId, DRAWN_A)).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.react-flow')).toHaveFocus());
+  });
+
+  it.each(['Delete', 'Backspace', 'toolbar'])(
+    'refuses through %s an Edge that has left its Graph, keeping the same Edge in another Graph',
+    async (command) => {
+      const { spaces, ask } = await selectDrawnEdge(parentId);
+      const question = await ask(command);
+      const session = spaces.entry(TARGET_ID)?.session;
+      if (session === undefined) throw new Error('The target is not open');
+      const { working } = session.getState();
+      act(() =>
+        session.submit({
+          ...working,
+          document: {
+            ...working.document,
+            maps: (working.document.maps ?? []).map((authored) =>
+              authored.id !== SELECTED_MAP_ID
+                ? authored
+                : {
+                    ...authored,
+                    graphs: [
+                      ...authored.graphs.map((graph) => ({ ...graph, edges: [] })),
+                      { id: newUuid(), title: 'Moved', edges: [{ from: DRAWN_A, to: DRAWN_B }] },
+                    ],
+                  },
+            ),
+          },
+        }),
+      );
+      const before = session.getState().working;
+      fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+
+      await waitFor(() => expect(question).not.toBeInTheDocument());
+      expect(session.getState().working).toBe(before);
+      await waitFor(() => expect(embeddedNodeOf(parentId, DRAWN_A)).toHaveFocus());
+    },
+  );
 });
 
 it('reports and dismisses a drawn Space Resource menu clipboard refusal', async () => {
@@ -2405,4 +3063,118 @@ it('chooses a Shape inside a drawn Map, writing that Space’s Map and drawing i
       'diamond',
     ),
   );
+});
+
+/** Home and the target both mounted, the target on screen and Home hidden before it. */
+async function enterTargetFromHome() {
+  const { session, spaces } = await mountOpenSpaces(
+    home({
+      title: 'Elsewhere',
+      kind: 'space',
+      content: { spaceId: TARGET_ID, map: SELECTED_MAP_ID, graph: SELECTED_GRAPH_ID },
+    }),
+  );
+  await act(async () => {
+    await spaces.enter(TARGET_ID, SELECTED_MAP_ID, SELECTED_GRAPH_ID, undefined, HOME_ID);
+  });
+  await waitFor(() => containingNode(DRAWN_A));
+  const [homeCanvas, targetCanvas, ...others] = document.querySelectorAll('.react-flow');
+  if (!(homeCanvas instanceof HTMLElement) || !(targetCanvas instanceof HTMLElement)) {
+    throw new Error('both Spaces must be mounted');
+  }
+  expect(others).toEqual([]);
+  expect(homeCanvas.closest('[hidden]')).not.toBeNull();
+  expect(targetCanvas.closest('[hidden]')).toBeNull();
+  return { session, spaces, homeCanvas, targetCanvas };
+}
+
+it('returns the caret within the Space showing, while the Space it was entered from stays mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const intake = containingNode(DRAWN_A);
+
+  const trigger = () =>
+    within(controlsOf(intake)).getByRole('button', { name: 'Actions for Resource Intake' });
+  fireEvent.click(trigger());
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+  );
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(trigger()).toHaveFocus());
+
+  const edge = await waitFor(() => {
+    const drawn = targetCanvas.querySelector('.react-flow__edge');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  fireEvent.click(edge);
+  fireEvent.keyDown(edge, { key: 'Delete' });
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Delete Edge Intake → Storage?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Delete Edge' }));
+  await waitFor(() => expect(intake).toHaveFocus());
+});
+
+it('returns focus to the canvas showing when Escape leaves an Edge, with another Space mounted', async () => {
+  const { targetCanvas } = await enterTargetFromHome();
+  const edge = await waitFor(() => {
+    const drawn = targetCanvas.querySelector('.react-flow__edge[tabindex="0"]');
+    if (!(drawn instanceof SVGElement)) throw new Error('the Edge is not drawn');
+    return drawn;
+  });
+  act(() => {
+    edge.focus();
+  });
+  expect(edge).toHaveFocus();
+
+  fireEvent.keyDown(edge, { key: 'Escape' });
+
+  await waitFor(() => expect(document.body).not.toHaveFocus());
+  expect(targetCanvas).toHaveFocus();
+});
+
+it('returns focus to the first Space’s canvas after a deletion there, once switched back to it', async () => {
+  const { session, spaces, homeCanvas, targetCanvas } = await enterTargetFromHome();
+  await act(async () => {
+    await spaces.switchTo(HOME_ID);
+  });
+  expect(homeCanvas.closest('[hidden]')).toBeNull();
+  expect(targetCanvas.closest('[hidden]')).not.toBeNull();
+
+  fireEvent.click(
+    within(controlsOf(containingNode(HOME_RESOURCE_ID))).getByRole('button', {
+      name: 'Actions for Resource Start here',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: /^Delete from Space/ }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete Resource' }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(homeCanvas).toHaveFocus());
+  expect(session.getState().working.resources.map(({ id }) => id)).toEqual([SPACE_RESOURCE_ID]);
+});
+
+it('returns focus to the canvas showing once a Remove from Map that asked is confirmed, with another Space mounted', async () => {
+  const { spaces, targetCanvas } = await enterTargetFromHome();
+  fireEvent.click(
+    within(controlsOf(containingNode(DRAWN_A))).getByRole('button', {
+      name: 'Actions for Resource Intake',
+    }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+  const question = await screen.findByRole('alertdialog', {
+    name: 'Remove “Intake” from “Collection 1”?',
+  });
+  fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  await waitFor(() => expect(targetCanvas).toHaveFocus());
+  const drawnMap = spaces
+    .entry(TARGET_ID)
+    ?.session.getState()
+    .working.document.maps?.find(({ id }) => id === SELECTED_MAP_ID);
+  expect(Object.keys(drawnMap?.positions ?? {})).toEqual([DRAWN_B]);
 });

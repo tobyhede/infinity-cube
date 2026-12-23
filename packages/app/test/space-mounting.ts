@@ -30,7 +30,7 @@ export const mountSpace = (
   // One Space and no open set around it, whose plugin gate is the one that
   // publishes ADR 0126's hold; a test of the hold opens the Space through it.
   const browserLocation = createBrowserLocation(history, {
-    isNavigationHeld: () => false,
+    navigationHold: () => 'none',
   });
   browserLocation.follow(opened.app);
   mountSpaceApp(

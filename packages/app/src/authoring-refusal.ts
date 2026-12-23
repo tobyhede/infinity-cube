@@ -76,7 +76,10 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
         return 'Select a Map to add an existing Resource to it.';
       if (refusal.operation === 'removed-resource-from-map')
         return 'Select a Map to remove a Resource from it.';
-      if (refusal.operation === 'changed-map-content')
+      if (
+        refusal.operation === 'changed-map-content' ||
+        refusal.operation === 'changed-resource-border'
+      )
         return 'Select a Map to change how a Resource is drawn on it.';
       if (
         refusal.operation === 'renamed-graph' ||
@@ -85,6 +88,8 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
       )
         return 'Select a Map to manage its Graphs.';
       return 'Select a Map to edit its Edges.';
+    case 'open-source-edit':
+      return `Close the “${refusal.title}” tab first.`;
     case 'resource-not-found':
       return 'This Resource is no longer part of the Space.';
     case 'resource-kind-immutable':

@@ -148,7 +148,7 @@ export const handRolledStyles = [
   {
     block: 'edge-control-layer',
     reason:
-      "Placement, pointer-events and the raised stacking of an Active Graph Edge's Title and toolbar in React Flow's `EdgeLabelRenderer` portal, whose layer disables pointer events by default and is drawn beneath the Resources. `EdgeTitle` and `EdgeToolbar` own how the chrome looks.",
+      "Placement and pointer events for an Active Graph Edge's Title in the zoomed label layer. The adapter's `CanvasToolbarPlacement` keeps the toolbar and its refusal at screen size and raises them above Resources. The Edge chrome raises the revealed Title to match. `EdgeTitle` and `EdgeToolbar` own their appearance.",
   },
   {
     block: 'canvas-refusal',
@@ -169,6 +169,17 @@ export const handRolledStyles = [
  * the skill asks for.
  */
 export const interactiveDeviations = [
+  {
+    subject: 'Closing an Editor Pane tab',
+    existingInfinityCubeComponentConsidered: '@project/ui Tabs and Button',
+    shadcnOrBaseUiConsidered: 'shadcn Tabs over Base UI Tabs',
+    productRequirement:
+      'UI-56 and UI-57 give each tab a pointer close control and Delete on the focused tab.',
+    whyCompositionIsInsufficient: 'Tabs supplies tab navigation but has no close command.',
+    customBehaviour:
+      'A close button beside the tab serves pointers. The Space answers Delete on the tab for keyboard users.',
+    tests: 'resource-open.spec.ts, editing.spec.ts, and source-editor-pane.test.tsx',
+  },
   {
     subject: 'Resource resize with Shift held at start',
     existingInfinityCubeComponentConsidered: 'ResourceNode with the existing NodeResizeControl',

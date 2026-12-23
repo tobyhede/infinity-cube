@@ -98,6 +98,9 @@ _Avoid_: heading, label, caption, description, subtitle as separate fields.
 **Short Title**:
 The first Title Line, followed by “…” when more lines follow, used when a sentence quotes a Title, including questions, notices and Edge labels. Controls, list rows and chrome use the first line alone.
 
+**Resource border**:
+The line around a Resource. Its width, style and opacity describe how it is drawn when visible.
+
 **Resource kind**:
 A name that selects a Resource plugin. The plugin defines the Resource's content and behaviour. The six bundled kinds are Markdown, Space, Image, Ur, Reference, and Mermaid. See [Space and Resources](docs/requirements/space-and-resources.md#kinds).
 _Avoid_: MIME type, content type, file type, format; a bare "kind" where another sort of kind could be meant.
@@ -233,18 +236,18 @@ A Resource’s drawn position and size on a Map.
 The default Display size of a Resource on a Map and the minimum for either size stored on a Map entry.
 
 **Display size**:
-The size at which a Map draws a Resource outside its editor.
+The size at which a Map draws a Resource.
 
 **Edit size**:
-The size an author chooses for a Resource’s editor on a particular Map.
+Retired by ADR 0192. The size an author chose for a Resource’s editor on a particular Map, stored as `editSize`. Nothing draws it or writes a new one; intake still accepts it, and Edits and Export keep a stored one.
 _Avoid_: edit mode.
 
 **Visible canvas**:
-The part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas. An editor is drawn no larger than the visible canvas, and its Edit size is unchanged.
-_Avoid_: cap or editor cap as its name; "capped at the visible canvas" describes an editor drawn to fit it.
+Retired by ADR 0192. The cap on a Resource's editor while it was edited in place: the part of the canvas on screen, in Map units at the current zoom, less a margin; inside a Map drawn in a Space Resource, the smaller of that Map's window and the canvas.
+_Avoid_: cap or editor cap as its name.
 
 **Size hint**:
-The size a plugin suggests for its editor when the Map entry has no Edit size.
+Retired by ADR 0192. The size a plugin suggested for its editor when the Map entry had no Edit size. No plugin suggests one.
 
 **Shape**:
 An Ur Resource's outline in a Map, kept as its Map content: rectangle, pill, ellipse or diamond.
@@ -351,6 +354,20 @@ _Avoid_: Resource surface (what hosts a Resource plugin's drawing).
 An authoring interaction in progress: a Title being written, or work a Resource plugin holds a Claim for. It ends in an Edit or in nothing.
 _Avoid_: edit mode.
 
+**Editor Pane**:
+The Editor Pane shares room with the Map and shows one tab per source edit. Each tab names its Resource. One tab is selected. It holds no commands of its own and lasts exactly as long as an edit is open.
+_Avoid_: Editor Drawer, sidebar, sheet, Open, pane alone.
+
+**Parked edit**:
+An open source edit whose tab is not selected in the Editor Pane. It keeps its draft and holds no Claim; selecting its tab gives it the Claim.
+_Avoid_: background edit, inactive edit, suspended edit.
+
+**Source edit**:
+Editing a Resource's source text, as a Markdown or Mermaid Resource does. A view that offers one is a source-edited view, and its Editing is drawn in the Editor Pane.
+
+**Editor outlet**:
+Where a host lets a source-edited view draw its source editor. The application's outlet is the Editor Pane.
+
 **Continue at**:
 Where the caret and selection land after an Edit completes.
 
@@ -427,6 +444,13 @@ _Avoid_: overview traversal, browsing, walking.
 **Navigation**:
 A Space's state saying what is shown: the selected Map, the Active Graph and, while Presenting, the Traversal history.
 _Avoid_: Graph navigation (moving along Edges).
+
+**Leaving the Map**:
+A move away from the Map on the canvas. Choosing a different Graph on that Map does not leave it.
+
+**Navigation hold**:
+A temporary limit on navigation while work is in progress. A source edit holds moves that leave the Map, while an image replacement holds navigation in all Spaces.
+_Avoid_: navigation lock, when only leaving the Map is held.
 
 **Address**:
 Navigation's position as one value: the selected Map, the Active Graph and the presented Resource, none outside Presenting. It is derived from Navigation, never stored.

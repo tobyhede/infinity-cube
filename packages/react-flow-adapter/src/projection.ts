@@ -10,9 +10,9 @@ import {
   resolvedMapContent,
   type JsonValue,
   type Resource,
+  type ResourceBorder,
   type ResourceId,
   type ResourceShape,
-  type ResourceSize,
   type GraphHeadShape,
   type GraphId,
 } from '@project/core';
@@ -99,6 +99,11 @@ type ResourceNodeCommonData = {
   ) => void;
   resourceId: ResourceId;
   title: string;
+  /**
+   * The Title of the Open Space Resource whose Map draws this Resource, where
+   * one does (ADR 0112): its source edit's tab names it (ADR 0193).
+   */
+  drawnWithin?: string | undefined;
   /** Whether the Resource's reusable component must withhold authoring affordances. */
   readOnly: boolean;
   /** False withholds hover-reveal; omitted or true offers the host-canvas handles. */
@@ -175,8 +180,6 @@ type ResourceNodeCommonData = {
    * entry's, else the plugin's default.
    */
   mapContent: JsonValue;
-  /** The Edit size the Map stores for the Resource (ADR 0178), which its plugin is offered. */
-  editSize?: ResourceSize | undefined;
   /**
    * The Resources this one's content references, as they stand, which the
    * plugin drawing it may draw inside its rect through the host's embedding
@@ -191,6 +194,9 @@ type ResourceNodeCommonData = {
   activeGraphColor: string;
   /** The colour of the Graph this Resource is drawn in, or `null` for ink (ADR 0135). */
   borderColor: string | null;
+  /** The host's authored border on the drawn Map, absent for the kind's default. */
+  border?: ResourceBorder | undefined;
+  onBorderChange?: ((border: ResourceBorder) => void) | undefined;
   /** Whether this Resource recedes because the Active Graph does not reach it (ADR 0135). */
   receding: boolean;
   /**
@@ -250,8 +256,7 @@ export interface ProjectResourceNodesOptions {
   resourceShape?: (resourceId: ResourceId) => ResourceShape;
   /** The Map content each projected Resource's entry stores; absent, none stores any. */
   mapContent?: (resourceId: ResourceId) => JsonValue | undefined;
-  /** The Edit size each Resource's entry stores, if any (ADR 0178). */
-  editSize?: (resourceId: ResourceId) => ResourceSize | undefined;
+  resourceBorder?: (resourceId: ResourceId) => ResourceBorder | undefined;
   /** How each projected Resource is drawn for its Graphs; absent, every one is ink at full strength. */
   resourceEmphasis?: (resourceId: ResourceId) => ResourceEmphasis;
 }
@@ -332,11 +337,11 @@ export function projectResourceNodes(
         shape: options.resourceShape?.(resource.id) ?? DEFAULT_RESOURCE_SHAPE,
         ownContent: resource.content,
         mapContent: resolvedMapContent(resource.kind, options.mapContent?.(resource.id)),
-        editSize: options.editSize?.(resource.id),
         embeddable: referencedResources(space, resource),
         activeGraphId,
         activeGraphColor: options.activeGraphColor ?? FALLBACK_COLOR,
         borderColor: emphasis.borderColor,
+        border: options.resourceBorder?.(resource.id),
         receding: emphasis.receding,
       },
       className: 'rf-resource-node',

@@ -7,6 +7,7 @@ import {
   type FetchApplication,
   type SpaceHttpModuleOptions,
 } from './vite-space-http-plugin';
+import { rustHostProxyPlugin } from './vite-rust-host-proxy';
 import { workspaceAliases } from './workspace-aliases';
 
 export interface ViteDatabaseTarget {
@@ -72,14 +73,6 @@ export const databaseViteConfig = (target: ViteDatabaseTarget, { mode }: ConfigE
 };
 
 /**
- * The PostgreSQL host's configuration over a fresh memory runtime that imports
- * the Aggregate directory a caller names in place of the tracked fixture: for
- * an end-to-end test whose aggregate the tracked fixture does not hold.
- */
-export const directoryViteConfig = (directory: string): UserConfig =>
-  hostViteConfig(postgresViteTarget, { catalog: 'fixture', aggregate: directory });
-
-/**
  * The development server a run serves its application through (ADR 0117).
  *
  * Inline rather than loaded from a config file, because the application is
@@ -95,4 +88,18 @@ export const runViteConfig = (application: FetchApplication): InlineConfig => ({
   logLevel: 'warn',
   resolve: { alias: workspaceAliases() },
   plugins: [react(), tailwindcss(), spaceHttpPlugin({ application })],
+});
+
+/**
+ * The browser application's configuration in front of an `infinity-cube`
+ * process listening on `127.0.0.1:<port>`: Vite serves the application from
+ * source, and every request the server answers goes to that process
+ * (`vite-rust-host-proxy.ts`). No TypeScript server code loads. It loads no
+ * database either: it lives here because this module is the one shared owner
+ * of every Vite config that spends `workspaceAliases`, as
+ * `test/unit/current-domain-vocabulary.test.ts` records.
+ */
+export const rustHostViteConfig = (port: number): UserConfig => ({
+  resolve: { alias: workspaceAliases() },
+  plugins: [react(), tailwindcss(), rustHostProxyPlugin(port)],
 });

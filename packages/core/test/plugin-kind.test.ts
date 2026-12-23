@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { definePlugin, type Outline } from '@project/resource-api/domain';
 import { declaredOutline, moduleOf } from '../src/plugin-modules';
 import {
+  createdMapContent,
   isPluginKind,
   jsonValueSchema,
   mapContentProblem,
@@ -48,6 +49,12 @@ describe('a Resource plugin read as a kind (ADR 0142)', () => {
     expect(resolvedMapContent('space', undefined)).toEqual({ open: false });
     expect(mapContentWithoutMap('space')).toEqual({ open: true });
     expect(mapContentWithoutMap('ur')).toEqual({ shape: 'rectangle' });
+  });
+
+  it('stores the Map content a plugin declares for a new Resource, and none where it declares none (ADR 0191)', () => {
+    expect(createdMapContent('mermaid')).toEqual({ open: true });
+    expect(createdMapContent('markdown')).toBeUndefined();
+    expect(createdMapContent('ur')).toBeUndefined();
   });
 
   it('strokes the outline the plugin declares, and a rectangle for any other kind', () => {
@@ -142,5 +149,31 @@ describe('a plugin’s outline that fails', () => {
   it('throws where its host draws the Resource, which reports it', () => {
     expect(() => declaredOutline(throwing, null)).toThrow('The outline was told to fail.');
     expect(() => declaredOutline(unknown, null)).toThrow(/"hexagon", which is not one of/u);
+  });
+});
+
+describe('a plugin’s declared created Map content (ADR 0191)', () => {
+  const creating = (open: boolean | 'yes') =>
+    definePlugin({
+      apiVersion: 1,
+      kind: 'creating',
+      name: 'Creating',
+      listName: 'Creatings',
+      referenceName: null,
+      content: z.object({}).strict(),
+      newContent: {},
+      // A plugin outside this repository's type checker can declare any value.
+      mapContent: {
+        schema: z.object({ open: z.boolean() }).strict(),
+        default: { open: false },
+        created: z.custom<{ open: boolean }>(() => true).parse({ open }),
+      },
+    });
+
+  it('is refused when the module is built if its own schema refuses it, so a new Resource never stores Map content intake refuses', () => {
+    expect(() => moduleOf(creating('yes'))).toThrow(
+      'The "creating" plugin\'s created Map content is refused by its own schema',
+    );
+    expect(moduleOf(creating(true)).mapContent.created).toEqual({ open: true });
   });
 });

@@ -13,13 +13,14 @@ import {
 } from 'react';
 import {
   COLLAPSED_RESOURCE_SIZE,
+  shortTitle,
   titleName,
   type JsonValue,
   type ResourceKind,
   type Resource,
   type ResourceShape,
 } from '@project/core';
-import type { Answer, Size } from '@project/resource-api/domain';
+import type { Answer } from '@project/resource-api/domain';
 import {
   RAIL_BAND,
   type Assets,
@@ -27,6 +28,7 @@ import {
   type RailCommand,
 } from '@project/resource-api/view';
 import {
+  createSourceEditorStore,
   createRailStore,
   ResourceHostProvider,
   type ResourceHost,
@@ -52,9 +54,30 @@ import {
   type MapEmbedRequest,
   type MapEmbedSlot,
 } from './ResourceEmbedding';
-import { createSurfaceLifetime, type SurfaceLifetime } from './surface-lifetime';
+import {
+  createSurfaceLifetime,
+  drawnClaim,
+  resumeCommandsForSurface,
+  selectingIn,
+  selectWhileDrawn,
+  type SurfaceLifetime,
+} from './surface-lifetime';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
-import { HostRenderedMarkdown, HostSourceEditor } from './ResourceTextHost';
+import { ResourceBorderMenu } from './ResourceBorderMenu';
+import {
+  borderCommand,
+  implicitResourceBorder,
+  resourceBorderPaint,
+  type ResourceBorder,
+} from './resource-border';
+import {
+  DrawnResourceProvider,
+  outletEditorFor,
+  useSourceEditorPane,
+  useEditorPaneResumeCommands,
+  type DrawnResource,
+} from './source-editor-pane';
+import { HostRenderedMarkdown } from './ResourceTextHost';
 import {
   ResourceRailAction,
   ResourceRailActions,
@@ -144,6 +167,7 @@ function PluginRailCommands({
             tooltip={railCommandTooltip(command.label, name)}
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
+            aria-description={command.description}
             // A command naming keys belongs to work running in the rect, which
             // has the focus: pressing it does not take the focus away.
             holdFocus={command.keyshortcuts !== undefined}
@@ -164,6 +188,9 @@ type PluginResourceStyle = CSSProperties & {
   readonly '--canvas-resource-graph': string;
   readonly '--canvas-resource-border': string;
   readonly '--canvas-resource-drag-tilt': string;
+  readonly '--canvas-resource-border-scale'?: number;
+  readonly '--canvas-resource-border-opacity'?: number;
+  readonly '--canvas-resource-ring-gap'?: string;
 };
 
 export interface PluginResourceProps {
@@ -174,8 +201,6 @@ export interface PluginResourceProps {
   readonly content: unknown;
   /** The Map content the plugin is given on this Map. */
   readonly mapContent: JsonValue;
-  /** The Edit size the Map stores for the Resource (ADR 0178), which its plugin is offered. */
-  readonly editSize?: Size | undefined;
   /**
    * The Resources this one's content references, as they stand, which its
    * plugin may draw inside its rect through the embedding (ADR 0142).
@@ -189,6 +214,12 @@ export interface PluginResourceProps {
   readonly graphColor: string;
   /** The colour of the Graph this Resource is drawn in, which its border takes (ADR 0135). */
   readonly borderColor?: string | undefined;
+  /** The border authored on this Map entry; when absent the plugin's default treatment applies. */
+  readonly border?: ResourceBorder | undefined;
+  /** Author the Map entry's complete border settings. */
+  readonly onBorderChange?: ((border: ResourceBorder) => void) | undefined;
+  /** The Title of the Open Space Resource whose Map draws this one, where one does, for its edit's tab. */
+  readonly within?: string | undefined;
   readonly readOnly: boolean;
   readonly operations: PluginOperations;
   readonly entityActions?: readonly EntityActionGroup[] | undefined;
@@ -221,7 +252,8 @@ function guarded(
   readOnly: boolean,
   onHeld: (change: 1 | -1) => void,
 ): PluginOperations {
-  if (readOnly) return { kind: operations.kind };
+  const { kind, sourceEditInside } = operations;
+  if (readOnly) return { kind, sourceEditInside };
   const withheld = (): { readonly refused: string } | null => {
     if (!lifetime.drawn()) return SURFACE_GONE;
     return operations.claimHolder?.(lifetime.drawing) === 'another-drawing' ? HELD_ELSEWHERE : null;
@@ -232,9 +264,13 @@ function guarded(
       const refusal = withheld();
       return refusal === null ? commit(...args) : Promise.resolve(refusal);
     };
-  const { commitTitle, commitContent, commitMap, commitStore, pick, claim } = operations;
+  const { commitTitle, commitContent, commitMap, commitStore, pick, claim, claimSourceEdit } =
+    operations;
   return {
-    kind: operations.kind,
+    kind,
+    sourceEditInside,
+    mapUnavailable: operations.mapUnavailable,
+    selectEdit: selectWhileDrawn(lifetime, operations.selectEdit),
     commitTitle: commitTitle === undefined ? undefined : whileMounted(commitTitle),
     commitContent: commitContent === undefined ? undefined : whileMounted(commitContent),
     commitMap: commitMap === undefined ? undefined : whileMounted(commitMap),
@@ -249,11 +285,18 @@ function guarded(
       pick === undefined
         ? undefined
         : (accept) => (withheld() === null ? pick(accept) : Promise.resolve([])),
-    claim:
-      claim === undefined
-        ? undefined
-        : (drawing, options) => counted(lifetime.drawn() ? claim(drawing, options) : undefined),
+    claim: whileDrawn(claim),
+    claimSourceEdit: whileDrawn(claimSourceEdit),
   };
+
+  /** A way to take a Claim that grants one only while the surface is drawn, counted. */
+  function whileDrawn<A extends readonly unknown[]>(
+    take: ((...args: A) => PluginHostClaim | undefined) | undefined,
+  ): ((...args: A) => PluginHostClaim | undefined) | undefined {
+    return take === undefined
+      ? undefined
+      : (...args) => counted(lifetime.drawn() ? take(...args) : undefined);
+  }
 
   /** A Claim whose release, however it comes, is counted once. */
   function counted(taken: PluginHostClaim | undefined): PluginHostClaim | undefined {
@@ -306,20 +349,31 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const size = props.size ?? COLLAPSED_RESOURCE_SIZE;
   const rail = useMemo(() => createRailStore(), []);
   const commands = useSyncExternalStore(rail.subscribe, rail.commands, rail.commands);
+  // The source editor is drawn in the application's Editor Pane where one is
+  // mounted around this surface, and nowhere where none is (ADR 0192):
+  // `packages/app/test/resource-authoring.test.tsx`, "editing source in the Editor Pane".
+  const pane = useSourceEditorPane();
+  const editor = useMemo(() => createSourceEditorStore(outletEditorFor(pane)), [pane]);
   useEffect(() => {
     lifetime.begin();
     return lifetime.end;
   }, [lifetime]);
+  const resumeEdits = resumeCommandsForSurface(
+    useEditorPaneResumeCommands(),
+    props.operations,
+    props.readOnly,
+  );
   const host: ResourceHost = useMemo(
     () => ({
       Title: MapTitleView,
       Own: MapOwn,
       rail,
       RenderedMarkdown: HostRenderedMarkdown,
-      SourceEditor: HostSourceEditor,
+      editor,
+      resumeEdits,
       railBand: RAIL_BAND,
     }),
-    [rail],
+    [rail, editor, resumeEdits],
   );
   // One set of commits while the operations the surface is handed stay the
   // same, so the plugin's own render, and the rail it publishes, settle.
@@ -331,6 +385,36 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
   const surfaceElement = useRef<HTMLDivElement | null>(null);
   const heldWas = useRef(false);
   const returnFocus = title.onReturnFocus;
+  const graphColor = props.graphColor;
+  const holdsClaim = holder === 'this-drawing';
+  const selectEdit = props.operations.selectEdit;
+  const within = props.within;
+  const drawnResource = useMemo(
+    (): DrawnResource => ({
+      name,
+      resourceId: props.resourceId,
+      shortTitle: shortTitle(title.title),
+      graphColor,
+      kind,
+      within,
+      returnFocus,
+      claim: drawnClaim(props.operations.claimHolder, holder),
+      select: selectingIn(selectWhileDrawn(lifetime, selectEdit), lifetime.drawing),
+    }),
+    [
+      name,
+      props.resourceId,
+      title.title,
+      graphColor,
+      kind,
+      within,
+      returnFocus,
+      holder,
+      props.operations.claimHolder,
+      selectEdit,
+      lifetime,
+    ],
+  );
   useLayoutEffect(() => {
     const active = surfaceElement.current?.ownerDocument.activeElement ?? null;
     if (
@@ -365,7 +449,6 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
     content: props.content,
     mapContent: props.mapContent,
     size,
-    editSize: props.editSize,
     selected: state === 'selected' || state === 'editing',
     operations,
     drawing: lifetime.drawing,
@@ -406,13 +489,16 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
 
   const entityActions = props.entityActions;
   const actionable = !readOnly && entityActions?.some((group) => group.length > 0) === true;
+  const graphlessBare = props.entry.bareAtRest && props.borderColor === undefined;
+  const border = props.border;
+  const onBorderChange = borderCommand(readOnly, props.onBorderChange);
   // The Map embedding's own commands are the host's: drawn here beside the
   // plugin's, while the plugin embeds a Map it may choose for (ADR 0142).
   const mapRail = props.readOnly ? undefined : props.operations.mapRail;
   const showActions =
     state !== 'dragging' &&
     state !== 'editing' &&
-    (actionable || commands.length > 0 || mapRail !== undefined);
+    (actionable || commands.length > 0 || mapRail !== undefined || onBorderChange !== undefined);
   const toolbar = showActions ? (
     <ResourceRailActions
       aria-label={`Resource ${name}`}
@@ -425,6 +511,13 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           label={`Actions for Resource ${name}`}
           icon={<EntityActionsIcon />}
           render={<ResourceRailAction tooltip="Actions" />}
+        />
+      )}
+      {onBorderChange !== undefined && (
+        <ResourceBorderMenu
+          name={name}
+          value={border ?? implicitResourceBorder(props.entry.showsTarget, graphlessBare)}
+          onValueChange={onBorderChange}
         />
       )}
       {mapRail}
@@ -444,12 +537,12 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
         ? 'var(--canvas-resource-ink-color)'
         : graphPaint(props.borderColor),
     '--canvas-resource-drag-tilt': `${CANVAS_RESOURCE_DRAG_TILT_DEGREES}deg`,
+    ...resourceBorderPaint(border),
   };
   const contextNotice = props.contextNotice ?? null;
   const selected = state === 'selected' || state === 'editing';
-  // A plugin drawn bare at rest has no border until it is selected or drawn in
-  // a Graph's colour (ADR 0142); the ring and that colour are the canvas's.
-  const bare = props.entry.bareAtRest && props.borderColor === undefined && !selected;
+  // An authored outline on a graphless picture can paint over its transparent face.
+  const bare = graphlessBare && (border !== undefined || !selected);
   const resource = (
     <Card
       ref={surfaceElement}
@@ -461,10 +554,12 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
       data-content-kind={kind}
       // Dotted at rest where its plugin shows another's content (`target-canvas.css`).
       data-shows-target={props.entry.showsTarget || undefined}
+      data-border-style={border?.style}
+      data-border-width={border?.width}
       data-state={state}
       // A surface holding a Claim is being worked in, which keeps its active
       // face as an edit does (`canvas-resource.css`).
-      data-content-editing={holder === 'this-drawing'}
+      data-content-editing={holdsClaim}
       // The outline the plugin declared, which `canvas-resource.css` strokes
       // the border and ring on (ADR 0142).
       data-resource-shape={outline}
@@ -480,9 +575,7 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           // A Claim gives the plugin the whole rect to point in: the canvas
           // neither drags nor pans from inside it while one is held. The wheel
           // stays the canvas's, so it still zooms over the Resource (ADR 0064).
-          holder === 'this-drawing'
-            ? 'canvas-resource__plugin nodrag nopan'
-            : 'canvas-resource__plugin'
+          holdsClaim ? 'canvas-resource__plugin nodrag nopan' : 'canvas-resource__plugin'
         }
       >
         <ResourceFailureBoundary
@@ -497,7 +590,9 @@ export function PluginSurface(props: PluginResourceProps & { readonly entry: Plu
           <MapTitleContext.Provider value={drawnTitle}>
             <MapEmbedSlotProvider slot={mapSlot}>
               <EmbeddingProvider embedding={embedding}>
-                <ResourceHostProvider host={host}>{plugin}</ResourceHostProvider>
+                <DrawnResourceProvider resource={drawnResource}>
+                  <ResourceHostProvider host={host}>{plugin}</ResourceHostProvider>
+                </DrawnResourceProvider>
               </EmbeddingProvider>
             </MapEmbedSlotProvider>
             {/* A plugin that draws no Title is renamed in the host's editor, drawn over it. */}

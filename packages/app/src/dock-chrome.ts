@@ -1,3 +1,4 @@
+import { protectionReason } from './resource-action-availability';
 import { dockCommandAvailability } from './dock-command-availability';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -201,10 +202,10 @@ export function useDockChrome(
         {
           rename: () => chromeTitleEdit,
           create: () => createMap,
-          delete: () => entityEdits,
+          delete: () => entityEdits && availability.leaveMap,
         },
       ),
-    [app, spaceResources, chromeTitleEdit, createMap, entityEdits],
+    [app, spaceResources, chromeTitleEdit, createMap, entityEdits, availability.leaveMap],
   );
 
   /**
@@ -320,6 +321,7 @@ export function useDockChrome(
     // replacement discards is a name control's own.
     replacementEpoch,
     navigate: availability.navigate,
+    leaveMap: availability.leaveMap,
     replaceSession: availability.replaceSession,
     space: {
       title: space.title,
@@ -351,6 +353,10 @@ export function useDockChrome(
     canvas: {
       maps: space.maps,
       selected: selectedMap,
+      unavailableReason: protectionReason(
+        app.pluginGate,
+        space.resources.map((resource) => resource.id),
+      ),
       onSelect: location.chooseMap,
       // Each Map command is the press built from the capability that answers
       // its availability (`offered`), so the Dock draws a row unavailable
@@ -461,6 +467,7 @@ export function useDockChrome(
         // The confirmation the Resource's own Actions menu arms: a Resource no
         // Map places has no toolbar, and this list is where it is still named.
         onDelete: commands.deleteResource,
+        deleteReason: (resource) => protectionReason(app.pluginGate, [resource.id]),
         onDragStart: placement.startResourceDrag,
         onSpaceDragStart: placement.startSpaceDrag,
         onDragEnd: placement.endDrag,

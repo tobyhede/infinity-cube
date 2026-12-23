@@ -528,6 +528,7 @@ describe('useAuthoringAvailability', () => {
     presenting: false,
     spaceOnCanvas: true,
     editingEmbeddedMap: false,
+    editingSource: false,
   };
   const withheld = authoringAvailability({
     ...facts,
@@ -626,7 +627,7 @@ describe('useResourceRailActions', () => {
           addResource: available,
           authorOnCanvas: available,
           deleteResource: available,
-          navigate: available,
+          leaveMap: available,
         },
         editingResourceBody: false,
         createFromResource: () => 'done',
@@ -645,7 +646,7 @@ describe('useResourceRailActions', () => {
     expect(result.current(CREATED, connect)).toEqual([]);
   });
 
-  it('offers what availability allows, and Remove from Map removes', async () => {
+  it('offers what availability allows, and Remove from Map asks before taking Edges, then removes', async () => {
     const opened = openDerivationSpace();
     expect(ids(railFor(opened, false).result.current(PLACED_A, connect))).toEqual([
       ['connect-resource'],
@@ -662,6 +663,10 @@ describe('useResourceRailActions', () => {
     act(() => {
       void groups[3]?.[0]?.onSelect(null);
     });
+    // PLACED_A ends an Edge on this Map, so the removal asks first (UI-85).
+    expect(opened.app.deleteConfirmation.getState().pending?.subject.kind).toBe('removal');
+    expect(placedIds(opened)).toContain(PLACED_A);
+    act(() => opened.app.deleteConfirmation.confirm());
     await waitFor(() => expect(placedIds(opened)).not.toContain(PLACED_A));
   });
 });
@@ -757,6 +762,7 @@ describe('useDockChrome', () => {
       editingChromeTitle: false,
       spaceOnCanvas: true,
       editingEmbeddedMap: false,
+      editingSource: false,
     });
     const containingSpaceId = () => SPACE_ID;
     const reportBreak = () => undefined;

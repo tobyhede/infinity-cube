@@ -40,6 +40,7 @@ import {
   GraphIcon,
   graphPaint,
   HostMapProvider,
+  type EditorPaneFrame,
   type EntityActionGroup,
   type MapEmbedRequest,
 } from '@project/ui';
@@ -97,14 +98,15 @@ import {
   NOT_A_CANVAS_COMMAND,
   presentFromHereCommand,
   REMOVE_SELECTION,
-  removeFromMapReportedBy,
   RENAME_RESOURCE,
+  resourceRemovalSubject,
   showFullViewCommand,
   type AuthoringOccurrence,
   type OwnResourceTarget,
   type RemovalTarget,
   type PresentFrom,
 } from '../canvas-commands';
+import type { MapRemoval } from '../map-removal';
 import { useKeyAnswers, useKeyCover } from '../key-dispatcher';
 import type { CanvasRailCommands } from '../resource-rail-actions';
 import {
@@ -115,8 +117,7 @@ import {
 } from '../graph-navigation';
 import { FullView } from './FullView';
 import { useCameraMoving } from '../camera-moving';
-import { useKeepEditorInView } from '../keep-editor-in-view';
-import { editorToShow, visibleCanvas } from '../editor-in-view';
+import { useRevealClearOfEditorPane } from '../use-reveal-clear-of-editor-pane';
 import type { CommandOutcomes } from '../command-outcomes';
 import type { DeleteConfirmation } from '../delete-confirmation';
 import {
@@ -186,8 +187,16 @@ const fileDropAt = (
 };
 
 export interface SpaceCanvasProps {
+  /**
+   * The open Editor Pane: where it is docked and the selected edit's id, so the
+   * canvas pans the edited Resource clear of it (RD-87). Absent while no edit
+   * is open.
+   */
+  readonly editorPane?: { readonly frame: EditorPaneFrame; readonly editId: string } | undefined;
   /** The canvas's own drawing: its policy, its context and the collaborators it authors through. */
   readonly surface: MapSurface;
+  /** Remove from the canvas's own Map, bound to `surface` by the same composition. */
+  readonly removeFromMap: MapRemoval;
   /**
    * What `useMapSurface` answers for `surface` this render. The canvas draws
    * from it alone: the view its projection is built from, the next Resource
@@ -313,6 +322,8 @@ const embeddingChainOf = (
   node: ResourceFlowNode,
   nodesById: ReadonlyMap<string, ResourceFlowNode>,
   embeds: ReadonlyMap<string, MapEmbedEntry>,
+  rootMap: MapId,
+  requests: readonly { readonly parent: ResourceFlowNode; readonly mapId: MapId }[],
 ): Embedding => {
   const chain: Drawing[] = [];
   let current: ResourceFlowNode | undefined = node;
@@ -321,7 +332,11 @@ const embeddingChainOf = (
     // the key of its drawing; one that has not yet is left out, and a Claim
     // under it is refused until it has.
     const key = embeds.get(current.id)?.drawing;
-    if (key !== undefined) chain.unshift({ resource: current.data.resourceId, key });
+    const parentId = current.parentId;
+    const placementMap =
+      requests.find((request) => request.parent.id === parentId)?.mapId ?? rootMap;
+    if (key !== undefined)
+      chain.unshift({ resource: current.data.resourceId, key, mapId: placementMap });
     current = current.parentId === undefined ? undefined : nodesById.get(current.parentId);
   }
   return chain;
@@ -338,6 +353,8 @@ interface EmbeddedConnectionStart {
 }
 
 export function SpaceCanvas({
+  editorPane,
+  removeFromMap: removeFromCanvasMap,
   surface,
   reading,
   placement,
@@ -371,9 +388,6 @@ export function SpaceCanvas({
     selectEdge,
     resourceResize,
     reportEmbeddedMapEditing,
-    editors,
-    visibleCanvas: drawnVisibleCanvas,
-    drawnPlacement,
   } = canvasRendering;
   const nodes = useMemo(() => liveProjection?.nodes ?? [], [liveProjection]);
   const edges = useMemo(() => liveProjection?.edges ?? [], [liveProjection]);
@@ -565,38 +579,7 @@ export function SpaceCanvas({
     connecting === null || connectingFrom === undefined
       ? null
       : { from: connectingFrom, anchor: connecting.anchor };
-  /**
-   * The visible canvas editors are drawn within (ADR 0178, `visibleCanvas`).
-   * It follows the zoom, so zooming out draws more of a large Edit size.
-   */
-  const flowWidth = useStore((flow) => flow.width);
-  const flowHeight = useStore((flow) => flow.height);
-  const flowZoom = useStore((flow) => flow.transform[2]);
-  const canvasVisible = useMemo(
-    () => visibleCanvas({ width: flowWidth, height: flowHeight }, flowZoom),
-    [flowWidth, flowHeight, flowZoom],
-  );
-  /**
-   * The camera keeps an editor in view (`panToShowEditor`), from the rect and
-   * the visible canvas the render adapter drew, so both describe one drawing.
-   */
-  const editorShown = useMemo(
-    () => editorToShow(drawnPlacement, editors),
-    [drawnPlacement, editors],
-  );
-  const flowArea = useMemo(
-    () => ({ width: flowWidth, height: flowHeight }),
-    [flowWidth, flowHeight],
-  );
   const cameraMotion = useCameraMoving(getViewport);
-  useKeepEditorInView({
-    editor: editorShown,
-    visibleCanvas: drawnVisibleCanvas,
-    moving: cameraMotion.moving,
-    area: flowArea,
-    getViewport,
-    setViewport,
-  });
   /** Present from here, on the canvas's own Map: what `P` and the rail item both run. */
   const presentFromHere = useMemo(
     () => presentFromHereCommand({ presentFrom, mayPresent: availability.present }),
@@ -608,8 +591,9 @@ export function SpaceCanvas({
       showFullViewCommand({
         show: fullView === undefined ? undefined : (resourceId) => fullView.show(resourceId),
         selectNodes: availability.selectNodes,
+        fullView: availability.fullView,
       }),
-    [fullView, availability.selectNodes],
+    [fullView, availability.selectNodes, availability.fullView],
   );
   /**
    * Connect to Resource, for placed Resources only. Choosing it selects the
@@ -655,6 +639,7 @@ export function SpaceCanvas({
     ],
   );
   const resourceAuthoring = useCanvasResourceAuthoring({
+    mapId,
     continuation: surface.continuation,
     commandOutcomes,
     deleteConfirmation,
@@ -668,7 +653,6 @@ export function SpaceCanvas({
     onSelectResource: selectResource,
     spaceResourceTargets,
     resourceEntityActions: resourceActions,
-    visibleCanvas: canvasVisible,
     mapEmbedding,
   });
   const { bodyEditing, beginTitleEditing } = resourceAuthoring;
@@ -822,10 +806,9 @@ export function SpaceCanvas({
         bodyEditing: resourceAuthoring.bodyEditing,
         beginTitleEditing,
         selection,
-        removeFromMap: removeFromMapReportedBy(commandOutcomes, authoring),
+        removeFromMap: removeFromCanvasMap,
         edgeAuthoring,
-        deleteSelectedEdge: () =>
-          edgeSurface.deleteEdges(edgeSurface.edges.filter((edge) => edge.selected)),
+        deleteSelectedEdge: edgeSurface.deleteSelectedEdge,
       },
       ...liveEmbeddings.map((value) => ({
         id: value.surface.occurrence(),
@@ -841,27 +824,13 @@ export function SpaceCanvas({
         },
         removeFromMap: value.removeFromMap,
         edgeAuthoring: value.surface.edgeAuthoring,
-        deleteSelectedEdge: () => {
-          const selected = value.surface.adapter.getState().selection;
-          if (selected.kind !== 'edge') return;
-          value.surface.edgeAuthoring.askToDelete([selected], (target) => {
-            if (target.kind !== 'resource') return canvasRef.current;
-            const node = value.nodes.find(
-              (candidate) => candidate.data.resourceId === target.resourceId,
-            );
-            return node === undefined
-              ? canvasRef.current
-              : document.querySelector<HTMLElement>(
-                  `.react-flow__node[data-id="${CSS.escape(node.id)}"]`,
-                );
-          });
-        },
+        deleteSelectedEdge: value.edgeSurface.deleteSelectedEdge,
       })),
     ],
     [
       nodes,
       authoring,
-      commandOutcomes,
+      removeFromCanvasMap,
       availability,
       resourceAuthoring.bodyEditing,
       beginTitleEditing,
@@ -993,10 +962,11 @@ export function SpaceCanvas({
   };
 
   // Full View lasts while its Resource is drawn here and the canvas may be
-  // selected on: presenting, another Map or a removal ends it.
+  // selected on. A source edit withdraws it even while selection stays live.
   const fullViewDrawn =
     fullViewOf !== null &&
     availability.selectNodes &&
+    availability.fullView &&
     nodes.some((node) => node.data.resourceId === fullViewOf);
   useEffect(() => {
     if (fullViewOf !== null && !fullViewDrawn) fullView?.show(null);
@@ -1194,6 +1164,15 @@ export function SpaceCanvas({
     [changeNodes, liveEmbeddings],
   );
   const canvasRef = useRef<HTMLDivElement>(null);
+  useRevealClearOfEditorPane({
+    canvas: canvasRef,
+    editorPane: editorPane?.frame ?? null,
+    editId: editorPane?.editId,
+    gate,
+    moving: cameraMotion.moving,
+    getViewport,
+    setViewport,
+  });
   const embedGestureSnapshot = useRef({
     embeds,
     editingEmbeds,
@@ -1393,17 +1372,7 @@ export function SpaceCanvas({
       if (node !== undefined)
         return {
           occurrence: removal,
-          subject: {
-            kind: 'resource' as const,
-            resourceId: node.data.resourceId,
-            // The Resources selected with it go too, when the key lands on one
-            // of the selection rather than on a Resource outside it.
-            alongside: node.selected
-              ? occurrence.nodes.flatMap((each) =>
-                  each.selected && each.id !== node.id ? [each.data.resourceId] : [],
-                )
-              : [],
-          },
+          subject: resourceRemovalSubject(focusedNodeId, node.data.resourceId),
         };
       return occurrence.selection.kind === 'edge'
         ? { occurrence: removal, subject: { kind: 'edge' as const } }
@@ -1888,13 +1857,18 @@ export function SpaceCanvas({
                 (!embeddedEditing || editingEmbeddingIds.has(request.parent.id))
               }
               framing={embedDrafts.get(request.parent.id) ?? request.framing}
-              embeddedIn={embeddingChainOf(request.parent, embedNodesById, embeds)}
+              embeddedIn={embeddingChainOf(
+                request.parent,
+                embedNodesById,
+                embeds,
+                mapId,
+                embeddedRequests,
+              )}
               bounds={request.bounds}
               absolute={request.absolute}
               drawnAbsolute={request.drawnAbsolute}
               tiltCenter={request.tiltCenter}
               publish={publishEmbedded}
-              cameraMoving={cameraMotion.moving}
             />
           ),
         )}

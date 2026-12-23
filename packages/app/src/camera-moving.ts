@@ -11,16 +11,12 @@ export interface CameraMoving {
 
 /**
  * Whether the camera is part-way through a move, from React Flow's move start
- * and end, for `useKeepEditorInView`.
+ * and end, for `useRevealClearOfEditorPane`, which waits for it to rest.
  *
- * Held outside React state and read through `useSyncExternalStore`, as React
- * Flow's transform is, so a move's start and its first frame are drawn in one
- * render: in React state the start lands a render after the frame that
- * changed the visible canvas, and the zoom is cut short (`editing.spec.ts` › "An Edit
- * size larger than the canvas draws capped and in view, and stays stored"
- * fails that way). React Flow reports a move's end a task later, so an end
- * that arrives after the next move has begun and moved the camera is that
- * earlier move's, and the camera is still moving (`camera-moving.test.tsx`).
+ * Read through `useSyncExternalStore`. React Flow reports a move's end a task
+ * later, so an end that arrives after the next move has begun and moved the
+ * camera is that earlier move's, and the camera is still moving
+ * (`camera-moving.test.tsx`).
  */
 export function useCameraMoving(getViewport: () => Viewport): CameraMoving {
   const [motion] = useState(createMotionObservation);

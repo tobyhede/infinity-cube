@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HostCommand } from '../../conformance/http/host-process';
+import { RUST_CLI } from '../../packages/app/e2e/rust-host';
 import {
+  BUILT_APPLICATION,
   restartProofHostFromEnvironment,
   startCommandHost,
-  startRestartProofHost,
   type StartedRestartProofHost,
 } from '../support/restart-proof-host';
 
@@ -20,14 +21,34 @@ afterAll(async () => {
 /**
  * How the restart proofs (`test/e2e/sqlite-persistence.spec.ts`,
  * `test/e2e/postgres-persistence.spec.ts`) are told which host to start: the
- * Vite host by default, or the command `INFINITY_CUBE_RESTART_PROOF_HOST`
- * names.
+ * Rust CLI's `serve` over the proof's store by default, or the command
+ * `INFINITY_CUBE_RESTART_PROOF_HOST` names.
  */
 
 describe('naming the restart proof host', () => {
-  it.each([undefined, ''])('starts the Vite host when the variable is %j', (variable) => {
-    expect(restartProofHostFromEnvironment(variable)).toEqual({ kind: 'vite' });
-  });
+  it.each([
+    [undefined, 'sqlite'],
+    ['', 'postgres'],
+  ] as const)(
+    'starts the Rust CLI serving the built application over the store when the variable is %j',
+    (variable, store) => {
+      expect(restartProofHostFromEnvironment(variable, store)).toEqual({
+        name: 'Rust CLI',
+        argv: [
+          RUST_CLI,
+          'serve',
+          '--store',
+          store,
+          '--port',
+          '{port}',
+          '--built',
+          BUILT_APPLICATION,
+        ],
+        stopsOnStdinClose: false,
+        keepsLock: false,
+      });
+    },
+  );
 
   it('reads a command, its working directory and its environment', () => {
     expect(
@@ -38,31 +59,26 @@ describe('naming the restart proof host', () => {
           cwd: '/repository',
           env: { RUST_LOG: 'debug' },
         }),
+        'sqlite',
       ),
     ).toEqual({
-      kind: 'command',
-      command: {
-        name: 'Rust CLI',
-        argv: ['target/debug/infinity-cube', 'serve', '--store', 'sqlite', '--port', '{port}'],
-        cwd: '/repository',
-        env: { RUST_LOG: 'debug' },
-        stopsOnStdinClose: false,
-        keepsLock: false,
-      },
+      name: 'Rust CLI',
+      argv: ['target/debug/infinity-cube', 'serve', '--store', 'sqlite', '--port', '{port}'],
+      cwd: '/repository',
+      env: { RUST_LOG: 'debug' },
+      stopsOnStdinClose: false,
+      keepsLock: false,
     });
   });
 
   it('reads a command with no working directory or environment', () => {
     expect(
-      restartProofHostFromEnvironment(JSON.stringify({ name: 'host', argv: ['host'] })),
-    ).toEqual({
-      kind: 'command',
-      command: { name: 'host', argv: ['host'], stopsOnStdinClose: false, keepsLock: false },
-    });
+      restartProofHostFromEnvironment(JSON.stringify({ name: 'host', argv: ['host'] }), 'sqlite'),
+    ).toEqual({ name: 'host', argv: ['host'], stopsOnStdinClose: false, keepsLock: false });
   });
 
   it('names the variable when its value is not JSON', () => {
-    expect(() => restartProofHostFromEnvironment('{name')).toThrow(
+    expect(() => restartProofHostFromEnvironment('{name', 'sqlite')).toThrow(
       /INFINITY_CUBE_RESTART_PROOF_HOST is not valid JSON/,
     );
   });
@@ -71,13 +87,14 @@ describe('naming the restart proof host', () => {
     expect(() =>
       restartProofHostFromEnvironment(
         JSON.stringify({ name: 'host', argv: ['host'], stopsOnStdinClose: true }),
+        'sqlite',
       ),
     ).toThrow(/stopsOnStdinClose/);
   });
 
   it('refuses a command with no program', () => {
     expect(() =>
-      restartProofHostFromEnvironment(JSON.stringify({ name: 'host', argv: [] })),
+      restartProofHostFromEnvironment(JSON.stringify({ name: 'host', argv: [] }), 'sqlite'),
     ).toThrow(/at least 1 element[\s\S]*"argv"/);
   });
 
@@ -85,7 +102,10 @@ describe('naming the restart proof host', () => {
     'refuses a command naming %s, which the proof has no value for',
     (argument) => {
       expect(() =>
-        restartProofHostFromEnvironment(JSON.stringify({ name: 'host', argv: ['host', argument] })),
+        restartProofHostFromEnvironment(
+          JSON.stringify({ name: 'host', argv: ['host', argument] }),
+          'sqlite',
+        ),
       ).toThrow(/only \{port\}/);
     },
   );
@@ -249,38 +269,5 @@ describe('starting a restart proof host by command', () => {
     expect(kill).toBeTypeOf('function');
     kill?.();
     await expect.poll(() => isAlive(pid)).toBe(false);
-  });
-});
-
-describe('starting the host a restart proof names', () => {
-  const vite: StartedRestartProofHost = {
-    baseURL: 'http://127.0.0.1:1/',
-    stop: () => Promise.resolve(),
-  };
-
-  it('starts the Vite host when no command is named', async () => {
-    let started = 0;
-    const host = await startRestartProofHost(restartProofHostFromEnvironment(undefined), {
-      startVite: () => {
-        started += 1;
-        return Promise.resolve(vite);
-      },
-      onSpawn: (kill) => spawnedHostKills.push(kill),
-    });
-    expect(host).toBe(vite);
-    expect(started).toBe(1);
-  });
-
-  it('starts the command named, and never the Vite host', async () => {
-    const command = nodeHost({ answer: "'by command'" });
-    const host = await startRestartProofHost(
-      restartProofHostFromEnvironment(JSON.stringify({ name: command.name, argv: command.argv })),
-      {
-        startVite: () => Promise.reject(new Error('the Vite host was started')),
-        onSpawn: (kill) => spawnedHostKills.push(kill),
-      },
-    );
-    expect(await (await fetch(host.baseURL)).text()).toBe('by command');
-    await host.stop();
   });
 });

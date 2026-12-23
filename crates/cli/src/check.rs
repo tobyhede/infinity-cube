@@ -12,14 +12,14 @@ use crate::describe::{empty, refusal_json, refused};
 use crate::output::{answer, say};
 
 /// What a check found.
-enum Checked {
+pub(crate) enum Checked {
     Valid { absent: Vec<String> },
     Empty,
     Refused(intake::Refusals),
     Failed(String),
 }
 
-async fn checked(directory: &Path) -> Checked {
+pub(crate) async fn checked(directory: &Path) -> Checked {
     let store = MemorySpaceRepository::new();
     match import_directory(&store, &TokioFilesystem, directory, &RandomIds).await {
         Ok(()) => match host::absent_assets(&store).await {

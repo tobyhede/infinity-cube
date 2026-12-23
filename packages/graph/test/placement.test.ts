@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { COLLAPSED_RESOURCE_SIZE } from '@project/core';
-import type { ResourceId, ResourcePlacement, Map } from '@project/core';
+import type { ResourceBorder, ResourceId, ResourcePlacement, Map } from '@project/core';
 import { Placement, positionedStrategy } from '../src/index';
 import type { LayoutStrategyResource, LayoutStrategyGraph } from '../src/index';
 import { uuid } from './resource-files';
@@ -131,7 +131,8 @@ describe('Placement.next', () => {
     expect(Placement.next(authored, rendered, [RESOURCE_A, RESOURCE_B])).toBe(authored);
   });
 
-  it('preserves a Resource size and Map content when the renderer reports only its moved position', () => {
+  it('preserves a Resource size, Map content and border when the renderer reports only its moved position', () => {
+    const border = { shown: false, width: 'thin', style: 'dotted', opacity: 25 } as const;
     const authored = Placement.fromEntries([
       [
         RESOURCE_A,
@@ -140,6 +141,7 @@ describe('Placement.next', () => {
           y: 20,
           size: { width: 560, height: 420 },
           content: { shape: 'diamond' },
+          border,
         },
       ],
     ]);
@@ -151,6 +153,7 @@ describe('Placement.next', () => {
         y: 80,
         size: { width: 560, height: 420 },
         content: { shape: 'diamond' },
+        border,
       },
     });
   });
@@ -298,9 +301,19 @@ describe('Placement.remove', () => {
       '00000000-0000-4000-8000-000000000003': [300, 40],
     });
 
-    expect(asObject(Placement.remove(authored, RESOURCE_A))).toEqual({
+    expect(asObject(Placement.remove(authored, new Set([RESOURCE_A])))).toEqual({
       [RESOURCE_B]: { x: 300, y: 40 },
     });
+  });
+
+  it('drops every given member and ignores absent Resources', () => {
+    const authored = at({
+      '00000000-0000-4000-8000-000000000002': [10, 20],
+      '00000000-0000-4000-8000-000000000003': [300, 40],
+    });
+
+    expect(Placement.remove(authored, new Set([RESOURCE_C, RESOURCE_A, RESOURCE_B])).size).toBe(0);
+    expect(authored.size).toBe(2);
   });
 
   it('answers the placement it was given when the Resource was never in it', () => {
@@ -308,7 +321,7 @@ describe('Placement.remove', () => {
     // so a projection that reports it does not re-arrange a settled graph.
     const authored = at({ '00000000-0000-4000-8000-000000000002': [10, 20] });
 
-    expect(Placement.remove(authored, RESOURCE_C)).toBe(authored);
+    expect(Placement.remove(authored, new Set([RESOURCE_C]))).toBe(authored);
   });
 });
 
@@ -529,7 +542,7 @@ describe('Placement immutability', () => {
 
     Placement.next(authored, rendered, [RESOURCE_A, RESOURCE_B]);
     Placement.place(authored, RESOURCE_C, { x: 1, y: 2 });
-    Placement.remove(authored, RESOURCE_A);
+    Placement.remove(authored, new Set([RESOURCE_A]));
 
     expect(asObject(authored)).toEqual({ [RESOURCE_A]: { x: 10, y: 20 } });
     expect(asObject(rendered)).toEqual({
@@ -597,21 +610,45 @@ describe('Placement.equals', () => {
     );
   });
 
-  it('notices a Resource given another Edit size, on either axis', () => {
-    const withEditSize = (editSize?: { width: number; height: number }) =>
+  it('notices a Resource given another border or no authored border', () => {
+    const border = { shown: true, width: 'thick', style: 'dashed', opacity: 0 } as const;
+    const storing = (stored: ResourceBorder) =>
+      Placement.fromEntries([[RESOURCE_A, { x: 10, y: 20, border: stored }]]);
+    const placement = storing(border);
+
+    expect(Placement.equals(placement, storing(border))).toBe(true);
+    expect(Placement.equals(placement, storing({ ...border, shown: false }))).toBe(false);
+    expect(
+      Placement.equals(placement, Placement.fromEntries([[RESOURCE_A, { x: 10, y: 20 }]])),
+    ).toBe(false);
+  });
+
+  it('notices an entry storing another Edit size, on either axis', () => {
+    const storing = (editSize?: { width: number; height: number }) =>
       Placement.fromEntries([
         [RESOURCE_A, editSize === undefined ? { x: 10, y: 20 } : { x: 10, y: 20, editSize }],
       ]);
-    const stored = withEditSize({ width: 640, height: 360 });
+    const stored = storing({ width: 640, height: 360 });
 
-    expect(Placement.equals(stored, withEditSize({ width: 640, height: 360 }))).toBe(true);
-    expect(Placement.equals(stored, withEditSize({ width: 641, height: 360 }))).toBe(false);
-    expect(Placement.equals(stored, withEditSize({ width: 640, height: 361 }))).toBe(false);
-    expect(Placement.equals(stored, withEditSize())).toBe(false);
+    expect(Placement.equals(stored, storing({ width: 640, height: 360 }))).toBe(true);
+    expect(Placement.equals(stored, storing({ width: 641, height: 360 }))).toBe(false);
+    expect(Placement.equals(stored, storing({ width: 640, height: 361 }))).toBe(false);
+    expect(Placement.equals(stored, storing())).toBe(false);
   });
 });
 
 describe('Placement.toPositions', () => {
+  it('carries a stored Edit size, which is retired, through a move', () => {
+    const entry = { x: 10, y: 20, editSize: { width: 640, height: 360 } };
+    const moved = Placement.next(
+      Placement.fromEntries([[RESOURCE_A, entry]]),
+      Placement.fromEntries([[RESOURCE_A, { x: 30, y: 40 }]]),
+      [RESOURCE_A],
+    );
+
+    expect(Placement.toPositions(moved)).toEqual({ [RESOURCE_A]: { ...entry, x: 30, y: 40 } });
+  });
+
   it('round-trips through the record a Map stores', () => {
     const placement = at({
       '00000000-0000-4000-8000-000000000002': [10, 20],

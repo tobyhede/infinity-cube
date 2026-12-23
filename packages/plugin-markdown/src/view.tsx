@@ -28,7 +28,6 @@ function DrawnMarkdown({ drawing, name, edit }: SourceDrawnProps<string>) {
 }
 
 export const markdownPluginView = defineSourceEditedView(markdownPlugin, {
-  minimumSuggestedEditSize: { width: 480, height: 300 },
   mediaType: MARKDOWN_MEDIA_TYPE,
   names: {
     source: 'Markdown source',

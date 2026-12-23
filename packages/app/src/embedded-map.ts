@@ -2,6 +2,7 @@ import { withSurfacePolicy, type MapSurfacePolicy } from './map-surface-policy';
 import type { Edge, EdgeTypes } from '@xyflow/react';
 import {
   SPACE_RESOURCE_EMBED_INSET,
+  titleName,
   uuidSchema,
   type MapPosition,
   type ResourceId,
@@ -14,12 +15,22 @@ import {
   type ResourceFlowNode,
 } from '@project/react-flow-adapter';
 
+import type { Embedding } from './plugin-host/claim-chain';
 import type { CanvasNodesAndEdges } from './canvas-projection';
 import { DRAG_TILT_RADIANS, rotateAbout, tiltResourcePosition } from './drag-tilt';
 
 /** A placement identity: the same target Resource can appear through several Space Resources. */
 export const embeddedNodeId = (parentId: string, resourceId: string): string =>
   `embedded:${parentId}:${resourceId}`;
+
+/** The placement drawn for the deepest Resource along this Claim’s embedding. */
+export function nodeIdOfEmbedding(embedding: Embedding | undefined): string | undefined {
+  return embedding?.reduce<string | undefined>(
+    (parent, { resource }) => (parent === undefined ? resource : embeddedNodeId(parent, resource)),
+    undefined,
+  );
+}
+
 export const embeddedClipId = (parentId: string): string => `embedded-clip-${parentId}`;
 
 /** Embedded Edges keep their domain subject while their endpoints name this drawing. */
@@ -90,8 +101,18 @@ export interface EmbeddedBounds {
   readonly bottom: number;
 }
 
+/**
+ * The Title a drawn Resource is named under: its Space Resource's, kept whole
+ * so a sentence can quote its short Title (UI-99), and none where its name is
+ * blank, so the tab draws no prefix (UI-55).
+ */
+export const drawnWithin = (title: string | undefined): string | undefined =>
+  title === undefined || titleName(title).trim() === '' ? undefined : title;
+
 export interface EmbeddedParentProjection {
   readonly id: string;
+  /** The Space Resource's Title, which each Resource its Map draws is named under (UI-55). */
+  readonly title?: string | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly zIndex?: number | undefined;
@@ -297,6 +318,7 @@ export function embeddedMap({
         position,
         data: {
           ...node.data,
+          drawnWithin: drawnWithin(parent.title),
           dragTilted: tilt !== undefined,
           connectionAuthoringEnabled: node.data.connectionAuthoringEnabled !== false,
         },

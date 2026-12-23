@@ -6,13 +6,14 @@ import {
   edgeNamed,
   edgeSpan,
   edgeToolbar,
+  expectEdgeToolbarAtEveryZoom,
   isEllipsed,
   pointOnEdge,
   restingTitle,
   topmostIsWithin,
 } from '../e2e/edge-chrome';
 import { EDGE_TITLES } from '../stories/support/spaces';
-import { resourceToolbar, selectResource } from '../e2e/graph';
+import { boxOf, resourceToolbar, selectResource } from '../e2e/graph';
 
 /**
  * The story's Space draws `EDGE_TITLES` across a short gap and long ones, so
@@ -110,6 +111,21 @@ test(
   },
 );
 
+test(
+  'an Edge toolbar keeps the screen size of a Resource toolbar through zoom',
+  { tag: '@parity:edge-toolbar-keeps-screen-size' },
+  async ({ page }) => {
+    await open(page);
+    await expectEdgeToolbarAtEveryZoom(
+      page,
+      page.locator('.react-flow__node').first(),
+      edgeNamed(page, EDGE.fits),
+      EDGE_TITLES.fits,
+      page.getByRole('button', { name: `Edit Title ${EDGE_TITLES.fits}` }),
+    );
+  },
+);
+
 test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's floats above its Title", async ({
   page,
 }) => {
@@ -146,7 +162,7 @@ test("an untitled Edge's toolbar sits centred on its line, and a titled Edge's f
   expect(gap).toBeLessThanOrEqual(15);
 });
 
-test('a Title being written is drawn as tall as the toolbar above it', async ({ page }) => {
+test('a Title being written matches the toolbar height at unit zoom', async ({ page }) => {
   await open(page);
   await edgeNamed(page, EDGE.fits).focus();
   const toolbar = edgeToolbar(page, EDGE_TITLES.fits);
@@ -154,11 +170,11 @@ test('a Title being written is drawn as tall as the toolbar above it', async ({ 
   const field = page.getByRole('textbox', { name: 'Edge Title' });
   await expect(field).toBeFocused();
 
-  // While written, the Title's box matches the toolbar's height, so the two read as one set.
+  // At unit scale the Title field and toolbar share the same height.
   const box = await page.locator('.edge-title--editing').boundingBox();
   const bar = await toolbar.boundingBox();
   if (box === null || bar === null) throw new Error('No box to compare.');
-  expect(Math.abs(box.height - bar.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.height / (await canvasZoom(page)) - bar.height)).toBeLessThanOrEqual(1);
 });
 
 test(
@@ -175,9 +191,16 @@ test(
     await expect(toolbar).toBeVisible();
 
     // Across onto the toolbar floating above the line: still there.
-    const box = await toolbar.boundingBox();
-    if (box === null) throw new Error('The toolbar has no box.');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    const box = await boxOf(toolbar, 'the Edge toolbar');
+    const titleBox = await boxOf(
+      page.getByRole('button', { name: `Edit Title ${EDGE_TITLES.fits}` }),
+      'the Edge Title',
+    );
+    const toolbarBottom = box.y + box.height;
+    await page.mouse.move(box.x + box.width / 2, (titleBox.y + toolbarBottom) / 2);
+    await page.waitForTimeout(400);
+    await expect(toolbar).toBeVisible();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(toolbar).toBeVisible();
     await page.waitForTimeout(400);
     await expect(toolbar).toBeVisible();
@@ -300,6 +323,9 @@ test(
     await expect(whole).toBeVisible();
     expect(await isEllipsed(whole.locator('.edge-title__text'))).toBe(false);
     await expect(shortChrome).toHaveCSS('z-index', '2000');
+    await expect(
+      page.locator('[data-edge-toolbar-for]').filter({ has: edgeToolbar(page, EDGE_TITLES.short) }),
+    ).toHaveCSS('z-index', '2000');
     const del = page.getByRole('button', { name: `Delete Edge ${EDGE_TITLES.short}` });
     expect(await topmostIsWithin(page, del)).toBe(true);
 

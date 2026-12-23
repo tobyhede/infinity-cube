@@ -322,12 +322,17 @@ describe('accepting a stored Space discards the open Interaction draft', () => {
   it('discards an unsaved Markdown draft when the stored Space is accepted', async () => {
     const session = await mountedSpaceApp(LOCAL_OPEN);
     await stageOpenMarkdownDraft(session);
+    // The edit holds its Map until the replacement ends it (ADR 0192).
+    expect(screen.getByTestId('selected-canvas')).toHaveAttribute('aria-disabled', 'true');
     acceptRemote();
 
     await replacementLanded();
     expect(
       screen.queryByRole('textbox', { name: MARKDOWN_SOURCE, hidden: true }),
     ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId('selected-canvas')).not.toHaveAttribute('aria-disabled', 'true'),
+    );
     expect(screen.queryByText(MARKDOWN_DRAFT)).not.toBeInTheDocument();
     expect(session.getState().working).toEqual(REMOTE);
     expect(await screen.findByRole('heading', { name: 'Remote resource' })).toBeVisible();

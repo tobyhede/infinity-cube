@@ -32,6 +32,7 @@ import type {
 } from '@project/resource-api/view';
 import { DEFAULT_PLUGIN_VIEW, PLUGIN_VIEWS, type PluginHalves } from '@project/plugins/view';
 import { ResourceFailureBoundary } from './ResourceFailureBoundary';
+import { editClaimOf } from './surface-lifetime';
 
 /**
  * The plugin catalogue (ADR 0142): each plugin's two halves, from the build's
@@ -82,6 +83,11 @@ export interface PluginOperations {
   readonly commitContent?: PluginCommits['content'];
   readonly commitMap?: PluginCommits['map'];
   /**
+   * Why `commitMap` is withheld for now, in the host's words, where it would
+   * otherwise be offered (`KeptMap.unavailable`).
+   */
+  readonly mapUnavailable?: string | undefined;
+  /**
    * The asset store and the author's file picker, offered where commits are
    * and withdrawn as they are: a kept store answers refused, and a kept pick
    * answers no files, while exclusive work runs (ADR 0142).
@@ -91,17 +97,32 @@ export interface PluginOperations {
   /**
    * A Claim for the drawing keyed `drawing`: a key the surface mints for its
    * own lifetime, so two drawings of one Resource never share a Claim. A
-   * plugin can request editor geometry with `options.editor` and suggest its
-   * own dimensions when the Map has no stored Edit size.
+   * plugin marks a Claim it takes to edit source with `options.sourceEdit` (ADR 0196).
    */
   readonly claim?:
     ((drawing: symbol, options?: ClaimOptions) => PluginHostClaim | undefined) | undefined;
+  /**
+   * A Claim to edit source for the drawing keyed `drawing`, offered in place
+   * of `claim` while another source edit holds the Claim: taking it parks
+   * that edit (ADR 0193). Nothing else is offered meanwhile.
+   */
+  readonly claimSourceEdit?: ((drawing: symbol) => PluginHostClaim | undefined) | undefined;
+  /**
+   * Select the drawing's parked source edit, parking the selected one, in one
+   * step; false where it has none or exclusive work runs (ADR 0193).
+   */
+  readonly selectEdit?: ((drawing: symbol) => boolean) | undefined;
   /**
    * Who holds a Claim on this Resource, as the drawing keyed `drawing` reads it
    * when asked. A drawing whose Resource another drawing holds is offered no
    * commit, and a commit it kept answers refused.
    */
   readonly claimHolder?: ((drawing: symbol) => ClaimHolder) | undefined;
+  /**
+   * Whether a source edit is open in the Map this Resource draws, selected or
+   * parked. Said whether or not the surface offers commits.
+   */
+  readonly sourceEditInside?: boolean | undefined;
   /**
    * Exclusive work runs elsewhere: the surface offers no authoring, its
    * host-drawn Title and Actions included, until it ends (ADR 0142).
@@ -133,8 +154,6 @@ export interface PluginSurfaceInput {
   /** The Map content the plugin is given, or its own value on a surface with no Map. */
   readonly mapContent: JsonValue;
   readonly size: Size;
-  /** The Edit size the Map stores for the Resource, on a surface with a Map. */
-  readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly operations: PluginOperations;
   /** The key the surface minted for its lifetime, which a Claim taken through it is granted to. */
@@ -340,7 +359,13 @@ export function pluginEntry<C, M>(
    */
   function Mounted({ input }: { readonly input: PluginSurfaceInput }) {
     const { operations, onClaim, drawing } = input;
-    const { commitTitle, commitContent, commitMap, claim: hostClaim } = operations;
+    const {
+      commitTitle,
+      commitContent,
+      commitMap,
+      claim: hostClaim,
+      claimSourceEdit: hostEditClaim,
+    } = operations;
     const mapCommit = useMemo(
       () => (commitMap === undefined ? undefined : asJson(commitMap)),
       [commitMap],
@@ -363,6 +388,10 @@ export function pluginEntry<C, M>(
               };
             },
       [hostClaim, onClaim, drawing],
+    );
+    const claimSourceEdit = useMemo(
+      () => editClaimOf(hostEditClaim, drawing, onClaim),
+      [hostEditClaim, onClaim, drawing],
     );
     const content = plugin.content.safeParse(input.content);
     if (!content.success) {
@@ -387,11 +416,12 @@ export function pluginEntry<C, M>(
       },
       title: { value: input.title, commit: commitTitle },
       content: { value: content.data, commit: contentCommit },
-      map: { value: mapContent.data, commit: mapCommit },
+      map: { value: mapContent.data, commit: mapCommit, unavailable: operations.mapUnavailable },
       size: input.size,
-      editSize: input.editSize,
       selected: input.selected,
       claim,
+      claimSourceEdit,
+      sourceEditInside: operations.sourceEditInside,
       assets: input.assets,
       Embed: input.Embed,
     };

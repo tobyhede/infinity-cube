@@ -50,6 +50,7 @@ const EVERY_REFUSAL = {
   'space-resource-deletion-unsupported': { code: 'space-resource-deletion-unsupported' },
   'missing-plugin-holds-space': { code: 'missing-plugin-holds-space', kind: MISSING_KIND },
   'edge-title-one-line': { code: 'edge-title-one-line' },
+  'open-source-edit': { code: 'open-source-edit', title: 'A' },
   'edge-title-required': { code: 'edge-title-required' },
 } as const satisfies Readonly<Record<AuthoringRefusal['code'], AuthoringRefusal>>;
 

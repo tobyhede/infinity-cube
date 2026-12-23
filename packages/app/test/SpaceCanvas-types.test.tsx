@@ -41,8 +41,10 @@ it('takes Resource placement as one value', () => {
  */
 it('takes exactly its surface, reading, placement and Space-level collaborators', () => {
   expectTypeOf<keyof SpaceCanvasProps>().toEqualTypeOf<
+    | 'removeFromMap'
     | 'surface'
     | 'reading'
+    | 'editorPane'
     | 'placement'
     | 'onDrawnClipboardFailuresChange'
     | 'onDrawnSpacesChange'

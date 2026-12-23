@@ -1611,6 +1611,25 @@ describe('runInfinityCube author verbs', () => {
     expect(output.stdout).toEqual([]);
     expect(output.stderr).toEqual([`${file} is not a directory.\n`]);
   });
+
+  it.each(['linked', 'linked/'])(
+    'mcp refuses %s, a symbolic link to a directory, serving nothing',
+    async (given) => {
+      const workingDirectory = await makeTemporaryDirectory();
+      await mkdir(join(workingDirectory, 'served'));
+      const link = join(workingDirectory, 'linked');
+      await symlink(join(workingDirectory, 'served'), link);
+
+      const { output, served, exitCode } = author(['mcp', given], workingDirectory);
+
+      expect(await exitCode).toBe(1);
+      expect(served).toEqual([]);
+      expect(output.stdout).toEqual([]);
+      expect(output.stderr).toEqual([
+        `${link} is a symbolic link, which the MCP server does not follow. Name the directory it links to.\n`,
+      ]);
+    },
+  );
 });
 
 describe('the cube entry point', () => {

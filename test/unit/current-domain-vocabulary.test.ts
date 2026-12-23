@@ -1193,8 +1193,11 @@ const RETIRED_MAP_NAME = new RegExp(
  */
 const RETIRED_MAP_BARE = new RegExp(`\\b${RETIRED_MAP}\\b`);
 
-/** The one foreign spelling the exemption below forgives: Lucide's grid glyph. */
-const FOREIGN_MAP_SPELLINGS = new RegExp(`${RETIRED_MAP}Grid`);
+/**
+ * The foreign spellings the exemption below forgives: Lucide's grid glyph, and
+ * the event `react-resizable-panels` raises when a resize settles.
+ */
+const FOREIGN_MAP_SPELLINGS = new RegExp(`${RETIRED_MAP}Grid|on${RETIRED_MAP}Changed`);
 
 /**
  * An exempted file read with that spelling masked out. Masking rather
@@ -1274,16 +1277,20 @@ const withoutQualifiedSpellings = (source: string): string =>
   );
 
 /**
- * The file where the retired spelling is a **foreign** identifier rather than a
- * domain one — Lucide's glyph. A file exemption rather than a shape one
- * precisely because there is no shape to read: it is spelled exactly as the
- * entity was.
+ * The files where the retired spelling is a **foreign** identifier rather than
+ * a domain one — Lucide's glyph, and the resize event of the panels library. A
+ * file exemption rather than a shape one precisely because there is no shape to
+ * read: each is spelled exactly as the entity was.
  *
- * It is scoped to the module that owns the dependency — `icons.tsx` is the only
- * module allowed to import Lucide at all — so a foreign name cannot spread
+ * Each is scoped to the module that owns its dependency — `icons.tsx` is the
+ * only module allowed to import Lucide, and `components/resizable.tsx` the only
+ * one that imports the panels library — so a foreign name cannot spread
  * behind it.
  */
-const FOREIGN_MAP_FILES: readonly string[] = ['packages/ui/src/icons.tsx'];
+const FOREIGN_MAP_FILES: readonly string[] = [
+  'packages/ui/src/icons.tsx',
+  'packages/ui/src/components/resizable.tsx',
+];
 
 describe('a Map is named once (ADR 0085, ADR 0101)', () => {
   const scanned = scannableFiles();
@@ -3689,5 +3696,75 @@ describe('the word for what a person opens is gone (ADR 0164)', () => {
     for (const line of kept) {
       expect(hits(line, RETIRED_OPENED_NAME), line).toEqual([]);
     }
+  });
+});
+
+/**
+ * The Editor Pane replaced a surface named for another kind of furniture. The
+ * bare noun is not retired: it names a panel at the edge of the screen, shadcn's
+ * component, and the thing that draws a Resource's content. So the guard reads
+ * the name in full and the compounds the code wrote without "editor".
+ */
+describe('the Editor Pane is named once (ADR 0198)', () => {
+  const RETIRED_SURFACE = ['draw', 'er'].join('');
+  const RetiredSurface = capitalised(RETIRED_SURFACE);
+  const anySurface = `(?:${RETIRED_SURFACE}|${RetiredSurface})`;
+  const retiredEditorSurface = new RegExp(
+    [
+      // The full name, or "edit" for "editor", in any case and across a wrapped comment.
+      `[Ee]dit(?:or)?[\\s*/_-]*${anySurface}`,
+      `EDIT(?:OR)?_${RETIRED_SURFACE.toUpperCase()}`,
+      // The compounds, in camel, Pascal and kebab case.
+      `${anySurface}(?:Source|Outlet|Tab|Resume|Edit|Names|Focus|Frame|Dimension)`,
+      `${RETIRED_SURFACE}-(?:source|outlet|tab|resume|edit)`,
+      `\\b(?:in|With)${RetiredSurface}\\b`,
+    ].join('|'),
+  );
+
+  it('finds the retired name in no code and no file name', () => {
+    expectNoRetiredFileName(retiredEditorSurface);
+    expectNoRetiredIdentifier(retiredEditorSurface);
+  });
+
+  it.each([
+    `Editor ${RetiredSurface}`,
+    `the editor ${RETIRED_SURFACE}s`,
+    ` * the Editor\n * ${RetiredSurface} after them`,
+    `editor${RetiredSurface}.closeEdit`,
+    `Editor${RetiredSurface}Frame`,
+    `SourceEditor${RetiredSurface}Store`,
+    `reveal-clear-of-editor-${RETIRED_SURFACE}.ts`,
+    `infinity-cube.editor-${RETIRED_SURFACE}.side`,
+    `EDITOR_${RETIRED_SURFACE.toUpperCase()}_KEYS`,
+    `SourceEdit${RetiredSurface}`,
+    `source-edit-${RETIRED_SURFACE}.ts`,
+    `${RetiredSurface}SourceEdit`,
+    `${RetiredSurface}SourceEditor`,
+    `${RetiredSurface}OutletEditor`,
+    `use${RetiredSurface}TabClose`,
+    `use-${RETIRED_SURFACE}-tab-close.ts`,
+    `use${RetiredSurface}ResumeCommands`,
+    `end${RetiredSurface}Edit`,
+    `${RETIRED_SURFACE}Edits`,
+    `${RETIRED_SURFACE}Names`,
+    `keep${RetiredSurface}Focus`,
+    `report${RetiredSurface}Frame`,
+    `${RETIRED_SURFACE}Dimension`,
+    `in${RetiredSurface}(editor())`,
+    `<With${RetiredSurface}>`,
+  ])('reads the retired name in %j', (written) => {
+    expect(spanningHits(written, retiredEditorSurface)).not.toEqual([]);
+  });
+
+  it.each([
+    'EditorPaneFrame',
+    'use-editor-pane-tab-close.ts',
+    `a ${RetiredSurface} from the screen edge`,
+    `a screen-edge ${RETIRED_SURFACE}`,
+    `interface ${RetiredSurface}<D> {`,
+    `const { draw } = ${RETIRED_SURFACE};`,
+    `<${RetiredSurface}Title>`,
+  ])('stays silent on %j', (written) => {
+    expect(spanningHits(written, retiredEditorSurface)).toEqual([]);
   });
 });

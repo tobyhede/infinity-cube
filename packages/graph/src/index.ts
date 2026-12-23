@@ -89,7 +89,7 @@ export type {
 // Same shape as `Placement`: one name carrying both the operations and the
 // module that builds them, offered with its outcome and refusal types since a
 // caller has to write both down to handle what an operation answers.
-export { SnapshotEdit, deletionReach } from './snapshot-edits';
+export { SnapshotEdit, deletionReach, removalReach } from './snapshot-edits';
 export type {
   DeletionReach,
   PlacementMode,

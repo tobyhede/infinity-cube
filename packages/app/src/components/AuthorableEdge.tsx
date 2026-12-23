@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import {
+  CanvasToolbarPlacement,
   RoutedEdgePath,
   routedEdgePathProps,
   useRoutedEdgeGeometry,
@@ -22,6 +23,7 @@ import {
   type EdgeTitleProps,
 } from '@project/ui';
 import { describeAuthoringRefusal } from '../authoring-refusal';
+import { edgeChromePlacement, edgeToolbarWithdrawal } from '../edge-chrome-placement';
 import { edgeSelectionOf, sameEdgeSubject, type EdgeSubject } from '../render-adapter';
 import { EdgeAuthoringContext, type EdgeAuthoringCommands } from './edge-authoring-context';
 
@@ -94,7 +96,7 @@ interface EdgeChromeProps {
  *
  * `nopan`/`nodrag` stop a press panning the canvas; `.nokey` keeps the controls
  * out of React Flow's key handling and the canvas delete command. The label
- * layer sits beneath Resources, so `.edge-control-layer` raises revealed chrome.
+ * layer sits beneath Resources, so the revealed Title and toolbar are each raised.
  * Escape returns focus to the Edge, which is the tab stop.
  */
 function EdgeChrome({
@@ -111,6 +113,7 @@ function EdgeChrome({
   commands,
 }: EdgeChromeProps) {
   const layer = useRef<HTMLDivElement>(null);
+  const [titleBox, setTitleBox] = useState<HTMLDivElement | null>(null);
   const titleControl = useRef<HTMLButtonElement>(null);
   const refusalId = useId();
   const editing = commands.editingTitle !== null && sameEdgeSubject(commands.editingTitle, subject);
@@ -147,87 +150,113 @@ function EdgeChrome({
     edgeElementOf(layer.current, edgeId)?.focus();
   };
 
+  const withdrawToolbar = (toolbar: HTMLElement): void => {
+    const { focusTarget, releaseHover } = edgeToolbarWithdrawal(
+      toolbar.contains(toolbar.ownerDocument.activeElement),
+      edgeElementOf(layer.current, edgeId),
+      commands.hovered,
+      edgeId,
+      commands.clearHover,
+    );
+    focusTarget?.focus({ preventScroll: true });
+    releaseHover?.(edgeId);
+  };
+
   const onLine = title === null && !editing;
+  const { titleZIndex, toolbarAnchor } = edgeChromePlacement(revealed, onLine, titleBox);
+
+  const hover = authorable ? () => commands.hover(edgeId) : undefined;
+  const unhover = authorable ? () => commands.unhover(edgeId) : undefined;
 
   return (
-    <EdgeLabelRenderer>
-      <div
-        ref={layer}
-        className="edge-control-layer nodrag nopan nokey"
-        data-edge-chrome={edgeId}
-        data-revealed={revealed}
-        style={{ transform: `translate(${labelX}px, ${labelY}px)` }}
-        onPointerEnter={authorable ? () => commands.hover(edgeId) : undefined}
-        onPointerLeave={authorable ? () => commands.unhover(edgeId) : undefined}
-        onKeyDown={returnToEdge}
-      >
-        <div className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2">
-          <EdgeTitle
-            ref={titleControl}
-            title={title}
-            name={name}
-            hidden={titleHidden}
-            revealed={revealed}
-            room={edgeTitleRoom(span)}
-            stroke={stroke}
-            editor={
-              editing
-                ? {
-                    onComplete: (draft) => {
-                      const refused = commands.completeTitle(draft);
-                      // An empty draft clears the Title.
-                      if (refused === null)
-                        endedWith.current = draft.trim() === '' ? 'edge' : 'title';
-                      return refused;
-                    },
-                    onCancel: () => {
-                      endedWith.current = title === null ? 'edge' : 'title';
-                      commands.cancelTitleEdit();
-                    },
-                    onReturnFocus: () => setReturning(true),
-                    errorShownBy: refusalId,
-                  }
-                : undefined
-            }
-            onBeginEdit={() => commands.beginTitleEdit(subject)}
-          />
-          {revealed && (
-            // With no Title or field the toolbar sits on the midpoint and a refusal
-            // hangs below it; otherwise it floats above the Title.
-            <div
-              className={
-                onLine
-                  ? 'absolute top-0 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 flex-col items-center'
-                  : 'absolute bottom-full left-1/2 flex w-max -translate-x-1/2 flex-col items-center gap-1 pb-3.5'
+    <>
+      <EdgeLabelRenderer>
+        <div
+          ref={layer}
+          className="edge-control-layer nodrag nopan nokey"
+          data-edge-chrome={edgeId}
+          style={{
+            transform: `translate(${labelX}px, ${labelY}px)`,
+            zIndex: titleZIndex,
+          }}
+          onPointerEnter={hover}
+          onPointerLeave={unhover}
+          onKeyDown={returnToEdge}
+        >
+          <div
+            ref={setTitleBox}
+            className="absolute top-0 left-0 flex w-max -translate-x-1/2 -translate-y-1/2"
+          >
+            <EdgeTitle
+              ref={titleControl}
+              title={title}
+              name={name}
+              hidden={titleHidden}
+              revealed={revealed}
+              room={edgeTitleRoom(span)}
+              stroke={stroke}
+              editor={
+                editing
+                  ? {
+                      onComplete: (draft) => {
+                        const refused = commands.completeTitle(draft);
+                        // An empty draft clears the Title.
+                        if (refused === null)
+                          endedWith.current = draft.trim() === '' ? 'edge' : 'title';
+                        return refused;
+                      },
+                      onCancel: () => {
+                        endedWith.current = title === null ? 'edge' : 'title';
+                        commands.cancelTitleEdit();
+                      },
+                      onReturnFocus: () => setReturning(true),
+                      errorShownBy: refusalId,
+                    }
+                  : undefined
               }
-            >
-              <EdgeToolbar
-                name={name}
-                title={title === null ? 'none' : titleHidden ? 'hidden' : 'shown'}
-                writingTitle={editing}
-                onEdit={() => commands.beginTitleEdit(subject)}
-                onToggleTitle={() => commands.setTitleHidden(subject, !titleHidden)}
-                onDelete={() => commands.deleteEdge(subject)}
-                // Captured: a command's open tooltip takes Escape to close
-                // itself, so it would never bubble up to the toolbar.
-                onKeyDownCapture={returnToEdge}
-              />
-              {sentence !== null && (
-                <CommandSurface
-                  id={refusalId}
-                  role="alert"
-                  className={cn(
-                    'max-w-60 text-chrome-xs text-destructive',
-                    onLine && 'absolute top-full mt-1 w-max',
-                  )}
-                >
-                  {sentence}
-                </CommandSurface>
-              )}
-            </div>
-          )}
+              onBeginEdit={() => commands.beginTitleEdit(subject)}
+            />
+          </div>
         </div>
-      </div>
-    </EdgeLabelRenderer>
+      </EdgeLabelRenderer>
+      {revealed && (
+        <CanvasToolbarPlacement
+          target="edge"
+          edgeId={edgeId}
+          x={labelX}
+          y={labelY}
+          above={toolbarAnchor}
+          onWithdraw={withdrawToolbar}
+          isVisible
+          className="nodrag nopan nokey w-max"
+          data-edge-toolbar-for={edgeId}
+          onPointerEnter={hover}
+          onPointerLeave={unhover}
+        >
+          <EdgeToolbar
+            name={name}
+            title={title === null ? 'none' : titleHidden ? 'hidden' : 'shown'}
+            writingTitle={editing}
+            onEdit={() => commands.beginTitleEdit(subject)}
+            onToggleTitle={() => commands.setTitleHidden(subject, !titleHidden)}
+            onDelete={() => commands.deleteEdge(subject)}
+            // Capture Escape before an open command tooltip handles it.
+            onKeyDownCapture={returnToEdge}
+          />
+          {sentence !== null && (
+            <CommandSurface
+              id={refusalId}
+              role="alert"
+              className={cn(
+                'max-w-60 text-chrome-xs text-destructive',
+                onLine && 'absolute top-full mt-1 w-max',
+              )}
+            >
+              {sentence}
+            </CommandSurface>
+          )}
+        </CanvasToolbarPlacement>
+      )}
+    </>
   );
 }

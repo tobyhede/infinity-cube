@@ -15,6 +15,7 @@ import { loadSpaceSnapshot } from '@project/graph';
 import { productDestinationPath } from '@project/http';
 import { MemorySpaceBackend, type SpaceSession } from '@project/persistence';
 import type { HistoryApi } from '../src/browser-location';
+import { canvasElement } from '../src/canvas-element';
 import { composeApp, type ComposedApp } from '../src/compose-app';
 import type { DestinationOpening } from '../src/destination-opening';
 import { recordingHistory } from './browser-history';
@@ -48,6 +49,8 @@ const TARGET_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000a')
 const GRAPH_ID_2 = uuidSchema.parse('00000000-0000-4000-8000-00000000000c');
 const IMAGE_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000d');
 const UR_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000e');
+const THIRD_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000000f');
+const UNTOUCHED_GRAPH_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000010');
 
 /**
  * Two placed Resources and no Edges.
@@ -191,6 +194,42 @@ const withSpaceResource: SpaceSnapshot = spaceSnapshotSchema.parse({
         kind: 'space',
         content: { spaceId: TARGET_SPACE_ID, map: TARGET_MAP_ID, graph: TARGET_GRAPH_ID },
       },
+    },
+  ],
+});
+
+/**
+ * A and B joined by an Edge in each of two Graphs, a third Graph with none,
+ * and C joined to nothing, for what Remove from Map asks (UI-85).
+ */
+const joined: SpaceSnapshot = spaceSnapshotSchema.parse({
+  ...snapshot,
+  document: {
+    ...snapshot.document,
+    maps: [
+      {
+        ...snapshot.document.maps?.[0],
+        positions: {
+          ...snapshot.document.maps?.[0]?.positions,
+          [THIRD_ID]: { x: 0, y: 400 },
+        },
+        graphs: [
+          { id: GRAPH_ID, title: 'Graph', edges: [{ from: RESOURCE_ID, to: OTHER_RESOURCE_ID }] },
+          {
+            id: GRAPH_ID_2,
+            title: 'Second',
+            edges: [{ from: OTHER_RESOURCE_ID, to: RESOURCE_ID }],
+          },
+          { id: UNTOUCHED_GRAPH_ID, title: 'Untouched', edges: [] },
+        ],
+      },
+    ],
+  },
+  resources: [
+    ...snapshot.resources,
+    {
+      id: THIRD_ID,
+      document: { title: 'C', kind: 'markdown', content: { url: textAsset('C source') } },
     },
   ],
 });
@@ -378,10 +417,10 @@ describe('a Resource’s commands on the canvas rail', () => {
 
   /**
    * Remove from Map is the named command for the Edit Delete/Backspace already
-   * runs. It must not ask first: that question is Delete from Space's, because only
-   * a Space deletion cascades.
+   * runs. With no Edge to lose it removes at once (UI-85): the position it
+   * discards is one gesture to set again.
    */
-  it('removes the Resource from this Map and leaves it in the Space, without asking', async () => {
+  it('removes the Resource from this Map at once, leaving it in the Space, when no Edge would go', async () => {
     const session = mount();
 
     await selectResource('A');
@@ -393,6 +432,187 @@ describe('a Resource’s commands on the canvas rail', () => {
       expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID]).toBeUndefined();
     });
     expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID]);
+    await waitFor(() => expect(canvasElement()).toHaveFocus());
+    await settled(session);
+  });
+
+  /**
+   * An Edge is authored work a re-add does not bring back, so a removal that
+   * would delete one asks first, naming the Map and each Graph that loses
+   * Edges, and removes nothing until it is answered (UI-85, ADR 0153).
+   */
+  it('asks before removing an Edge endpoint from the menu, and removes it on Remove from Map', async () => {
+    const session = mount(undefined, undefined, joined);
+
+    await selectResource('A');
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+
+    const question = await screen.findByRole('alertdialog', { name: 'Remove “A” from “Map”?' });
+    expect(question).toHaveTextContent(
+      'Removes “A” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
+    );
+    const reach = within(question).getByRole('region', { name: 'Graphs that lose Edges' });
+    expect(within(reach).getByText('Graph')).toBeVisible();
+    expect(within(reach).getByText('Second')).toBeVisible();
+    expect(within(reach).queryByText('Untouched')).toBeNull();
+    await waitFor(() =>
+      expect(within(question).getByRole('button', { name: 'Remove from Map' })).toHaveFocus(),
+    );
+    expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID]).toBeDefined();
+
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+    await waitFor(() => {
+      expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID]).toBeUndefined();
+    });
+    expect(
+      session.getState().working.document.maps?.[0]?.graphs.flatMap((graph) => graph.edges),
+    ).toEqual([]);
+    expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID, THIRD_ID]);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement?.isConnected).toBe(true);
+    });
+    await settled(session);
+  });
+
+  it('keeps the Resource and its Edges on Cancel or Escape and returns the caret to the Actions trigger', async () => {
+    const session = mount(undefined, undefined, joined);
+    const trigger = () => screen.getByRole('button', { name: 'Actions for Resource A' });
+
+    await selectResource('A');
+    const otherRail = document.createElement('div');
+    otherRail.dataset['resourceRailFor'] = RESOURCE_ID;
+    const otherTrigger = document.createElement('button');
+    otherTrigger.dataset['slot'] = 'entity-actions-trigger';
+    otherRail.append(otherTrigger);
+    document.body.prepend(otherRail);
+    for (const answer of ['Cancel', 'Escape'] as const) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Map' }));
+      const question = await screen.findByRole('alertdialog', { name: 'Remove “A” from “Map”?' });
+      if (answer === 'Cancel')
+        fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      else fireEvent.keyDown(question, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(trigger()).toHaveFocus());
+    }
+
+    otherRail.remove();
+    expect(session.getState().working).toEqual(joined);
+    await settled(session);
+  });
+
+  it.each(['Delete', 'Backspace'])(
+    'asks before %s removes an Edge endpoint, and Cancel keeps it and returns the caret to it',
+    async (key) => {
+      const session = mount(undefined, undefined, joined);
+
+      const node = await selectResource('A');
+      node.focus();
+      fireEvent.keyDown(node, { key });
+
+      const question = await screen.findByRole('alertdialog', {
+        name: 'Remove “A” from “Map”?',
+      });
+      expect(session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID]).toBeDefined();
+      fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(node).toHaveFocus());
+      expect(session.getState().working).toEqual(joined);
+
+      fireEvent.keyDown(node, { key });
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Remove from Map',
+        }),
+      );
+      await waitFor(() => {
+        expect(
+          session.getState().working.document.maps?.[0]?.positions[RESOURCE_ID],
+        ).toBeUndefined();
+      });
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(canvasElement()).toHaveFocus());
+      await settled(session);
+    },
+  );
+
+  it('removes a Resource with no Edge at once by Delete, beside Resources joined by Edges', async () => {
+    const session = mount(undefined, undefined, joined);
+
+    const node = await selectResource('C');
+    node.focus();
+    fireEvent.keyDown(node, { key: 'Delete' });
+
+    await waitFor(() => {
+      expect(session.getState().working.document.maps?.[0]?.positions[THIRD_ID]).toBeUndefined();
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(canvasElement()).toHaveFocus());
+    await settled(session);
+  });
+
+  it('asks once for Resources selected together, naming each, and removes them all on Remove from Map', async () => {
+    const session = mount(undefined, undefined, joined);
+
+    await selectResource('C');
+    const a = (await screen.findByRole('article', { name: 'A' })).closest<HTMLElement>(
+      '.react-flow__node',
+    );
+    if (a === null) throw new Error('A is not drawn in a React Flow node');
+    fireEvent.keyDown(document, { key: 'Meta', metaKey: true });
+    fireEvent.click(a, { metaKey: true });
+    fireEvent.keyUp(document, { key: 'Meta' });
+    await waitFor(() =>
+      expect(document.querySelectorAll('.react-flow__node.selected')).toHaveLength(2),
+    );
+    fireEvent.keyDown(a, { key: 'Delete' });
+
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 Resources from “Map”?',
+    });
+    expect(question).toHaveTextContent(
+      'Removes “A” and “C” from this Map and deletes their Edges in each Graph listed. They stay in the Space.',
+    );
+    expect(session.getState().working).toEqual(joined);
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+    await waitFor(() => {
+      const positions = session.getState().working.document.maps?.[0]?.positions;
+      expect(positions?.[RESOURCE_ID]).toBeUndefined();
+      expect(positions?.[THIRD_ID]).toBeUndefined();
+    });
+    expect(session.getState().working.document.maps?.[0]?.positions).toHaveProperty(
+      OTHER_RESOURCE_ID,
+    );
+    expect(resourceIds(session)).toEqual([RESOURCE_ID, OTHER_RESOURCE_ID, THIRD_ID]);
+    await settled(session);
+  });
+
+  it('removes what is selected when the menu row is chosen, not when the menu opened', async () => {
+    let app: ComposedApp | undefined;
+    const session = mount(undefined, undefined, joined, (composed) => {
+      app = composed;
+    });
+    await selectResource('A');
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
+    const row = await screen.findByRole('menuitem', { name: 'Remove from Map' });
+    // Committing the selection would redraw the menu, so it changes in the same turn as the choice.
+    act(() => {
+      app?.adapter.getState().changeNodes([{ type: 'select', id: THIRD_ID, selected: true }]);
+      fireEvent.click(row);
+    });
+
+    const question = await screen.findByRole('alertdialog', {
+      name: 'Remove 2 Resources from “Map”?',
+    });
+    fireEvent.click(within(question).getByRole('button', { name: 'Remove from Map' }));
+    await waitFor(() =>
+      expect(Object.keys(session.getState().working.document.maps?.[0]?.positions ?? {})).toEqual([
+        OTHER_RESOURCE_ID,
+      ]),
+    );
     await settled(session);
   });
 
@@ -458,6 +678,9 @@ describe('a Resource’s commands on the canvas rail', () => {
     expect(alert).toHaveTextContent('Resource not removed');
     expect(alert).toHaveTextContent('This Resource is no longer part of the Space.');
     expect(screen.queryByText('Resource not deleted')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Actions for Resource A' })).toHaveFocus(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss: Resource not removed' }));
     await waitFor(() => expect(screen.queryByText('Resource not removed')).not.toBeInTheDocument());
@@ -479,11 +702,13 @@ describe('a Resource’s commands on the canvas rail', () => {
     });
 
     const node = await selectResource('A');
+    node.focus();
     fireEvent.keyDown(node, { key: 'Delete' });
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Resource not removed');
     expect(alert).toHaveTextContent('This Resource is no longer part of the Space.');
+    expect(node).toHaveFocus();
     expect(resourceIds(session)).toContain(RESOURCE_ID);
     await settled(session);
   });
@@ -558,10 +783,10 @@ describe('a Resource’s commands on the canvas rail', () => {
   });
 
   /**
-   * A body edit holds Shift+Enter and Space, not the commands they run: the
-   * rail still offers Open and Expand and Read in Full View while one is open.
+   * A source edit withdraws Full View, so the Stage never covers the edit
+   * (ADR 0192): the rail offers Read in Full View until one is open.
    */
-  it('keeps Read in Full View while the Resource’s body is edited, offering no Open and Expand for a Markdown Resource', async () => {
+  it('withdraws Read in Full View while the Resource’s source is edited, offering no Open and Expand for a Markdown Resource', async () => {
     const session = mount(undefined, undefined, openedA());
 
     await selectResource('A');
@@ -575,7 +800,14 @@ describe('a Resource’s commands on the canvas rail', () => {
     await screen.findByRole('textbox', { name: /of A$/ });
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for Resource A' }));
 
-    expect(await screen.findByRole('menuitem', { name: 'Read in Full View' })).toBeVisible();
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(within(menu).queryByRole('menuitem', { name: 'Read in Full View' })).toBeNull();
+    for (const name of [/Remove from Map/, /Delete from Space/]) {
+      const item = within(menu).getByRole('menuitem', { name });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveTextContent('Close the “A” tab first.');
+    }
     await settled(session);
   });
 

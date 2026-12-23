@@ -104,6 +104,39 @@ describe('SpaceResourceSelectors', () => {
     expect(screen.getByTestId('space-resource-graph')).toHaveTextContent('Long');
   });
 
+  it('explains why another Map and Delete are unavailable while Rename remains available', () => {
+    const mapReason = 'Finish editing first';
+    const onDelete = vi.fn();
+    const onMapChange = vi.fn();
+    mount(
+      clusters({
+        mapReason,
+        onMapChange,
+        mapCommands: {
+          onRename: () => null,
+          onCreate: () => Promise.resolve(false),
+          onDelete,
+          onCopyLink: () => Promise.resolve(null),
+        },
+      }),
+    );
+    fireEvent.click(screen.getByTestId('space-resource-map'));
+    const other = screen.getByRole('menuitemradio', { name: 'Collection 2' });
+    expect(other).toHaveAccessibleDescription(mapReason);
+    const deletion = screen.getByRole('menuitem', { name: /Delete Collection 1/ });
+    expect(deletion).toHaveTextContent(mapReason);
+    for (const item of [other, deletion]) {
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(item);
+    }
+    expect(onMapChange).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
   it('publishes a chosen Map without selecting it itself', () => {
     const onMapChange = vi.fn();
     mount(clusters({ onMapChange }));

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import {
   DIRECTORY_PLACEHOLDER,
   startHost,
@@ -6,18 +7,19 @@ import {
   type HostStartOptions,
 } from '../../conformance/http/host-process';
 import { hostCommandOf, hostCommandSchema } from '../../conformance/http/node-host';
+import { RUST_CLI } from '../../packages/app/e2e/rust-host';
 
 /**
  * Which host a restart proof starts, twice in sequence: the SQLite proof
  * (`test/e2e/sqlite-persistence.spec.ts`) against the file `SQLITE_PATH`
  * names, and the PostgreSQL proof (`test/e2e/postgres-persistence.spec.ts`)
- * against the database `DATABASE_URL` names. The Vite host by default, or a
- * host process started by command, so the same proof runs against another
- * runtime's host unchanged.
+ * against the database `DATABASE_URL` names. The Rust CLI's `serve` over the
+ * proof's store by default, or a host process another command starts, so the
+ * same proof runs against another build of the host unchanged.
  */
 
 /**
- * The environment variable naming the host command, as JSON:
+ * The environment variable naming another host command, as JSON:
  * `{ "name", "argv", "cwd"?, "env"? }`. `argv` is the program and its
  * arguments, in which `{port}` is replaced with a free loopback port; `env`
  * sets variables over the proof's own environment, which the host otherwise
@@ -28,8 +30,15 @@ import { hostCommandOf, hostCommandSchema } from '../../conformance/http/node-ho
  */
 export const RESTART_PROOF_HOST_VARIABLE = 'INFINITY_CUBE_RESTART_PROOF_HOST';
 
-export type RestartProofHost =
-  { readonly kind: 'vite' } | { readonly kind: 'command'; readonly command: HostCommand };
+/**
+ * The browser application `pnpm --filter @project/app exec vite build` writes,
+ * which a restart proof's Rust host serves through `--built`: that host has no
+ * Vite in front of it, and the binary embeds no application unless built to.
+ */
+export const BUILT_APPLICATION = fileURLToPath(new URL('../../packages/app/dist', import.meta.url));
+
+/** The store a restart proof's host serves. */
+export type RestartProofStore = 'sqlite' | 'postgres';
 
 // The conformance suite's command schema, less the two keys this proof fixes:
 // a key copied from the suite's description (`stopsOnStdinClose`, `keepsLock`)
@@ -41,23 +50,33 @@ const commandSchema = hostCommandSchema
     path: ['argv'],
   });
 
-/** The host the environment names, or the Vite host when it names none. */
-export const restartProofHostFromEnvironment = (variable: string | undefined): RestartProofHost => {
-  if (variable === undefined || variable === '') return { kind: 'vite' };
+/**
+ * The host the environment names, or, when it names none, the Rust CLI
+ * serving `store` and the built application (`BUILT_APPLICATION`).
+ */
+export const restartProofHostFromEnvironment = (
+  variable: string | undefined,
+  store: RestartProofStore,
+): HostCommand => {
+  if (variable === undefined || variable === '') {
+    return {
+      name: 'Rust CLI',
+      argv: [RUST_CLI, 'serve', '--store', store, '--port', '{port}', '--built', BUILT_APPLICATION],
+      stopsOnStdinClose: false,
+      keepsLock: false,
+    };
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(variable);
   } catch {
     throw new Error(`${RESTART_PROOF_HOST_VARIABLE} is not valid JSON: ${variable}`);
   }
-  return {
-    kind: 'command',
-    command: hostCommandOf({
-      ...commandSchema.parse(parsed),
-      stopsOnStdinClose: false,
-      keepsLock: false,
-    }),
-  };
+  return hostCommandOf({
+    ...commandSchema.parse(parsed),
+    stopsOnStdinClose: false,
+    keepsLock: false,
+  });
 };
 
 /** A host the proof started, reachable at `baseURL`. */
@@ -125,20 +144,3 @@ export const startCommandHost = async (
   };
   return { baseURL: host.origin, stop };
 };
-
-/**
- * Start the host `host` names: `startVite` for the Vite host, and otherwise
- * the command, handing `onSpawn` its kill. Both restart proofs start their
- * hosts through this, so neither can start Vite when a command is named.
- */
-export const startRestartProofHost = (
-  host: RestartProofHost,
-  {
-    startVite,
-    onSpawn,
-  }: {
-    readonly startVite: () => Promise<StartedRestartProofHost>;
-    readonly onSpawn: (kill: () => void) => void;
-  },
-): Promise<StartedRestartProofHost> =>
-  host.kind === 'vite' ? startVite() : startCommandHost(host.command, { onSpawn });

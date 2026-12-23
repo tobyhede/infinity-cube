@@ -811,6 +811,9 @@ const POSTGRES: Port = {
     // `infinity-cube migrate --store postgres` (ADR 0174), which ports no
     // repository case but is a PostgreSQL test binary all the same.
     'crates/cli/tests/migrate_postgres.rs',
+    // `infinity-cube import` and `export --store postgres`, which likewise
+    // port no repository case.
+    'crates/cli/tests/import_export_postgres.rs',
   ],
   sharedFiles: POSTGRES_SHARED_FILES,
   exempt: POSTGRES_EXEMPT,

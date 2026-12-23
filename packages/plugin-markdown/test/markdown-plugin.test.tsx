@@ -23,8 +23,6 @@ const reading = (texts: Record<string, string>) => ({
     ),
 });
 
-/** An Edit size the Map stores, so an edit begins at once, measuring nothing (ADR 0178). */
-const STORED_EDIT_SIZE = { width: 640, height: 360 };
 const editable = { content: true, map: true, claim: true, store: true } as const;
 
 describe('the Markdown plugin’s domain half', () => {
@@ -96,41 +94,8 @@ describe('the Markdown plugin’s view', () => {
     expect(screen.getByRole('textbox', { name: 'Markdown source of Notes' })).toHaveValue('Old');
   });
 
-  it.each([
-    { text: '', width: 100, height: 50, expected: { width: 480, height: 300 } },
-    { text: 'Short', width: 560, height: 50, expected: { width: 560, height: 300 } },
-    { text: 'Tall', width: 100, height: 360, expected: { width: 480, height: 400 } },
-  ])(
-    'floors the automatic editor suggestion per axis for "$text"',
-    async ({ text, width, height, expected }) => {
-      const measuredWidth = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetWidth', 'get');
-      const measuredHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'offsetHeight', 'get');
-      measuredWidth.mockReturnValue(width);
-      measuredHeight.mockReturnValue(height);
-      try {
-        const rendered = renderPlugin(markdownPluginView.View, {
-          content,
-          map: closed,
-          title: 'Notes',
-          grants: editable,
-          assets: reading({ [TEXT_REF]: text }),
-        });
-        Object.defineProperty(screen.getByTestId('plugin-title').parentElement, 'scrollHeight', {
-          value: 40,
-        });
-        fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
-        await screen.findByRole('textbox');
-        expect(rendered.commits.claims.editors).toEqual([{ suggestedSize: expected }]);
-      } finally {
-        measuredWidth.mockRestore();
-        measuredHeight.mockRestore();
-      }
-    },
-  );
-
-  it('does not suggest a size over a smaller stored Edit size', async () => {
+  it('marks the Claim it takes to edit', async () => {
     const rendered = renderPlugin(markdownPluginView.View, {
-      editSize: { width: 320, height: 200 },
       content,
       map: closed,
       title: 'Notes',
@@ -139,7 +104,7 @@ describe('the Markdown plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
     await screen.findByRole('textbox');
-    expect(rendered.commits.claims.editors).toEqual([{}]);
+    expect(rendered.commits.claims.sourceEdits).toEqual([true]);
   });
 
   it('offers no edit target on its text while it is not selected', async () => {
@@ -171,7 +136,6 @@ describe('the Markdown plugin’s view', () => {
   it('edits from Closed and Saves its text as Markdown, drawn Closed again with the new URL committed', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(markdownPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: closed,
       title: 'Notes',
@@ -198,7 +162,6 @@ describe('the Markdown plugin’s view', () => {
 
   it('says in its own words that a Save failed, keeping the draft', async () => {
     renderPlugin(markdownPluginView.View, {
-      editSize: STORED_EDIT_SIZE,
       content,
       map: open,
       title: 'Notes',

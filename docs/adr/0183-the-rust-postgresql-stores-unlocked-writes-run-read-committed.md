@@ -1,7 +1,7 @@
 # The Rust PostgreSQL store's unlocked writes run READ COMMITTED
 
-Status: proposed
-Date: 2026-11-28
+Status: accepted
+Date: 2026-12-23
 Refines: 0177
 Related: 0095, 0174
 
@@ -25,4 +25,4 @@ Each unlocked write is one statement on one row or one asset, so `READ COMMITTED
 
 ## Consequences
 
-Accepting this closes the third acceptance box of parity-audit ticket 03, and the next requirements refresh folds it into Storage beside ADR 0177. Until then it binds nothing, and the code comment on `PostgresStore::begin` and the two tests above are what hold the level.
+This accepted ADR binds where it differs from the current requirements snapshot. The next refresh folds it into Storage beside ADR 0177. The two concurrency tests hold the isolation level and its outcomes.

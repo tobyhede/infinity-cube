@@ -80,12 +80,12 @@ type DecorationContext = CanvasResourceDecorationContext & PluginSurfaceDecorati
 const context = (overrides: Partial<DecorationContext> = {}): DecorationContext => ({
   authorOnCanvas: true,
   embeddedMapEdit: true,
+  besideNestedEdit: false,
   bodyEditing: false,
   editableResourceIds: new Set([RESOURCE_ID, REFERENCE_ID, SPACE_RESOURCE_ID, UR_ID]),
   beginTitleEditing: () => undefined,
   onSelectResource: () => undefined,
   resourceResize: {
-    drawEditors: () => undefined,
     beginResize: () => undefined,
     previewResize: () => undefined,
     finishResize: () => undefined,
@@ -93,6 +93,7 @@ const context = (overrides: Partial<DecorationContext> = {}): DecorationContext 
   },
   editingTitleResourceId: null,
   completeResourceTitle: () => null,
+  completeResourceBorder: () => undefined,
   clearCaret: () => undefined,
   ...overrides,
 });
@@ -142,6 +143,30 @@ describe('decorateSharedResourceNode', () => {
     expect(patch.onBeginTitleEditing).toBeUndefined();
   });
 
+  it('withdraws Border on an Ur Resource while another Resource holds the body caret', () => {
+    const node = projectionNode(UR_ID, 'ur');
+    expect(decorateSharedResourceNode(node, context()).onBorderChange).toBeDefined();
+    expect(
+      decorateSharedResourceNode(node, context({ bodyEditing: true })).onBorderChange,
+    ).toBeUndefined();
+  });
+
+  it('offers the host Border Edit on an authorable Reference placement', () => {
+    const node = projectionNode(REFERENCE_ID, 'reference');
+    const completeResourceBorder =
+      vi.fn<NonNullable<CanvasResourceDecorationContext['completeResourceBorder']>>();
+    const border = { shown: false, width: 'medium', style: 'dotted', opacity: 100 } as const;
+    const patch = decorateSharedResourceNode(node, context({ completeResourceBorder }));
+
+    expect(patch.onBorderChange).toBeTypeOf('function');
+    patch.onBorderChange?.(border);
+    expect(completeResourceBorder).toHaveBeenCalledOnce();
+    expect(completeResourceBorder).toHaveBeenCalledWith(REFERENCE_ID, border);
+    expect(
+      decorateSharedResourceNode(node, context({ authorOnCanvas: false })).onBorderChange,
+    ).toBeUndefined();
+  });
+
   it('withholds every authoring control from a projected Resource absent from the working Space', () => {
     const patch = decorateSharedResourceNode(
       projectionNode(MISSING_RESOURCE_ID, 'markdown', true),
@@ -151,6 +176,7 @@ describe('decorateSharedResourceNode', () => {
     expect(patch.resize).toBeUndefined();
     expect(patch.titleEditor).toBeUndefined();
     expect(patch.entityActions).toBeUndefined();
+    expect(patch.onBorderChange).toBeUndefined();
   });
 
   it('floors a projected Reference to a Space Resource at the Closed Size, as every kind', () => {
@@ -179,7 +205,6 @@ describe('decorateSharedResourceNode', () => {
       node,
       context({
         resourceResize: {
-          drawEditors: () => undefined,
           beginResize: () => undefined,
           previewResize,
           finishResize: () => undefined,

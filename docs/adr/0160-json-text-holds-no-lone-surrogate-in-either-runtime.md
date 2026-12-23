@@ -2,6 +2,7 @@
 
 Status: accepted
 Date: 2026-11-18
+Refined by: 0194
 Related: 0010, 0034, 0155, 0156
 
 ADR 0156 gives each runtime its own intake and holds the two to one conformance suite, by the kind of a refusal and where it is. In two places the TypeScript runtime and the Rust runtime answer one input differently because their JSON parsers do. `JSON.parse` reads a string that escapes a lone UTF-16 surrogate, such as `"\ud800"`, into a JavaScript string that is not well formed, which the TypeScript host then stores; the Rust intake's reader refuses it, because a Rust string cannot hold one. And the Rust reader refuses arrays and objects nested deeper than `intake::json::MAX_DEPTH`, 512 levels, so a hostile file cannot exhaust its stack, where `JSON.parse` reads on until its engine's own limit. The maintainer decided on 18 November 2026 to unify the first and keep the second.

@@ -114,7 +114,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | 0073 action owns treatment, canvas suppression, `holdFocus` | → UI-14, UI-58. "No `variant`/`size`": §6 |
 | 0073 a cluster earns a toolbar by repeating or by count | applied → UI-79 (the Edge's controls stay a group) |
 | 0073 kind and shared named groups; empty group draws nothing | → UI-13, as 0142 refines it: the commands are the plugin's, in one group named for its kind, and the shared group draws nothing |
-| 0073 order: menu, kind, Open/Close last | → UI-13 (with the Map embedding's choices between the menu and the plugin's group, M20 and 0142) |
+| 0073 order: menu, kind, Open/Close last | → UI-13 (Actions, then Border with visibility, width, style and opacity (withheld throughout source editing under ADR 0193), then the Map embedding's choices before the plugin's group, M20 and 0142) |
 | 0073 arrows cross group boundaries | → UI-13 |
 | 0073 unavailable stays focusable, `aria-disabled`, styled by the attribute | → UI-29; the styling clause → removed (drafting rule 6) |
 | 0073 tests read the attribute, not `toBeDisabled` | sent → PROC |
@@ -123,7 +123,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | 0073 Escape and commit stay surface-decided | folded → UI-48, UI-56 |
 | 0073 Tab traverses Resources, arrows one Resource's commands | dropped as written by 0102; the reach it promised → UI-18 (not built, DEC 6) |
 | 0073 Alias metadata modal; Space Card kind commands | dropped: the Alias pane is gone (0070); Space Resource commands → UI-20, UI-25, UI-61 |
-| 0074 r7 a destructive action names its scope and asks first where authored work would be lost; its Space may go with it | → UI-83 (including the Space Resource cascade sentence). Remove from Map → UI-85 (bug; ruling UI C2 of 12 November 2026 closed C2: asks only when Edges would go, recorded as ADR 0153, which refines 0074) |
+| 0074 r7 a destructive action names its scope and asks first where authored work would be lost; its Space may go with it | → UI-83 (including the Space Resource cascade sentence). Remove from Map → UI-85 (built; ruling UI C2 of 12 November 2026 closed C2: asks only when Edges would go, recorded as ADR 0153, which refines 0074) |
 | 0153 Remove from Map asks first only when it would delete Edges, naming the Graphs that lose them; otherwise it removes at once | → UI-85 |
 | 0074 other rules | sent → SR |
 | 0082 one exclusive Map choice, no second control, no empty value | → UI-34 |
@@ -193,7 +193,7 @@ The rule ids in `../ui.md` are append-only from this version on.
 | DEC 4 mounted edits in browser storage, not built | → UI-43 |
 | DEC 5 Undo | sent → ED |
 | Checkpoint 3 ruling UI C1 (closed with no ruling) | → UI-77 (built); MG-59 agrees |
-| Checkpoint 3 ruling UI C2 | → UI-85 (bug); what is discarded → MG-19 |
+| Checkpoint 3 ruling UI C2 | → UI-85; what is discarded → MG-19 |
 | Checkpoint 3 ruling UI C3 | → UI-99 (bug), Effects "Names" |
 | Checkpoint 3 ruling Navigation C3 | → UI-100 (built); NV-84 holds the rest |
 
@@ -356,6 +356,7 @@ Rules no source states, kept under drafting rule 5 (code plus a test, contradict
 - UI-4: the bar on Base UI, cmdk and Lucide outside `@project/ui` (only the editor half is 0067's).
 - UI-10's `C`, arrows, Shift+arrows, `P` and Escape bindings come from the binding table (G12 states the table, not each key).
 - UI-112: the Resource and Edge toolbars' tooltips, opened on hover and on keyboard focus and contained in each command's name, and the Edge Title toggle's icon drawing its action (issue 653; no ADR).
+- UI-55's name for the tab of a Resource drawn inside an Open Space Resource's Map: the Space glyph and the Space Resource's name, a slash and the Resource's kind glyph as marks, then the Resource's name; the close control and discard question carrying the slash, the question quoting both short Titles; no prefix for a blank Space Resource name (the tab name from the Editor Pane design story › Nested, PR 722, and the maintainer's comment on issue 719, 10 December 2026; the close control and discard question from the review comments on PR 731, https://github.com/tobyhede/infinity-cube/pull/731#discussion_r4882645798 and #discussion_r4883000355; the blank name from https://github.com/tobyhede/infinity-cube/pull/731#discussion_r4883000348; no ADR, as `docs/agents/workflow.md` keeps UI treatment out of ADRs).
 
 ## 6. Code notes (not requirements)
 
@@ -503,3 +504,11 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Toolbar, Command Dock, Surface, Unavailable, Editing, Full View, Notice, Continue at); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule. Where two docs defined a term differently, the entry states both docs' meaning |
 | Clause "to within a canvas unit of rounding" in UI-67, added by the refresh to `343a66c` | qualifies 0173 (Shift at Resize start), which states no rounding → conflict [C5](../conflicts/ui.md), closed by ruling UI C5 (25 November 2026, DECISIONS): whole canvas units are detail 0173 does not state; UI-67 built |
+
+## Remove from Map (15 December 2026)
+
+| Source | Disposition |
+|---|---|
+| [#757](https://github.com/tobyhede/infinity-cube/issues/757#issuecomment-7721576969) | → UI-85. One answer covers the whole selection. The notice explains that refusal leaves the Map unchanged (MG-19, ED-15). |
+| [#785](https://github.com/tobyhede/infinity-cube/issues/785) (19 December 2026) | → UI-85. Where focus goes when nothing is asked, which no ADR decides. |
+| [#786](https://github.com/tobyhede/infinity-cube/pull/786) (19 December 2026) | → UI-85. Where focus goes when the answer to a question is refused, which no ADR decides. |

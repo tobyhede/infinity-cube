@@ -11,6 +11,7 @@ import {
   presentFromHereCommand,
   REMOVE_SELECTION,
   RENAME_RESOURCE,
+  resourceRemovalSubject,
   showFullViewCommand,
   unavailable,
   type AuthoringOccurrence,
@@ -104,6 +105,14 @@ describe('a Canvas command’s key', () => {
 });
 
 describe('Remove from Map', () => {
+  it('uses the focused node’s Resource when present and the drawing’s selection otherwise', () => {
+    expect(resourceRemovalSubject('drawn-node', ON_GRAPH)).toEqual({
+      kind: 'resource',
+      resourceId: ON_GRAPH,
+    });
+    expect(resourceRemovalSubject(undefined, ON_GRAPH)).toEqual({ kind: 'selection' });
+  });
+
   const occurrence = (overrides: Partial<RemovalOccurrence> = {}) => ({
     authorOnCanvas: true,
     bodyEditing: false,
@@ -125,16 +134,10 @@ describe('Remove from Map', () => {
     expect(drawn.deleteSelectedEdge).toHaveBeenCalledOnce();
   });
 
-  it('removes the Resources selected together with the one it is aimed at', () => {
-    const removed: string[] = [];
-    const drawn = occurrence({ removeFromMap: (resourceId) => removed.push(resourceId) });
-
-    REMOVE_SELECTION.run({
-      occurrence: drawn,
-      subject: { kind: 'resource', resourceId: ON_GRAPH, alongside: [OFF_GRAPH] },
-    });
-
-    expect(removed).toEqual([ON_GRAPH, OFF_GRAPH]);
+  it('routes an unfocused keyboard selection to the drawing', () => {
+    const drawn = occurrence();
+    REMOVE_SELECTION.run({ occurrence: drawn, subject: { kind: 'selection' } });
+    expect(drawn.removeFromMap).toHaveBeenCalledWith(undefined);
   });
 
   it('is absent while its Map may not be authored or a body is being edited', () => {
@@ -217,7 +220,7 @@ describe('Add Resource and Rename', () => {
 describe('Full View', () => {
   const reading = () => {
     const show = vi.fn();
-    return { show, command: showFullViewCommand({ show, selectNodes: true }) };
+    return { show, command: showFullViewCommand({ show, selectNodes: true, fullView: true }) };
   };
 
   /** Full View is the canvas's own, so it serves the Map the canvas draws alone. */
@@ -233,12 +236,18 @@ describe('Full View', () => {
   it('offers no Full View where the canvas cannot be selected on or draws none', () => {
     const own = { resourceId: ON_GRAPH };
 
-    expect(showFullViewCommand({ show: vi.fn(), selectNodes: false }).availability(own)).toEqual(
-      ABSENT,
-    );
-    expect(showFullViewCommand({ show: undefined, selectNodes: true }).availability(own)).toEqual(
-      ABSENT,
-    );
+    expect(
+      showFullViewCommand({ show: vi.fn(), selectNodes: false, fullView: true }).availability(own),
+    ).toEqual(ABSENT);
+    expect(
+      showFullViewCommand({ show: undefined, selectNodes: true, fullView: true }).availability(own),
+    ).toEqual(ABSENT);
+  });
+
+  it('offers no Full View while it is withdrawn, as a source edit withdraws it', () => {
+    const withdrawn = showFullViewCommand({ show: vi.fn(), selectNodes: true, fullView: false });
+
+    expect(withdrawn.availability({ resourceId: ON_GRAPH })).toEqual(ABSENT);
   });
 
   /**

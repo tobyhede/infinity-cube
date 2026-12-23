@@ -1,3 +1,4 @@
+import { mapDeleteAction } from './menu-availability';
 import type { ReactNode } from 'react';
 import { GRAPH_HEAD_SHAPES, type GraphHeadShape } from '@project/core';
 import { GRAPH_HEAD_SHAPE_LABELS, GraphHeadShapeIcon } from './GraphHeadShape';
@@ -27,6 +28,8 @@ export interface MapMenuActionsProps {
   readonly onCreate: (() => void) | null;
   readonly onCopyLink: () => void;
   readonly onDelete: (() => void) | null;
+  /** Why Delete cannot run now, drawn under it; set, Delete is unavailable. */
+  readonly deleteReason?: string | undefined;
 }
 
 /**
@@ -43,7 +46,9 @@ export function MapMenuActions({
   onCreate,
   onCopyLink,
   onDelete,
+  deleteReason,
 }: MapMenuActionsProps) {
+  const deletion = mapDeleteAction(onDelete, deleteReason);
   return (
     <>
       <DropdownMenuGroup>
@@ -68,12 +73,18 @@ export function MapMenuActions({
       <DropdownMenuGroup>
         <DropdownMenuItem
           variant="destructive"
-          className="gap-2"
-          disabled={onDelete === null}
-          onClick={() => onDelete?.()}
+          {...deletion}
+          disabled={deletion.onClick === undefined}
         >
           <DeleteIcon />
-          Delete {title}
+          {deleteReason === undefined ? (
+            <>Delete {title}</>
+          ) : (
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span>Delete {title}</span>
+              <span className="text-xs text-muted-foreground">{deleteReason}</span>
+            </span>
+          )}
         </DropdownMenuItem>
       </DropdownMenuGroup>
     </>

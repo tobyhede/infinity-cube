@@ -6,7 +6,7 @@ import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { bareKindData, type ResourceFlowNode } from '@project/react-flow-adapter';
 import { RESOURCE_SIZE } from '../src/resource';
 import { authoringAvailability } from '../src/authoring-availability';
-import { useCanvasResourceAuthoring } from '../src/canvas-resource-authoring';
+import { editingPluginBody, useCanvasResourceAuthoring } from '../src/canvas-resource-authoring';
 import { composeApp } from '../src/compose-app';
 import type { SpaceResourceTarget } from '../src/space-resource-lifecycle';
 import {
@@ -21,6 +21,7 @@ import {
   type SpaceResourceSelectorsProps,
 } from '@project/ui';
 import type { Claim } from '@project/resource-api/view';
+import type { ClaimChain } from '../src/plugin-host/claim-chain';
 import type { MapEmbeddings } from '../src/map-embedding/map-embeddings';
 import { createMapEmbedding } from '../src/map-embedding/map-embedding';
 import { manualSchedule } from './manual-schedule';
@@ -184,6 +185,7 @@ const mountAuthoring = (
           editingChromeTitle: !enabled,
           spaceOnCanvas: true,
           editingEmbeddedMap: false,
+          editingSource: false,
         }),
         nameOnCreation,
         authoring: canvasAuthoring(authoring),
@@ -229,6 +231,13 @@ const onlyNode = (nodes: readonly ResourceFlowNode[]): ResourceFlowNode => {
 };
 
 describe('canvas Resource authoring', () => {
+  it('offers Border only where the canvas can report a refused Edit', () => {
+    const withoutReports = mountAuthoring();
+    expect(onlyNode(withoutReports.result.current.nodes).data.onBorderChange).toBeUndefined();
+    const withReports = mountAuthoring(undefined, 'markdown', true);
+    expect(onlyNode(withReports.result.current.nodes).data.onBorderChange).toBeDefined();
+  });
+
   /**
    * The host holds no `editing` state for a Markdown Resource (ADR 0142): its
    * plugin owns the edit, so the host offers commits and a Claim and never a
@@ -517,6 +526,7 @@ describe('canvas Resource authoring Space rail', () => {
           editingChromeTitle: !enabled,
           spaceOnCanvas: true,
           editingEmbeddedMap: false,
+          editingSource: false,
         }),
         nameOnCreation: null,
         authoring: canvasAuthoring(authoring),
@@ -649,6 +659,7 @@ describe('canvas Resource authoring decoration identity', () => {
             editingChromeTitle: false,
             spaceOnCanvas: true,
             editingEmbeddedMap: false,
+            editingSource: false,
           }),
           nameOnCreation: null,
           authoring: surfaceAuthoring,
@@ -884,6 +895,7 @@ describe('canvas Resource authoring, an Image Resource’s plugin surface', () =
             editingChromeTitle: false,
             spaceOnCanvas: true,
             editingEmbeddedMap: false,
+            editingSource: false,
           }),
           nameOnCreation: null,
           authoring: canvasAuthoring(authoring),
@@ -1041,6 +1053,7 @@ describe("canvas Resource authoring: an embedding's notice", () => {
           editingChromeTitle: false,
           spaceOnCanvas: true,
           editingEmbeddedMap: false,
+          editingSource: false,
         }),
         nameOnCreation: null,
         authoring: canvasAuthoring(authoring),
@@ -1100,5 +1113,26 @@ describe("canvas Resource authoring: an embedding's notice", () => {
     });
     act(() => mapEmbeddings.publish(UR_ID, UR_ID, refusingEmbed, UR_DRAWING));
     expect(onlyNode(result.current.nodes).data.contextNotice).toBeUndefined();
+  });
+});
+
+describe('editingPluginBody', () => {
+  const outer = {
+    resource: uuidSchema.parse('00000000-0000-4000-8000-000000000001'),
+    key: Symbol('outer'),
+  };
+  const inner = {
+    resource: uuidSchema.parse('00000000-0000-4000-8000-000000000002'),
+    key: Symbol('inner'),
+  };
+  const chain: ClaimChain = { holders: [[outer], [outer, inner]], exclusive: null, releasing: [] };
+
+  it('does not treat a Claim lent to a Map as editing a Resource body', () => {
+    expect(editingPluginBody(chain, new Set([outer.key]), new Map([[inner.key, true]]))).toBe(
+      false,
+    );
+    expect(editingPluginBody(chain, new Set([outer.key]), new Map([[Symbol(), true]]))).toBe(true);
+    expect(editingPluginBody(chain, new Set([outer.key]))).toBe(true);
+    expect(editingPluginBody(chain, new Set([outer.key, inner.key]))).toBe(false);
   });
 });

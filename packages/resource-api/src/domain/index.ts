@@ -109,11 +109,14 @@ export const RECTANGLE: Outline = 'rectangle';
  * What a plugin keeps for its Resource on one Map, beside the canvas's `x`,
  * `y` and `size`. `default` is the value where a Map entry stores none, and
  * `withoutMap` the value on a surface with no Map, falling back to `default`.
+ * `created` is the value a new Resource of this kind stores on the Map it is
+ * created on (ADR 0191); absent, it stores none, and so is given `default`.
  */
 export interface MapContentDeclaration<M> {
   readonly schema: z.ZodType<M, z.ZodTypeDef, unknown>;
   readonly default: M;
   readonly withoutMap?: M;
+  readonly created?: M;
 }
 
 /** The Map-coordinate centre and scale a window onto another Space is framed at. */

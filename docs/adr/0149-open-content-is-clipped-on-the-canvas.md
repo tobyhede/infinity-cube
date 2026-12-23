@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-11-12
 Refines: 0122
+Refined by: 0191
 Related: 0064, 0112, 0140, 0142
 
 ADR 0122 made the Closed Size the one floor for every kind and had content adapt to the rect it is given: a small Open document scrolls, a picture scales down, an embedded Map fits. The maintainer ruled on 12 November 2026 (ruling Rendering C1 in `docs/requirements/DECISIONS.md`) that a document and an embedded Map do not adapt that way on the canvas.

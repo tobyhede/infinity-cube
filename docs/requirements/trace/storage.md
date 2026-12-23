@@ -590,3 +590,11 @@ PR #583 drops the `sslpassword` parameter, the passphrase of an encrypted client
 ## The PostgreSQL origin key's encoding (29 November 2026)
 
 ST-121 now states how the desktop shell spells a PostgreSQL database's identity before hashing it into the origin key: `user@host:port/database`, with the user, host and database each percent-encoded as `application/x-www-form-urlencoded` encodes a value (`packages/desktop/src-tauri/src/database.rs`, held by `src/database/tests.rs` › `given_a_postgresql_url` › `spells_each_part_of_its_identity_as_a_form_value`, which asserts the spelling itself, and `spells_its_identity_so_that_no_two_identities_share_a_key`). [ADR 0181](../../adr/0181-the-desktop-application-opens-a-space-window-on-a-sqlite-file-or-a-postgresql-database.md) names the parts of the key and gives no encoding; the encoding is detail it does not decide, so ST-121 records it. No ADR changes.
+
+## The preview lookup reads the branch's Atom feed (21 December 2026)
+
+PR #791 finds the newest desktop preview from the `desktop-preview` branch's Atom feed on `github.com` instead of from `api.github.com` (ST-130). A refused lookup now prints the server's explanation and when to try again. [ADR 0187](../../adr/0187-the-desktop-installer-follows-successful-builds-from-main.md) decides that the installer resolves a fast-forward-only branch once per installation; the address it reads the branch from and the message are detail it does not decide, so ST-130 records them. No ADR changes.
+
+## The browser test suites on the Rust host (22 December 2026)
+
+#706 moves `pnpm e2e`, `pnpm e2e:postgres` and `pnpm e2e:sqlite` onto the Rust CLI, by the route the maintainer recorded on #620 (no ADR: ADR 0155 already makes Rust the end state, and ADR 0034 calls the Vite wiring prototype composition). New rule ST-132. The Vite host's `e2e-fixture` and `e2e-empty` modes remain for `pnpm dev:fixture` and `pnpm dev:new` until #705 moves the development scripts; the restart proofs' Vite variant and their fixed ports (`POSTGRES_E2E_PORT`, `SQLITE_E2E_PORT`) are gone.

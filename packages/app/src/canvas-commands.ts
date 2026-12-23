@@ -1,6 +1,4 @@
 import type { ResourceId } from '@project/core';
-import type { CommandOutcomes } from './command-outcomes';
-import type { SurfaceAuthoring } from './space-authoring';
 import { keyBelongsElsewhere, OWNS_ITS_KEYS, type CommandId } from './key-bindings';
 import type { KeyAnswer } from './key-dispatcher';
 
@@ -179,8 +177,8 @@ export function presentFromHereCommand(input: {
 export interface RemovalOccurrence {
   readonly authorOnCanvas: boolean;
   readonly bodyEditing: boolean;
-  /** Remove a Resource from this Map, reporting a refusal through command outcomes. */
-  readonly removeFromMap: (resourceId: ResourceId) => void;
+  /** Remove from this Occurrence's Map, as `bindMapRemoval` (`map-removal.ts`) says. */
+  readonly removeFromMap: (resourceId?: ResourceId) => void;
   readonly deleteSelectedEdge: () => void;
 }
 
@@ -191,18 +189,29 @@ export interface RemovalTarget {
     | {
         readonly kind: 'resource';
         readonly resourceId: ResourceId;
-        /** The Resources selected together with it, removed with it. */
-        readonly alongside?: readonly ResourceId[];
       }
+    | { readonly kind: 'selection' }
     | { readonly kind: 'edge' };
 }
 
 /**
+ * What Delete removes: the Resource whose node has focus, with its selected
+ * peers, or else the selection, read when the command runs. `resourceId` is
+ * used only when a node has focus.
+ */
+export function resourceRemovalSubject(
+  focusedNodeId: string | undefined,
+  resourceId: ResourceId,
+): RemovalTarget['subject'] {
+  return focusedNodeId === undefined ? { kind: 'selection' } : { kind: 'resource', resourceId };
+}
+
+/**
  * Remove from Map (Delete, Backspace): remove a Resource from the drawn Map it
- * is on, with the Resources selected together with it, or delete the selected
- * Edge. Neither can be undone, so its key must
- * land inside the canvas. Absent while that Map may not be authored or a body
- * is being edited.
+ * is on, with the Resources selected together with it, in one removal that asks
+ * once when Edges would go, or delete the selected Edge. Neither can be undone,
+ * so its key must land inside the canvas. Absent while that Map may not be
+ * authored or a body is being edited.
  */
 export const REMOVE_SELECTION: CanvasCommand<RemovalTarget> = {
   id: 'canvas.removeSelection',
@@ -216,22 +225,9 @@ export const REMOVE_SELECTION: CanvasCommand<RemovalTarget> = {
       occurrence.deleteSelectedEdge();
       return;
     }
-    for (const resourceId of [subject.resourceId, ...(subject.alongside ?? [])])
-      occurrence.removeFromMap(resourceId);
+    occurrence.removeFromMap(subject.kind === 'resource' ? subject.resourceId : undefined);
   },
 };
-
-/**
- * Remove a Resource from a Map through command outcomes, so a refusal is
- * reported on the `resource-remove` channel whichever way it was asked for.
- */
-export const removeFromMapReportedBy =
-  (commandOutcomes: CommandOutcomes, authoring: Pick<SurfaceAuthoring, 'complete'>) =>
-  (resourceId: ResourceId): void => {
-    commandOutcomes.run('resource-remove', () =>
-      authoring.complete({ kind: 'removed-resource-from-map', resourceId }),
-    );
-  };
 
 /** What Add Resource and Rename need of the drawn Map they act on. */
 export interface AuthoringOccurrence {
@@ -286,20 +282,23 @@ export interface OwnResourceTarget {
 
 /**
  * Read in Full View (Space): read a Resource of the canvas's own Map in Full
- * View. Absent on a canvas that draws no Full View, and wherever the canvas
- * cannot be selected on (while presenting).
+ * View. Absent on a canvas that draws no Full View, wherever the canvas
+ * cannot be selected on (while presenting), and while Full View is withdrawn
+ * (a source edit, ADR 0192): the Space key and the actions menu alike.
  */
 export function showFullViewCommand(input: {
   readonly show: ((resourceId: ResourceId) => void) | undefined;
   /** `AuthoringAvailability.selectNodes` for the canvas's own Map. */
   readonly selectNodes: boolean;
+  /** `AuthoringAvailability.fullView` for the canvas's own Map. */
+  readonly fullView: boolean;
 }): CanvasCommand<OwnResourceTarget> {
-  const { show, selectNodes } = input;
+  const { show, selectNodes, fullView } = input;
   return {
     id: 'canvas.showFullView',
     aim: 'focused-resource',
     serves: 'own-map',
-    availability: () => (show !== undefined && selectNodes ? AVAILABLE : ABSENT),
+    availability: () => (show !== undefined && selectNodes && fullView ? AVAILABLE : ABSENT),
     run: ({ resourceId }) => show?.(resourceId),
   };
 }

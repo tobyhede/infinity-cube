@@ -1,21 +1,12 @@
-import { canvasEditors, editingPluginBody } from './canvas-editors';
 import {
   canvasTitleState,
   setCanvasTitleResource,
   type CanvasTitleState,
 } from './canvas-title-state';
 import type { Continuation } from './continuation';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import type { ResourceId } from '@project/core';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { MapId, ResourceId } from '@project/core';
 import { titleCompletion } from './resource-title-completion';
-import type { Size } from '@project/resource-api/domain';
 import type { ObserverErrorReporter, SpaceSession } from '@project/persistence';
 import type { ResourceFlowNode } from '@project/react-flow-adapter';
 import { usePluginAssets, type EntityActionGroup } from '@project/ui';
@@ -29,12 +20,13 @@ import type { DeleteConfirmation } from './delete-confirmation';
 import { NO_SPACE_RESOURCE_TARGETS, type SpaceResourceTargets } from './space-resource-targets';
 import {
   applyResourceDataPatch,
+  resourceBorderHandler,
   decoratePluginSurface,
   decorateSharedResourceNode,
   type PluginSurfaceDecorationContext,
 } from './canvas-resource-decoration';
 import { decorateEmbedCommands, type EmbedCommandsContext } from './embed-commands';
-import type { Embedding } from './plugin-host/claim-chain';
+import type { ClaimChain, DrawingKey, Embedding } from './plugin-host/claim-chain';
 import type { PluginHost } from './plugin-host/plugin-commits';
 import type { PluginGate } from './plugin-host/plugin-gate';
 import { usePluginGate } from './plugin-host/plugin-gate-context';
@@ -60,12 +52,15 @@ export interface CanvasPlugins {
    * in no embedding.
    */
   readonly embeddedIn?: Embedding | undefined;
+  /** The Space Resource's Title every Resource this canvas draws is named under (UI-55). */
+  readonly within?: (() => string | undefined) | undefined;
 }
 
 const reportPluginFailureToConsole: ObserverErrorReporter = (error) =>
   console.error('A Resource plugin failed', error);
 
 export interface CanvasResourceAuthoringInput {
+  readonly mapId?: MapId | undefined;
   readonly continuation: Continuation;
   /**
    * The composition's gate and reporter. Absent, the page's gate (or one of
@@ -115,11 +110,6 @@ export interface CanvasResourceAuthoringInput {
    * one the canvas around it provides.
    */
   readonly mapEmbedding?: MapEmbedding | undefined;
-  /**
-   * The visible canvas an editor on this canvas is drawn within
-   * (`visibleCanvas`). A canvas awaiting measurement omits it.
-   */
-  readonly visibleCanvas?: Size | undefined;
 }
 
 export interface CanvasResourceAuthoring {
@@ -134,7 +124,20 @@ export interface CanvasResourceAuthoring {
  * composition, completion translation and the operations projected onto each
  * Resource. Space Authoring remains authoritative for every completed Edit.
  */
+/** Whether a held Claim is on a plugin's own body, not lent to a Map it draws. */
+export function editingPluginBody(
+  chain: ClaimChain,
+  lent: ReadonlySet<DrawingKey>,
+  sources: ReadonlyMap<DrawingKey, true> = new Map(),
+): boolean {
+  return chain.holders.some((held) => {
+    const drawing = held.at(-1);
+    return drawing !== undefined && !lent.has(drawing.key) && !sources.has(drawing.key);
+  });
+}
+
 export function useCanvasResourceAuthoring({
+  mapId,
   continuation,
   commandOutcomes,
   deleteConfirmation,
@@ -150,7 +153,6 @@ export function useCanvasResourceAuthoring({
   spaceResourceTargets = NO_SPACE_RESOURCE_TARGETS,
   resourceEntityActions,
   plugins,
-  visibleCanvas,
   mapEmbedding: ownMapEmbedding,
 }: CanvasResourceAuthoringInput): CanvasResourceAuthoring {
   const spaces = useOpenSpaces();
@@ -162,10 +164,7 @@ export function useCanvasResourceAuthoring({
   /**
    * Where a plugin surface's commits go (ADR 0142): this canvas's Edits, each
    * answering how it settled, withdrawn by the application's one gate and by
-   * the Space being replaced. A Claim held on the gate is a plugin's running
-   * work, as a Markdown Resource's edit is: it holds the keyboard and withdraws
-   * what a body edit does, while the canvas keeps no editing state of its own
-   * for it.
+   * the Space being replaced. Source editors own keystrokes inside the editor only (ADR 0199).
    */
   const pageGate = usePluginGate();
   const pluginGate = plugins?.gate ?? pageGate;
@@ -173,13 +172,16 @@ export function useCanvasResourceAuthoring({
   // Read so every plugin surface is decorated again when a Claim is taken or
   // exclusive work begins or ends, and offers only what is not withdrawn.
   const claimChain = useSyncExternalStore(pluginGate.subscribe, pluginGate.getState);
+  // And again when a parked source edit ends, which may give an Open Space
+  // Resource back its Close while the selected edit stays (ADR 0193).
+  const parkedEdits = useSyncExternalStore(pluginGate.subscribe, pluginGate.parked);
   // The application's asset store, which a surface stores and picks through
   // only where it offers commits, and only while they are not withdrawn.
   const pluginAssets = usePluginAssets();
   // A Claim passed to a Map embedding authors that Map, not the plugin's own
   // rect, so it withdraws nothing a plugin's edit does.
   const lent = useSyncExternalStore(pluginGate.subscribe, pluginGate.lent);
-  const bodyEditing = editingPluginBody(claimChain, lent);
+  const bodyEditing = editingPluginBody(claimChain, lent, pluginGate.sourceEdits());
   const nextTitle = canvasTitleState(
     lastTitle,
     availability.authorOnCanvas,
@@ -189,23 +191,6 @@ export function useCanvasResourceAuthoring({
   if (nextTitle !== lastTitle) setLastTitle(nextTitle);
   const editingTitleResourceId = nextTitle.editingResource;
 
-  // A plugin that took its Claim to edit is drawn at its Edit size,
-  // and resized as an editor, until the Claim ends (ADR 0178). The render
-  // adapter is told in a layout effect. The canvas then lays the new placement
-  // out through `usePlacementRendering`, an effect and a microtask later, so a
-  // frame may still show the Resource at its size before it is drawn at its
-  // Edit size.
-  const editingDrawings = useSyncExternalStore(pluginGate.subscribe, pluginGate.editors);
-  const embeddedIn = plugins?.embeddedIn;
-  const editors = useMemo(
-    () => canvasEditors(claimChain, editingDrawings, embeddedIn, nodes),
-    [claimChain, editingDrawings, embeddedIn, nodes],
-  );
-  const drawEditors = resourceResize.drawEditors;
-  useLayoutEffect(() => {
-    drawEditors(editors, visibleCanvas);
-  }, [drawEditors, editors, visibleCanvas]);
-  useLayoutEffect(() => () => drawEditors(new Map()), [drawEditors]);
   // The Map embedding of the canvas this draws on, which a Space Resource's
   // host chooser writes a choice through (ADR 0142), and which keeps what the
   // canvas says about each embedding, and its rail editing, while it stands.
@@ -249,7 +234,9 @@ export function useCanvasResourceAuthoring({
   const pluginHost = useMemo(
     (): PluginHost => ({
       gate: pluginGate,
+      mapId,
       claims: claimChain,
+      parked: parkedEdits,
       replacementEpoch: () => authoring.getState().replacementEpoch,
       complete: (completion, settle) => authoring.complete(completion, settle),
       report: reportPluginFailure,
@@ -257,15 +244,19 @@ export function useCanvasResourceAuthoring({
         spaceSession.getState().working.resources.find(({ id }) => id === resourceId)?.document,
       assets: { store: pluginAssets.store, pick: pluginAssets.pick },
       embeddedIn: plugins?.embeddedIn,
+      within: plugins?.within,
     }),
     [
       authoring,
       pluginGate,
+      mapId,
       reportPluginFailure,
       claimChain,
+      parkedEdits,
       spaceSession,
       pluginAssets,
       plugins?.embeddedIn,
+      plugins?.within,
     ],
   );
 
@@ -281,6 +272,11 @@ export function useCanvasResourceAuthoring({
       return authoringRefusalMessage(result);
     },
     [authoring, spaceSession],
+  );
+
+  const changeBorder = useMemo(
+    () => resourceBorderHandler(authoring, commandOutcomes),
+    [authoring, commandOutcomes],
   );
 
   const beginTitleEditing = useCallback((resourceId: string) => {
@@ -321,6 +317,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      completeResourceBorder: changeBorder,
       clearCaret,
       resourceEntityActions,
     }),
@@ -333,6 +330,7 @@ export function useCanvasResourceAuthoring({
       resourceResize,
       editingTitleResourceId,
       completeResourceTitle,
+      changeBorder,
       clearCaret,
       resourceEntityActions,
     ],
@@ -344,14 +342,25 @@ export function useCanvasResourceAuthoring({
       ),
     [nodes, sharedContext],
   );
+  const besideNestedEdit =
+    availability.authorInEmbeddedMap &&
+    !pluginHost.embeddedIn?.length &&
+    pluginGate.editingSource();
   const surfaceContext = useMemo(
     (): PluginSurfaceDecorationContext => ({
       authorOnCanvas: availability.authorOnCanvas,
       embeddedMapEdit: availability.embeddedMapEdit,
+      besideNestedEdit,
       editableResourceIds,
       pluginHost,
     }),
-    [availability.authorOnCanvas, availability.embeddedMapEdit, editableResourceIds, pluginHost],
+    [
+      availability.authorOnCanvas,
+      availability.embeddedMapEdit,
+      besideNestedEdit,
+      editableResourceIds,
+      pluginHost,
+    ],
   );
   const kindDecorated = useMemo(
     () => withShared.map((node) => decoratePluginSurface(node, surfaceContext)),
@@ -369,6 +378,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      protectedBy: pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,
@@ -383,6 +393,7 @@ export function useCanvasResourceAuthoring({
       spaces,
       commandOutcomes,
       deleteConfirmation,
+      pluginGate.protectedBy,
       mapEmbeds,
       contextNotices,
       onContextEditingChange,

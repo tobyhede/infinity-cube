@@ -38,6 +38,9 @@ export const mermaidPlugin = definePlugin({
     schema: mermaidMapContentSchema,
     default: { open: false },
     withoutMap: { open: true },
+    // A new one is Open where it is created, so its author sees its empty
+    // note offering Edit rather than a Title alone (ADR 0191).
+    created: { open: true },
   },
   mayBeTarget: true,
 });

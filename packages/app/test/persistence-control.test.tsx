@@ -25,7 +25,7 @@ describe('PersistenceControl', () => {
       onAcceptRemote,
       onKeepLocal,
     };
-    const { rerender } = render(<PersistenceControl navigate {...props} replaceSession={false} />);
+    const { rerender } = render(<PersistenceControl leaveMap {...props} replaceSession={false} />);
     const reload = screen.getByRole('button', { name: 'Reload' });
     expect(reload).toHaveAttribute('aria-disabled', 'true');
     reload.focus();
@@ -36,7 +36,7 @@ describe('PersistenceControl', () => {
     expect(keepLocal).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(keepLocal);
     expect(onKeepLocal).toHaveBeenCalledOnce();
-    rerender(<PersistenceControl navigate {...props} replaceSession />);
+    rerender(<PersistenceControl leaveMap {...props} replaceSession />);
     expect(reload).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(reload);
     expect(onAcceptRemote).toHaveBeenCalledOnce();
@@ -47,7 +47,7 @@ describe('PersistenceControl', () => {
   it('keeps rejection acknowledgement available during replacement', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession={false}
         persistence={{
           kind: 'rejected',
@@ -68,7 +68,7 @@ describe('PersistenceControl', () => {
     render(
       <PersistenceControl
         replaceSession
-        navigate={false}
+        leaveMap={false}
         persistence={{
           kind: 'conflicted',
           current: STORED,
@@ -93,7 +93,7 @@ describe('PersistenceControl', () => {
   it('explains an aggregate refusal instead of naming its error kinds', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'refused',
@@ -126,7 +126,7 @@ describe('PersistenceControl', () => {
   it('repeats a shared explanation once however many errors carry it', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'refused',
@@ -150,7 +150,7 @@ describe('PersistenceControl', () => {
     const onAcceptRemote = vi.fn(() => null);
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{ kind: 'conflicted', current: undefined, baseline: undefined }}
         onAcceptRemote={onAcceptRemote}
@@ -170,7 +170,7 @@ describe('PersistenceControl', () => {
     const onAcceptRemote = vi.fn(() => null);
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'conflicted',
@@ -204,7 +204,7 @@ describe('PersistenceControl', () => {
   it('explains a permanent rejection from its code', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'rejected',
@@ -244,7 +244,7 @@ describe('PersistenceControl', () => {
   ] as const)('explains the %s recovery a conflict offers', (_recovery, conflict, sentence) => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{ kind: 'conflicted', ...conflict }}
         onAcceptRemote={vi.fn(() => null)}
@@ -280,7 +280,7 @@ describe('PersistenceControl', () => {
       }) as const;
     const view = render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={rejection()}
         onAcceptRemote={vi.fn(() => null)}
@@ -293,7 +293,7 @@ describe('PersistenceControl', () => {
 
     view.rerender(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={rejection()}
         onAcceptRemote={vi.fn(() => null)}
@@ -327,7 +327,7 @@ describe('PersistenceControl', () => {
     } as const;
     const view = render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={rejection}
         onAcceptRemote={vi.fn(() => null)}
@@ -340,7 +340,7 @@ describe('PersistenceControl', () => {
 
     view.rerender(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={refusal}
         onAcceptRemote={vi.fn(() => null)}
@@ -369,7 +369,7 @@ describe('PersistenceControl', () => {
     } as const;
     const control = (active: boolean) => (
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         active={active}
         persistence={persistence}
@@ -402,7 +402,7 @@ describe('PersistenceControl', () => {
       ({ kind: 'conflicted', current: undefined, baseline: SNAPSHOT }) as const;
     const view = render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={conflict()}
         onAcceptRemote={vi.fn(() => ({ code: 'stored-space-deleted' }) as const)}
@@ -415,7 +415,7 @@ describe('PersistenceControl', () => {
 
     view.rerender(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={conflict()}
         onAcceptRemote={vi.fn(() => null)}
@@ -436,7 +436,7 @@ describe('PersistenceNotice', () => {
   it('explains a retryable failure from its code', () => {
     render(
       <PersistenceNotice
-        navigate
+        leaveMap
         persistence={{
           kind: 'failed',
           failure: { kind: 'retryable-failure', code: 'network' },
@@ -459,7 +459,7 @@ describe('PersistenceNotice', () => {
     const onOpenSpace = vi.fn();
     render(
       <PersistenceNotice
-        navigate
+        leaveMap
         persistence={{
           kind: 'rejected',
           failure: { kind: 'permanent-failure', code: 'forbidden' },
@@ -495,7 +495,7 @@ describe('PersistenceNotice', () => {
         }}
         onRetry={onRetry}
         onOpenSpace={onOpenSpace}
-        navigate={false}
+        leaveMap={false}
       />,
     );
 
@@ -512,7 +512,7 @@ describe('PersistenceNotice', () => {
   it('says a failed replay read did not send the changes, with Retry and nothing to open', () => {
     render(
       <PersistenceNotice
-        navigate
+        leaveMap
         persistence={{
           kind: 'failed',
           failure: { kind: 'retryable-failure', code: 'network' },
@@ -539,14 +539,14 @@ describe('PersistenceNotice', () => {
     render(
       <>
         <PersistenceControl
-          navigate
+          leaveMap
           replaceSession
           persistence={oversized}
           onAcceptRemote={vi.fn(() => null)}
           onKeepLocal={vi.fn()}
         />
         <PersistenceNotice
-          navigate
+          leaveMap
           persistence={oversized}
           onRetry={onRetry}
           onOpenSpace={vi.fn()}
@@ -568,7 +568,7 @@ describe('PersistenceNotice', () => {
   it('draws nothing for a rejection no recovery attempt has blocked', () => {
     render(
       <PersistenceNotice
-        navigate
+        leaveMap
         persistence={{
           kind: 'rejected',
           failure: { kind: 'permanent-failure', code: 'forbidden' },
@@ -583,7 +583,7 @@ describe('PersistenceNotice', () => {
   it('leaves a blocked rejection to the notice rather than a dialog', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'rejected',
@@ -601,7 +601,7 @@ describe('PersistenceNotice', () => {
   it('explains inside the conflict why keeping local work did not save', () => {
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'conflicted',
@@ -624,7 +624,7 @@ describe('PersistenceNotice', () => {
     const onOpenSpace = vi.fn();
     render(
       <PersistenceControl
-        navigate
+        leaveMap
         replaceSession
         persistence={{
           kind: 'conflicted',

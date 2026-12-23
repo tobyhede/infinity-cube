@@ -10,6 +10,9 @@
 //! - `check <dir> [--json]` Imports the directory into a store that is then
 //!   discarded and exits zero for an accepted one; `--json` writes the answer
 //!   as one object shaped as the intake corpus's `expect`.
+//! - `mcp <dir>` serves a local MCP server over standard input and output
+//!   whose tools edit and check the directory's files, as `pnpm cube mcp`
+//!   does; standard output carries only the protocol.
 //! - `serve --store sqlite [--port <port>] [--built <dir>]` serves the
 //!   migrated SQLite file `SQLITE_PATH` names on `127.0.0.1`, announcing
 //!   itself as `run` does; it Imports, Exports and migrates nothing.
@@ -19,6 +22,12 @@
 //!   under `migrations-sql/` to the file `SQLITE_PATH` or the database
 //!   `DATABASE_URL` names, the one migrator of both (ADR 0174).
 //!
+//! - `import <dir> --store <sqlite|postgres> [--dangerous-replace]` Imports
+//!   the directory into that database, initializing an empty one or, with
+//!   `--dangerous-replace`, replacing what it holds; `export <dir> --store
+//!   <sqlite|postgres>` writes the database's aggregate to the directory in
+//!   place, as `pnpm cube import` and `pnpm cube export` do.
+//!
 //! - `version` names the version and the commit the binary was built from.
 //!
 //! A usage error exits two.
@@ -27,9 +36,11 @@ mod arguments;
 mod browser;
 mod built;
 mod check;
+mod database;
 mod describe;
 mod init;
 mod listener;
+mod mcp;
 mod migrate;
 mod output;
 mod run;
@@ -42,6 +53,15 @@ use std::process::ExitCode;
 use anyhow::Context as _;
 
 use crate::arguments::{Command, HELP, USAGE};
+
+/// Run `future` to its end on a runtime of this thread alone.
+fn block_on<F: Future>(future: F) -> anyhow::Result<F::Output> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .context("could not start the async runtime")?
+        .block_on(future))
+}
 
 fn main() -> anyhow::Result<ExitCode> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -58,26 +78,17 @@ fn main() -> anyhow::Result<ExitCode> {
             output::answer(&version::version());
             ExitCode::SUCCESS
         }
-        Command::Init(directory) => tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .context("could not start the async runtime")?
-            .block_on(init::init(&directory)),
-        Command::Check(command) => tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .context("could not start the async runtime")?
-            .block_on(check::check(&command)),
+        Command::Init(directory) => block_on(init::init(&directory))?,
+        Command::Check(command) => block_on(check::check(&command))?,
+        Command::Mcp(directory) => mcp::mcp(&directory)?,
         Command::Run(command) => tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .context("could not start the async runtime")?
             .block_on(run::run(command)),
-        Command::Migrate(store) => tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .context("could not start the async runtime")?
-            .block_on(migrate::migrate(store)),
+        Command::Migrate(store) => block_on(migrate::migrate(store))?,
+        Command::Import(command) => block_on(database::import(&command))?,
+        Command::Export(command) => block_on(database::export(&command))?,
         Command::Serve(command) => match serve::database(command.store) {
             Err(refused) => refused,
             Ok(database) => {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { GraphId, ResourceId } from '@project/core';
 import type { Placement } from '@project/graph';
 import { canvasContent, projectReadyCanvas, type CanvasContent } from './canvas-content';
-import type { EditorDrawing } from './editor-drawing';
 import type { CanvasNodesAndEdges, PendingCanvasProjection } from './canvas-projection';
 import { usePlacementRendering } from './placement-rendering';
 import {
@@ -33,12 +32,6 @@ export interface CanvasRendering {
    * canvas in one render.
    */
   readonly editingEmbeddedMap: boolean;
-  /** The Resources edited on this canvas's Map (ADR 0178). */
-  readonly editors: EditorDrawing['editors'];
-  /** The visible canvas editors are drawn within (`ResourceResize.drawEditors`). */
-  readonly visibleCanvas: EditorDrawing['visibleCanvas'];
-  /** The Map's placement with each editor at the rect it is drawn at (ADR 0182). */
-  readonly drawnPlacement: Placement;
   /** What the placed Map projects to, or `null` while no strategy has resolved. */
   readonly projected: CanvasNodesAndEdges | null;
   readonly canvas: CanvasContent;
@@ -53,8 +46,7 @@ export interface CanvasRendering {
 /**
  * The drawn Map through the placement strategy and into the render adapter.
  *
- * A resize draft's placement stands in for the Map's own while it runs, and a
- * Resource edited is drawn at its Edit size. Nothing
+ * A resize draft's placement stands in for the Map's own while it runs. Nothing
  * is worth projecting before a strategy resolves — every Resource would sit at
  * the origin — and `project` will not take a null `LayoutStrategyGraph`, so the
  * `projected` gate is the whole of that rule. The complete projection reaches
@@ -67,8 +59,6 @@ export function useCanvasRendering(
   { projection, mapPlacement, activeGraphId }: CanvasRenderingInput,
 ): CanvasRendering {
   const resizeDraft = useRenderAdapter((s) => s.resizeDraft);
-  const editorDrawing = useRenderAdapter((s) => s.editorDrawing);
-  const { editors, visibleCanvas } = editorDrawing;
   const selection = useRenderAdapter((s) => s.selection);
   const liveProjection = useRenderAdapter((s) => s.projection);
   const editingEmbeddedMap = useRenderAdapter((s) => s.editingEmbeddedMap);
@@ -79,14 +69,9 @@ export function useCanvasRendering(
   const reportEmbeddedMapEditing = useRenderAdapter((s) => s.reportEmbeddedMapEditing);
   const selectedResourceId = selectedResourceOf(selection);
 
-  // A Resource edited is drawn at its Edit size (ADR 0178).
-  const drawnPlacement = useMemo(
-    () => editorDrawing.draw(mapPlacement),
-    [mapPlacement, editorDrawing],
-  );
   const placement = usePlacementRendering(
     projection.strategyGraph,
-    resizeDraft?.placement ?? drawnPlacement,
+    resizeDraft?.placement ?? mapPlacement,
   );
   const projected = useMemo(
     () => projectReadyCanvas(placement, projection, { activeGraphId, selectedResourceId }),
@@ -118,9 +103,6 @@ export function useCanvasRendering(
     liveProjection,
     hasResourcesOnCanvas,
     editingEmbeddedMap,
-    editors,
-    visibleCanvas,
-    drawnPlacement,
     projected,
     canvas: canvasContent(placement, hasResourcesOnCanvas),
     changeNodes,

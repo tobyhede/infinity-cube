@@ -62,7 +62,7 @@ export interface AuthoringInProgress {
   readonly editable: boolean;
   /** A traversal of the Active Graph is running (ADR 0024). */
   readonly presenting: boolean;
-  /** A plugin holds a Claim on the canvas, as a Markdown Resource's text edit does (ADR 0064, ADR 0142). */
+  /** A plugin holds the canvas keyboard outside a source edit (ADR 0199). */
   readonly editingResourceBody: boolean;
   /** A Resource's inline title edit is running on the canvas (ADR 0065). */
   readonly editingResourceTitle: boolean;
@@ -104,6 +104,22 @@ export interface AuthoringInProgress {
    * together, where a report through a callback prop would land an effect late.
    */
   readonly editingEmbeddedMap: boolean;
+  /**
+   * Some composed Space draws a source edit whose Claim is held: a Markdown
+   * or Mermaid Resource's source editor (ADR 0192).
+   *
+   * Its draft lives with the drawing that began it, so leaving the Map would
+   * unmount the drawing and drop the draft. It is read off the application's
+   * one Claim chain, as `replacingImage` is, and not from the canvas's report
+   * (`packages/app/test/plugin-host.test.ts`, `says a source edit runs while
+   * any Claim taken to edit is held, and at no other Claim`): the open set and
+   * the browser location hold the same moves on the same answer
+   * (`packages/app/test/open-spaces.test.tsx`, `holds Entering, switching and
+   * Exit during a source edit`). `editingResourceBody` is a different fact,
+   * true for any plugin's Claim on this canvas, an image replacement's
+   * included.
+   */
+  readonly editingSource: boolean;
 }
 
 /** What each authoring operation answers to the surfaces that offer it. */
@@ -133,10 +149,10 @@ export interface AuthoringAvailability {
   /** React Flow may focus and select nodes and Edges. */
   readonly selectNodes: boolean;
   /**
-   * A navigation command may run: choosing a Space, a Map or a Graph, Open
-   * Spaces, the opener's crumb, Exit, and going to a Space that blocks a save.
+   * A navigation command may run. Alone, it answers choosing a Graph; every
+   * move that leaves the Map also reads `leaveMap`, which this withdraws.
    *
-   * The Dock draws each of them unavailable from this answer and nothing else.
+   * The Dock draws each of them unavailable from these answers and nothing else.
    * The domain refuses the same moves on its own, so the drawn state is what an
    * author sees and never the enforcement. `open-spaces.ts`'s
    * `assertNavigationAvailable` refuses selecting, opening, entering and exiting
@@ -149,6 +165,27 @@ export interface AuthoringAvailability {
    * navigation`).
    */
   readonly navigate: boolean;
+  /**
+   * The Map on the canvas may be left: choosing a Space or a Map, Open
+   * Spaces, the opener's crumb, Entering, Exit, and going to a Space that
+   * blocks a save. Image replacement withdraws it with all navigation. A
+   * source edit withdraws it while leaving Graphs live (ADR 0192).
+   *
+   * The domain refuses the same moves on its own
+   * (`packages/app/test/browser-location.test.ts`, `holds leaving the Map
+   * during a source edit and keeps Graphs live`;
+   * `packages/app/test/open-spaces.test.tsx`, `holds Entering, switching and
+   * Exit during a source edit`).
+   */
+  readonly leaveMap: boolean;
+  /**
+   * A Resource may be read in Full View, from the Space key and from its
+   * actions menu alike. Withdrawn by a source edit, so the Stage never sits
+   * over the editor (ADR 0192). The canvas also asks `selectNodes`
+   * (`packages/app/test/canvas-commands.test.tsx`, `offers no Full View where
+   * the canvas cannot be selected on or draws none`).
+   */
+  readonly fullView: boolean;
   /**
    * The open session may be replaced by the stored Space: a conflict's Reload.
    *
@@ -182,6 +219,8 @@ export const NOTHING_AVAILABLE: AuthoringAvailability = {
   dragNodes: false,
   selectNodes: false,
   navigate: false,
+  leaveMap: false,
+  fullView: false,
   replaceSession: false,
   embeddedMapEdit: false,
 };
@@ -203,6 +242,8 @@ export function authoringAvailability(inProgress: AuthoringInProgress): Authorin
     dragNodes: false,
     selectNodes: false,
     navigate: false,
+    leaveMap: false,
+    fullView: false,
     replaceSession: false,
     // The Edit control of an Open Space Resource stays drawn, as it is beside
     // every other withdrawal; the embedding it would edit is withdrawn above.
@@ -220,6 +261,7 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
     editingChromeTitle,
     spaceOnCanvas,
     editingEmbeddedMap,
+    editingSource,
   } = inProgress;
 
   /**
@@ -310,14 +352,14 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
   const deleteResource = entityEdits;
 
   /**
-   * Present reads `editingResourceBody` and nothing else about the canvas.
+   * Presenting would hide both an inline editor and a source tab (ADR 0199).
    *
    * Presenting covers the canvas with the Stage and makes it inert (ADR 0123), so a
    * live editor cannot survive it and the draft would go without one of ADR 0064's
    * four exits being spent. It does not read `presenting` itself — the surface
    * draws Stop rather than Present once a traversal is running.
    */
-  const present = !editingResourceBody && !editingChromeTitle;
+  const present = !editingSource && !editingResourceBody && !editingChromeTitle;
 
   /**
    * Add Resource reads `editingResourceBody` for the reason Present does, and that term
@@ -328,8 +370,10 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
    * Resource and then swallow the naming it exists to begin.
    *
    * It omits `editingResourceTitle` deliberately: Add Resource *begins* a title edit
-   * rather than outliving one. Add Map below takes the same condition and
-   * the name readiness it needs for its continuation.
+   * rather than outliving one. Unlike Present, it omits `editingSource` too: an
+   * open source edit leaves creating Resources available (ADR 0199). Add Map
+   * below takes the same condition and the name readiness it needs for its
+   * continuation.
    */
   const addResource = !presenting && !editingResourceBody && !editingChromeTitle;
 
@@ -346,7 +390,7 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
    * be ready: the new Map continues in its name, and an unavailable name
    * cannot take the caret from the menu.
    */
-  const createMap = addResource && chromeTitleEdit;
+  const createMap = !editingSource && addResource && chromeTitleEdit;
 
   /**
    * What an embedded Map drawn on this canvas may author — and the three
@@ -416,6 +460,14 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
   const navigate = true;
   const replaceSession = true;
 
+  /**
+   * A source edit holds the Map it is drawn on and withdraws Full View
+   * (ADR 0192). It reads nothing else: Present and Add Map read `editingSource`
+   * themselves (ADR 0199), and Graphs, pan, zoom and selection stay.
+   */
+  const leaveMap = !editingSource;
+  const fullView = !editingSource;
+
   /** Withheld only by the surface policy off the canvas. */
   const embeddedMapEdit = true;
 
@@ -433,6 +485,8 @@ function availabilityBesideReplacement(inProgress: AuthoringInProgress): Authori
     dragNodes,
     selectNodes,
     navigate,
+    leaveMap,
+    fullView,
     replaceSession,
     embeddedMapEdit,
   };

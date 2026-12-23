@@ -46,7 +46,7 @@ Checked against `main` (`ee471b6`) and the requirements named.
 
 ## Implementation Decisions
 
-ADR 0178 is accepted. [ADR 0182](../../docs/adr/0182-a-plugin-chooses-the-size-it-suggests-for-its-editor.md) describes the change to editor sizing used in the tickets below.
+ADR 0178 is accepted. [ADR 0182](../../docs/adr/superseded/0182-a-plugin-chooses-the-size-it-suggests-for-its-editor.md) describes the change to editor sizing used in the tickets below.
 
 - **Open and Closed stay as stored.** Markdown and Mermaid keep `{ open }` in their Map content, so no tracked file rolls forward for the display choice. Opening and Closing remain Change Map content Edits (MG-27). The rail control keeps the Open and Close labels and gets its own glyph, chosen during implementation; Title and Full were rejected as names because both collide with the glossary.
 - **Opening never resizes and commits at once.** Markdown and Mermaid stop sending a size hint when they Open, so an Open preserves the entry's size and displaces nothing, and with nothing to measure the Open commits without first reading its content. Open content keeps being clipped at the rect (RD-5, ADR 0149). The Open is still its own Edit and revision, so tests that wait for its revision (PR 490) keep working.

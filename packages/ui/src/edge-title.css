@@ -71,7 +71,8 @@
    so the box grows round it rather than capping it again. */
 .edge-title--editing {
   /* The Edge toolbar's height (a `size-7` button plus `command-surface.css`'s
-     4px padding and 1px border each side), held by `ladle-e2e/edge-toolbar.spec.ts`. */
+     4px padding and 1px border each side). The Title zooms and the toolbar does
+     not, so the two match at unit zoom, held by `ladle-e2e/edge-toolbar.spec.ts`. */
   --edge-title-editing-height: calc(1.75rem + 2 * 4px + 2 * 1px);
 
   max-width: none;

@@ -117,6 +117,43 @@ describe('the Space plugin’s view', () => {
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-map', MAP);
   });
 
+  it('refuses a choice of another Map while a source edit is open in the Map it draws, writing nothing', async () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { content: true },
+      sourceEditInside: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: `Choose another Map than ${MAP}` }));
+    await Promise.resolve();
+    expect(rendered.commits.content).toEqual([]);
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-map', MAP);
+  });
+
+  it('draws Close unavailable, with the host’s reason, while its Map content commit is withheld', () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { content: true },
+      sourceEditInside: true,
+      mapUnavailable: 'Close the “Elsewhere / Note” tab first.',
+    });
+    const close = screen.getByRole('button', { name: 'Close Resource Elsewhere' });
+    expect(close).toHaveAttribute('aria-disabled', 'true');
+    close.focus();
+    expect(close).toHaveFocus();
+    expect(close).toHaveAccessibleDescription('Close the “Elsewhere / Note” tab first.');
+    fireEvent.click(close);
+    expect(rendered.commits.map).toEqual([]);
+  });
+
+  it('offers no Close where its Map content commit is withheld with no reason', () => {
+    renderPlugin(spacePluginView.View, { content, map: open, title: 'Elsewhere' });
+    expect(screen.queryByRole('button', { name: 'Close Resource Elsewhere' })).toBeNull();
+  });
+
   it('Opens and Closes through its Map content', async () => {
     const rendered = renderPlugin(spacePluginView.View, {
       content,
@@ -140,11 +177,27 @@ describe('the Space plugin’s view', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 0, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 0, sourceEdits: [undefined] });
     fireEvent.click(screen.getByRole('button', { name: 'Done editing Resource Elsewhere' }));
     await screen.findByRole('button', { name: 'Edit Resource Elsewhere' });
     expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'false');
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
+  });
+
+  it('draws Done unavailable while a source edit is open in the Map it draws, keeping its Claim', () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { claim: true },
+      sourceEditInside: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
+    const done = screen.getByRole('button', { name: 'Done editing Resource Elsewhere' });
+    expect(done).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(done);
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+    expect(rendered.commits.claims.released).toBe(0);
   });
 
   it('releases its Claim when Closed during Edit, so nothing stays held behind a Closed face', async () => {
@@ -158,11 +211,30 @@ describe('the Space plugin’s view', () => {
     expect(await screen.findByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Close Resource Elsewhere' }));
     await screen.findByRole('img', { name: 'Space Resource' });
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
     expect(rendered.commits.map).toEqual([closed]);
     // Opened again, it is out of Edit: the Claim went with the Close.
     fireEvent.click(screen.getByRole('button', { name: 'Open Resource Elsewhere' }));
     expect(await screen.findByRole('button', { name: 'Edit Resource Elsewhere' })).toBeVisible();
+  });
+
+  it('keeps the embedding in Edit when Close is refused', async () => {
+    const rendered = renderPlugin(spacePluginView.View, {
+      content,
+      map: open,
+      title: 'Elsewhere',
+      grants: { claim: true, map: true },
+      answer: { refused: 'Finish the edit inside first.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Elsewhere' }));
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Resource Elsewhere' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Finish the edit inside first.');
+
+    expect(screen.getByTestId('embedded-map')).toHaveAttribute('data-claimed', 'true');
+    expect(screen.getByRole('button', { name: 'Done editing Resource Elsewhere' })).toBeVisible();
+    expect(rendered.commits.claims.released).toBe(0);
   });
 
   it('releases its Claim when Closed from outside, so nothing stays held behind a Closed face', async () => {
@@ -177,7 +249,7 @@ describe('the Space plugin’s view', () => {
     // Another author's Close, or an undo, Closes it without this plugin's Close.
     rendered.changeMap(closed);
     await screen.findByRole('img', { name: 'Space Resource' });
-    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, editors: [undefined] });
+    expect(rendered.commits.claims).toEqual({ taken: 1, released: 1, sourceEdits: [undefined] });
     rendered.changeMap(open);
     expect(await screen.findByRole('button', { name: 'Edit Resource Elsewhere' })).toBeVisible();
   });

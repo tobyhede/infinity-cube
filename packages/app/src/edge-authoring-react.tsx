@@ -1,3 +1,5 @@
+import { canvasElement } from './canvas-element';
+import { occurrenceElements } from './occurrence-elements';
 import {
   useCallback,
   useEffect,
@@ -40,12 +42,7 @@ import {
   edgeReleaseDrop,
   edgeReleasePointer,
 } from './edge-gesture-action';
-import {
-  edgeSelectionOf,
-  sameEdgeSubject,
-  type CanvasSelection,
-  type EdgeSubject,
-} from './render-adapter';
+import type { CanvasSelection, EdgeSubject } from './render-adapter';
 import { AuthorableEdge } from './components/AuthorableEdge';
 import {
   EdgeAuthoringContext,
@@ -107,8 +104,8 @@ export interface EdgeAuthoringSurface {
    * a context exists.
    */
   readonly provide: (children: ReactNode) => ReactNode;
-  /** Ask to delete the selected projected Edges, through Edge Authoring. */
-  readonly deleteEdges: (edges: readonly Edge[]) => void;
+  /** Ask to delete the Edge selected when the command runs. */
+  readonly deleteSelectedEdge: () => void;
 }
 
 export interface EdgeAuthoringInput {
@@ -202,8 +199,9 @@ function elementDropTargetOf(target: EventTarget | null): ElementDropTarget {
  * Flow's label layer, not inside the Edge.
  */
 const toolbarOf = (from: Element, edgeId: string): Element | null =>
-  from.closest('.react-flow')?.querySelector(`[data-edge-chrome="${edgeId}"] [role="toolbar"]`) ??
-  null;
+  from
+    .closest('.react-flow')
+    ?.querySelector(`[data-edge-toolbar-for="${edgeId}"] [role="toolbar"]`) ?? null;
 
 /**
  * How long an Edge's commands outlast the pointer, so crossing the gap from the
@@ -391,49 +389,24 @@ export function useEdgeAuthoring({
 
   /**
    * Where a caret target is drawn, read when the delete confirmation closes:
-   * an Edge through the list React Flow drew, which carries its id, and a
-   * Resource by its node.
+   * an Edge through the list React Flow drew, which carries its id, a Resource
+   * by its node, and the canvas in place of either when it is not drawn.
    */
   const elementOf = useCallback(
     (target: EdgeCaretTarget): HTMLElement | SVGElement | null => {
-      if (target.kind === 'resource') {
-        return document.querySelector<HTMLElement>(
-          `.react-flow__node[data-id="${CSS.escape(latest.current.resourceNodeId?.(target.resourceId) ?? target.resourceId)}"]`,
-        );
-      }
-      const drawn = getEdges().find((candidate) => {
-        if (!latest.current.edges.some((edge) => edge.id === candidate.id)) return false;
-        const subject = edgeSelectionOf(candidate);
-        return subject !== null && sameEdgeSubject(subject, target);
-      });
-      return drawn === undefined
-        ? null
-        : document.querySelector<SVGElement>(
-            `.react-flow__edge[data-id="${CSS.escape(drawn.id)}"]`,
-          );
+      const elements = occurrenceElements(canvasElement(), latest.current.resourceNodeId);
+      const localIds = new Set(latest.current.edges.map((edge) => edge.id));
+      const localEdges = getEdges().filter((candidate) => localIds.has(candidate.id));
+      return elements.caret(target, localEdges);
     },
     [getEdges],
   );
 
-  const deleteEdges = useCallback(
-    (requested: readonly Edge[]) => {
-      const subjects = requested.flatMap((edge) => {
-        const subject = edgeSelectionOf(edge);
-        return subject === null ? [] : [{ graphId: subject.graphId, edge: subject.edge }];
-      });
-      latest.current.authoring.askToDelete(subjects, elementOf);
-    },
+  const deleteSelectedEdge = useCallback(
+    () => latest.current.authoring.askToDeleteSelected(elementOf),
     [elementOf],
   );
 
-  /**
-   * Repair the focus React Flow's native Edge Escape leaves on `body`.
-   *
-   * Its handler clears the selection and calls `blur()`, which is right for an
-   * element it is deselecting and wrong for a canvas whose commands need a
-   * defined graph focus. Deferred past React Flow's own handling, and applied
-   * only when nothing else has taken focus in the meantime.
-   */
   const enterToolbar = useCallback(
     (edgeId: string) =>
       (event: ReactKeyboardEvent<SVGGElement>): void => {
@@ -446,10 +419,18 @@ export function useEdgeAuthoring({
     [],
   );
 
+  /**
+   * Repair the focus React Flow's native Edge Escape leaves on `body`.
+   *
+   * Its handler clears the selection and calls `blur()`, which is right for an
+   * element it is deselecting and wrong for a canvas whose commands need a
+   * defined graph focus. Deferred past React Flow's own handling, and applied
+   * only when nothing else has taken focus in the meantime.
+   */
   const repairFocus = useCallback(() => {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      document.querySelector<HTMLElement>('.react-flow')?.focus();
+      canvasElement()?.focus();
     });
   }, []);
 
@@ -499,9 +480,8 @@ export function useEdgeAuthoring({
 
   /**
    * Which Edge the pointer is over, released {@link HOVER_RELEASE_MS} after it
-   * leaves. One value for the canvas, because the line reports through React
-   * Flow's canvas-level `onEdgeMouseEnter` and the Title and toolbar through the
-   * Edge's own layer, and both must move the same fact.
+   * leaves. One release timer lets a pointer enter cancel a pending leave
+   * for the same Edge when moving between its line, Title and toolbar.
    */
   const [hovered, setHovered] = useState<string | null>(null);
   const hoverRelease = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -517,15 +497,19 @@ export function useEdgeAuthoring({
     },
     [holdHover],
   );
+  const clearHover = useCallback(
+    (edgeId: string) => {
+      holdHover();
+      setHovered((current) => (current === edgeId ? null : current));
+    },
+    [holdHover],
+  );
   const unhover = useCallback(
     (edgeId: string) => {
       holdHover();
-      hoverRelease.current = setTimeout(() => {
-        hoverRelease.current = null;
-        setHovered((current) => (current === edgeId ? null : current));
-      }, HOVER_RELEASE_MS);
+      hoverRelease.current = setTimeout(() => clearHover(edgeId), HOVER_RELEASE_MS);
     },
-    [holdHover],
+    [clearHover, holdHover],
   );
   const handleEdgeMouseEnter = useCallback<EdgeMouseHandler>((_, edge) => hover(edge.id), [hover]);
   const handleEdgeMouseLeave = useCallback<EdgeMouseHandler>(
@@ -568,6 +552,7 @@ export function useEdgeAuthoring({
       refusal: state.refusal,
       hover,
       unhover,
+      clearHover,
       resourceName,
       beginTitleEdit: authoring.beginTitleEdit,
       completeTitle,
@@ -588,6 +573,7 @@ export function useEdgeAuthoring({
       hovered,
       hover,
       unhover,
+      clearHover,
       resourceName,
       authoring,
       completeTitle,
@@ -683,8 +669,8 @@ export function useEdgeAuthoring({
       reactFlowProps,
       layer,
       provide,
-      deleteEdges,
+      deleteSelectedEdge,
     }),
-    [commands, decorated, reactFlowProps, layer, provide, deleteEdges],
+    [commands, decorated, reactFlowProps, layer, provide, deleteSelectedEdge],
   );
 }

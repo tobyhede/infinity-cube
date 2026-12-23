@@ -1,13 +1,16 @@
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_ASSET, type Answer } from '@project/resource-api/domain';
 import type { ClaimOptions } from '@project/resource-api/view';
 import { markdownPlugin } from '@project/plugin-markdown/domain';
 import {
+  createSourceEditorPaneStore,
+  EditorPaneSourceEditor,
   PluginResource,
   PresentedPluginResource,
+  SourceEditorPaneProvider,
   type PluginHostClaim,
   type PluginResourceProps,
 } from '../src';
@@ -88,38 +91,51 @@ describe('a Markdown Resource drawn by the application', () => {
     expect(commitMap).toHaveBeenCalledWith({ open: true });
   });
 
-  it('reveals the same source editor that suggested the size, without loading a preview image', async () => {
-    let measured: Element | null = null;
-    const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => {
-      measured = document.querySelector('.cm-content');
-      return {
-        release: () => undefined,
-        exclusively: () => Promise.resolve('busy'),
-        unmount: () => undefined,
-      };
-    });
+  it('takes an edit Claim and reveals its source editor in the Editor Pane', async () => {
+    const store = createSourceEditorPaneStore();
+    /** The application's Editor Pane, reduced to the editor of each edit it is handed. */
+    function WithEditorPane({ children }: { readonly children: ReactNode }) {
+      const edits = useSyncExternalStore(store.subscribe, store.edits);
+      return (
+        <SourceEditorPaneProvider store={store}>
+          {children}
+          {edits.map((edit) => (
+            <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
+          ))}
+        </SourceEditorPaneProvider>
+      );
+    }
+    const claim = vi.fn((_owner: symbol, _options?: ClaimOptions): PluginHostClaim => ({
+      release: () => undefined,
+      exclusively: () => Promise.resolve('busy'),
+      unmount: () => undefined,
+    }));
     render(
       <WithTexts>
-        <PluginResource
-          {...onTheMap({
-            state: 'selected',
-            content: { url: textAsset('# Notes\n\n![Chart](https://example.com/chart.png)') },
-            mapContent: { open: true },
-            operations: {
-              kind: 'markdown',
-              commitContent: () => Promise.resolve<Answer>('completed'),
-              commitStore: () => Promise.resolve(textAsset('stored')),
-              claim,
-            },
-          })}
-        />
+        <WithEditorPane>
+          <PluginResource
+            {...onTheMap({
+              state: 'selected',
+              title: { title: 'Notes\nSubtitle', readOnly: false, onReturnFocus: () => undefined },
+              content: { url: textAsset('# Notes\n\n![Chart](https://example.com/chart.png)') },
+              mapContent: { open: true },
+              operations: {
+                kind: 'markdown',
+                commitContent: () => Promise.resolve<Answer>('completed'),
+                commitStore: () => Promise.resolve(textAsset('stored')),
+                claim,
+              },
+            })}
+          />
+        </WithEditorPane>
       </WithTexts>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource Notes' }));
     const editor = await screen.findByRole('textbox', { name: 'Markdown source of Notes' });
-    expect(editor).toBe(measured);
     expect(editor).toBeVisible();
+    expect(store.edits()[0]).toMatchObject({ name: 'Notes', shortTitle: 'Notes…' });
     expect(claim).toHaveBeenCalledTimes(1);
+    expect(claim).toHaveBeenCalledWith(expect.any(Symbol), { sourceEdit: true });
   });
 
   it('keeps no band clear for a rail on the Stage, which draws none', async () => {
@@ -169,11 +185,9 @@ describe('a Markdown Resource drawn by the application', () => {
         claimHolder: (drawing) =>
           holder === null ? 'none' : holder === drawing ? 'this-drawing' : 'another-drawing',
       };
-      // An Edit size the Map stores, so the edit begins at once (ADR 0178).
       const drawing = {
         state: 'selected',
         mapContent: { open },
-        editSize: { width: 640, height: 360 },
         operations,
       } as const;
       const content = { url: textAsset('# Notes\n\nShared text.') };

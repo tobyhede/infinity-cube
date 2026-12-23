@@ -1,16 +1,21 @@
-import { isMissingKind, type ResourceId } from '@project/core';
+import { isMissingKind, type ResourceBorder, type ResourceId } from '@project/core';
 import type { ResourceFlowNode, ResourceNodeData } from '@project/react-flow-adapter';
 import type { EntityActionGroup, PluginOperations } from '@project/ui';
+import type { CommandOutcomes } from './command-outcomes';
 import { pluginSurfaceOperations, type PluginHost } from './plugin-host/plugin-commits';
 import type { ResourceResize } from './render-adapter';
 import { RESOURCE_SIZE } from './resource';
+import type { SurfaceAuthoring } from './space-authoring';
 
 /** A value built by assigning what a gate allows. */
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** What the shared decoration adds to a Resource of any kind. */
 export type CanvasResourceDataPatch = Partial<
-  Pick<ResourceNodeData, 'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions'>
+  Pick<
+    ResourceNodeData,
+    'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions' | 'onBorderChange'
+  >
 >;
 
 /**
@@ -26,6 +31,8 @@ export interface CanvasResourceDecorationContext {
   readonly resourceResize: ResourceResize;
   readonly editingTitleResourceId: string | null;
   readonly completeResourceTitle: (resourceId: string, title: string) => string | null;
+  readonly completeResourceBorder:
+    ((resourceId: ResourceId, border: ResourceBorder) => void) | undefined;
   readonly clearCaret: () => void;
   readonly resourceEntityActions?:
     ((resourceId: ResourceId) => readonly EntityActionGroup[]) | undefined;
@@ -37,6 +44,18 @@ export function applyResourceDataPatch(
 ): ResourceFlowNode {
   if (Object.keys(patch).length === 0) return node;
   return { ...node, data: { ...node.data, ...patch } };
+}
+
+export function resourceBorderHandler(
+  authoring: Pick<SurfaceAuthoring, 'complete'>,
+  commandOutcomes: CommandOutcomes | undefined,
+): CanvasResourceDecorationContext['completeResourceBorder'] {
+  if (commandOutcomes === undefined) return undefined;
+  return (resourceId, border) => {
+    commandOutcomes.run('resource-border', () =>
+      authoring.complete({ kind: 'changed-resource-border', resourceId, border }),
+    );
+  };
 }
 
 /** What the plugin surface decoration reads, the same for every Resource whatever its kind. */
@@ -51,6 +70,11 @@ export type PluginSurfaceDecorationContext = Pick<
    * `mapSurfacePolicy` allows.
    */
   readonly embeddedMapEdit: boolean;
+  /**
+   * Whether the canvas still offers Edit beside an open source edit where an
+   * edit inside an Open Space Resource withdraws it (`PluginSurfaceFacts`).
+   */
+  readonly besideNestedEdit: boolean;
   /**
    * Where the plugin's commits go and the gate that withdraws them (ADR 0142).
    * Absent where this canvas offers a plugin no commit.
@@ -79,6 +103,8 @@ export function pluginOperationsFor(
     {
       authorOnCanvas: context.authorOnCanvas,
       editable: context.editableResourceIds.has(resourceId),
+      besideNestedEdit: context.besideNestedEdit,
+      within: node.data.drawnWithin,
     },
     context.pluginHost,
   );
@@ -114,6 +140,7 @@ type SharedResourceDecorationContext = Pick<
   | 'resourceResize'
   | 'editingTitleResourceId'
   | 'completeResourceTitle'
+  | 'completeResourceBorder'
   | 'clearCaret'
   | 'resourceEntityActions'
 >;
@@ -123,11 +150,13 @@ export function decorateSharedResourceNode(
   context: SharedResourceDecorationContext,
 ): CanvasResourceDataPatch {
   const resourceBelongsToWorkingSpace = context.editableResourceIds.has(node.data.resourceId);
-  const patch: Mutable<
-    Pick<ResourceNodeData, 'onBeginTitleEditing' | 'resize' | 'titleEditor' | 'entityActions'>
-  > = {};
+  const patch: Mutable<CanvasResourceDataPatch> = {};
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas && !context.bodyEditing) {
     patch.onBeginTitleEditing = () => context.beginTitleEditing(node.id);
+    const { completeResourceBorder } = context;
+    if (completeResourceBorder !== undefined) {
+      patch.onBorderChange = (border) => completeResourceBorder(node.data.resourceId, border);
+    }
   }
   if (resourceBelongsToWorkingSpace && context.authorOnCanvas) {
     // Every kind resizes (ADR 0122); `ResourceNode` draws the

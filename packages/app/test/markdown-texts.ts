@@ -31,7 +31,7 @@ export const textAt = (ref: string): string | undefined =>
   [...TEXTS].find(([stored]) => stored === ref)?.[1];
 
 /** The store a mounted test Space hands its plugins. */
-export const TEST_ASSETS: Assets = {
+export const TEST_ASSETS = {
   url: (ref) => ref,
   read: (ref) => {
     const text = TEXTS.get(ref);
@@ -48,7 +48,7 @@ export const TEST_ASSETS: Assets = {
       reader.onload = () => resolve(textAsset(z.string().parse(reader.result)));
       reader.readAsText(bytes);
     }),
-};
+} satisfies Assets;
 
 /** `ui` drawn inside {@link TEST_ASSETS}, as a composition supplies its asset store. */
 export const withTestAssets = (ui: ReactElement): ReactElement =>

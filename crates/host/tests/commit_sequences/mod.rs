@@ -985,6 +985,7 @@ pub fn commit_for(step: &Step, stored: &[LoadedSpace], order: u8) -> Option<Spac
                             size: None,
                             edit_size: None,
                             content: of_no_plugin.then(chart_map_content),
+                            border: None,
                         },
                     )
                 })

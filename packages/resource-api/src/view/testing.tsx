@@ -9,7 +9,13 @@ import {
 } from 'react';
 import { act, render, type RenderResult } from '@testing-library/react';
 import type { Answer, AssetRef, Size } from '../domain';
-import { createRailStore, ResourceHostProvider, type ResourceHost } from './host';
+import {
+  createSourceEditorStore,
+  createRailStore,
+  ResourceHostProvider,
+  type ResourceHost,
+  type RunningEdit,
+} from './host';
 import {
   RAIL_BAND,
   type Assets,
@@ -28,8 +34,9 @@ import {
 /**
  * Rendering a plugin's view with a test host (ADR 0142), so a plugin's own
  * tests need nothing but the Resource API: every capability is absent unless
- * granted, a granted commit is recorded and answers as told, and the rail's
- * commands are drawn as plain buttons and radio groups.
+ * granted, a granted commit is recorded and answers as told, the rail's
+ * commands are drawn as plain buttons and radio groups, and the host's editor
+ * outlet draws a source editor as a text area and is read back as `edits`.
  */
 
 /** The capabilities a test grants; every one is absent unless named. */
@@ -53,13 +60,13 @@ export interface Commits<C, M> {
   /** How many times the picker was opened. */
   readonly picked: number;
   /**
-   * How many Claims were taken and released, and the editor sizing options each
-   * taken Claim carried, in order, `undefined` where it carried none.
+   * How many Claims were taken and released, and each Claim’s source-edit
+   * marker in order, `undefined` where it carried none.
    */
   readonly claims: {
     taken: number;
     released: number;
-    readonly editors: (NonNullable<ClaimOptions['editor']> | undefined)[];
+    readonly sourceEdits: (NonNullable<ClaimOptions['sourceEdit']> | undefined)[];
   };
 }
 
@@ -70,8 +77,6 @@ export interface RenderPluginOptions<C, M> {
   readonly title?: string;
   readonly kind?: string;
   readonly size?: Size;
-  /** The Edit size the Map stores, which the surface offers as it is. */
-  readonly editSize?: Size;
   readonly selected?: boolean;
   /** What every commit answers; `completed` also applies the value, as a host would. */
   readonly answer?: Answer;
@@ -84,6 +89,10 @@ export interface RenderPluginOptions<C, M> {
   readonly picker?: (opening: number) => Promise<readonly File[]>;
   /** Whether a granted `claim()` is refused, as the chain refuses one. */
   readonly claimRefused?: boolean;
+  /** Whether the surface says a source edit is open in what it embeds. */
+  readonly sourceEditInside?: boolean;
+  /** Why the surface withholds its Map content commit for now (`KeptMap.unavailable`). */
+  readonly mapUnavailable?: string;
   /**
    * The asset store the surface reaches, over one that reads nothing. `store`
    * and `pick` are offered only where granted.
@@ -96,6 +105,11 @@ export interface RenderPluginOptions<C, M> {
    * host cannot be reached rejects.
    */
   readonly storing?: (bytes: Blob) => Promise<AssetRef | { readonly refused: string }>;
+  /**
+   * What a granted Map commit answers in place of `answer`, applying nothing:
+   * a commit whose host cannot be reached rejects.
+   */
+  readonly mapCommitting?: (next: M) => Promise<Answer>;
 }
 
 export type RenderedPlugin<C, M> = RenderResult & {
@@ -116,6 +130,8 @@ export type RenderedPlugin<C, M> = RenderResult & {
    * when nothing it offers has changed.
    */
   readonly railChanges: () => number;
+  /** The source edits registered with the host's editor outlet, as a host reads them. */
+  readonly edits: () => readonly RunningEdit[];
 };
 
 /** Where a test surface draws an asset from: a URL that names the reference, so a test can see it. */
@@ -233,29 +249,52 @@ function TestRenderedMarkdown({ markdown, drawnName, className, edit }: Rendered
   );
 }
 
+/** The test host's editor outlet draws each editor in a region of its own, so a test sees it was drawn through the outlet. */
+function TestOutletEditor(props: SourceEditorProps) {
+  const { name = 'Resource', onSave, onCancel, saving = false, changed = false, refusal } = props;
+  return (
+    <div data-testid="editor-outlet" data-changed={changed}>
+      <TestSourceEditor {...props} />
+      {refusal !== undefined && refusal !== null && <p role="alert">{refusal}</p>}
+      {onSave !== undefined && (
+        <button
+          type="button"
+          aria-label={`Save Resource ${name}`}
+          disabled={saving}
+          onClick={onSave}
+        />
+      )}
+      {onCancel !== undefined && (
+        <button
+          type="button"
+          aria-label={`Cancel editing Resource ${name}`}
+          disabled={saving}
+          onClick={onCancel}
+        />
+      )}
+    </div>
+  );
+}
+
 /** A source editor drawn as a text area. */
 function TestSourceEditor({
-  onSuggestedSize,
   value,
   onValueChange,
   ariaLabel,
   autoFocus,
   onSave,
-  onCancel,
 }: SourceEditorProps) {
   return (
     <textarea
       aria-label={ariaLabel}
       value={value}
       ref={(element) => {
-        if (element !== null)
-          onSuggestedSize?.({ width: element.offsetWidth, height: element.offsetHeight });
         if (autoFocus === true) element?.focus();
       }}
       onChange={(event) => onValueChange(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel?.();
-        else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSave?.();
+        // Escape discards nothing, as in the Editor Pane (ADR 0193).
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSave?.();
       }}
     />
   );
@@ -314,8 +353,9 @@ function TestRail({ host }: { readonly host: ReturnType<typeof createRailStore> 
             type="button"
             aria-label={command.label}
             aria-keyshortcuts={command.keyshortcuts}
-            disabled={command.disabled === true}
-            onClick={command.run}
+            aria-description={command.description}
+            aria-disabled={command.disabled}
+            onClick={command.disabled ? undefined : command.run}
           >
             {command.icon}
           </button>
@@ -362,7 +402,7 @@ export function renderPlugin<C, M>(
     get picked() {
       return pickerOpenings;
     },
-    claims: { taken: 0, released: 0, editors: [] },
+    claims: { taken: 0, released: 0, sourceEdits: [] },
   };
   const grants = options.grants ?? {};
   const answer: Answer = options.answer ?? 'completed';
@@ -393,6 +433,8 @@ export function renderPlugin<C, M>(
   rail.subscribe(() => {
     railChanges += 1;
   });
+  // One editor outlet for the surface's life, as a host keeps its own.
+  const editor = createSourceEditorStore(TestOutletEditor);
   const contentChanges = new Set<(next: C) => void>();
   const mapChanges = new Set<(next: M) => void>();
   /** A commit answering refused when `live` says it is not, as the host's withdrawn and ended commits do. */
@@ -426,7 +468,7 @@ export function renderPlugin<C, M>(
         Own: TestOwn,
         rail,
         RenderedMarkdown: TestRenderedMarkdown,
-        SourceEditor: TestSourceEditor,
+        editor,
         railBand: options.railBand ?? RAIL_BAND,
       }),
       [],
@@ -443,7 +485,14 @@ export function renderPlugin<C, M>(
         };
       const titleCommit = settle(commits.title, setTitle);
       const contentCommit = settle(commits.content, setContent);
-      const mapCommit = settle(commits.map, setMapValue);
+      const mapCommitting = options.mapCommitting;
+      const mapCommit =
+        mapCommitting === undefined
+          ? settle(commits.map, setMapValue)
+          : (next: M) => {
+              commits.map.push(next);
+              return mapCommitting(next);
+            };
       const granted = {
         title: grants.title === true ? titleCommit : undefined,
         content: grants.content === true ? contentCommit : undefined,
@@ -488,7 +537,7 @@ export function renderPlugin<C, M>(
                 if (options.claimRefused === true) return undefined;
                 hold.take();
                 commits.claims.taken += 1;
-                commits.claims.editors.push(claimOptions?.editor);
+                commits.claims.sourceEdits.push(claimOptions?.sourceEdit);
                 return {
                   ...claim,
                   release: () => {
@@ -505,11 +554,11 @@ export function renderPlugin<C, M>(
       resource: { id: 'resource', title, kind: options.kind ?? 'test', content },
       title: { value: title, commit: offeredNow.title },
       content: { value: content, commit: offeredNow.content },
-      map: { value: mapValue, commit: offeredNow.map },
+      map: { value: mapValue, commit: offeredNow.map, unavailable: options.mapUnavailable },
       size: options.size ?? DEFAULT_SIZE,
-      editSize: options.editSize === undefined ? undefined : { ...options.editSize },
       selected: options.selected ?? false,
       claim: offeredNow.claim,
+      sourceEditInside: options.sourceEditInside,
       assets: offeredNow.assets,
       Embed: TestEmbed,
     };
@@ -546,5 +595,6 @@ export function renderPlugin<C, M>(
     changeContent,
     changeMap,
     railChanges: () => railChanges,
+    edits: editor.edits,
   });
 }

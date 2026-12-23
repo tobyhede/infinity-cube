@@ -1,4 +1,5 @@
-import { useCallback } from 'react';
+import { protectionReason, removalReason, unavailableFor } from './resource-action-availability';
+import { useCallback, useSyncExternalStore } from 'react';
 import {
   kindFlags,
   spaceSelection,
@@ -20,19 +21,13 @@ import {
 } from '@project/ui';
 import type { AuthoringAvailability } from './authoring-availability';
 import type { ComposedApp } from './compose-app';
-import { canvasElement } from './canvas-element';
-import type { FocusFallback } from './delete-confirmation';
 import { isOpenIndependently, type SpaceEntity } from './entity-actions';
 import type { OpenSpaces } from './open-spaces';
 import { railOfferings } from './rail-offerings';
 import { RESOURCE_CREATIONS } from './resource-placement';
-import {
-  ABSENT,
-  bindCommand,
-  REMOVE_SELECTION,
-  removeFromMapReportedBy,
-  type BoundCommand,
-} from './canvas-commands';
+import { ABSENT, bindCommand, REMOVE_SELECTION, type BoundCommand } from './canvas-commands';
+import { removalTargets } from './map-removal';
+import { railFocusFallback, railRemovalFocusFallback } from './rail-focus';
 import { referenceTerminal } from './authoring-refusal';
 import { bindingOf } from './key-bindings';
 import { shortcutOf } from './shortcut-sheet';
@@ -50,6 +45,8 @@ export interface ResourceRailCommands {
   readonly createFrom: readonly RailCreation[] | null;
   /** Remove from Map: the command Delete and Backspace run, bound to this Resource. */
   readonly removeFromMap: BoundCommand;
+  readonly removeReason?: string | undefined;
+  readonly deleteReason?: string | undefined;
   /** Arm Delete from Space's confirmation, or `null` while it is unavailable. */
   readonly deleteFromSpace: (() => void) | null;
   /** Enter a Space Resource's Space, or `null` without an open set to enter it in. */
@@ -103,7 +100,7 @@ const commandItem = (command: BoundCommand) => {
  * A rail command that navigates, carrying its own availability.
  *
  * Entering moves the canvas to another Space, so it is drawn from the
- * navigation answer (`AuthoringAvailability.navigate`) — the same answer the
+ * answer to leaving the Map (`AuthoringAvailability.leaveMap`) — the same answer the
  * Dock's navigation draws from — rather than offered and then refused by
  * `OpenSpaces.enter` (ADR 0112).
  */
@@ -181,35 +178,41 @@ export function resourceRailGroups(
     ...(removeItem === null
       ? []
       : [
-          {
-            id: 'remove-from-map',
-            label: 'Remove from Map',
-            icon: <RemoveFromMapIcon />,
-            ...removeItem,
-          },
+          unavailableFor(
+            {
+              id: 'remove-from-map',
+              label: 'Remove from Map',
+              icon: <RemoveFromMapIcon />,
+              ...removeItem,
+            },
+            commands.removeReason,
+          ),
         ]),
     ...(deleteFromSpace === null
       ? []
       : [
-          {
-            id: 'delete-resource',
-            // The menu drawing this item is already named for its Resource.
-            label: 'Delete from Space',
-            icon: <DeleteIcon />,
-            variant: 'destructive' as const,
-            // **It asks, and the confirmation runs it.** Deleting a Resource is
-            // not undoable in V1, and deleting a Space Resource can take the
-            // Space it references and every Space below it that nothing else
-            // references (ADR 0074). The dialog is drawn at the App root,
-            // because the menu closes on the press and would take the question
-            // with it — and the item carries no `report`, since a word swapped
-            // in beside a dialog still asking would announce a deletion the
-            // reader might yet cancel.
-            onSelect: (): EntityActionOutcome => {
-              deleteFromSpace();
-              return 'done';
+          unavailableFor(
+            {
+              id: 'delete-resource',
+              // The menu drawing this item is already named for its Resource.
+              label: 'Delete from Space',
+              icon: <DeleteIcon />,
+              variant: 'destructive' as const,
+              // **It asks, and the confirmation runs it.** Deleting a Resource is
+              // not undoable in V1, and deleting a Space Resource can take the
+              // Space it references and every Space below it that nothing else
+              // references (ADR 0074). The dialog is drawn at the App root,
+              // because the menu closes on the press and would take the question
+              // with it — and the item carries no `report`, since a word swapped
+              // in beside a dialog still asking would announce a deletion the
+              // reader might yet cancel.
+              onSelect: (): EntityActionOutcome => {
+                deleteFromSpace();
+                return 'done';
+              },
             },
-          },
+            commands.deleteReason,
+          ),
         ]),
   ];
   if (spaceSelection(resource) !== undefined) {
@@ -255,34 +258,20 @@ export interface ResourceRailInput {
   readonly entityActions: (entity: SpaceEntity) => readonly EntityActionGroup[];
   readonly availability: Pick<
     AuthoringAvailability,
-    'addResource' | 'authorOnCanvas' | 'deleteResource' | 'navigate'
+    'addResource' | 'authorOnCanvas' | 'deleteResource' | 'leaveMap'
   >;
   readonly editingResourceBody: boolean;
   /** Run the creation of `kind` offered on `resource`. */
   readonly createFromResource: (kind: string, resource: Resource) => EntityActionOutcome;
   readonly spaces: OpenSpaces | null;
+  /**
+   * The id of the node the drawing draws for a Resource, which names its rail;
+   * the Resource's own id on the canvas's own Map.
+   */
+  readonly nodeIdOf?: (resourceId: ResourceId) => string;
 }
 
-/** The Actions trigger on a Resource's rail, while the rail is drawn. */
-const actionsTriggerOf = (resourceId: ResourceId): HTMLElement | null =>
-  document.querySelector<HTMLElement>(
-    `[data-resource-rail-for="${CSS.escape(resourceId)}"] [data-slot="entity-actions-trigger"]`,
-  );
-
-/**
- * Where Delete from Space's question returns the caret when the menu row that
- * armed it has closed with its menu: the Resource's Actions trigger while the
- * Space still holds the Resource, and otherwise the canvas, where a completed
- * Edit with no subject left leaves it. Read when the question closes, from the
- * working Space rather than the drawn one, because the rail is still drawn for
- * a moment after the deletion completes.
- */
-const railFocusFallback =
-  (currentSpace: ComposedApp['currentSpace'], resourceId: ResourceId): FocusFallback =>
-  () =>
-    (currentSpace().lookup.resource(resourceId) === undefined
-      ? null
-      : actionsTriggerOf(resourceId)) ?? canvasElement();
+const ownId = (resourceId: ResourceId): string => resourceId;
 
 /**
  * A Resource's rail menu, handed its Connect to Resource group and the Canvas
@@ -304,7 +293,14 @@ export type ResourceRailActions = (
  * (`offers Remove from Map and Delete from Space while the Resource is Open`).
  */
 export function useResourceRailActions(
-  { surface: { authoring }, commandOutcomes, currentSpace, resourceDeletion }: ComposedApp,
+  {
+    surface,
+    commandOutcomes,
+    currentSpace,
+    removeFromMap,
+    resourceDeletion,
+    pluginGate,
+  }: ComposedApp,
   {
     space,
     map: selectedMap,
@@ -313,9 +309,11 @@ export function useResourceRailActions(
     editingResourceBody,
     createFromResource,
     spaces,
+    nodeIdOf = ownId,
   }: ResourceRailInput,
 ): ResourceRailActions {
-  const { addResource, authorOnCanvas, deleteResource, navigate } = availability;
+  const { addResource, authorOnCanvas, deleteResource, leaveMap } = availability;
+  const edits = useSyncExternalStore(pluginGate.subscribe, pluginGate.sourceEdits);
   return useCallback(
     (
       resourceId: ResourceId,
@@ -334,6 +332,13 @@ export function useResourceRailActions(
         entityActions({ kind: 'resource', resource, map: selectedMap }),
         connect,
         {
+          removeReason: removalReason(
+            pluginGate,
+            edits,
+            () => removalTargets(surface, resourceId),
+            selectedMap.id,
+          ),
+          deleteReason: protectionReason(pluginGate, [resourceId]),
           createFrom:
             railOfferings(resource, addResource, RESOURCE_CREATIONS)?.map(({ kind, label }) => ({
               kind,
@@ -344,20 +349,30 @@ export function useResourceRailActions(
             occurrence: {
               authorOnCanvas,
               bodyEditing: editingResourceBody,
-              removeFromMap: removeFromMapReportedBy(commandOutcomes, authoring),
+              removeFromMap: () =>
+                removeFromMap(
+                  resourceId,
+                  railRemovalFocusFallback(surface, resourceId, nodeIdOf(resourceId)),
+                ),
               deleteSelectedEdge: () => undefined,
             },
-            subject: { kind: 'resource', resourceId },
+            subject: {
+              kind: 'resource',
+              resourceId,
+            },
           }),
           deleteFromSpace: deleteResource
             ? () =>
-                resourceDeletion.askToDelete(resource, railFocusFallback(currentSpace, resourceId))
+                resourceDeletion.askToDelete(
+                  resource,
+                  railFocusFallback(currentSpace, resourceId, nodeIdOf(resourceId)),
+                )
             : null,
           enter:
             spaces === null || shown === undefined
               ? null
               : {
-                  available: navigate,
+                  available: leaveMap,
                   run: () => {
                     void commandOutcomes.run(
                       'space-enter',
@@ -384,14 +399,18 @@ export function useResourceRailActions(
       addResource,
       authorOnCanvas,
       deleteResource,
-      navigate,
+      leaveMap,
       editingResourceBody,
       createFromResource,
       spaces,
-      authoring,
+      surface,
+      removeFromMap,
+      nodeIdOf,
       commandOutcomes,
       currentSpace,
       resourceDeletion,
+      edits,
+      pluginGate,
     ],
   );
 }

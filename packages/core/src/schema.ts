@@ -305,18 +305,37 @@ export const RESOURCE_SHAPES = OUTLINES;
 
 export const resourceShapeSchema = z.enum(RESOURCE_SHAPES);
 
+/** The host's authored border for one Resource on one Map. */
+export const resourceBorderSchema = z
+  .object({
+    shown: z.boolean(),
+    width: z.enum(['thin', 'medium', 'thick']),
+    style: z.enum(['solid', 'dashed', 'dotted']),
+    opacity: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75), z.literal(100)], {
+      errorMap: (_, context) => ({
+        message:
+          context.data === undefined ? 'required: expected number' : 'must be 0, 25, 50, 75 or 100',
+      }),
+    }),
+  })
+  .strict();
+
 /**
- * A Map entry stores a Resource's origin and optionally its Display size,
- * Edit size and plugin Map content. Both stored sizes have the Closed Size
- * as their minimum. An absent Display size defaults to the Closed Size.
- * With no Edit size, the canvas uses the plugin's suggestion for the editor,
- * falling back to the Display size. The viewport caps the drawing.
+ * A Map entry stores a Resource's origin and optionally its Display size and
+ * plugin Map content. An absent Display size defaults to the Closed Size, which
+ * is also its minimum. `editSize` is retired (ADR 0192): an entry may store one,
+ * held to the same minimum, and nothing draws it. Edits keep a stored one and
+ * none writes a new one (`space-authoring-operations.test.ts` › A stored Edit
+ * size).
  *
  * Open and the Ur Resource's Shape belong to plugin Map content. An absent
  * `content` takes the plugin's declared default (`resolvedMapContent`).
  *
  * `content` is any JSON value here: which values a Resource may keep is its
  * plugin's schema's answer, which intake asks with the Resource's kind in view.
+ *
+ * An absent `border` leaves the host's default paint in effect. An authored
+ * border keeps all four values, even when hidden or fully transparent.
  *
  * **Strict**, as the Map is: a stripped key is a question answered silently.
  */
@@ -325,6 +344,7 @@ export const resourcePlacementSchema = mapPositionSchema
     size: resourceSizeSchema.optional(),
     editSize: resourceSizeSchema.optional(),
     content: jsonValueSchema.optional(),
+    border: resourceBorderSchema.optional(),
   })
   .strict();
 

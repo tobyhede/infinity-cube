@@ -16,6 +16,13 @@ export interface ParityClaim {
 
 export const parityClaims: readonly ParityClaim[] = [
   {
+    id: 'resource-border-settings',
+    storyFile: 'components/resource.stories.tsx',
+    storyExport: 'Border',
+    claim:
+      'Border applies visibility, width, style and opacity immediately and Escape dismisses the menu, keeping the choice and the selection ring.',
+  },
+  {
     id: 'resource-toolbar-survives-open-and-close',
     storyFile: 'components/resource.stories.tsx',
     storyExport: 'OpenAndClose',
@@ -216,7 +223,42 @@ export const parityClaims: readonly ParityClaim[] = [
     storyFile: 'components/resource-editing.stories.tsx',
     storyExport: 'Markdown',
     claim:
-      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, keeps blur inert, and ends through Save, Cancel, Escape or Mod-Enter while Close remains disabled.',
+      'An open Markdown Resource begins editing from its rendered body or rail without a second visible affordance, draws its source in the Editor Pane, keeps blur and Escape inert, and ends through Save, Mod-Enter or a pointer press on its tab’s close control, which asks before discarding a changed draft, while Close remains disabled.',
+  },
+  {
+    id: 'running-edit-returns-to-its-editor-from-the-rail',
+    storyFile: 'components/resource-editing.stories.tsx',
+    storyExport: 'Markdown',
+    claim:
+      'While a Markdown Resource’s source edit is open, its rail keeps Edit beside an unavailable Close, and Edit returns focus to the open editor without opening a second tab.',
+  },
+  {
+    id: 'editor-pane-keeps-several-source-edits',
+    storyFile: 'components/resource-editing.stories.tsx',
+    storyExport: 'SeveralEdits',
+    claim:
+      'Edit on another Markdown Resource while an edit is open opens a second tab in the Editor Pane, selected, with the caret in its editor; the first edit is parked with its draft and caret, and selecting its tab gives it the Claim again.',
+  },
+  {
+    id: 'editor-pane-splits-without-trapping-or-dismissing',
+    storyFile: 'components/editor-pane.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Pane shares space with the Map, opens with the caret in the editor, allows Tab to leave, and stays open on Escape and outside presses.',
+  },
+  {
+    id: 'editor-pane-moves-resizes-and-remembers',
+    storyFile: 'components/editor-pane.stories.tsx',
+    storyExport: 'Desktop',
+    claim:
+      'The Editor Pane moves to the left edge from its heading and resizes by its inner edge, and opens on that side at that width after a reload.',
+  },
+  {
+    id: 'editor-pane-stacks-when-narrow',
+    storyFile: 'components/editor-pane.stories.tsx',
+    storyExport: 'Phone',
+    claim:
+      'The Editor Pane stacks below a narrow Map, with a resizable divider and no side control.',
   },
   {
     id: 'canvas-resource-exposes-kind-and-keyboard-actions',
@@ -769,6 +811,13 @@ export const parityClaims: readonly ParityClaim[] = [
       'Selecting an Active Graph Edge reveals one toolbar named for the Edge — its Title, or From → To — holding Rename, the Title eye and Delete as one `Edge commands` group; Delete asks first, then removes the Edge from its Graph.',
   },
   {
+    id: 'edge-toolbar-keeps-screen-size',
+    storyFile: 'space/edge-toolbar.stories.tsx',
+    storyExport: 'Default',
+    claim:
+      "An Active Graph Edge's toolbar and its commands hold their screen size at every zoom, as a Resource's toolbar does.",
+  },
+  {
     id: 'edge-toolbar-reveals-on-hover',
     storyFile: 'space/edge-toolbar.stories.tsx',
     storyExport: 'Default',
@@ -957,6 +1006,13 @@ export const parityClaims: readonly ParityClaim[] = [
     storyExport: 'SelectedMap',
     claim:
       'Portal Edit frames authored coordinates without stretching a Resource flow-pixel size; a Resource that leaves the window is clipped to it and never paints on the containing canvas after zoom-out.',
+  },
+  {
+    id: 'embedded-source-edit-camera-reveal',
+    storyFile: 'surfaces/space-resource-embedded-map.stories.tsx',
+    storyExport: 'TwoSelectionsOfOneTarget',
+    claim:
+      'Beginning a source edit inside an Open Space Resource pans the canvas to keep that drawing and its toolbar clear of the Editor Pane on either side, preserving the embedded Map’s framing.',
   },
   {
     id: 'space-resource-portal-independent-framing',

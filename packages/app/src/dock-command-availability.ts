@@ -5,7 +5,7 @@ import type { DockResourcesList, DockSpace } from './components/command-dock-chr
 interface DockCommandFacts {
   readonly availability: Pick<
     AuthoringAvailability,
-    'chromeTitleEdit' | 'deleteResource' | 'navigate' | 'present'
+    'chromeTitleEdit' | 'deleteResource' | 'leaveMap' | 'present'
   >;
   readonly spaceId: UUID;
   readonly metaSpaceId: UUID | null;
@@ -31,7 +31,7 @@ export function dockCommandAvailability(
     rename: availability.chromeTitleEdit ? rename : null,
     deleteResource: availability.deleteResource ? deleteResource : undefined,
     exitDisabled:
-      metaSpaceId === null || spaceId === metaSpaceId || exiting !== null || !availability.navigate,
+      metaSpaceId === null || spaceId === metaSpaceId || exiting !== null || !availability.leaveMap,
     presentDisabled: !presenting && (!availability.present || !hasEdges),
   };
 }

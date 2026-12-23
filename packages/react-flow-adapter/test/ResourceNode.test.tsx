@@ -14,7 +14,12 @@ import {
   type ResourceTitleEditor,
 } from '../src/projection';
 import type { ResourceContent } from '@project/core';
-import { graphPaint, type PluginOperations } from '@project/ui';
+import {
+  createSourceEditorPaneStore,
+  graphPaint,
+  SourceEditorPaneProvider,
+  type PluginOperations,
+} from '@project/ui';
 import { textAsset, WithTexts } from './markdown-texts';
 import { uuid } from './uuid';
 import { type PluginKind } from '@project/plugins/testing';
@@ -541,7 +546,11 @@ describe('ResourceNode canvas Resource state adapter', () => {
       pressed.push('pick');
       return Promise.resolve([]);
     });
-    const held = { release: () => true, exclusively: vi.fn(), unmount: () => undefined };
+    const held = {
+      release: () => true,
+      exclusively: vi.fn(),
+      unmount: () => undefined,
+    };
     const claim = vi.fn(() => {
       pressed.push('claim');
       return held;
@@ -774,7 +783,7 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
 
   /**
    * An Open Markdown Resource its plugin can edit: it may commit and take a
-   * Claim, and its Map stores an Edit size, so an edit begins at once.
+   * Claim.
    */
   const editable = (selected: boolean): NodeProps<ResourceFlowNode> => {
     const node = props({ kind: 'markdown', open: true, source: 'Body', selected });
@@ -783,7 +792,6 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
       data: {
         ...node.data,
         kind: 'markdown',
-        editSize: { width: 640, height: 360 },
         kindOperations: {
           kind: 'markdown',
           commitContent: () => Promise.resolve('completed'),
@@ -800,18 +808,27 @@ describe("ResourceNode floats a Resource's commands in React Flow's NodeToolbar"
   };
 
   it('keeps the exits of a running edit, and returns focus to the Resource when it ends, although the Resource is no longer selected', async () => {
+    const pane = createSourceEditorPaneStore();
+    const WithEditorPane = ({ children }: { readonly children?: ReactNode }) => (
+      <WithTexts>
+        <SourceEditorPaneProvider store={pane}>{children}</SourceEditorPaneProvider>
+      </WithTexts>
+    );
     const inNode = (node: NodeProps<ResourceFlowNode>) => (
       <div className="react-flow__node" tabIndex={-1}>
         <ResourceNode {...node} />
       </div>
     );
-    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithTexts });
+    const { container, rerender } = render(inNode(editable(true)), { wrapper: WithEditorPane });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Resource A' }));
 
-    // The plugin holds a Claim, so its rail stays up with the edit's ends.
+    // The plugin holds a Claim, so its rail stays up while the edit runs.
     rerender(inNode(editable(false)));
     expect(toolbar()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing Resource A' }));
+    // The edit is drawn in the Editor Pane, whose tab ends it with the edit's Cancel.
+    const [edit] = pane.edits();
+    if (edit === undefined) throw new Error('The edit was not handed to the Editor Pane.');
+    act(() => edit.editor.onCancel?.());
 
     expect(toolbar()).toBeNull();
     expect(container.querySelector('.react-flow__node')).toHaveFocus();

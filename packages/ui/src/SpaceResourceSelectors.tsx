@@ -94,6 +94,11 @@ export interface CanvasSpaceResourceSelection {
   readonly onMapChange: (mapId: string) => void;
   readonly onGraphChange: (graphId: string) => void;
   /**
+   * Why the Map this Resource shows can be neither changed nor deleted now,
+   * while its Graph still can: set, both are drawn unavailable with it.
+   */
+  readonly mapReason?: string | undefined;
+  /**
    * The selections are read but cannot be changed right now.
    *
    * Distinct from an absent selection, which means the target Space has not
@@ -133,6 +138,7 @@ export function SpaceResourceSelectors({
   graphId,
   onMapChange,
   onGraphChange,
+  mapReason,
   disabled,
 }: SpaceResourceSelectorsProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -155,6 +161,7 @@ export function SpaceResourceSelectors({
         choices={maps}
         chosen={mapId}
         disabled={disabled === true || busy}
+        reason={mapReason}
         onChoose={onMapChange}
       />
       <SpaceResourceSelector
@@ -196,6 +203,8 @@ interface SpaceResourceSelectorProps {
   readonly chosen: string | null;
   /** Authoring is withdrawn from this canvas; the selection itself is known. */
   readonly disabled: boolean;
+  /** Why another choice, and Delete of this one, cannot run now. */
+  readonly reason?: string | undefined;
   readonly onChoose: (id: string) => void;
 }
 
@@ -247,6 +256,7 @@ function SpaceResourceSelector({
   choices,
   chosen,
   disabled,
+  reason,
   onChoose,
 }: SpaceResourceSelectorProps) {
   const selected = choices.find((choice) => choice.id === chosen);
@@ -363,6 +373,7 @@ function SpaceResourceSelector({
         choices={choices}
         chosen={chosen}
         onChoose={onChoose}
+        unavailableReason={reason}
         open={menuOpen}
         onOpenChange={setMenuOpen}
         className="nokey w-64"
@@ -413,7 +424,12 @@ function SpaceResourceSelector({
               }
             />
           ) : (
-            <MapMenuActions {...commonCommands} onCreate={onCreate} onDelete={onDelete} />
+            <MapMenuActions
+              {...commonCommands}
+              onCreate={onCreate}
+              onDelete={onDelete}
+              deleteReason={reason}
+            />
           ))}
       </ChoiceMenu>
     </ToolbarGroup>

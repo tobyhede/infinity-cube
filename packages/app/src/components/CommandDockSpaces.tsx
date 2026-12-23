@@ -272,12 +272,12 @@ function ExitReport({ space }: { readonly space: DockSpace }) {
 function OpenerAndOpenSpaces({
   space,
   side = 'bottom',
-  navigate,
+  leaveMap,
 }: {
   readonly space: DockSpace;
   readonly side?: MenuSide;
-  /** Whether a navigation command may run (`DockChrome.navigate`). */
-  readonly navigate: boolean;
+  /** Whether the Map may be left (`DockChrome.leaveMap`). */
+  readonly leaveMap: boolean;
 }) {
   const { id: triggerId, open, onOpenChange } = useDockDisclosure();
   const opener = space.opener;
@@ -344,7 +344,7 @@ function OpenerAndOpenSpaces({
                   className="command-dock__crumb nokey"
                   aria-label={`Go to ${opener.title}`}
                   title={`Go to ${opener.title}`}
-                  disabled={!navigate}
+                  disabled={!leaveMap}
                   onClick={() => space.onSelect(opener.spaceId, opener.title)}
                 />
               }
@@ -378,7 +378,7 @@ function OpenerAndOpenSpaces({
               // accessible name are one token, so the pair cannot drift.
               aria-label={openSpacesName(openCount(space.listing), unwell)}
               title="Switch Space"
-              disabled={!navigate}
+              disabled={!leaveMap}
               // A `ToolbarButton` like every other control in the bar. It sits
               // in a breadcrumb rather than in a cluster, but the Dock's one
               // `Toolbar.Root` encloses it, so it takes no tab stop of its own.
@@ -540,18 +540,18 @@ export function SpacesControl({
   space,
   side = 'bottom',
   vertical = false,
-  navigate,
+  leaveMap,
 }: {
   readonly space: DockSpace;
   readonly side?: MenuSide;
   readonly vertical?: boolean;
   /**
-   * Whether a navigation command may run (`DockChrome.navigate`). While it may
+   * Whether the Map may be left (`DockChrome.leaveMap`). While it may
    * not, the opener's crumb, Open Spaces and the Space name are each a
    * `ToolbarButton` given `disabled`, so each is drawn unavailable as
    * {@link IdentitySurface}'s `menuDisabled` describes.
    */
-  readonly navigate: boolean;
+  readonly leaveMap: boolean;
 }) {
   return (
     /* Two parts rather than one group, because they have two jobs: the way
@@ -560,7 +560,7 @@ export function SpacesControl({
        it costs no tab stop — the toolbar root is the Dock's, so both parts'
        controls are items in the one roving order. */
     <div className="command-dock__space">
-      <OpenerAndOpenSpaces space={space} side={side} navigate={navigate} />
+      <OpenerAndOpenSpaces space={space} side={side} leaveMap={leaveMap} />
       {/* Always, because the region above always draws the Open Spaces menu. */}
       <Divider orientation={vertical ? 'horizontal' : 'vertical'} />
       <ToolbarGroup aria-label="Space" className="command-dock__cluster">
@@ -578,7 +578,7 @@ export function SpacesControl({
           title={space.title}
           triggerTitle="Space commands"
           onRename={space.onRename}
-          menuDisabled={!navigate}
+          menuDisabled={!leaveMap}
         >
           {(disclosure) => <SpaceMenu space={space} side={side} disclosure={disclosure} />}
         </IdentitySurface>

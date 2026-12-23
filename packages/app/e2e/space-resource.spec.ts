@@ -7,6 +7,7 @@ import {
 } from './graph';
 import {
   beginPortalEdit,
+  endPortalEdit,
   openFromRail,
   embeddedGraphEdgeCount,
   exercisePortalEditHostCanvas,
@@ -21,6 +22,7 @@ import {
 } from './space-resource-context-menu';
 import { encodeCompactUuid, uuidSchema } from '@project/core';
 import { decodeLoadedSpace } from '@project/persistence';
+import { closeEdit, editorPaneSave, editorPane } from './editor-pane';
 import { seedPositionedMap } from './seed';
 import { expect, test, type Locator, type Page } from './fixtures';
 import { expectEmbeddedResourceToFollowDrag } from './support/embedded-drag';
@@ -475,6 +477,8 @@ test(
     const actionsControl = rail.getByRole('button', { name: /^Actions for Resource/ });
     await actionsControl.focus();
     await actionsControl.press('ArrowRight');
+    await expect(rail.getByRole('button', { name: /^Border of Resource .+/u })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
     await expect(mapControl).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(rail.getByTestId('space-resource-graph')).toBeFocused();
@@ -601,6 +605,27 @@ test(
   },
 );
 
+/** No Edge would go, so nothing asks, and no question returns the caret (UI-85). */
+test('Delete on a Resource with no Edge removes it at once and returns focus to the canvas', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await expect(nodeByTitle(page, 'A').first()).toBeVisible();
+  await settled(page);
+  await createSpaceResourceNamed(page, 'Architecture');
+  await settled(page);
+
+  const created = nodeByTitle(page, 'Architecture');
+  await created.focus();
+  await page.keyboard.press('Delete');
+
+  await expect(created).toHaveCount(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.locator('.react-flow')).toBeFocused();
+  await settled(page);
+});
+
 /**
  * Remove from Map takes only the placement — the opposite of Delete from
  * Space above, which takes the Resource and, on a last reference, its Space too.
@@ -631,6 +656,7 @@ test('removing a Space Resource from the Map leaves the Resource and its target 
   await settled(page);
   await expect(nodeByTitle(page, 'Architecture')).toHaveCount(0);
   await expect(page.locator('.react-flow__node')).toHaveCount(nodes);
+  await expect(page.locator('.react-flow')).toBeFocused();
 
   await page.getByRole('button', { name: 'Resources' }).click();
   const list = page.getByRole('dialog', { name: 'Resources' });
@@ -815,6 +841,44 @@ test(
 );
 
 test(
+  'the camera reveals the edited Resource and toolbar inside an Open Space Resource',
+  { tag: '@parity:embedded-source-edit-camera-reveal' },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('infinity-cube.editor-pane.width', String(window.innerWidth - 420));
+    });
+    const parent = await openSpaceResourceOnItsMap(page);
+    await beginPortalEdit(page, parent);
+    const child = embeddedNodes(page);
+    const edit = (await resourceControls(page, child)).getByRole('button', {
+      name: 'Edit Resource Resource 1',
+    });
+    const toolbar = await resourceToolbar(page, child);
+    const rightEdge = async () => {
+      const boxes = await Promise.all([
+        boxOf(child, 'embedded Resource'),
+        boxOf(toolbar, 'toolbar'),
+      ]);
+      return Math.max(...boxes.map(({ x, width }) => x + width));
+    };
+    const before = await rightEdge();
+    const childBefore = await boxOf(child, 'embedded Resource');
+    const parentBefore = await boxOf(parent, 'Space Resource');
+    await edit.click();
+    const region = editorPane(page, 'Resource 1');
+    await expect(region.getByRole('textbox')).toBeFocused();
+    await expect.poll(async () => (await boxOf(region, 'Editor Pane')).x).toBeLessThan(before - 1);
+    await expect
+      .poll(async () => (await rightEdge()) - (await boxOf(region, 'Editor Pane')).x)
+      .toBeLessThanOrEqual(1);
+    const childAfter = await boxOf(child, 'embedded Resource');
+    const parentAfter = await boxOf(parent, 'Space Resource');
+    expect(childAfter.x - parentAfter.x).toBeCloseTo(childBefore.x - parentBefore.x, 0);
+    expect(childAfter.width).toBeCloseTo(childBefore.width, 0);
+  },
+);
+
+test(
   'editing inside an Open Space Resource saves the target and refuses cross-Space connections',
   { tag: '@parity:embedded-map-resources-author-target' },
   async ({ page }) => {
@@ -844,14 +908,10 @@ test(
     )
       .getByRole('button', { name: 'Edit Resource Resource 1' })
       .click();
-    const editor = embedded.locator('[contenteditable="true"]');
+    const editor = page.getByRole('textbox', { name: 'Markdown source of Resource 1' });
     await expect(editor).toBeVisible();
     await editor.fill('Written inside the Space Resource');
-    await (
-      await resourceToolbar(page, embedded)
-    )
-      .getByRole('button', { name: 'Save Resource Resource 1' })
-      .click();
+    await editorPaneSave(page, 'Resource 1').click();
     await expect(embedded).toContainText('Written inside the Space Resource');
     await enterThrough(page, nodeByTitle(page, 'Architecture'), 'Space 1');
     await expect(
@@ -1079,10 +1139,13 @@ const DEEP_DIVE_FIRST_ID = uuidSchema.parse('00000000-0000-4000-8000-00000000007
 const DEEP_DIVE_SECOND_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000074');
 const SECOND_DRAWING_ID = uuidSchema.parse('00000000-0000-4000-8000-0000000000d1');
 
-test('an embedded editor fits its window and restores the authored framing', async ({ page }) => {
+test('an embedded edit is drawn in the Editor Pane and keeps the authored framing', async ({
+  page,
+}) => {
   const response = await page.request.get(`/api/spaces/${DEEP_DIVE_SPACE_ID}`);
   expect(response.ok()).toBe(true);
   const loaded = decodeLoadedSpace(await response.json());
+  // An Edit size stored before the Editor Pane is no longer drawn.
   const editSize = { width: 2000, height: 1500 };
   const updated = await page.request.post('/api/spaces', {
     data: {
@@ -1157,22 +1220,16 @@ test('an embedded editor fits its window and restores the authored framing', asy
   await edit.press('Enter');
   const source = page.getByRole('textbox', { name: 'Markdown source of Opening in place' });
   await expect(source).toBeVisible();
-  const outer = await boxOf(parent, 'Space Resource');
-  const scale = outer.width / 640;
-  const margin = 48;
-  // Space Resource windows have a 16-unit inset on the top, left and right.
-  // The editor is wider than the window, so exactly one horizontal position fits.
-  const left = outer.x + 16 * scale + margin;
-  const top = outer.y + 16 * scale + margin;
-  await expect
-    .poll(async () => Math.round((await boxOf(child, 'embedded editor')).x - left))
-    .toBe(0);
-  const drawn = await boxOf(child, 'embedded editor');
-  expect(drawn.y).toBeCloseTo(top, 0);
-  expect(drawn.x + drawn.width).toBeCloseTo(outer.x + outer.width - 16 * scale - margin, 0);
-  const footer = await boxOf(parent.getByTestId('space-resource-footer'), 'Space Resource footer');
-  expect(Math.abs(drawn.y + drawn.height - (footer.y - margin))).toBeLessThan(5 * scale);
-  await source.press('Escape');
+  // The edit is drawn in the Editor Pane, so the Resource keeps its place
+  // and size in the window, and nothing pans to fit an editor (ADR 0193).
+  await expect(editorPane(page, 'Opening in place')).toBeVisible();
+  const editing = await boxOf(child, 'embedded Resource while editing');
+  const parentEditing = await boxOf(parent, 'Space Resource while editing');
+  expect(editing.x - parentEditing.x).toBeCloseTo(before.x - parentBefore.x, 0);
+  expect(editing.y - parentEditing.y).toBeCloseTo(before.y - parentBefore.y, 0);
+  expect(editing.width).toBeCloseTo(before.width, 0);
+  expect(editing.height).toBeCloseTo(before.height, 0);
+  await closeEdit(page, 'Opening in place', false);
   await expect(source).toHaveCount(0);
   const restored = await boxOf(child, 'Markdown Resource after editing');
   const parentAfter = await boxOf(parent, 'Space Resource after editing');
@@ -1583,6 +1640,83 @@ test('Enter on a fixture Space Resource adds its target to Open Spaces', async (
   await page.getByRole('button', { name: 'Go to Map fixture' }).click();
   await expect(showingSpace(page)).toContainText('Map fixture');
   await expect(page.getByRole('button', { name: /^Spaces\. 2 open\.$/ })).toBeVisible();
+});
+
+/**
+ * Enter Presentation from the fixture's Meta Space, which stays mounted and
+ * hidden ahead of it on the page, and return Presentation's canvas.
+ */
+const enterSecondSpace = async (page: Page): Promise<Locator> => {
+  await page.goto('/');
+  await selectCanvas(page, 'Linked Spaces');
+  const resource = nodeByTitle(page, 'Presentation');
+  await expect(resource).toBeVisible();
+  await settled(page);
+  await enterThrough(page, resource, 'Presentation');
+  const canvases = page.locator('.react-flow');
+  await expect(canvases).toHaveCount(2);
+  await expect(canvases.first()).toBeHidden();
+  const showing = page.locator('.react-flow:visible');
+  await expect(showing.locator('.react-flow__edge[tabindex="0"]')).toHaveCount(2);
+  return showing;
+};
+
+/**
+ * In a browser a hidden canvas takes no focus, so asking it for some leaves the
+ * caret on the document.
+ */
+test('Escape on an Edge in the second open Space leaves focus on that Space’s canvas', async ({
+  page,
+}) => {
+  const canvas = await enterSecondSpace(page);
+  const edge = canvas.locator('.react-flow__edge[tabindex="0"]').first();
+  await edge.focus();
+  await expect(edge).toHaveClass(/selected/);
+
+  await page.keyboard.press('Escape');
+
+  await expect(canvas.locator('.react-flow__edge.selected')).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+});
+
+test('a deletion in the second open Space returns focus to it, and it answers the next key', async ({
+  page,
+}) => {
+  const canvas = await enterSecondSpace(page);
+  const nodes = canvas.locator('.react-flow__node');
+  const hiddenNodes = page
+    .locator('.react-flow')
+    .filter({ visible: false })
+    .locator('.react-flow__node');
+  const hiddenBefore = await hiddenNodes.count();
+  await expect(nodes).toHaveCount(5);
+
+  // Deleting an Edge returns the caret to its source, which Space then reads.
+  await canvas.getByLabel('Edge from Opening remarks to The problem in Overview').focus();
+  await page.keyboard.press('Delete');
+  const question = page.getByRole('alertdialog');
+  await expect(question.getByRole('button', { name: 'Delete Edge' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(canvas.locator('.react-flow__edge')).toHaveCount(1);
+  await expect(nodeByTitle(page, 'Opening remarks')).toBeFocused();
+  await page.keyboard.press('Space');
+  const fullView = page.getByRole('region', { name: 'Full View' });
+  await expect(fullView.getByRole('heading', { level: 2 })).toHaveText('Opening remarks');
+  await page.keyboard.press('Escape');
+  await expect(fullView).toHaveCount(0);
+
+  // Removing a Resource leaves no subject, so the caret goes to the canvas.
+  await selectResource(nodeByTitle(page, 'The problem'));
+  await page.keyboard.press('Delete');
+  await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(nodes).toHaveCount(4);
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(nodes).toHaveCount(5);
+  await expect(hiddenNodes).toHaveCount(hiddenBefore);
 });
 
 /**
@@ -2008,4 +2142,34 @@ test('Alt empty drop creates and connects inside the drawn Map', async ({ page }
   expect(placed.x).toBeCloseTo(preview.x, 0);
   expect(placed.y).toBeCloseTo(preview.y, 0);
   expect(placed.width).toBeCloseTo(preview.width, 0);
+});
+
+test('a refused embedded Title keeps focus until corrected before editing the outer Resource', async ({
+  page,
+}) => {
+  const parent = await openSpaceResourceOnItsMap(page);
+  await beginPortalEdit(page, parent);
+  const child = embeddedNodes(page);
+  await child.getByRole('button', { name: 'Edit Title Resource 1' }).click();
+  const title = child.getByRole('textbox', { name: 'Resource title' });
+  await title.fill('  ');
+  await title.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  const outside = nodeByTitle(page, 'A').first();
+  await selectResource(outside);
+  const edit = page.getByRole('button', {
+    name: 'Edit Resource A',
+    exact: true,
+  });
+  await expect(edit).toHaveCount(0);
+  await expect(title).toBeFocused();
+  await title.fill('Revised intake');
+  await title.press('Enter');
+  await expect(title).toHaveCount(0);
+  await endPortalEdit(page, parent);
+  await selectResource(outside);
+  await edit.click();
+  await expect(editorPane(page, 'A').getByRole('textbox')).toBeFocused();
+  await expect(child.getByRole('heading', { name: 'Revised intake' })).toBeVisible();
 });

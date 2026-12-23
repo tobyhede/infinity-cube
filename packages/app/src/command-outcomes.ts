@@ -122,6 +122,11 @@ const CHANNELS = {
     words: 'described',
     title: 'Resource not removed',
   },
+  'resource-border': {
+    resetsOnMapChange: true,
+    words: 'described',
+    title: 'Resource border unchanged',
+  },
   // A creation through the Resource API (ADR 0142): its refusal names the
   // kind that was not created, which only the creation knows, so the report
   // is the result's. Storing a picture or coordinating a new Space outlasts
@@ -157,6 +162,7 @@ type ReportedChannel = Exclude<CommandChannel, DescribedChannel>;
 export const COMMAND_CHANNELS = [
   'resource-delete',
   'resource-remove',
+  'resource-border',
   'map-create',
   'map-manage',
   'map-delete',
@@ -259,7 +265,11 @@ interface CommandSignatures {
     readonly result: SpaceResourceDeletionResult;
     readonly options: [];
   };
-  readonly 'resource-remove': { readonly result: AuthoringResult; readonly options: [] };
+  readonly 'resource-remove': {
+    readonly result: AuthoringResult;
+    readonly options: [resourceCount?: number];
+  };
+  readonly 'resource-border': { readonly result: AuthoringResult; readonly options: [] };
   readonly 'resource-create': { readonly result: CreationOutcome; readonly options: [] };
   readonly 'space-enter': {
     readonly result: OpenSpace;
@@ -339,6 +349,8 @@ const authoringCommand = (channel: DescribedChannel): CommandDefinition<Authorin
   broke: brokeOn(channel),
 });
 
+const singleRemoval = authoringCommand('resource-remove');
+
 const COMMANDS: CommandDefinitions = {
   'map-create': {
     ...reportedCommand('map-create'),
@@ -368,7 +380,23 @@ const COMMANDS: CommandDefinitions = {
         : CLEAR,
     broke: brokeOn('resource-delete'),
   },
-  'resource-remove': authoringCommand('resource-remove'),
+  'resource-remove': {
+    ...singleRemoval,
+    settle: (result, resourceCount = 1) => {
+      if (
+        resourceCount > 1 &&
+        result.kind === 'refused' &&
+        result.refusal.code === 'resource-not-in-map'
+      ) {
+        return notice({
+          title: 'No Resources removed',
+          message: 'A selected Resource is no longer in this Map. Nothing was removed.',
+        });
+      }
+      return singleRemoval.settle(result);
+    },
+  },
+  'resource-border': authoringCommand('resource-border'),
   // Where the caret goes after a creation is the creation host's, which
   // continues on the surface the gesture was made on.
   'resource-create': {

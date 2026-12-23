@@ -149,6 +149,25 @@ export type { ImageDisplay } from './image-display';
 export { PaletteColorPicker } from './PaletteColorPicker';
 export type { PaletteColorEntry, PaletteColorPickerProps } from './PaletteColorPicker';
 export { Popover, PopoverContent, PopoverTrigger } from './Popover';
+export { ResourceBorderMenu } from './ResourceBorderMenu';
+export {
+  DEFAULT_RESOURCE_BORDER,
+  RESOURCE_BORDER_OPACITIES,
+  RESOURCE_BORDER_STYLES,
+  RESOURCE_BORDER_WIDTHS,
+  resourceBorderCss,
+} from './resource-border';
+export type { ResourceBorder } from './resource-border';
+export { EditorPane } from './EditorPane';
+export type { EditorPaneProps } from './EditorPane';
+export type { EditorPaneFrame, EditorPaneSide, EditorPaneStorage } from './editor-pane-layout';
+export { EditorPaneSourceEditor } from './ResourceTextHost';
+export {
+  createSourceEditorPaneStore,
+  SourceEditorPaneProvider,
+  useSourceEditorPane,
+} from './source-editor-pane';
+export type { EditorPaneSourceEdit, SourceEditorPaneStore } from './source-editor-pane';
 export {
   AbandonEditIcon,
   AlertIcon,
@@ -176,6 +195,8 @@ export {
   ParentIcon,
   SpaceIcon,
   SearchIcon,
+  DockLeftIcon,
+  DockRightIcon,
   UrIcon,
   PlusIcon,
   RemoveFromMapIcon,
@@ -314,6 +335,7 @@ export { Collapsible, CollapsibleContent, CollapsibleTrigger } from './component
 export { Slider } from './components/slider';
 export { Spinner } from './components/spinner';
 export { Textarea } from './components/textarea';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './components/tabs';
 export { ToggleGroup, ToggleGroupItem } from './components/toggle-group';
 export { Toolbar, ToolbarButton, ToolbarGroup } from './components/toolbar';
 export type { ToolbarButtonProps } from './components/toolbar';

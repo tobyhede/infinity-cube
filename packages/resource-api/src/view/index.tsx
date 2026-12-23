@@ -28,6 +28,12 @@ export type MapCommit<M> = (next: M) => Promise<Answer>;
 export interface KeptMap<M> {
   readonly value: M;
   readonly commit?: MapCommit<M> | undefined;
+  /**
+   * Why `commit` is withheld for now, in the host's words, where it would
+   * otherwise be offered. A plugin draws the command it would make with it
+   * unavailable, with this as its reason, rather than leaving it out.
+   */
+  readonly unavailable?: string | undefined;
 }
 
 /** What a surface offers for reaching assets (ADR 0142). */
@@ -58,14 +64,9 @@ export interface Claim {
   release(): void;
 }
 
-/** Geometry requested for the lifetime of a Resource's editor. */
-export interface EditorSizing {
-  readonly suggestedSize?: Size | undefined;
-}
-
-/** A plugin with an editor opts in to the canvas's Edit size when taking its Claim. */
+/** A plugin marks its source edit when it takes its Claim. */
 export interface ClaimOptions {
-  readonly editor?: EditorSizing | undefined;
+  readonly sourceEdit?: true | undefined;
 }
 
 /**
@@ -132,10 +133,22 @@ export interface Surface<C, M> {
   readonly content: Kept<C>;
   readonly map: KeptMap<M>;
   readonly size: Size;
-  /** The Edit size stored on this Map entry. An editor suggests a size when this is absent. */
-  readonly editSize?: Size | undefined;
   readonly selected: boolean;
   readonly claim?: ((options?: ClaimOptions) => OwnClaim<C, M> | undefined) | undefined;
+  /**
+   * A Claim to edit source, offered in place of `claim` while another source
+   * edit holds the Claim: taking it parks that edit, which keeps its draft and
+   * holds no Claim until it is selected again (ADR 0193). A plugin that edits
+   * source begins its edit with it; nothing else is offered meanwhile.
+   */
+  readonly claimSourceEdit?: (() => Claim | undefined) | undefined;
+  /**
+   * Whether a source edit is open in what this surface embeds, selected or
+   * parked. Until it ends, a plugin offers nothing that stops its embedding
+   * authoring, as releasing the Claim it passed would: the edit could then
+   * neither Save nor be selected again.
+   */
+  readonly sourceEditInside?: boolean | undefined;
   readonly assets: Assets;
   /** One component for the surface's lifetime: unmounting releases, so a new type per render would release every Claim inside it. */
   readonly Embed: ComponentType<EmbedProps>;
@@ -309,6 +322,8 @@ export type RailCommand =
       readonly icon: ReactNode;
       readonly run: () => void;
       readonly disabled?: boolean;
+      /** Why a disabled command cannot run now, said beside its name. */
+      readonly description?: string | undefined;
       /**
        * The keys that run it too, as `aria-keyshortcuts` names them. A command
        * that names keys belongs to work running inside the plugin's rect, so
@@ -351,25 +366,37 @@ export interface RenderedMarkdownProps {
   readonly edit?: { readonly label: string; readonly begin: () => void } | undefined;
 }
 
-/** What the host draws a source editor with. */
 /**
- * The host's source editor fills its nearest positioned ancestor, so it can
- * take a box taller than its text: draw it inside a positioned box that is
- * exactly the area it should fill, as `defineSourceEditedView` does.
+ * What the host draws a source editor with, through its editor outlet. The
+ * host draws it in its Editor Pane, never in the Resource's rect (ADR 0192).
  */
 export interface SourceEditorProps {
-  /** Measure the mounted source editor before revealing it for this edit. */
-  readonly onSuggestedSize?: ((size: Size) => void) | undefined;
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   /** Names the writing surface for a screen reader. */
   readonly ariaLabel: string;
   /** Whether the caret is put in it when it is drawn. */
   readonly autoFocus?: boolean;
-  /** What `Mod-Enter` in the editor does: the edit's Save. */
-  readonly onSave?: () => void;
-  /** What `Escape` in the editor does: the edit's Cancel. */
+  /**
+   * The edit's Save, where the surface offers it: what `Mod-Enter` in the
+   * editor does, and what a host draws as the edit's Save command.
+   */
+  readonly onSave?: (() => void) | undefined;
+  /**
+   * The edit's Cancel: it ends the edit, committing nothing, except while a
+   * Save is under way. A host draws it where it ends the edit; the Editor
+   * Pane offers it on the edit's tab through Close and Delete. Escape in
+   * the source editor leaves the edit open (ADR 0193).
+   */
   readonly onCancel?: () => void;
+  /** The edited Resource's name, for the host to name the edit by. */
+  readonly name?: string;
+  /** Whether the draft differs from the text the edit began from or last Saved. */
+  readonly changed?: boolean;
+  /** Whether a Save is under way, so the host draws Save and Cancel unavailable. */
+  readonly saving?: boolean;
+  /** Why the edit's last Save was refused, or failed, shown with the editor; `null` where none was. */
+  readonly refusal?: string | null;
   readonly className?: string;
 }
 
@@ -411,13 +438,6 @@ function ResourceLines({ middle }: { readonly middle: boolean }) {
   );
 }
 
-/** The refusal a plugin shows where its Claim is refused because another change is running. */
-export const BUSY_REFUSAL = 'Another change is still being made. Try again when it ends.';
-
-/** The words of a settled commit's refusal, or `null` where it completed or changed nothing. */
-export const refusalOf = (answer: Answer): string | null =>
-  answer === 'completed' || answer === 'unchanged' ? null : answer.refused;
-
 /** The Resource's Title, drawn as the surface draws a Title, with the rename it offers. */
 export function Title(props: TitleProps) {
   const { Title: HostTitle } = useResourceHost('Title');
@@ -447,12 +467,6 @@ export function useRailBand(): number {
   return useResourceHost('useRailBand').railBand;
 }
 
-/** The host's source editor, for a plugin whose content is text it edits. */
-export function SourceEditor(props: SourceEditorProps) {
-  const { SourceEditor: HostSourceEditor } = useResourceHost('SourceEditor');
-  return <HostSourceEditor {...props} />;
-}
-
 /** Emit commands for the canvas to draw on this Resource's rail. Draws nothing in place. */
 export function Rail({ commands }: { readonly commands: readonly RailCommand[] }) {
   const { rail } = useResourceHost('Rail');
@@ -464,6 +478,7 @@ export function Rail({ commands }: { readonly commands: readonly RailCommand[] }
   return null;
 }
 
+export { BUSY_REFUSAL, refusalOf } from './refusal';
 export {
   defineSourceEditedView,
   type SourceDrawAt,

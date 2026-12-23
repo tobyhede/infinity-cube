@@ -10,7 +10,6 @@ import {
 import {
   Handle,
   NodeResizeControl,
-  NodeToolbar,
   Position,
   useConnection,
   useStore,
@@ -25,6 +24,7 @@ import {
   type MapEmbedRequest,
   type PluginResourceProps,
 } from '@project/ui';
+import { CanvasToolbarPlacement } from './CanvasToolbarPlacement';
 import type { ResourceFlowNode } from './projection';
 import { AUTHORING_HANDLE_DIAMETER } from './authoring-handle';
 import { useConnectionEndEligible } from './connection-end-eligibility';
@@ -380,7 +380,8 @@ export function ResourceNode({
    */
   const renderToolbar = (toolbar: ReactNode, held = false) =>
     toolbar === null ? null : (
-      <NodeToolbar
+      <CanvasToolbarPlacement
+        target="resource"
         isVisible={toolbarVisible || (held && !dragging && !resizeActive)}
         position={Position.Top}
         align="end"
@@ -388,7 +389,7 @@ export function ResourceNode({
         data-resource-rail-for={id}
       >
         {toolbar}
-      </NodeToolbar>
+      </CanvasToolbarPlacement>
     );
 
   const onReturnFocus = () => {
@@ -489,7 +490,6 @@ export function ResourceNode({
         }}
         content={data.ownContent}
         mapContent={data.mapContent}
-        editSize={data.editSize}
         embeddable={data.embeddable}
         outline={data.shape}
         size={size}
@@ -504,6 +504,9 @@ export function ResourceNode({
         }
         graphColor={data.activeGraphColor}
         borderColor={data.borderColor ?? undefined}
+        border={data.border}
+        onBorderChange={data.onBorderChange}
+        within={data.drawnWithin}
         readOnly={data.readOnly}
         operations={kindOperations}
         entityActions={entityActions}

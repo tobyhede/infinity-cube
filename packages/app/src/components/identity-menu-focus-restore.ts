@@ -9,10 +9,10 @@
  */
 export function identityMenuRestoresFocusOnClose(
   caretMovedDuringCommand: () => boolean,
-  identityRestoresFocusOnClose: () => boolean,
-): () => boolean {
-  return () => {
+  identityRestoresFocusOnClose: (closeType?: string) => boolean,
+): (closeType?: string) => boolean {
+  return (closeType) => {
     if (caretMovedDuringCommand()) return false;
-    return identityRestoresFocusOnClose();
+    return identityRestoresFocusOnClose(closeType);
   };
 }

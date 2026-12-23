@@ -58,21 +58,21 @@ use tokio::sync::mpsc::{self, UnboundedSender};
 use url::Url;
 
 use crate::address::{SCHEME, SchemeStyle};
-use crate::aggregates::{Close, Registry, ReportIn, SPACE_WINDOW_PREFIX, lock};
+use crate::aggregates::{Close, ReportIn, SPACE_WINDOW_PREFIX, SpaceWindows, lock};
 use crate::data_source::DataSource;
 use crate::launch::{LastWindow, Launch};
 use crate::open_folder::Origin;
 use crate::recent::{Kept, RecentSpaces};
 use crate::scheme::{OpenAggregates, VIEW_WINDOW_PREFIX};
 use crate::server::{
-    AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, SpaceWindows,
+    AggregateServer, Navigation, RegisteredSchemes, SharedAggregates, WindowPolicy,
 };
 use crate::waiting::{Choice, Effect, Event};
 
 /// Every Aggregate, from starting until its close has ended.
 #[derive(Default)]
 struct Aggregates {
-    registry: Mutex<Registry<AggregateServer>>,
+    space_windows: Mutex<SpaceWindows<AggregateServer>>,
 }
 
 /// Where the shell tells the close-wait decision ([`waiting::drive`]) what
@@ -90,30 +90,32 @@ impl Closings {
 }
 
 impl Aggregates {
-    fn registry(&self) -> MutexGuard<'_, Registry<AggregateServer>> {
-        lock(&self.registry)
+    fn space_windows(&self) -> MutexGuard<'_, SpaceWindows<AggregateServer>> {
+        lock(&self.space_windows)
     }
 }
 
 /// Stop window `label`'s Aggregate on a thread of its own, reporting a failed
-/// write where the Registry says ([`aggregates::ReportIn`]); then free its
+/// write where `SpaceWindows` says ([`aggregates::ReportIn`]); then free its
 /// data source and tell the close-wait decision the write has ended.
 fn spawn_stop(app: &AppHandle, label: String, source: DataSource, server: AggregateServer) {
     let handle = app.clone();
     let (written, ended) = std::sync::mpsc::channel();
     // Kept before the stop can end, so it is never kept for a close already over.
-    app.state::<Aggregates>().registry().stopping(&label, ended);
+    app.state::<Aggregates>()
+        .space_windows()
+        .stopping(&label, ended);
     let _stop = thread::spawn(move || {
         let failed = server.stop();
         // An exit waits for this, never for the dialog below, which needs
         // the event loop the exit holds.
         let _told = written.send(());
         let aggregates = handle.state::<Aggregates>();
-        let report = aggregates.registry().stopped(&label);
+        let report = aggregates.space_windows().stopped(&label);
         if let Some(reason) = failed {
             report_unwritten(&handle, &source, &reason, report == ReportIn::Dialog);
         }
-        aggregates.registry().closed(&label);
+        aggregates.space_windows().closed(&label);
         handle.state::<Closings>().send(Event::WriteFinished(label));
     });
 }
@@ -131,7 +133,7 @@ fn apply(app: &AppHandle, effect: Effect<String>) {
         Effect::Abandon(abandoned) => {
             let aggregates = app.state::<Aggregates>();
             for (label, source) in abandoned {
-                aggregates.registry().abandon_close(&label);
+                aggregates.space_windows().abandon_close(&label);
                 // The windows its page opened go with it, as a stop that
                 // ends takes them.
                 let key = source.key();
@@ -336,15 +338,15 @@ fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         .find(|window| window.is_focused().unwrap_or(false))
 }
 
-/// Open a window of an Aggregate, held to what `windows` admits.
+/// Open a window of an Aggregate, held to what `policy` admits.
 fn open_window(
     app: &AppHandle,
     label: &str,
     url: WebviewUrl,
     title: &str,
-    windows: Arc<SpaceWindows>,
+    policy: Arc<WindowPolicy>,
 ) -> Result<(), tauri::Error> {
-    let guard = Arc::clone(&windows);
+    let guard = Arc::clone(&policy);
     let navigating = app.clone();
     let own_label = label.to_owned();
     let handle = app.clone();
@@ -374,11 +376,11 @@ fn open_window(
         // A window the page opens (`noopener`, so it needs no opener) is a
         // window of the same Aggregate at the same origin, or none at all.
         .on_new_window(move |to, _features| {
-            if let Some((label, url)) = windows.open_from_page(&to) {
+            if let Some((label, url)) = policy.open_from_page(&to) {
                 let handle = handle.clone();
-                let windows = Arc::clone(&windows);
+                let policy = Arc::clone(&policy);
                 let title = title_of_new.clone();
-                thread::spawn(move || open_view(&handle, &label, url, &title, &windows));
+                thread::spawn(move || open_view(&handle, &label, url, &title, &policy));
             }
             NewWindowResponse::Deny
         })
@@ -389,8 +391,8 @@ fn open_window(
 /// Open a window the Aggregate's page asked for. The Aggregate may begin closing
 /// while it is built, after its close has destroyed the windows it knew
 /// of, so a window built for an Aggregate that no longer holds it is destroyed.
-fn open_view(app: &AppHandle, label: &str, url: Url, title: &str, windows: &Arc<SpaceWindows>) {
-    if !windows.holds(label) {
+fn open_view(app: &AppHandle, label: &str, url: Url, title: &str, policy: &Arc<WindowPolicy>) {
+    if !policy.holds(label) {
         return;
     }
     let opened = open_window(
@@ -398,14 +400,14 @@ fn open_view(app: &AppHandle, label: &str, url: Url, title: &str, windows: &Arc<
         label,
         WebviewUrl::CustomProtocol(url),
         title,
-        Arc::clone(windows),
+        Arc::clone(policy),
     );
     if let Err(error) = opened {
         app.state::<SharedAggregates>().forget_view(label);
         show_error(app, &format!("Could not open a window: {error}"));
         return;
     }
-    if !windows.holds(label)
+    if !policy.holds(label)
         && let Some(window) = app.get_webview_window(label)
     {
         let _ = window.destroy();
@@ -426,11 +428,15 @@ pub(crate) fn respond(
     tauri::async_runtime::spawn(async move {
         let (response, titled) = open_aggregates.answer_titled(&window, request).await;
         responder.respond(response);
-        // A change that renamed the Meta Space retitles its Space window.
-        if let Some(titled) = titled
-            && let Some(space_window) = app.get_webview_window(&titled.window)
-        {
-            let _ = space_window.set_title(&titled.title);
+        // A change that renamed the Meta Space retitles its Space window,
+        // and the Title the set to reopen and Recent record for it.
+        if let Some(titled) = titled {
+            app.state::<Aggregates>()
+                .space_windows()
+                .retitled(&titled.window, &titled.title);
+            if let Some(space_window) = app.get_webview_window(&titled.window) {
+                let _ = space_window.set_title(&titled.title);
+            }
         }
     });
 }
@@ -606,13 +612,25 @@ fn main() {
                 return;
             }
             if window.label() == start::START_WINDOW_LABEL {
-                window.state::<RecentSpaces>().start_window_closed();
+                window
+                    .state::<Aggregates>()
+                    .space_windows()
+                    .start_window_closed();
             }
             if !window.label().starts_with(SPACE_WINDOW_PREFIX) {
                 return;
             }
             let aggregates = window.state::<Aggregates>();
-            let close = aggregates.registry().begin_close(window.label());
+            let windows = window.app_handle().webview_windows();
+            let (close, reopen) = launch::record_close(
+                Platform::CURRENT,
+                windows.keys().map(String::as_str),
+                &mut aggregates.space_windows(),
+                window.label(),
+            );
+            if let Some(entries) = reopen {
+                recent::report(window.state::<RecentSpaces>().kept().write_reopen(&entries));
+            }
             match close {
                 Close::NotOpen => {}
                 // The window stays until its run has written the last edit,
@@ -621,20 +639,6 @@ fn main() {
                 Close::Stop { server, source } => {
                     api.prevent_close();
                     let label = window.label().to_owned();
-                    // Its close begins a quit when no other window is left
-                    // on a platform that quits then, and the quit records
-                    // the set to reopen with it still in it (ADR 0189);
-                    // either way a later quit no longer records it. Once
-                    // the quit begins nothing more opens, so the set it
-                    // records holds every Space the quit waits for.
-                    let windows = window.app_handle().webview_windows();
-                    launch::record_close(
-                        Platform::CURRENT,
-                        windows.keys().map(String::as_str),
-                        &mut aggregates.registry(),
-                        &window.state::<RecentSpaces>(),
-                        &source,
-                    );
                     window.state::<Closings>().send(Event::CloseRequested {
                         aggregate: label.clone(),
                         source: source.clone(),
@@ -670,12 +674,14 @@ fn main() {
             }
             // The quit begins: the set to reopen is the Spaces open now,
             // unless the last window's close began it and recorded it first.
-            if code.is_none() {
-                app.state::<RecentSpaces>().last_window_quit();
-            } else {
-                app.state::<RecentSpaces>().quit_began();
+            let reopen = app
+                .state::<Aggregates>()
+                .space_windows()
+                .begin_quit(code.is_none());
+            if let Some(entries) = reopen {
+                recent::report(app.state::<RecentSpaces>().kept().write_reopen(&entries));
             }
-            let open = app.state::<Aggregates>().registry().take_all();
+            let open = app.state::<Aggregates>().space_windows().take_all();
             let mut writing = Vec::with_capacity(open.len());
             for (label, source, server) in open {
                 writing.push((label.clone(), source.clone()));
@@ -694,10 +700,11 @@ fn main() {
                 return;
             }
             // Ending unasked is still a quit, which records the Spaces open.
-            if let Some(recents) = app.try_state::<RecentSpaces>() {
-                recents.quit_began();
+            let reopen = app.state::<Aggregates>().space_windows().begin_quit(false);
+            if let (Some(recents), Some(entries)) = (app.try_state::<RecentSpaces>(), reopen) {
+                recent::report(recents.kept().write_reopen(&entries));
             }
-            let exit = app.state::<Aggregates>().registry().take_for_exit();
+            let exit = app.state::<Aggregates>().space_windows().take_for_exit();
             let stopping: Vec<_> = exit
                 .open
                 .into_iter()

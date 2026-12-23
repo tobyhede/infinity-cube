@@ -1,14 +1,16 @@
 import {
-  COLLAPSED_RESOURCE_SIZE,
   titleName,
+  createdMapContent,
   mapContentProblem,
   resolvedMapContent,
   resourceSize,
   sameJsonValue,
   type Graph,
+  type GraphEdge,
   type JsonValue,
   type Map,
   type MapPosition,
+  type ResourceBorder,
   type SpaceSnapshot,
   type ResourceDocument,
   type UUID,
@@ -18,8 +20,7 @@ import { Placement } from './placement';
 
 /**
  * The Resource membership rules that turn a Space snapshot into the next one when
- * a Resource joins, is resized, changes Map content or leaves a Map — Add,
- * Resize, change Map content, Remove from Map, Delete from Space.
+ * a Resource joins, is resized, changes Map content or border, or leaves a Map.
  *
  * `SnapshotEdit` operates on `SpaceSnapshot` — the one representation both
  * Space Authoring and the session registry already hold — rather than the
@@ -35,7 +36,7 @@ import { Placement } from './placement';
  *
  * Operations arrive with their first real caller rather than ahead of one.
  * Both callers create and delete through `createInMap` and `deleteFromSpace`;
- * `resize`, `resizeEditor`, `changeMapContent`, `addToMap` and
+ * `resize`, `changeMapContent`, `changeResourceBorder`, `addToMap` and
  * `removeFromMap` are Space Authoring's alone.
  */
 
@@ -101,7 +102,8 @@ const freeAnchor = (placement: Placement, anchor: MapPosition): MapPosition => {
 };
 
 /**
- * Add a new Resource to a Space, positioned closed in one named Map.
+ * Add a new Resource to a Space, positioned in one named Map with the Map
+ * content its plugin declares a new Resource stores, or none.
  *
  * The caller mints the Resource's id and document — this only places it. Refuses
  * `map-not-found` for a Map this snapshot does not name, changing
@@ -145,25 +147,36 @@ function createInMap(
   if (problem !== undefined) return refused(problem);
   const placement = Placement.fromMap(target);
   const at = mode === 'avoidingOverlap' ? freeAnchor(placement, position) : position;
+  // The Map content its plugin says a new Resource stores, or none (ADR 0191):
+  // core/test/plugin-kind.test.ts › "stores the Map content a plugin declares
+  // for a new Resource, and none where it declares none (ADR 0191)".
+  const content = createdMapContent(document.kind);
   return withPlacement(
     { ...snapshot, resources: [...snapshot.resources, { id: resourceId, document }] },
     mapId,
-    Placement.place(placement, resourceId, { x: at.x, y: at.y }),
+    Placement.place(
+      placement,
+      resourceId,
+      content === undefined ? { x: at.x, y: at.y } : { x: at.x, y: at.y, content },
+    ),
   );
 }
 
+const incidentTo = (edge: GraphEdge, resourceIds: ReadonlySet<UUID>): boolean =>
+  resourceIds.has(edge.from) || resourceIds.has(edge.to);
+
 /**
- * The Graphs a Resource has left, with every Edge incident to it gone.
+ * The Graphs without any Edges incident to the removed Resources.
  *
  * A Resource that is not a member of a Map cannot be an endpoint of a Graph
  * that Map owns (ADR 0040), so this is what both removals owe: Remove from Map
  * applies it to the one Map, and Delete from Space to every Map. The Graphs
  * themselves stay, empty ones included: deleting a Graph is its own action.
  */
-const withoutIncidentEdges = (graphs: readonly Graph[], resourceId: UUID): Graph[] =>
+const withoutIncidentEdges = (graphs: readonly Graph[], removed: ReadonlySet<UUID>): Graph[] =>
   graphs.map((graph) => ({
     ...graph,
-    edges: graph.edges.filter((edge) => edge.from !== resourceId && edge.to !== resourceId),
+    edges: graph.edges.filter((edge) => !incidentTo(edge, removed)),
   }));
 
 /**
@@ -198,6 +211,7 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
       },
     };
   }
+  const removed = new Set([resourceId]);
   const maps = snapshot.document.maps ?? [];
   return {
     kind: 'completed',
@@ -208,8 +222,8 @@ function deleteFromSpace(snapshot: SpaceSnapshot, resourceId: UUID): SnapshotEdi
         ...snapshot.document,
         maps: maps.map((m) => ({
           ...m,
-          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), resourceId)),
-          graphs: withoutIncidentEdges(m.graphs, resourceId),
+          positions: Placement.toPositions(Placement.remove(Placement.fromMap(m), removed)),
+          graphs: withoutIncidentEdges(m.graphs, removed),
         })),
       },
     },
@@ -236,16 +250,29 @@ export interface DeletionReach {
  * `deletionReach properties` holds the two together.
  */
 export function deletionReach(maps: readonly Map[], resourceId: UUID): DeletionReach {
+  const removed = new Set([resourceId]);
   return {
     maps: maps.filter((m) => Object.hasOwn(m.positions, resourceId)),
     graphs: maps.flatMap((m) =>
       m.graphs
-        .filter((graph) =>
-          graph.edges.some((edge) => edge.from === resourceId || edge.to === resourceId),
-        )
+        .filter((graph) => graph.edges.some((edge) => incidentTo(edge, removed)))
         .map((graph) => ({ map: m, graph })),
     ),
   };
+}
+
+/**
+ * The Graphs of `removedFrom` that Remove from Map loses Edges in when it removes
+ * `resourceIds` from it, in declared order: each holds an Edge connected to one
+ * of them. Every Graph it names loses at least one Edge, and no other Graph of
+ * any Map changes; `snapshot-edits.property.test.ts`'s `removalReach` property
+ * holds this to `SnapshotEdit.removeFromMap`.
+ */
+export function removalReach(removedFrom: Map, resourceIds: readonly UUID[]): readonly Graph[] {
+  const removed = new Set<UUID>(resourceIds);
+  return removedFrom.graphs.filter((graph) =>
+    graph.edges.some((edge) => incidentTo(edge, removed)),
+  );
 }
 
 /** A width and a height together: a Resource's size. */
@@ -286,12 +313,6 @@ const refused = (refusal: SnapshotEditRefusal): SnapshotEditOutcome => ({
 
 const UNCHANGED: SnapshotEditOutcome = { kind: 'unchanged' };
 
-/** Round each axis to a whole number and floor it at the Closed Size. */
-const flooredSize = (size: Extent): Extent => ({
-  width: Math.max(Math.round(size.width), COLLAPSED_RESOURCE_SIZE.width),
-  height: Math.max(Math.round(size.height), COLLAPSED_RESOURCE_SIZE.height),
-});
-
 /**
  * Resize a Resource in one Map, moving the Resources clear of it by the change
  * from the size it had (ADR 0084, ADR 0093). The size is written even when it
@@ -316,37 +337,6 @@ function resize(
     size: { width: size.width, height: size.height },
   });
   return withPlacement(snapshot, mapId, Placement.displace(resized, resourceId, before, size));
-}
-
-/**
- * Write a Resource's Edit size in one Map (ADR 0178): the size the canvas
- * draws it at while its plugin edits it in place. Its `size`, its Map content
- * and every other Resource are kept, so nothing is displaced. `unchanged` for
- * the Edit size it already stores. Each axis is rounded and floored at the
- * Closed Size, so a value below it is written at the floor rather than refused.
- */
-function resizeEditor(
-  snapshot: SpaceSnapshot,
-  mapId: UUID,
-  resourceId: UUID,
-  editSize: Extent,
-): SnapshotEditOutcome {
-  const placed = placedIn(snapshot, mapId);
-  if ('code' in placed) return refused(placed);
-  const at = placed.placement.get(resourceId);
-  if (at === undefined) return refused({ code: 'resource-not-in-map' });
-  if (!snapshot.resources.some((resource) => resource.id === resourceId)) {
-    return refused({ code: 'resource-not-found' });
-  }
-  const floored = flooredSize(editSize);
-  if (at.editSize?.width === floored.width && at.editSize.height === floored.height) {
-    return UNCHANGED;
-  }
-  return withPlacement(
-    snapshot,
-    mapId,
-    Placement.place(placed.placement, resourceId, { ...at, editSize: floored }),
-  );
 }
 
 /**
@@ -382,6 +372,25 @@ function changeMapContent(
   );
 }
 
+/** Author all four border settings on one Map entry without changing its geometry. */
+function changeResourceBorder(
+  snapshot: SpaceSnapshot,
+  mapId: UUID,
+  resourceId: UUID,
+  border: ResourceBorder,
+): SnapshotEditOutcome {
+  const placed = placedIn(snapshot, mapId);
+  if ('code' in placed) return refused(placed);
+  const at = placed.placement.get(resourceId);
+  if (at === undefined) return refused({ code: 'resource-not-in-map' });
+  if (at.border !== undefined && sameJsonValue(at.border, border)) return UNCHANGED;
+  return withPlacement(
+    snapshot,
+    mapId,
+    Placement.place(placed.placement, resourceId, { ...at, border }),
+  );
+}
+
 /**
  * Add a Resource the Space already holds to one Map, with no Edge.
  *
@@ -414,21 +423,24 @@ function addToMap(
 }
 
 /**
- * Remove a Resource from one Map: its position gone, and every Edge incident to
- * it gone from **this Map's** Graphs. No other Resource moves.
+ * Remove the given Resources from one Map in one Edit, including every incident Edge
+ * in its Graphs. No other Resource moves.
  *
- * The Resource stays in the Space and in every other Map. Never blocked by a
- * Reference Resource targeting it: a Target that has left one Map is still a
- * Resource of the Space, which is all a Reference Resource needs (ADR 0070).
+ * The Resources stay in the Space and in every other Map. References to them
+ * remain valid because each Target still belongs to the Space (ADR 0070).
  */
 function removeFromMap(
   snapshot: SpaceSnapshot,
   mapId: UUID,
-  resourceId: UUID,
+  resourceIds: readonly UUID[],
 ): SnapshotEditOutcome {
   const placed = placedIn(snapshot, mapId);
   if ('code' in placed) return refused(placed);
-  if (!placed.placement.has(resourceId)) return refused({ code: 'resource-not-in-map' });
+  if (resourceIds.length === 0) return UNCHANGED;
+  if (resourceIds.some((id) => !placed.placement.has(id))) {
+    return refused({ code: 'resource-not-in-map' });
+  }
+  const removed = new Set(resourceIds);
   return {
     kind: 'completed',
     snapshot: {
@@ -439,8 +451,8 @@ function removeFromMap(
           m.id === mapId
             ? {
                 ...m,
-                positions: Placement.toPositions(Placement.remove(placed.placement, resourceId)),
-                graphs: withoutIncidentEdges(m.graphs, resourceId),
+                positions: Placement.toPositions(Placement.remove(placed.placement, removed)),
+                graphs: withoutIncidentEdges(m.graphs, removed),
               }
             : m,
         ),
@@ -453,8 +465,8 @@ export const SnapshotEdit = {
   createInMap,
   deleteFromSpace,
   resize,
-  resizeEditor,
   changeMapContent,
+  changeResourceBorder,
   addToMap,
   removeFromMap,
 } as const;

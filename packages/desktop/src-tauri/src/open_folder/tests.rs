@@ -1,5 +1,5 @@
 //! A data source's open through the entry points, with a recording fake of
-//! the shell, the real [`Registry`], and real folders for new Spaces.
+//! the shell, the real [`SpaceWindows`], and real folders for new Spaces.
 
 #![allow(
     clippy::unwrap_used,
@@ -51,7 +51,7 @@ enum Call {
 }
 
 struct Fake<'r> {
-    registry: &'r Mutex<Registry<Server>>,
+    space_windows: &'r Mutex<SpaceWindows<Server>>,
     calls: RefCell<Vec<Call>>,
     starts: RefCell<VecDeque<Start>>,
     windows: RefCell<HashSet<String>>,
@@ -61,8 +61,8 @@ struct Fake<'r> {
     /// The Meta Space Title every server answers; `None` as when it cannot
     /// be read.
     meta_space_title: Option<String>,
-    /// Each Space recorded as opened, with its window's title, in order.
-    opened: RefCell<Vec<(DataSource, PathBuf, String)>>,
+    /// Each Space recorded as opened, in order.
+    opened: RefCell<Vec<DataSource>>,
     /// Each Space an explicit request opened or focused, in order.
     asked_for: RefCell<Vec<DataSource>>,
     /// Each Space a launch skipped, with why.
@@ -76,9 +76,9 @@ struct Fake<'r> {
 }
 
 impl<'r> Fake<'r> {
-    fn new(registry: &'r Mutex<Registry<Server>>) -> Self {
+    fn new(space_windows: &'r Mutex<SpaceWindows<Server>>) -> Self {
         Self {
-            registry,
+            space_windows,
             calls: RefCell::new(Vec::new()),
             starts: RefCell::new(VecDeque::new()),
             windows: RefCell::new(HashSet::new()),
@@ -94,7 +94,7 @@ impl<'r> Fake<'r> {
         }
     }
 
-    fn opened(&self) -> Vec<(DataSource, PathBuf, String)> {
+    fn opened(&self) -> Vec<DataSource> {
         self.opened.borrow().clone()
     }
 
@@ -144,7 +144,7 @@ impl OpenFolderPort for Fake<'_> {
     fn start(&self, source: &DataSource, _label: &str) -> Result<Started<Server>, OpenError> {
         self.record(Call::Start(source.spelling()));
         if self.quit_while_starting {
-            let _taken = lock(self.registry).take_all();
+            let _taken = lock(self.space_windows).take_all();
         }
         match self.starts.borrow_mut().pop_front().unwrap_or(Start::Serve) {
             Start::Serve => Ok(Started::Serving(Server(source.spelling()))),
@@ -175,17 +175,14 @@ impl OpenFolderPort for Fake<'_> {
         }
         let _new = self.windows.borrow_mut().insert(label.to_owned());
         if let Some(platform) = self.closed_as_it_shows {
-            let close = lock(self.registry).begin_close(label);
-            if let Close::Stop { source, .. } = close
-                && let Some(recents) = self.recents
-            {
-                crate::launch::record_close(
-                    platform,
-                    self.windows.borrow().iter().map(String::as_str),
-                    &mut lock(self.registry),
-                    recents,
-                    &source,
-                );
+            let (_, reopen) = crate::launch::record_close(
+                platform,
+                self.windows.borrow().iter().map(String::as_str),
+                &mut lock(self.space_windows),
+                label,
+            );
+            if let (Some(entries), Some(recents)) = (reopen, self.recents) {
+                recents.kept().write_reopen(&entries).unwrap();
             }
         }
         Ok(())
@@ -217,27 +214,17 @@ impl OpenFolderPort for Fake<'_> {
         self.record(Call::CloseStart);
     }
 
-    fn opened(&self, data_source: &DataSource, registered: &Path, title: &str) {
-        self.opened.borrow_mut().push((
-            data_source.clone(),
-            registered.to_path_buf(),
-            title.to_owned(),
-        ));
+    fn opened(&self, data_source: &DataSource) {
+        self.opened.borrow_mut().push(data_source.clone());
         if let Some(recents) = self.recents {
-            recents.opened(data_source.clone(), registered.to_path_buf(), title);
+            recents.opened(data_source);
         }
     }
 
-    fn asked_for(&self, data_source: &DataSource, registered: &Path, title: Option<&str>) {
+    fn asked_for(&self, data_source: &DataSource, title: Option<&str>) {
         self.asked_for.borrow_mut().push(data_source.clone());
         if let Some(recents) = self.recents {
-            recents.asked_for(data_source, registered, title);
-        }
-    }
-
-    fn window_not_opened(&self, registered: &Path) {
-        if let Some(recents) = self.recents {
-            recents.closing(registered);
+            recents.asked_for(data_source, title);
         }
     }
 
@@ -266,8 +253,8 @@ fn times(calls: &[Call], call: &Call) -> usize {
 }
 
 /// Reserve `directory` as another request would, answering its label.
-fn reserved_elsewhere(registry: &Mutex<Registry<Server>>, directory: &Path) -> String {
-    match lock(registry).reserve(&DataSource::folder(directory)) {
+fn reserved_elsewhere(space_windows: &Mutex<SpaceWindows<Server>>, directory: &Path) -> String {
+    match lock(space_windows).reserve(&DataSource::folder(directory)) {
         Reserved::New(label) => label,
         other => panic!(
             "expected {} to be free, found {other:?}",
@@ -282,10 +269,15 @@ mod given_a_folder_that_opens {
     #[test]
     fn its_space_window_opens_titled_with_its_meta_space_s_title() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).titled("Rust Notes");
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).titled("Rust Notes");
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
         assert_eq!(
             shell.calls(),
@@ -302,10 +294,15 @@ mod given_a_folder_that_opens {
     #[test]
     fn its_space_window_opens_titled_with_the_folder_name_when_the_title_cannot_be_read() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
         assert_eq!(
             shell.calls(),
@@ -322,10 +319,10 @@ mod given_a_folder_that_opens {
     #[test]
     fn from_the_start_window_it_closes_the_start_window() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::StartWindow, &[rust]);
+        open(&shell, &space_windows, Origin::StartWindow, &[rust]);
 
         assert_eq!(shell.calls().last(), Some(&Call::CloseStart));
     }
@@ -334,10 +331,10 @@ mod given_a_folder_that_opens {
     fn from_the_menu_or_the_command_line_it_leaves_the_start_window_as_it_is() {
         for origin in [Origin::Menu, Origin::CommandLine] {
             let (_temporary, rust) = folder("rust");
-            let registry: Mutex<Registry<Server>> = Mutex::default();
-            let shell = Fake::new(&registry);
+            let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+            let shell = Fake::new(&space_windows);
 
-            open(&shell, &registry, origin, &[rust]);
+            open(&shell, &space_windows, origin, &[rust]);
 
             assert!(!shell.asked(&Call::CloseStart), "{origin:?}");
             assert!(!shell.asked(&Call::ShowStart), "{origin:?}");
@@ -347,11 +344,21 @@ mod given_a_folder_that_opens {
     #[test]
     fn two_spellings_of_one_folder_are_one_aggregate() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-        open(&shell, &registry, Origin::StartWindow, &[rust.join(".")]);
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
+        open(
+            &shell,
+            &space_windows,
+            Origin::StartWindow,
+            &[rust.join(".")],
+        );
 
         let starts = shell
             .calls()
@@ -371,10 +378,10 @@ mod given_a_new_space {
     #[test]
     fn it_is_written_opened_and_the_start_window_closes() {
         let (_temporary, location) = folder("spaces");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).titled("Rust");
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).titled("Rust");
 
-        let created = create_space(&shell, &registry, &location, "Rust");
+        let created = create_space(&shell, &space_windows, &location, "Rust");
 
         assert_eq!(created, Ok(()));
         let written = location.join("rust");
@@ -396,10 +403,10 @@ mod given_a_new_space {
     #[test]
     fn a_name_that_is_no_folder_name_writes_and_opens_nothing() {
         let (_temporary, location) = folder("spaces");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        let created = create_space(&shell, &registry, &location, "..");
+        let created = create_space(&shell, &space_windows, &location, "..");
 
         assert!(
             matches!(created, Err(NotCreated::Name { .. })),
@@ -416,11 +423,11 @@ mod given_a_folder_another_request_is_still_starting {
     #[test]
     fn it_neither_starts_it_again_nor_closes_the_start_window() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let label = reserved_elsewhere(&registry, &rust);
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let label = reserved_elsewhere(&space_windows, &rust);
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::StartWindow, &[rust]);
+        open(&shell, &space_windows, Origin::StartWindow, &[rust]);
 
         assert_eq!(shell.calls(), [Call::Focus(label)]);
     }
@@ -428,12 +435,12 @@ mod given_a_folder_another_request_is_still_starting {
     #[test]
     fn a_new_space_written_there_comes_back_written_and_not_opened() {
         let (_temporary, location) = folder("spaces");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let written = location.join("rust");
-        let _label = reserved_elsewhere(&registry, &written);
-        let shell = Fake::new(&registry);
+        let _label = reserved_elsewhere(&space_windows, &written);
+        let shell = Fake::new(&space_windows);
 
-        let created = create_space(&shell, &registry, &location, "Rust");
+        let created = create_space(&shell, &space_windows, &location, "Rust");
 
         let Err(NotCreated::NotOpened { folder, detail }) = created else {
             panic!("expected the Space written and not opened, found {created:?}");
@@ -451,17 +458,17 @@ mod given_a_folder_whose_last_write_is_still_running {
     #[test]
     fn opening_it_again_is_refused_with_why() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let label = reserved_elsewhere(&registry, &rust);
-        lock(&registry)
-            .opened(&label, Server(rust.clone()))
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let label = reserved_elsewhere(&space_windows, &rust);
+        lock(&space_windows)
+            .opened(&label, Server(rust.clone()), "Space")
             .unwrap();
         // Closed without saving: its window is gone while its write runs on.
-        let close = lock(&registry).begin_close(&label);
+        let close = lock(&space_windows).begin_close(&label, false);
         assert!(matches!(close, Close::Stop { .. }));
-        let shell = Fake::new(&registry);
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::Menu, &[rust]);
+        open(&shell, &space_windows, Origin::Menu, &[rust]);
 
         let errors = shell.errors();
         assert_eq!(errors.len(), 1);
@@ -475,12 +482,12 @@ mod given_a_folder_that_holds_no_space {
     #[test]
     fn declined_at_launch_with_nothing_open_the_start_window_shows() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Empty]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Empty]);
 
         open(
             &shell,
-            &registry,
+            &space_windows,
             Origin::CommandLine,
             std::slice::from_ref(&rust),
         );
@@ -499,10 +506,10 @@ mod given_a_folder_that_holds_no_space {
     fn declined_at_launch_beside_a_space_that_opened_nothing_more_shows() {
         let (_temporary, rust) = folder("rust");
         let (_other, notes) = folder("notes");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Empty, Start::Serve]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Empty, Start::Serve]);
 
-        open(&shell, &registry, Origin::CommandLine, &[rust, notes]);
+        open(&shell, &space_windows, Origin::CommandLine, &[rust, notes]);
 
         assert!(!shell.asked(&Call::ShowStart));
     }
@@ -510,31 +517,36 @@ mod given_a_folder_that_holds_no_space {
     #[test]
     fn declined_from_the_menu_it_leaves_the_windows_as_they_are() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Empty]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Empty]);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
         assert_eq!(
             shell.calls(),
             [Call::Start(rust.clone()), Call::Offer(rust)]
         );
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
     }
 
     #[test]
     fn accepted_from_the_start_window_it_writes_opens_and_closes_the_start_window() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let shell = Fake {
             accepts_offer: true,
-            ..Fake::new(&registry)
+            ..Fake::new(&space_windows)
         }
         .starting([Start::Empty, Start::Serve]);
 
         open(
             &shell,
-            &registry,
+            &space_windows,
             Origin::StartWindow,
             std::slice::from_ref(&rust),
         );
@@ -562,12 +574,12 @@ mod given_a_start_that_fails {
     #[test]
     fn before_it_serves_the_folder_is_freed_and_the_presenter_told() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Fail]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Fail]);
 
-        open(&shell, &registry, Origin::StartWindow, &[rust]);
+        open(&shell, &space_windows, Origin::StartWindow, &[rust]);
 
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
         let errors = shell.errors();
         assert_eq!(errors.len(), 1);
         assert!(errors[0].starts_with("Could not open"), "{errors:?}");
@@ -577,12 +589,12 @@ mod given_a_start_that_fails {
     #[test]
     fn named_at_launch_the_presenter_is_told_and_the_start_window_shows() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Fail]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Fail]);
 
         open(
             &shell,
-            &registry,
+            &space_windows,
             Origin::CommandLine,
             std::slice::from_ref(&rust),
         );
@@ -595,21 +607,26 @@ mod given_a_start_that_fails {
             ),
             "a failed start at launch says why, then shows the Start window: {calls:?}"
         );
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
     }
 
     #[test]
     fn opening_its_window_stops_the_server_frees_the_folder_and_tells_the_presenter() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let shell = Fake {
             window_fails: true,
-            ..Fake::new(&registry)
+            ..Fake::new(&space_windows)
         };
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
         assert!(shell.asked(&Call::Stop(Server(rust))));
         assert_eq!(shell.errors().len(), 1);
     }
@@ -617,16 +634,26 @@ mod given_a_start_that_fails {
     #[test]
     fn opening_its_window_stops_the_server_once_and_the_same_folder_opens_again() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows);
         shell.window_fails = true;
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
         let errors = shell.errors();
         assert_eq!(errors.len(), 1, "the failed window is told: {errors:?}");
         assert!(errors[0].starts_with("Could not open"), "{errors:?}");
         shell.window_fails = false;
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
         let calls = shell.calls();
         assert_eq!(
@@ -652,15 +679,15 @@ mod given_a_quit {
     #[test]
     fn begun_while_a_folder_starts_its_server_is_stopped_and_nothing_is_said() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let shell = Fake {
             quit_while_starting: true,
-            ..Fake::new(&registry)
+            ..Fake::new(&space_windows)
         };
 
         open(
             &shell,
-            &registry,
+            &space_windows,
             Origin::CommandLine,
             std::slice::from_ref(&rust),
         );
@@ -674,11 +701,11 @@ mod given_a_quit {
     #[test]
     fn begun_before_a_folder_is_asked_for_nothing_starts() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let _taken = lock(&registry).take_all();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let _taken = lock(&space_windows).take_all();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::StartWindow, &[rust]);
+        open(&shell, &space_windows, Origin::StartWindow, &[rust]);
 
         // Nothing starts, nothing is said, and nothing is left for the
         // Start window to stay open for.
@@ -687,11 +714,11 @@ mod given_a_quit {
 
     #[test]
     fn begun_before_a_launch_naming_no_folder_the_start_window_does_not_show() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let _taken = lock(&registry).take_all();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let _taken = lock(&space_windows).take_all();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::CommandLine, &[]);
+        open(&shell, &space_windows, Origin::CommandLine, &[]);
 
         assert_eq!(shell.calls(), []);
     }
@@ -699,13 +726,13 @@ mod given_a_quit {
     #[test]
     fn begun_while_a_new_space_starts_it_is_written_and_nothing_is_said() {
         let (_temporary, location) = folder("spaces");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let shell = Fake {
             quit_while_starting: true,
-            ..Fake::new(&registry)
+            ..Fake::new(&space_windows)
         };
 
-        let created = create_space(&shell, &registry, &location, "Rust");
+        let created = create_space(&shell, &space_windows, &location, "Rust");
 
         assert_eq!(created, Ok(()), "nothing is said for an open a quit took");
         let written = location.join("rust");
@@ -723,10 +750,10 @@ mod given_a_launch {
 
     #[test]
     fn naming_no_folder_shows_the_start_window() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::CommandLine, &[]);
+        open(&shell, &space_windows, Origin::CommandLine, &[]);
 
         assert_eq!(shell.calls(), [Call::ShowStart]);
     }
@@ -743,11 +770,11 @@ mod given_a_database_that_opens {
 
     #[test]
     fn its_space_window_opens_titled_with_its_meta_space_s_title() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).titled("Quarterly review");
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).titled("Quarterly review");
         let cube = sqlite_file("/spaces/cube.db");
 
-        let opened = open_database(&shell, &registry, Origin::Menu, &cube);
+        let opened = open_database(&shell, &space_windows, Origin::Menu, &cube);
 
         assert_eq!(opened, Ok(()));
         assert!(shell.asked(&Call::OpenWindow {
@@ -759,11 +786,11 @@ mod given_a_database_that_opens {
     #[test]
     fn its_space_window_opens_titled_with_its_name_when_the_title_cannot_be_read_and_the_start_window_closes()
      {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
         let cube = sqlite_file("/spaces/cube.db");
 
-        let opened = open_database(&shell, &registry, Origin::StartWindow, &cube);
+        let opened = open_database(&shell, &space_windows, Origin::StartWindow, &cube);
 
         assert_eq!(opened, Ok(()));
         assert_eq!(
@@ -781,12 +808,12 @@ mod given_a_database_that_opens {
 
     #[test]
     fn opening_it_again_focuses_its_window_and_starts_nothing() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
         let cube = sqlite_file("/spaces/cube.db");
 
-        let _first = open_database(&shell, &registry, Origin::Menu, &cube);
-        let again = open_database(&shell, &registry, Origin::Menu, &cube);
+        let _first = open_database(&shell, &space_windows, Origin::Menu, &cube);
+        let again = open_database(&shell, &space_windows, Origin::Menu, &cube);
 
         assert_eq!(again, Ok(()));
         let starts = shell
@@ -801,12 +828,17 @@ mod given_a_database_that_opens {
     #[test]
     fn a_folder_at_the_same_path_is_another_space() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
         let file = DataSource::SqliteFile(rust);
-        let _opened = open_database(&shell, &registry, Origin::Menu, &file);
+        let _opened = open_database(&shell, &space_windows, Origin::Menu, &file);
 
         assert!(
             shell.asked(&Call::Start(file.spelling())),
@@ -820,11 +852,11 @@ mod given_a_database_that_does_not_open {
 
     #[test]
     fn its_refusal_is_answered_and_it_can_be_asked_for_again() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Refuse]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Refuse]);
         let cube = sqlite_file("/spaces/cube.db");
 
-        let refused = open_database(&shell, &registry, Origin::StartWindow, &cube);
+        let refused = open_database(&shell, &space_windows, Origin::StartWindow, &cube);
 
         assert_eq!(
             refused,
@@ -834,9 +866,9 @@ mod given_a_database_that_does_not_open {
             !shell.asked(&Call::CloseStart),
             "the Start window stays to go on from"
         );
-        assert!(lock(&registry).is_empty(), "nothing is left reserved");
+        assert!(lock(&space_windows).is_empty(), "nothing is left reserved");
         assert_eq!(
-            open_database(&shell, &registry, Origin::Menu, &cube),
+            open_database(&shell, &space_windows, Origin::Menu, &cube),
             Ok(()),
             "asked for again, it is started again"
         );
@@ -844,12 +876,12 @@ mod given_a_database_that_does_not_open {
 
     #[test]
     fn a_window_that_fails_says_why_naming_the_sqlite_file() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows);
         shell.window_fails = true;
         let cube = sqlite_file("/spaces/cube.db");
 
-        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
+        let refused = open_database(&shell, &space_windows, Origin::Menu, &cube);
 
         assert_eq!(
             refused,
@@ -859,19 +891,19 @@ mod given_a_database_that_does_not_open {
             ))
         );
         assert!(shell.asked(&Call::Stop(Server(cube.spelling()))));
-        assert!(lock(&registry).is_empty(), "nothing is left reserved");
+        assert!(lock(&space_windows).is_empty(), "nothing is left reserved");
     }
 
     #[test]
     fn a_window_that_fails_stops_its_server_once_and_the_same_sqlite_file_opens_again() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows);
         shell.window_fails = true;
         let cube = sqlite_file("/spaces/cube.db");
 
-        let refused = open_database(&shell, &registry, Origin::Menu, &cube);
+        let refused = open_database(&shell, &space_windows, Origin::Menu, &cube);
         shell.window_fails = false;
-        let again = open_database(&shell, &registry, Origin::Menu, &cube);
+        let again = open_database(&shell, &space_windows, Origin::Menu, &cube);
 
         assert_eq!(
             refused,
@@ -901,14 +933,14 @@ mod given_a_database_that_does_not_open {
 
     #[test]
     fn overtaken_by_a_quit_while_it_starts_its_server_stops_once_and_nothing_is_left_reserved() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
         let shell = Fake {
             quit_while_starting: true,
-            ..Fake::new(&registry)
+            ..Fake::new(&space_windows)
         };
         let cube = sqlite_file("/spaces/cube.db");
 
-        let opened = open_database(&shell, &registry, Origin::StartWindow, &cube);
+        let opened = open_database(&shell, &space_windows, Origin::StartWindow, &cube);
 
         assert_eq!(opened, Ok(()), "nothing is said for an open a quit took");
         assert_eq!(
@@ -920,16 +952,16 @@ mod given_a_database_that_does_not_open {
             ],
             "its server stops once and no window opens"
         );
-        assert!(lock(&registry).is_empty(), "nothing is left reserved");
+        assert!(lock(&space_windows).is_empty(), "nothing is left reserved");
     }
 
     #[test]
     fn asked_for_once_a_quit_has_begun_nothing_starts_and_nothing_is_said() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let _taken = lock(&registry).take_all();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let _taken = lock(&space_windows).take_all();
+        let shell = Fake::new(&space_windows);
 
-        let opened = open_database(&shell, &registry, Origin::Menu, &sqlite_file("/a.db"));
+        let opened = open_database(&shell, &space_windows, Origin::Menu, &sqlite_file("/a.db"));
 
         assert_eq!(opened, Ok(()));
         assert!(shell.calls().is_empty(), "{:?}", shell.calls());
@@ -942,37 +974,31 @@ mod given_a_space_that_opens_recent_records_it {
     #[test]
     fn a_folder_by_its_path_and_its_window_s_title() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).titled("Rust Notes");
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).titled("Rust Notes");
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-
-        assert_eq!(
-            shell.opened(),
-            [(
-                DataSource::Folder(rust.clone()),
-                rust.clone(),
-                "Rust Notes".to_owned()
-            )]
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
         );
+
+        assert_eq!(shell.opened(), [DataSource::Folder(rust.clone())]);
         assert_eq!(shell.asked_for(), [DataSource::Folder(rust)]);
     }
 
     #[test]
     fn a_sqlite_file_by_its_path_and_its_name() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
         let cube = sqlite_file("/spaces/cube.db");
 
-        let _opened = open_database(&shell, &registry, Origin::Menu, &cube);
+        let _opened = open_database(&shell, &space_windows, Origin::Menu, &cube);
 
         assert_eq!(
             shell.opened(),
-            [(
-                DataSource::SqliteFile(PathBuf::from("/spaces/cube.db")),
-                cube.spelling(),
-                "cube.db".to_owned()
-            )]
+            [DataSource::SqliteFile(PathBuf::from("/spaces/cube.db"))]
         );
         assert_eq!(
             shell.asked_for(),
@@ -983,10 +1009,15 @@ mod given_a_space_that_opens_recent_records_it {
     #[test]
     fn not_one_that_did_not_open() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Fail]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Fail]);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
 
         assert!(shell.opened().is_empty(), "a failed start opens no window");
         assert!(shell.asked_for().is_empty(), "a failed start is not recent");
@@ -995,13 +1026,18 @@ mod given_a_space_that_opens_recent_records_it {
     #[test]
     fn asked_for_again_while_open_its_focused_window_records_it_again() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
         open(
             &shell,
-            &registry,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
+        open(
+            &shell,
+            &space_windows,
             Origin::StartWindow,
             std::slice::from_ref(&rust),
         );
@@ -1020,15 +1056,21 @@ mod given_a_space_that_opens_recent_records_it {
         let data = tempfile::tempdir().unwrap();
         let kept = Kept::new(data.path().to_path_buf());
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows);
         shell.recents = Some(&recents);
         shell.closed_as_it_shows = Some(crate::menu::Platform::MacOs);
         shell.meta_space_title = Some("Rust Notes".to_owned());
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
         assert_eq!(kept.read_recent()[0].title, "Rust Notes");
-        recents.quit_began();
+        let entries = lock(&space_windows).begin_quit(false).unwrap();
+        kept.write_reopen(&entries).unwrap();
 
         assert!(
             kept.read_reopen().is_empty(),
@@ -1043,15 +1085,26 @@ mod given_a_space_that_opens_recent_records_it {
         let data = tempfile::tempdir().unwrap();
         let kept = Kept::new(data.path().to_path_buf());
         let (recents, _) = RecentSpaces::load(kept.clone());
-        let registry = Mutex::default();
-        let _reserved = reserved_elsewhere(&registry, Path::new("/still-starting"));
-        let mut shell = Fake::new(&registry);
+        let space_windows = Mutex::default();
+        let reserved = reserved_elsewhere(&space_windows, Path::new("/still-starting"));
+        let mut shell = Fake::new(&space_windows);
         shell.recents = Some(&recents);
         shell.closed_as_it_shows = Some(crate::menu::Platform::Other);
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-        let starting = DataSource::folder(Path::new("/still-starting"));
-        recents.opened(starting.clone(), starting.spelling(), "Not visible yet");
-        recents.last_window_quit();
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
+        lock(&space_windows)
+            .opened(
+                &reserved,
+                Server(PathBuf::from("/still-starting")),
+                "Not visible yet",
+            )
+            .unwrap();
+        let entries = lock(&space_windows).begin_quit(true).unwrap();
+        kept.write_reopen(&entries).unwrap();
         let restored = kept.read_reopen();
         assert_eq!(restored.len(), 1);
         assert_eq!(restored[0].data_source, DataSource::Folder(rust));
@@ -1063,13 +1116,19 @@ mod given_a_space_that_opens_recent_records_it {
         let data = tempfile::tempdir().unwrap();
         let kept = Kept::new(data.path().to_path_buf());
         let (recents, _reopen) = RecentSpaces::load(kept.clone());
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows);
         shell.recents = Some(&recents);
         shell.window_fails = true;
 
-        open(&shell, &registry, Origin::Menu, std::slice::from_ref(&rust));
-        recents.quit_began();
+        open(
+            &shell,
+            &space_windows,
+            Origin::Menu,
+            std::slice::from_ref(&rust),
+        );
+        let entries = lock(&space_windows).begin_quit(false).unwrap();
+        kept.write_reopen(&entries).unwrap();
 
         assert!(
             kept.read_reopen().is_empty(),
@@ -1089,10 +1148,10 @@ mod given_a_recent_folder {
     #[test]
     fn that_opens_it_closes_the_start_window_and_is_recorded() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        assert_eq!(open_recent_folder(&shell, &registry, &rust), Ok(()));
+        assert_eq!(open_recent_folder(&shell, &space_windows, &rust), Ok(()));
 
         assert!(shell.asked(&Call::CloseStart));
         assert_eq!(shell.asked_for(), [DataSource::Folder(rust)]);
@@ -1100,11 +1159,11 @@ mod given_a_recent_folder {
 
     #[test]
     fn that_is_gone_says_so_and_offers_nothing() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
         assert_eq!(
-            open_recent_folder(&shell, &registry, Path::new("/no/such/space")),
+            open_recent_folder(&shell, &space_windows, Path::new("/no/such/space")),
             Err("This folder is no longer there.")
         );
         assert!(shell.calls().is_empty(), "{:?}", shell.calls());
@@ -1113,12 +1172,12 @@ mod given_a_recent_folder {
     #[test]
     fn that_holds_no_space_says_so_and_never_offers_a_new_one() {
         let (_temporary, empty) = folder("empty");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let mut shell = Fake::new(&registry).starting([Start::Empty]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let mut shell = Fake::new(&space_windows).starting([Start::Empty]);
         shell.accepts_offer = true;
 
         assert_eq!(
-            open_recent_folder(&shell, &registry, &empty),
+            open_recent_folder(&shell, &space_windows, &empty),
             Err("This folder holds no Space.")
         );
         assert!(
@@ -1127,16 +1186,16 @@ mod given_a_recent_folder {
         );
         assert!(shell.errors().is_empty());
         assert!(!shell.asked(&Call::CloseStart));
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
     }
 
     #[test]
     fn that_does_not_open_for_another_reason_says_why_in_a_dialog() {
         let (_temporary, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Fail]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Fail]);
 
-        assert_eq!(open_recent_folder(&shell, &registry, &rust), Ok(()));
+        assert_eq!(open_recent_folder(&shell, &space_windows, &rust), Ok(()));
 
         assert_eq!(shell.errors().len(), 1, "{:?}", shell.calls());
         assert!(shell.asked_for().is_empty());
@@ -1148,11 +1207,11 @@ mod given_a_database_that_needs_a_password {
 
     #[test]
     fn opened_from_the_start_window_it_answers_so_and_leaves_nothing_reserved() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::NeedsPassword]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::NeedsPassword]);
         let cube = sqlite_file("/spaces/cube.db");
 
-        let refused = open_database(&shell, &registry, Origin::StartWindow, &cube);
+        let refused = open_database(&shell, &space_windows, Origin::StartWindow, &cube);
 
         assert_eq!(
             refused,
@@ -1161,7 +1220,7 @@ mod given_a_database_that_needs_a_password {
             ))
         );
         assert!(!shell.asked(&Call::CloseStart));
-        assert!(lock(&registry).is_empty());
+        assert!(lock(&space_windows).is_empty());
     }
 }
 
@@ -1179,11 +1238,11 @@ mod given_a_launch_that_reopens {
     /// Reopen `data_sources`, answering what the shell was told was skipped.
     fn reopened(
         shell: &Fake<'_>,
-        registry: &Mutex<Registry<Server>>,
+        space_windows: &Mutex<SpaceWindows<Server>>,
         data_sources: &[DataSource],
     ) -> Vec<(Entry, Problem)> {
         let set: Vec<Entry> = data_sources.iter().map(kept).collect();
-        reopen(shell, registry, &set);
+        reopen(shell, space_windows, &set);
         shell.skipped.borrow().clone()
     }
 
@@ -1191,12 +1250,12 @@ mod given_a_launch_that_reopens {
     fn each_space_in_the_set_reopens_and_no_start_window_shows() {
         let (_one, rust) = folder("rust");
         let (_two, go) = folder("go");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
         let skipped = reopened(
             &shell,
-            &registry,
+            &space_windows,
             &[
                 DataSource::Folder(rust.clone()),
                 DataSource::Folder(go.clone()),
@@ -1213,10 +1272,10 @@ mod given_a_launch_that_reopens {
     #[test]
     fn what_reopens_is_not_an_explicit_open_so_recent_keeps_its_order() {
         let (_one, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
-        let _skipped = reopened(&shell, &registry, &[DataSource::Folder(rust.clone())]);
+        let _skipped = reopened(&shell, &space_windows, &[DataSource::Folder(rust.clone())]);
 
         assert_eq!(shell.opened().len(), 1, "its window opens");
         assert!(
@@ -1227,14 +1286,14 @@ mod given_a_launch_that_reopens {
 
     #[test]
     fn a_database_in_the_set_reopens() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
         let (temporary, _space) = folder("space");
         let path = temporary.path().join("cube.db");
         std::fs::write(&path, b"").unwrap();
         let file = DataSource::SqliteFile(path.clone());
 
-        let skipped = reopened(&shell, &registry, std::slice::from_ref(&file));
+        let skipped = reopened(&shell, &space_windows, std::slice::from_ref(&file));
 
         assert!(skipped.is_empty(), "{skipped:?}");
         assert!(shell.asked(&Call::Start(DataSource::SqliteFile(path).spelling())));
@@ -1244,13 +1303,13 @@ mod given_a_launch_that_reopens {
     #[test]
     fn one_that_is_gone_is_skipped_as_gone_and_the_other_reopens() {
         let (_one, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
         let moved = DataSource::Folder(PathBuf::from("/no/such/space"));
 
         let skipped = reopened(
             &shell,
-            &registry,
+            &space_windows,
             &[moved.clone(), DataSource::Folder(rust.clone())],
         );
 
@@ -1272,12 +1331,12 @@ mod given_a_launch_that_reopens {
 
     #[test]
     fn with_none_present_the_start_window_shows() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows);
 
         let _skipped = reopened(
             &shell,
-            &registry,
+            &space_windows,
             &[DataSource::Folder(PathBuf::from("/no/such/space"))],
         );
 
@@ -1288,12 +1347,12 @@ mod given_a_launch_that_reopens {
     fn one_that_does_not_open_is_skipped_with_why_and_nothing_asked() {
         let (_one, rust) = folder("rust");
         let (_two, empty) = folder("empty");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::Fail, Start::Empty]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::Fail, Start::Empty]);
 
         let skipped = reopened(
             &shell,
-            &registry,
+            &space_windows,
             &[
                 DataSource::Folder(rust.clone()),
                 DataSource::Folder(empty.clone()),
@@ -1326,11 +1385,11 @@ mod given_a_launch_that_reopens {
 
     #[test]
     fn a_database_that_needs_a_password_is_skipped_and_marked() {
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let shell = Fake::new(&registry).starting([Start::NeedsPassword]);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let shell = Fake::new(&space_windows).starting([Start::NeedsPassword]);
         let database = DataSource::postgres("postgres://cube@db.example.com/cube").unwrap();
 
-        let skipped = reopened(&shell, &registry, std::slice::from_ref(&database));
+        let skipped = reopened(&shell, &space_windows, std::slice::from_ref(&database));
 
         assert_eq!(skipped, [(kept(&database), Problem::NeedsPassword)]);
         assert!(shell.errors().is_empty());
@@ -1340,11 +1399,11 @@ mod given_a_launch_that_reopens {
     #[test]
     fn begun_after_a_quit_nothing_starts_and_nothing_shows() {
         let (_one, rust) = folder("rust");
-        let registry: Mutex<Registry<Server>> = Mutex::default();
-        let _taken = lock(&registry).take_all();
-        let shell = Fake::new(&registry);
+        let space_windows: Mutex<SpaceWindows<Server>> = Mutex::default();
+        let _taken = lock(&space_windows).take_all();
+        let shell = Fake::new(&space_windows);
 
-        let skipped = reopened(&shell, &registry, &[DataSource::Folder(rust)]);
+        let skipped = reopened(&shell, &space_windows, &[DataSource::Folder(rust)]);
 
         assert!(skipped.is_empty());
         assert!(shell.calls().is_empty(), "{:?}", shell.calls());

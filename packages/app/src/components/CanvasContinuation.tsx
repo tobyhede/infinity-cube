@@ -1,9 +1,10 @@
+import { occurrenceElements } from '../occurrence-elements';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useReactFlow, useStore } from '@xyflow/react';
 import type { ResourceId } from '@project/core';
 import { canvasElement } from '../canvas-element';
 import { staysOwed, type Continuation, type ContinuationTarget } from '../continuation';
-import { edgeSelectionOf, sameEdgeSubject, type EdgeSubject } from '../render-adapter';
+import type { EdgeSubject } from '../render-adapter';
 
 /**
  * The half of {@link Continuation} that can reach a canvas subject.
@@ -81,31 +82,17 @@ export function CanvasContinuation({
   /**
    * The element a target names, against the projection now on screen.
    *
-   * The only place a domain subject becomes a React Flow id: an Edge is named
-   * by subject everywhere else, and the drawn list is what carries the mapping.
+   * An Edge is named by subject, and `occurrenceElements` finds its React Flow
+   * id in the drawn list.
    *
    * A plain function rather than a memo, because the effect below runs on every
    * render anyway and a stable identity would buy nothing.
    */
-  const elementOf = (target: ContinuationTarget): HTMLElement | null => {
-    if (target.kind === 'canvas') return canvasElement();
-    if (target.kind === 'resource') {
-      return document.querySelector<HTMLElement>(
-        `.react-flow__node[data-id="${CSS.escape(resourceNodeId(target.resourceId))}"]`,
-      );
-    }
-    if (target.kind !== 'edge') return null;
-    const edge = drawnEdges.find((candidate) => {
-      const subject = edgeSelectionOf(candidate);
-      return (
-        candidate.source === resourceNodeId(target.edge.from) &&
-        subject !== null &&
-        sameEdgeSubject(subject, target)
-      );
-    });
-    return edge === undefined
-      ? null
-      : document.querySelector<HTMLElement>(`.react-flow__edge[data-id="${CSS.escape(edge.id)}"]`);
+  const elementOf = (target: ContinuationTarget): HTMLElement | SVGElement | null => {
+    const elements = occurrenceElements(canvasElement(), resourceNodeId);
+    if (target.kind === 'canvas') return elements.canvas;
+    if (target.kind === 'resource') return elements.resource(target.resourceId);
+    return target.kind === 'edge' ? elements.edge(target, drawnEdges) : null;
   };
 
   /**

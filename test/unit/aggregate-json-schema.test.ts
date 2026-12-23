@@ -100,6 +100,7 @@ const withPlacement = (extra: Record<string, Json>) =>
   space([mapEntry({ [resourceA]: { ...placement(), ...extra } })]);
 const withEdge = (next: Json) => space([mapEntry(undefined, [graph([next])])]);
 const { title: _title, ...untitledEdge } = edge();
+const zeroOpacityBorder = { shown: true, width: 'thick', style: 'dashed', opacity: 0 };
 const aggregateFile = { version: 1, metaSpaceId: '2b1c9a40-0f0e-4c55-9d3a-6f1d2e3a4b5c' };
 
 const spaceCases: [string, Json][] = [
@@ -122,6 +123,13 @@ const spaceCases: [string, Json][] = [
   ['a misspelt placement key', withPlacement({ opne: true })],
   ['Map content', withPlacement({ content: { shape: 'pill' } })],
   ['Map content that is not an object', withPlacement({ content: ['any', 1, null] })],
+  ['an enabled border at zero opacity', withPlacement({ border: zeroOpacityBorder })],
+  ['a partial border', withPlacement({ border: { shown: false } })],
+  [
+    'an unsupported border opacity',
+    withPlacement({ border: { ...zeroOpacityBorder, opacity: 10 } }),
+  ],
+  ['an unknown border key', withPlacement({ border: { ...zeroOpacityBorder, color: 'blue' } })],
   ['a shape key, which Map content replaced', withPlacement({ shape: 'pill' })],
   ['a size', withPlacement({ size: { width: 480, height: 320 } })],
   ['a size below the minimum', withPlacement({ size: { width: 100, height: 146 } })],

@@ -7,7 +7,7 @@ import {
   within,
   type RenderResult,
 } from '@testing-library/react';
-import { useSyncExternalStore, type ReactElement } from 'react';
+import { useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { z } from 'zod';
 import { ReactFlowProvider } from '@xyflow/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,11 @@ import { canvasReading, holdCanvasPolicy, IDLE_PLACEMENT } from './map-surfaces'
 import type { MapSurfacePolicy } from '../src/map-surface-policy';
 import { textAsset } from './markdown-texts';
 import { type PluginKind } from '@project/plugins/testing';
+import {
+  createSourceEditorPaneStore,
+  EditorPaneSourceEditor,
+  SourceEditorPaneProvider,
+} from '@project/ui';
 
 const RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
 const OTHER_RESOURCE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
@@ -169,10 +174,29 @@ interface Harness {
   readonly titleEditingChanged: ReturnType<typeof vi.fn>;
   /** Re-render with the canvas's own surface held at `policy`. */
   readonly holdPolicy: (policy: MapSurfacePolicy) => void;
+  /** Report whether a source edit's Claim is held. */
+  readonly setSourceEditing: (editing: boolean) => void;
   /** What `P` asked to present from; only {@link RESOURCE_ID} is on the Active Graph. */
   readonly presentFrom: ReturnType<typeof vi.fn>;
   /** The Resource Full View shows, held the way `App` holds it. */
   readonly fullViewOf: () => string | null;
+}
+
+/**
+ * The application's Editor Pane, reduced to the editor of each source edit
+ * the canvas hands it, drawn beside the canvas as `App` draws the Editor Pane.
+ */
+function WithEditorPane({ children }: { readonly children: ReactNode }) {
+  const [store] = useState(createSourceEditorPaneStore);
+  const edits = useSyncExternalStore(store.subscribe, store.edits);
+  return (
+    <SourceEditorPaneProvider store={store}>
+      {children}
+      {edits.map((edit) => (
+        <EditorPaneSourceEditor key={edit.id} {...edit.editor} />
+      ))}
+    </SourceEditorPaneProvider>
+  );
 }
 
 /** A SpaceCanvas whose title Edit always refuses, so a draft can be left unsettled. */
@@ -180,7 +204,6 @@ async function mountGraph(
   initialNodes: ResourceFlowNode[] = [resourceNode('A')],
   onSelectResource: (resourceId: string) => void = () => undefined,
   resourceResize: ResourceResize = {
-    drawEditors: () => undefined,
     beginResize: () => undefined,
     previewResize: () => undefined,
     finishResize: () => undefined,
@@ -220,9 +243,10 @@ async function mountGraph(
   }): ReactElement => children(useSyncExternalStore(subscribeFullView, readFullView, readFullView));
   let nodes = initialNodes;
   let titleEditing = true;
+  let sourceEditing = false;
   const stored = { snapshot, revision: 0n, exportedRevision: null };
   const spaceSession = openSpaceSession(MemorySpaceBackend.asMeta(stored), stored);
-  const { surface, commandOutcomes, deleteConfirmation } = composeApp({
+  const { surface, commandOutcomes, deleteConfirmation, removeFromMap } = composeApp({
     spaceSession,
   });
   const placement = {
@@ -232,36 +256,39 @@ async function mountGraph(
     dropSpace: placeSpace,
   };
   const graph = () => (
-    <ReactFlowProvider>
-      <FullViewOf>
-        {(fullViewResourceId) => (
-          <SpaceCanvas
-            surface={surface}
-            reading={canvasReading(surface, {
-              // What the render adapter holds, and whether the Map's placement has
-              // resolved into a projection: `replacing` holds the drawn Resources
-              // while a replacement placement resolves, and `nothing` holds none.
-              projection: held === 'nothing' ? null : { nodes, edges: [] },
-              projected: held === 'placed' ? { nodes, edges: [] } : null,
-              // `titleEditing` is the chrome rename `App` reports — the fact that
-              // withdraws canvas authoring.
-              facts: { editingChromeTitle: !titleEditing },
-              changeNodes: nodesChanged,
-              selectResource: onSelectResource,
-              resourceResize,
-              setEditingResourceTitle: titleEditingChanged,
-            })}
-            placement={placement}
-            commandOutcomes={commandOutcomes}
-            deleteConfirmation={deleteConfirmation}
-            nameOnCreation={null}
-            spaceSession={spaceSession}
-            presentFrom={presentable}
-            fullView={{ resourceId: fullViewResourceId, show }}
-          />
-        )}
-      </FullViewOf>
-    </ReactFlowProvider>
+    <WithEditorPane>
+      <ReactFlowProvider>
+        <FullViewOf>
+          {(fullViewResourceId) => (
+            <SpaceCanvas
+              removeFromMap={removeFromMap}
+              surface={surface}
+              reading={canvasReading(surface, {
+                // What the render adapter holds, and whether the Map's placement has
+                // resolved into a projection: `replacing` holds the drawn Resources
+                // while a replacement placement resolves, and `nothing` holds none.
+                projection: held === 'nothing' ? null : { nodes, edges: [] },
+                projected: held === 'placed' ? { nodes, edges: [] } : null,
+                // `titleEditing` is the chrome rename `App` reports — the fact that
+                // withdraws canvas authoring.
+                facts: { editingChromeTitle: !titleEditing, editingSource: sourceEditing },
+                changeNodes: nodesChanged,
+                selectResource: onSelectResource,
+                resourceResize,
+                setEditingResourceTitle: titleEditingChanged,
+              })}
+              placement={placement}
+              commandOutcomes={commandOutcomes}
+              deleteConfirmation={deleteConfirmation}
+              nameOnCreation={null}
+              spaceSession={spaceSession}
+              presentFrom={presentable}
+              fullView={{ resourceId: fullViewResourceId, show }}
+            />
+          )}
+        </FullViewOf>
+      </ReactFlowProvider>
+    </WithEditorPane>
   );
   const view = await mountSettled(graph());
   return {
@@ -292,6 +319,10 @@ async function mountGraph(
     rerender: () => view.rerender(graph()),
     holdPolicy: (policy) => {
       holdCanvasPolicy(surface, policy);
+      view.rerender(graph());
+    },
+    setSourceEditing: (editing) => {
+      sourceEditing = editing;
       view.rerender(graph());
     },
     presentFrom,
@@ -579,7 +610,7 @@ describe('withdrawing canvas authoring from an Open Resource', () => {
   });
 
   it.each(['Enter', ' '])(
-    'does not Open a Resource with %s while its body is being edited',
+    'does not Open a Resource with %s pressed in its source editor',
     async (key) => {
       const drawn = resourceNode('A', RESOURCE_ID, true);
       drawn.data.mapContent = { open: true };
@@ -723,7 +754,6 @@ describe('resize belongs to Resource rather than to a Resource kind', () => {
     opened.data.selectedForAuthoring = true;
     const onSelectResource = vi.fn();
     const resourceResize: ResourceResize = {
-      drawEditors: vi.fn(),
       beginResize: vi.fn(),
       previewResize: vi.fn(),
       finishResize: vi.fn(),
@@ -759,7 +789,6 @@ describe('resize belongs to Resource rather than to a Resource kind', () => {
     opened.data.mapContent = { open: true };
     opened.data.selectedForAuthoring = true;
     const resourceResize: ResourceResize = {
-      drawEditors: vi.fn(),
       beginResize: vi.fn(),
       previewResize: vi.fn(),
       finishResize: vi.fn(),
@@ -782,7 +811,6 @@ describe('resize belongs to Resource rather than to a Resource kind', () => {
     opened.data.mapContent = { open: true };
     opened.data.selectedForAuthoring = true;
     const resourceResize: ResourceResize = {
-      drawEditors: vi.fn(),
       beginResize: vi.fn(),
       previewResize: vi.fn(),
       finishResize: vi.fn(),
@@ -818,7 +846,6 @@ describe('resize belongs to Resource rather than to a Resource kind', () => {
     opened.data.mapContent = { open: true };
     opened.data.selectedForAuthoring = true;
     const resourceResize: ResourceResize = {
-      drawEditors: vi.fn(),
       beginResize: vi.fn(),
       previewResize: vi.fn(),
       finishResize: vi.fn(),
@@ -1061,6 +1088,22 @@ describe('Full View', () => {
     // The plugin's surface settles its withdrawn commits after the hold lands.
     holdPolicy('inert');
 
+    expect(fullViewOf()).toBeNull();
+  });
+
+  it('ends an open Full View when a source edit takes its Claim', async () => {
+    const { fullViewOf, setSourceEditing } = await enterFullView();
+    const canvas = nodeOf(RESOURCE_ID).closest('.react-flow');
+    expect(fullViewOf()).toBe(RESOURCE_ID);
+    expect(canvas).toHaveAttribute('inert');
+
+    setSourceEditing(true);
+
+    expect(fullViewOf()).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Full View' })).toBeNull();
+    expect(canvas).not.toHaveAttribute('inert');
+
+    setSourceEditing(false);
     expect(fullViewOf()).toBeNull();
   });
 });

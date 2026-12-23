@@ -9,6 +9,7 @@ import { productDestinationPath } from '@project/http';
 import { z } from 'zod';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { closeEdit, editorPaneSave, editorPane } from './editor-pane';
 import { markdownSource, PRIMARY_MODIFIER } from './markdown-source';
 import {
   AUTHORING_HANDLE_SIDES,
@@ -24,13 +25,17 @@ import {
   createResource,
   createResourceControl,
   dock,
+  dockNavigation,
   dragBy,
+  expectAvailable,
+  expectWithheld,
   expectMenuGroups,
   expectResourceFillsNode,
   mapChoices,
   mapMenu,
   deleteActiveGraph,
   graphMenu,
+  graphLegendLineStroke,
   newMap,
   newGraph,
   openGraphColourPicker,
@@ -54,7 +59,6 @@ import {
   resourceToolbar,
   selectResource,
   viewportTransform,
-  zoomCamera,
 } from './graph';
 import { seedPositionedMap, storeText } from './seed';
 import {
@@ -312,13 +316,148 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   const source = page.getByRole('textbox', { name: 'Markdown source of A' });
   await source.fill('Authored from the graph');
-  await (await controls(resource)).getByRole('button', { name: 'Save Resource A' }).click();
+  await editorPaneSave(page, 'A').click();
   await persistedAt(page, openedRevision + 1);
 
   await page.reload();
   const reopened = nodeByTitle(page, 'A').first();
   await expect(reopened).toContainText('Authored from the graph');
 });
+
+/**
+ * A draft lives with the drawing that began it, so a Map change would drop it
+ * with the Resource it unmounts. While the edit runs the Map is held, by the
+ * Dock and by Back alike, and the Graph stays live (ADR 0192).
+ */
+test('a source edit holds its Map, so an attempted Map change keeps the draft', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // Two entries, so Back from the second would move to another Map.
+  await selectCanvas(page, 'Collection 2');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await settled(page);
+  await openResource(resource, 'A');
+  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+  await source.fill('A draft the Map change must not drop');
+  const heldUrl = page.url();
+
+  const [openSpaces, spaceButton, mapButton, graphButton] = dockNavigation(page);
+  if (
+    openSpaces === undefined ||
+    spaceButton === undefined ||
+    mapButton === undefined ||
+    graphButton === undefined
+  ) {
+    throw new Error('the Dock draws its four navigation buttons');
+  }
+  await expectWithheld([openSpaces, spaceButton, mapButton]);
+  await expectAvailable([graphButton]);
+
+  // Each entry the browser arrives at, in order: Back's arrival, then the
+  // held traversal's return to the entry it left.
+  const left = await page.evaluate(() => {
+    const { dataset } = document.documentElement;
+    window.addEventListener('popstate', () => {
+      const at = String(window.navigation.currentEntry?.index);
+      dataset['arrivals'] = dataset['arrivals'] === undefined ? at : `${dataset['arrivals']} ${at}`;
+    });
+    const index = window.navigation.currentEntry?.index;
+    window.history.back();
+    return index;
+  });
+  if (left === undefined) throw new Error('the browser reports the entry it is at');
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset['arrivals']))
+    .toBe(`${left - 1} ${left}`);
+  await settled(page);
+  expect(page.url()).toBe(heldUrl);
+  await expect(selectedCanvas(page)).toHaveText('Collection 1');
+  await expect(source).toContainText('A draft the Map change must not drop');
+
+  await closeEdit(page, 'A', true);
+  await expect(source).toHaveCount(0);
+  await expectAvailable([openSpaces, spaceButton, mapButton]);
+  await selectCanvas(page, 'Collection 2');
+  await expect(selectedCanvas(page)).toHaveText('Collection 2');
+});
+
+test(
+  'Edit on another Resource while an edit is open parks it behind its tab, keeping its draft',
+  { tag: '@parity:editor-pane-keeps-several-source-edits' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    const resourceA = nodeByTitle(page, 'A').first();
+    const resourceB = nodeByTitle(page, 'B').first();
+    await expect(resourceA).toBeVisible();
+    await settled(page);
+
+    await resourceA.click();
+    await (await controls(resourceA)).getByRole('button', { name: 'Edit Resource A' }).click();
+    const sourceA = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await expect(sourceA).toBeFocused();
+    await sourceA.fill('A draft kept while parked');
+
+    await resourceB.click();
+    const railB = await controls(resourceB);
+    const borderB = railB.getByRole('button', { name: 'Border of Resource B', exact: true });
+    const editB = railB.getByRole('button', { name: 'Edit Resource B' });
+    await expect(editB).toBeVisible();
+    await expect(borderB).toBeVisible();
+    await resourceB.getByRole('button', { name: 'Edit Title B' }).click();
+    const title = page.getByRole('textbox', { name: 'Resource title' });
+    await title.fill('Cancelled');
+    await title.press('Escape');
+    await expect(sourceA).toContainText('A draft kept while parked');
+    await resourceB.click();
+    await editB.click();
+    const sourceB = page.getByRole('textbox', { name: 'Markdown source of B' });
+    await expect(sourceB).toBeFocused();
+    const tabs = page.getByRole('tablist', { name: 'Edits' });
+    await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
+
+    await tabs.getByRole('tab', { name: /^A/u }).click();
+    await expect(sourceA).toBeFocused();
+    await expect(sourceA).toContainText('A draft kept while parked');
+
+    await closeEdit(page, 'A', true);
+    await expect(tabs.getByRole('tab', { name: /^B/u })).toHaveAttribute('aria-selected', 'true');
+    await closeEdit(page, 'B', false);
+    await resourceB.click();
+    await expect(borderB).toBeVisible();
+  },
+);
+
+test(
+  'Edit on the rail of a Resource whose edit is open returns focus to its editor',
+  { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
+  async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    const resourceA = nodeByTitle(page, 'A').first();
+    await settled(page);
+    await openResource(resourceA, 'A');
+    const rail = await controls(resourceA);
+    const edit = rail.getByRole('button', { name: 'Edit Resource A' });
+    await edit.click();
+    const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await expect(source).toBeFocused();
+    await source.fill('A draft kept while focus is away');
+
+    await expect(edit).toBeEnabled();
+    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
+    await edit.focus();
+    await expect(source).not.toBeFocused();
+    await edit.press('Enter');
+    await expect(source).toBeFocused();
+    await expect(source).toContainText('A draft kept while focus is away');
+    await expect(editorPane(page, 'A').getByRole('tab')).toHaveCount(1);
+    await closeEdit(page, 'A', true);
+  },
+);
 
 test(
   'the open Markdown Resource owns exact source, cancellation and commit',
@@ -345,10 +484,16 @@ test(
       // the Space's command surface does not draw them at all (ADR 0082). The
       // list is asserted whole rather than by presence, so a control appearing
       // here is a decision rather than a drift.
-    ).toEqual(['Actions for Resource A', 'Edit Resource A', 'Close Resource A']);
+    ).toEqual([
+      'Actions for Resource A',
+      'Border of Resource A',
+      'Edit Resource A',
+      'Close Resource A',
+    ]);
     await bodyTarget.click();
     const source = page.getByRole('textbox', { name: 'Markdown source of A' });
     await expect(source).toBeFocused();
+    await expect(editorPane(page, 'A').getByRole('tab', { name: 'A' })).toBeVisible();
     const lineNumbers = page.locator('[data-slot="markdown-source-line-numbers"]');
     await expect(lineNumbers).toBeVisible();
     const originalLineNumbers = await lineNumbers.elementHandle();
@@ -377,9 +522,19 @@ test(
     await source.press(`${PRIMARY_MODIFIER}+Shift+z`);
     await expect(source).toContainText('two spaces and `code`');
 
-    await page.locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
+    // A press on the canvas keeps the draft and the Editor Pane, and Escape
+    // discards nothing (ADR 0193).
+    await page.locator('.react-flow__pane').click({ position: { x: 20, y: 140 } });
     await expect(source).toBeVisible();
+    await expect(editorPane(page, 'A')).toBeVisible();
     await source.press('Escape');
+    await expect(source).toContainText('two spaces and `code`');
+    // The tab's close asks before a changed draft is discarded.
+    await editorPane(page, 'A').locator('button[aria-label="Close A"]').click();
+    await page
+      .getByRole('alertdialog', { name: 'Discard your changes to A?' })
+      .getByRole('button', { name: 'Discard' })
+      .click();
     await expect(source).toHaveCount(0);
     await expect(resourceA).toContainText('entry point');
 
@@ -402,15 +557,10 @@ test(
 );
 
 /**
- * The two cases Done and Escape do not cover.
- *
- * Cancel is a *discard*, and every other Cancel in this suite is clicked on a pane
- * whose source was never touched — so none of them fails if Cancel commits. And the
- * pane's commit shortcut is a key CodeMirror also binds (`insertBlankLine`): withheld
- * from its keymap, it must reach the form having changed nothing. Pressed with the
- * real platform modifier, which is the half a jsdom test cannot prove.
+ * The tab's close is a *discard*: a changed draft asks first, and Discard
+ * ends the edit without committing it (ADR 0193).
  */
-test('the rail Cancel discards edited source', async ({ page }) => {
+test("the tab's close discards edited source once asked", async ({ page }) => {
   await page.goto('/');
   await selectCanvas(page, 'Collection 1');
   const resourceA = nodeByTitle(page, 'A').first();
@@ -420,21 +570,85 @@ test('the rail Cancel discards edited source', async ({ page }) => {
   await (await controls(resourceA)).getByRole('button', { name: 'Edit Resource A' }).click();
   const source = page.getByRole('textbox', { name: 'Markdown source of A' });
   await expect(source).toContainText('entry point');
-  // The editor takes focus once it is drawn at its edit size; a fill that
-  // selects the text before then has its selection reset by that focus.
   await expect(source).toBeFocused();
   await source.fill('Discarded rewrite');
   expect(await markdownSource(source)).toBe('Discarded rewrite');
-  await (
-    await controls(resourceA)
-  )
-    .getByRole('button', { name: 'Cancel editing Resource A' })
-    .click();
+  const revision = await persistedRevision(page);
+
+  // Keep editing leaves the draft as it was.
+  const tab = editorPane(page, 'A').getByRole('tab').first();
+  await tab.focus();
+  await tab.press('Delete');
+  const ask = page.getByRole('alertdialog', { name: 'Discard your changes to A?' });
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  // The question hands the caret back to the editor as it finishes closing.
+  await expect(ask).toHaveCount(0);
+  await expect(source).toBeFocused();
+  expect(await markdownSource(source)).toBe('Discarded rewrite');
+
+  await closeEdit(page, 'A', true);
   await expect(resourceA).toContainText('entry point');
+  expect(await persistedRevision(page)).toBe(revision);
   await (await controls(resourceA)).getByRole('button', { name: 'Edit Resource A' }).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toContainText(
     'entry point',
   );
+});
+
+test('a long edit tab leaves its close control reachable in a narrow Editor Pane', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await resource.getByRole('button', { name: 'Edit Title A' }).click();
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  const longTitle = 'A long Resource title '.repeat(10).trim();
+  await title.fill(longTitle);
+  await title.press('Enter');
+  const renamed = nodeByTitle(page, longTitle).first();
+  await (
+    await controls(renamed)
+  )
+    .getByRole('button', { name: `Edit Resource ${longTitle}` })
+    .click();
+  await page.setViewportSize({ width: 520, height: 720 });
+  const pane = editorPane(page, longTitle);
+  await pane.getByRole('textbox').fill('Unsaved draft');
+  const close = pane.locator(`button[aria-label="Close ${longTitle}"]`);
+  await expect.poll(() => topmostIsWithin(page, close)).toBe(true);
+  await close.click();
+  await expect(
+    page.getByRole('alertdialog', { name: `Discard your changes to ${longTitle}?` }),
+  ).toBeVisible();
+});
+
+test('a refused pointer Save keeps the draft and typing focus in the Editor Pane', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  const resource = nodeByTitle(page, 'A').first();
+  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const pane = editorPane(page, 'A');
+  const source = pane.getByRole('textbox');
+  await source.fill('Keep this draft');
+  await source.press('End');
+  await page.route(
+    (url) => url.pathname === '/assets',
+    (route) => route.fulfill({ status: 500 }),
+  );
+  await editorPaneSave(page, 'A').click();
+  await expect(pane.getByRole('alert')).toContainText('Save refused');
+  await expect(source).toBeFocused();
+  await page.keyboard.type(' here');
+  expect(await markdownSource(source)).toBe('Keep this draft here');
+  await page.keyboard.press('Tab');
+  await expect(editorPaneSave(page, 'A')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect
+    .poll(() => pane.evaluate((region) => region.contains(document.activeElement)))
+    .toBe(false);
 });
 
 test('the Markdown editor code loads only when a Markdown Resource opens', async ({ page }) => {
@@ -465,8 +679,9 @@ test('the Markdown editor code loads only when a Markdown Resource opens', async
 });
 
 /**
- * The flat paper treatment ADR 0051 settled: a pale face, heavy ink rule, and a
- * mono body that is the writing surface rather than a form control.
+ * The flat paper treatment ADR 0051 settled stays on the Resource while its
+ * source is edited, and the editor is drawn on the Editor Pane's own surface
+ * in its ink, a writing surface rather than a form control (ADR 0193).
  *
  * Pinned because nothing else asserts it. With the treatment colocated in its
  * own stylesheet, the cascade it wins is a fact about the module graph rather
@@ -474,7 +689,7 @@ test('the Markdown editor code loads only when a Markdown Resource opens', async
  * return the editor to the generic dark pane with every other assertion still
  * green.
  */
-test('the opened Resource draws Markdown and its editor on the same paper surface', async ({
+test('the opened Resource keeps its paper face, and its editor takes the Editor Pane surface', async ({
   page,
 }) => {
   await page.goto('/');
@@ -485,25 +700,24 @@ test('the opened Resource draws Markdown and its editor on the same paper surfac
 
   await openResource(resource, 'A');
 
-  await expect(resource.getByTestId('resource')).toHaveCSS(
-    'background-color',
-    'rgb(255, 255, 255)',
-  );
+  const face = resource.getByTestId('resource');
+  await expect(face).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+  await expect(face).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
-  const source = page.locator('[data-slot="markdown-source-editor"]');
+  const pane = editorPane(page, 'A');
+  const source = pane.getByRole('textbox', { name: 'Markdown source of A' });
+  await expect(source).toBeFocused();
+  const graphInk = await graphLegendLineStroke(page, 'Long');
+  await expect(pane.getByRole('tab').locator('..')).toHaveCSS('border-top-color', graphInk);
+  const frame = pane.locator('[data-slot="markdown-source-editor"]');
+  await expect(frame).toHaveCSS('outline-style', 'solid');
+  await expect(frame).toHaveCSS('outline-color', graphInk);
   await expect(source).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(source).toHaveCSS('color', 'rgb(17, 17, 17)');
-
-  // The gutter remains legible through the Markdown body component's own theme;
-  // application CSS does not reach through to CodeMirror classes (ADR 0063).
-  // `#4d4d4d` is `--canvas-resource-muted-color`, the Resource's own muted ink: this is
-  // drawn on the Resource's face, so it takes the role held to AA against both Resource faces
-  // rather than the chrome's `--muted-foreground`, which is measured on paper.
-  await expect(page.locator('[data-slot="markdown-source-line-numbers"]')).toHaveCSS(
-    'color',
-    'rgb(77, 77, 77)',
+  const editorPaneInk = await editorPane(page, 'A').evaluate(
+    (element) => getComputedStyle(element).color,
   );
+  await expect(source).toHaveCSS('color', editorPaneInk);
 });
 
 /**
@@ -538,7 +752,7 @@ test('Opening an unresized Markdown Resource keeps the Closed Size and moves nob
 
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   await page.getByRole('textbox', { name: 'Markdown source of A' }).fill('# Edited\n\nNew source');
-  await (await controls(resource)).getByRole('button', { name: 'Save Resource A' }).click();
+  await editorPaneSave(page, 'A').click();
   await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toHaveCount(0);
   await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
   expect(await allPositions(page)).toEqual(before);
@@ -552,7 +766,7 @@ test('Opening an unresized Markdown Resource keeps the Closed Size and moves nob
 
 const SHORT_NOTE = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000095'), title: 'Note' };
 
-async function seedEditorMap(
+async function seedResourceMap(
   page: Page,
   title: string,
   size: { width: number; height: number },
@@ -575,7 +789,7 @@ async function seedEditorMap(
   );
 }
 
-function editorRect(resource: Locator) {
+function resourceRect(resource: Locator) {
   return resource.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return {
@@ -584,32 +798,6 @@ function editorRect(resource: Locator) {
     };
   });
 }
-
-test('a new edit measures the saved source and keeps that size while typing', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const seeded = await seedEditorMap(page, 'Source dimensions', { width: 700, height: 350 });
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Source dimensions');
-  await settled(page);
-  const resource = seededNode(page, SHORT_NOTE);
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of Note' });
-  const edit = async () => {
-    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-    await expect(textbox).toBeFocused();
-  };
-  await edit();
-  await expect.poll(() => editorRect(resource)).toEqual({ width: 480, height: 300 });
-  const short = await editorRect(resource);
-  const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
-  await textbox.fill(`${longLine.trimEnd()}\n`.repeat(18));
-  expect(await editorRect(resource)).toEqual(short);
-  await textbox.press(`${PRIMARY_MODIFIER}+Enter`);
-  await expect(textbox).toHaveCount(0);
-  await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
-  await edit();
-  await expect.poll(async () => (await editorRect(resource)).width).toBeGreaterThan(short.width);
-  await expect.poll(async () => (await editorRect(resource)).height).toBeGreaterThan(short.height);
-});
 
 /**
  * Edit on a Closed Resource begins editing without Opening it (ADR 0178): the
@@ -642,7 +830,7 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
     (await controls(resource)).getByRole('button', { name: 'Open Resource A' }),
   ).toBeDisabled();
   await source.fill('# Edited from Closed\n\nSaved without Opening');
-  await (await controls(resource)).getByRole('button', { name: 'Save Resource A' }).click();
+  await editorPaneSave(page, 'A').click();
   await expect(source).toHaveCount(0);
   await persistedAt(page, revision + 1);
   await expect(drawnOpen).toHaveCount(0);
@@ -667,19 +855,23 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
   await expect(resource).toContainText('Saved without Opening');
 });
 
+/**
+ * An edit is drawn in the Editor Pane (ADR 0193), so the Resource stays at
+ * its stored size, Open or Closed, and neither the edit nor its Save writes
+ * anything to the Map.
+ */
 for (const open of [true, false]) {
-  test(`An edit from ${open ? 'Open' : 'Closed'} draws a Markdown Resource at its Edit size, which a resize writes and the next edit keeps`, async ({
+  test(`An edit from ${open ? 'Open' : 'Closed'} draws the Resource at its size, and Save writes no Edit size`, async ({
     page,
   }) => {
     const SIZE = { width: 700, height: 350 };
-    const seeded = await seedEditorMap(page, 'Edit Size Geometry', SIZE, open);
+    const seeded = await seedResourceMap(page, 'Edit Size Geometry', SIZE, open);
     await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
     await expect(selectedCanvas(page)).toContainText('Edit Size Geometry');
     await settled(page);
     const resource = seededNode(page, SHORT_NOTE);
-    const rect = () => editorRect(resource);
+    const rect = () => resourceRect(resource);
     const stored = async () => (await storedPositions(page, seeded.snapshot.id))?.[SHORT_NOTE.id];
-
     const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
     const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
     const persistence = page.getByTestId('persistence-status');
@@ -690,364 +882,195 @@ for (const open of [true, false]) {
         name: `${open ? 'Close' : 'Open'} Resource Note`,
         exact: true,
       });
-
-    const edit = async () => {
-      await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-      await expect(source).toBeVisible();
-      await expect(await openOrClose()).toBeDisabled();
-    };
-    // Every exit draws the Resource as it was before the edit: Open or Closed.
-    const cancel = async () => {
-      await (
-        await controls(resource)
-      )
-        .getByRole('button', { name: 'Cancel editing Resource Note' })
-        .click();
-      await expect(source).toHaveCount(0);
-      await expect(drawnOpen).toHaveCount(open ? 1 : 0);
-      await expect(await openOrClose()).toBeEnabled();
-    };
     await expect.poll(rect).toEqual(SIZE);
-    await expect(drawnOpen).toHaveCount(open ? 1 : 0);
     const revision = await persistedRevision(page);
 
-    await edit();
-    await expect.poll(async () => (await rect()).width).toBeLessThan(SIZE.width);
-    await expect(persistence).toHaveAttribute('data-revision', String(revision));
-    expect(await stored()).not.toHaveProperty('editSize');
-    const measured = await rect();
-    await cancel();
-    await zoomCamera(page, 'Zoom out');
-    await edit();
-    await expect.poll(rect).toEqual(measured);
-
-    // A resize can go below the automatic suggestion without changing the Display size.
-    await selectResource(resource);
-    const handle = await boxOf(
-      resource.locator('.react-flow__resize-control.handle.bottom.right'),
-      'resize control',
-    );
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width / 2 - 120, handle.y + handle.height / 2 - 90, {
-      steps: 5,
-    });
-    await page.mouse.up();
-    await persistedAt(page, revision + 1);
-    await resource.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished));
-    });
-    const edited = await rect();
-    expect(edited.width).toBeLessThan(480);
-    expect(edited.height).toBeLessThan(300);
-    await expect(source).toBeVisible();
-    expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
-
-    // Cancel draws it at its size again; the next edit draws it at the Edit
-    // size. Neither the edit nor its Cancel makes a revision.
-    await cancel();
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
+    await expect(source).toBeFocused();
+    await expect(editorPane(page, 'Note')).toBeVisible();
+    await expect(await openOrClose()).toBeDisabled();
     await expect.poll(rect).toEqual(SIZE);
-    await edit();
-    await expect.poll(rect).toEqual(edited);
-    await cancel();
-    expect(await persistedRevision(page)).toBe(revision + 1);
-
-    // The Edit size is the Map's, so it outlives a reload.
-    await page.reload();
-    await expect(selectedCanvas(page)).toContainText('Edit Size Geometry');
-    await settled(page);
     await expect(drawnOpen).toHaveCount(open ? 1 : 0);
+
+    await closeEdit(page, 'Note', false);
+    await expect(source).toHaveCount(0);
+    await expect(drawnOpen).toHaveCount(open ? 1 : 0);
+    await expect(await openOrClose()).toBeEnabled();
+    expect(await rect()).toEqual(SIZE);
+    await expect(persistence).toHaveAttribute('data-revision', String(revision));
+
+    const entry = await stored();
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
+    // A draft longer than the Resource's rect does not grow it.
+    const longLine = 'A longer line of Markdown source for the editor to lay out. '.repeat(2);
+    await source.fill(`${longLine.trimEnd()}\n`.repeat(18));
     await expect.poll(rect).toEqual(SIZE);
-    await edit();
-    await expect.poll(rect).toEqual(edited);
-    await cancel();
-    expect(await persistedRevision(page)).toBe(revision + 1);
-    expect(await stored()).toMatchObject({ size: SIZE, editSize: edited, content: { open } });
+    await editorPaneSave(page, 'Note').click();
+    await expect(source).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await stored()).toEqual(entry);
+    expect(entry).not.toHaveProperty('editSize');
+    await expect.poll(rect).toEqual(SIZE);
   });
 }
 
-test('an Edit size written on one Map is not drawn on another Map that places the same Resource', async ({
-  page,
-}) => {
-  const SIZE = { width: 700, height: 350 };
-  const OTHER_MAP = {
-    id: uuidSchema.parse('00000000-0000-4000-8000-000000000097'),
-    title: 'Edit Size Elsewhere',
-  };
-  const seeded = await seedEditorMap(page, 'Edit Size Here', SIZE);
-  // A second Map placing the same Resource at the same size, with no Edit size.
-  const committed = await page.request.post('/api/spaces', {
-    data: {
-      changes: [
-        {
-          kind: 'update',
-          spaceId: seeded.snapshot.id,
-          snapshot: {
-            ...seeded.snapshot,
-            document: {
-              ...seeded.snapshot.document,
-              maps: [
-                ...(seeded.snapshot.document.maps ?? []),
-                {
-                  id: OTHER_MAP.id,
-                  title: OTHER_MAP.title,
-                  kind: 'positioned',
-                  positions: {
-                    [SHORT_NOTE.id]: { x: 0, y: 300, size: SIZE, content: { open: true } },
-                  },
-                  graphs: [
-                    {
-                      id: uuidSchema.parse('00000000-0000-4000-8000-000000000096'),
-                      title: 'Graph 1',
-                      edges: [],
-                    },
-                  ],
-                },
-              ],
-            },
-          },
-          expectedRevision: seeded.revision,
-        },
-      ],
-    },
+for (const side of ['left', 'right'] as const) {
+  test(`Editing pans the Resource just clear of the Editor Pane on the ${side}`, async ({
+    page,
+  }) => {
+    const seeded = await seedPositionedMap(page, 'Camera clearance', () => ({
+      [SUBJECT.id]: { x: side === 'left' ? 0 : 650, y: 0 },
+      [NEIGHBOUR.id]: { x: side === 'left' ? 650 : 0, y: 0 },
+    }));
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    const resource = seededNode(page, SUBJECT);
+    const edit = (await controls(resource)).getByRole('button', { name: 'Edit Resource A' });
+    await settled(page);
+    if (side === 'left') {
+      // The Editor Pane opens on the right until it is docked on the left, and remembers it.
+      await edit.click();
+      await editorPane(page, 'A').getByRole('button', { name: 'Dock editor on the left' }).click();
+      await closeEdit(page, 'A', false);
+      await settled(page);
+    }
+    const rail = await resourceToolbar(page, resource);
+    const edge = async () => {
+      const boxes = await Promise.all([boxOf(resource, 'Resource'), boxOf(rail, 'toolbar')]);
+      return side === 'left'
+        ? Math.min(...boxes.map((box) => box.x))
+        : Math.max(...boxes.map((box) => box.x + box.width));
+    };
+    const before = await edge();
+    const zoom = await canvasZoom(page);
+    const revision = await persistedRevision(page);
+    await edit.click();
+    const editingRegion = editorPane(page, 'A');
+    await expect(editingRegion).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await boxOf(editingRegion, 'Editor Pane');
+        const resourceEdge = await edge();
+        const gap = side === 'left' ? resourceEdge - (box.x + box.width) : box.x - resourceEdge;
+        return Math.abs(gap - (side === 'left' ? Math.max(24, before + 1) : 24));
+      })
+      .toBeLessThan(2);
+    expect(Math.abs((await edge()) - before)).toBeGreaterThan(2);
+    expect(await canvasZoom(page)).toBe(zoom);
+    const cleared = await viewportTransform(page);
+    const divider = page.getByRole('separator', { name: 'Resize editor' });
+    await divider.press(side === 'left' ? 'ArrowLeft' : 'ArrowRight');
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    await closeEdit(page, 'A', false);
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    await edit.click();
+    await expect(editingRegion).toBeVisible();
+    await settled(page);
+    expect(await viewportTransform(page)).toBe(cleared);
+    expect(await persistedRevision(page)).toBe(revision);
   });
-  expect(committed.ok()).toBe(true);
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Edit Size Here');
-  await settled(page);
-  const resource = seededNode(page, SHORT_NOTE);
-  const rect = async () =>
-    resource.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished));
-      return {
-        width: Number.parseFloat(getComputedStyle(element).width),
-        height: Number.parseFloat(getComputedStyle(element).height),
-      };
+}
+
+/** The Resource each source kind below is edited on, seeded with its text. */
+const EDITED = { id: uuidSchema.parse('00000000-0000-4000-8000-000000000096'), title: 'Edited' };
+
+const EDITED_SOURCES = [
+  {
+    kind: 'markdown',
+    label: 'Markdown',
+    media: 'text/markdown',
+    text: '# Resting',
+    saved: '# Saved',
+  },
+  {
+    kind: 'mermaid',
+    label: 'Mermaid',
+    media: 'text/vnd.mermaid',
+    text: 'graph LR\nA',
+    saved: 'graph LR\nB',
+  },
+] as const;
+
+/**
+ * While a Resource is edited its rect is the stored one, so a stored Edit
+ * size is not drawn, its Title is not reflowed,
+ * and no neighbour or Edge moves; Save commits the text and still moves
+ * nobody (ADR 0193).
+ */
+for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
+  test(`An edit of a ${label} source moves no neighbour and draws no stored Edit size`, async ({
+    page,
+  }) => {
+    const SIZE = { width: 300, height: 200 };
+    const EDIT_SIZE = { width: 640, height: 360 };
+    const url = await storeText(page, text, media);
+    const seeded = await seedPositionedMap(
+      page,
+      'Displaced Edit Geometry',
+      () => ({
+        [EDITED.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
+        [NEIGHBOUR.id]: { x: 400, y: 300 },
+      }),
+      [{ id: EDITED.id, document: { title: EDITED.title, kind, content: { url } } }],
+      [{ from: EDITED.id, to: NEIGHBOUR.id }],
+    );
+    await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
+    await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
+    await settled(page);
+    const resource = seededNode(page, EDITED);
+    const neighbour = seededNode(page, NEIGHBOUR);
+    const edge = edgeNamed(page, `Edge from ${EDITED.title} to ${NEIGHBOUR.title} in Graph 1`);
+    const persistence = page.getByTestId('persistence-status');
+    const revision = Number((await persistence.getAttribute('data-revision')) ?? '');
+    const stored = { x: 400, y: 300 };
+    const anchors = () =>
+      edge.locator('.react-flow__edge-path').evaluate((path) => {
+        if (!(path instanceof SVGPathElement)) throw new Error('The Edge draws no path.');
+        return [0, path.getTotalLength()].map((length) => {
+          const { x, y } = path.getPointAtLength(length);
+          return { x, y };
+        });
+      });
+    await expect.poll(() => positionOf(neighbour)).toEqual(stored);
+    const restingAnchors = await anchors();
+    const heading = resource.getByRole('heading', { name: EDITED.title });
+    const restingTitleBox = await boxOf(heading, 'Title on the stored rect');
+    const textbox = editorPane(page, EDITED.title).getByRole('textbox', {
+      name: `${label} source of ${EDITED.title}`,
     });
-  const edit = async () => {
-    await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
-    await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toBeVisible();
-  };
-  const cancel = async () => {
+
     await (
       await controls(resource)
     )
-      .getByRole('button', { name: 'Cancel editing Resource Note' })
+      .getByRole('button', { name: `Edit Resource ${EDITED.title}` })
       .click();
-    await expect(page.getByRole('textbox', { name: 'Markdown source of Note' })).toHaveCount(0);
-  };
-
-  // Each Map starts with the plugin’s suggestion until its editor is resized.
-  await edit();
-  await expect.poll(async () => (await rect()).width).toBeLessThan(SIZE.width);
-  const measured = await rect();
-  await selectResource(resource);
-  const handle = await boxOf(
-    resource.locator('.react-flow__resize-control.handle.bottom.right'),
-    'resize control',
-  );
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 + 120, handle.y + handle.height / 2 + 90, {
-    steps: 5,
-  });
-  await page.mouse.up();
-  await expect(page.getByTestId('persistence-status')).toHaveText('Persisted');
-  await resource.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-  });
-  const edited = await rect();
-  expect(edited.width).toBeGreaterThan(measured.width);
-  await cancel();
-
-  // On the other Map the same Resource has no Edit size, so its editor is
-  // drawn as it was before any was written: at the plugin's suggestion.
-  await selectCanvas(page, OTHER_MAP.title);
-  await settled(page);
-  await expect.poll(rect).toEqual(SIZE);
-  await edit();
-  await expect.poll(rect).toEqual(measured);
-  await cancel();
-
-  // Back on the first Map, the Edit size written there is drawn again.
-  await selectCanvas(page, 'Edit Size Here');
-  await settled(page);
-  await edit();
-  await expect.poll(rect).toEqual(edited);
-});
-
-/**
- * An Edit size larger than the visible canvas is drawn capped at it, less a
- * margin, and stays stored as it was; zooming out takes the control's whole
- * step and draws more of it, and once the camera rests it pans the least
- * distance that shows the editor, which is no Edit (ADR 0178, ADR 0182).
- */
-test('An Edit size larger than the canvas draws capped and in view, and stays stored', async ({
-  page,
-}) => {
-  const SIZE = { width: 300, height: 200 };
-  const EDIT_SIZE = { width: 6000, height: 4000 };
-  const MARGIN = 48;
-  const seeded = await seedPositionedMap(page, 'Capped Edit Geometry', () => ({
-    [SUBJECT.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
-    [NEIGHBOUR.id]: { x: 900, y: 0 },
-  }));
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Capped Edit Geometry');
-  await settled(page);
-  const resource = seededNode(page, SUBJECT);
-  const rect = async () =>
-    resource.evaluate((element) => ({
-      width: Number.parseFloat(getComputedStyle(element).width),
-      height: Number.parseFloat(getComputedStyle(element).height),
-    }));
-  const pane = await boxOf(page.locator('.react-flow').first(), 'canvas');
-  const cap = async () => {
-    const at = await canvasZoom(page);
-    return {
-      width: (pane.width - 2 * MARGIN) / at,
-      height: (pane.height - 2 * MARGIN) / at,
-    };
-  };
-  const persistence = page.getByTestId('persistence-status');
-  const revision = (await persistence.getAttribute('data-revision')) ?? '';
-
-  await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toBeVisible();
-  await settled(page);
-  const capped = await cap();
-  const drawn = await rect();
-  expect(drawn.width).toBeCloseTo(capped.width, 0);
-  expect(drawn.height).toBeCloseTo(capped.height, 0);
-
-  // The camera panned to show the whole editor inside the margin.
-  const shown = await boxOf(resource, 'editor');
-  expect(shown.x).toBeGreaterThanOrEqual(pane.x + MARGIN - 1);
-  expect(shown.y).toBeGreaterThanOrEqual(pane.y + MARGIN - 1);
-  expect(shown.x + shown.width).toBeLessThanOrEqual(pane.x + pane.width - MARGIN + 1);
-  expect(shown.y + shown.height).toBeLessThanOrEqual(pane.y + pane.height - MARGIN + 1);
-
-  // Zooming out takes the control's whole step, which is React Flow's 1.2, as
-  // it does with no editor drawn: the pan that keeps the editor in view waits
-  // for the camera to rest rather than cutting the zoom short.
-  const zoomBefore = await canvasZoom(page);
-  await zoomCamera(page, 'Zoom out');
-  expect(zoomBefore / (await canvasZoom(page))).toBeCloseTo(1.2, 3);
-
-  // Once the camera rests the editor is drawn at the cap for the new zoom, so
-  // more of the Edit size, and the camera has panned it inside the margin.
-  const recapped = await cap();
-  await expect.poll(async () => (await rect()).width).toBeCloseTo(recapped.width, 0);
-  expect((await rect()).height).toBeCloseTo(recapped.height, 0);
-  expect(recapped.width).toBeGreaterThan(drawn.width);
-  await settled(page);
-  const reshown = await boxOf(resource, 'editor');
-  expect(reshown.x).toBeGreaterThanOrEqual(pane.x + MARGIN - 1);
-  expect(reshown.y).toBeGreaterThanOrEqual(pane.y + MARGIN - 1);
-  expect(reshown.x + reshown.width).toBeLessThanOrEqual(pane.x + pane.width - MARGIN + 1);
-  expect(reshown.y + reshown.height).toBeLessThanOrEqual(pane.y + pane.height - MARGIN + 1);
-  await expect(page.getByRole('textbox', { name: 'Markdown source of A' })).toBeVisible();
-
-  // Neither the cap nor the pan is an Edit: the Edit size stays as stored.
-  await expect(persistence).toHaveAttribute('data-revision', revision);
-  expect((await storedPositions(page, seeded.snapshot.id))?.[SUBJECT.id]).toMatchObject({
-    size: SIZE,
-    editSize: EDIT_SIZE,
-  });
-});
-
-/**
- * While a Resource is edited, the Resources its drawn rect passes are
- * drawn aside by the rule a Resize applies, with their Edges, and further as
- * the editor grows; none of it is stored, and once the edit ends every
- * Resource is drawn where the Map stores it (ADR 0178).
- */
-test('An editor draws its neighbours aside without storing it, and they return when it ends', async ({
-  page,
-}) => {
-  const SIZE = { width: 300, height: 200 };
-  const EDIT_SIZE = { width: 640, height: 360 };
-  const seeded = await seedPositionedMap(
-    page,
-    'Displaced Edit Geometry',
-    () => ({
-      [SUBJECT.id]: { x: 0, y: 300, size: SIZE, editSize: EDIT_SIZE, content: { open: true } },
-      [NEIGHBOUR.id]: { x: 400, y: 300 },
-    }),
-    [],
-    [{ from: SUBJECT.id, to: NEIGHBOUR.id }],
-  );
-  await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
-  await expect(selectedCanvas(page)).toContainText('Displaced Edit Geometry');
-  await settled(page);
-  const resource = seededNode(page, SUBJECT);
-  const neighbour = seededNode(page, NEIGHBOUR);
-  const edge = edgeNamed(page, 'Edge from A to B in Graph 1');
-  const persistence = page.getByTestId('persistence-status');
-  const revision = (await persistence.getAttribute('data-revision')) ?? '';
-  const stored = { x: 400, y: 300 };
-  const edgeEnd = async () => (await pointOnEdge(edge, 1)).x;
-  await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  const restingEdgeEnd = await edgeEnd();
-  const textbox = page.getByRole('textbox', { name: 'Markdown source of A' });
-  const edit = async () => {
-    await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
     await expect(textbox).toBeVisible();
-  };
+    await settled(page);
+    expect(await resourceRect(resource)).toEqual(SIZE);
+    expect((await boxOf(heading, 'Title while the source is edited')).height).toBeCloseTo(
+      restingTitleBox.height,
+      0,
+    );
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    // The Resource's toolbar stays drawn while its source is edited.
+    await expect(
+      (await controls(resource)).getByRole('button', { name: `Close Resource ${EDITED.title}` }),
+    ).toBeDisabled();
 
-  // Editing draws the neighbour aside by the Edit size's growth, and its Edge
-  // follows.
-  await edit();
-  await expect.poll(() => positionOf(neighbour)).toEqual({ x: 740, y: 300 });
-  await settled(page);
-  expect(await edgeEnd()).toBeGreaterThan(restingEdgeEnd);
-  await (
-    await controls(resource)
-  )
-    .getByRole('button', { name: 'Cancel editing Resource A' })
-    .click();
-  await expect(textbox).toHaveCount(0);
-  await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  await expect(persistence).toHaveAttribute('data-revision', revision);
-
-  // Growing the editor draws it further aside; the resize writes the Edit
-  // size alone, never the neighbour's position.
-  await edit();
-  await expect.poll(() => positionOf(neighbour)).toEqual({ x: 740, y: 300 });
-  await selectResource(resource);
-  await expect.poll(() => editorRect(resource)).toEqual(EDIT_SIZE);
-  // The status reads Persisted at the revision seeded before the resize, and
-  // the resize adds exactly one revision.
-  await expect(persistence).toHaveText('Persisted');
-  await expect(persistence).toHaveAttribute('data-revision', revision);
-  const resizeControl = resource.locator('.react-flow__resize-control.handle.bottom.right');
-  await resizeControl.hover();
-  const handle = await boxOf(resizeControl, 'resize control');
-  await page.mouse.down();
-  await expect(resource.locator('.rf-resource-node__inner')).toHaveAttribute(
-    'data-resizing',
-    'true',
-  );
-  await page.mouse.move(handle.x + handle.width / 2 + 100, handle.y + handle.height / 2 + 40, {
-    steps: 5,
+    await textbox.fill(saved);
+    await editorPaneSave(page, EDITED.title).click();
+    await expect(textbox).toHaveCount(0);
+    await persistedAt(page, revision + 1);
+    expect(await positionOf(neighbour)).toEqual(stored);
+    expect(await anchors()).toEqual(restingAnchors);
+    expect((await storedPositions(page, seeded.snapshot.id))?.[EDITED.id]).toMatchObject({
+      size: SIZE,
+      editSize: EDIT_SIZE,
+    });
   });
-  expect(await positionOf(neighbour)).toEqual({ x: 740, y: 300 });
-  await page.mouse.up();
-  await expect(persistence).toHaveAttribute('data-revision', String(Number(revision) + 1));
-  await expect(persistence).toHaveText('Persisted');
-  await expect.poll(() => positionOf(neighbour)).toEqual({ x: 840, y: 300 });
-  await expect(textbox).toBeVisible();
-
-  // Saving ends the edit, and the neighbour is drawn where the Map stores it.
-  await textbox.fill('# Saved');
-  await (await controls(resource)).getByRole('button', { name: 'Save Resource A' }).click();
-  await expect(textbox).toHaveCount(0);
-  await expect(persistence).toHaveText('Persisted');
-  await expect.poll(() => positionOf(neighbour)).toEqual(stored);
-  await settled(page);
-  expect(await edgeEnd()).toBeCloseTo(restingEdgeEnd, 0);
-  expect((await storedPositions(page, seeded.snapshot.id))?.[NEIGHBOUR.id]).toMatchObject(stored);
-});
+}
 
 /**
  * Dragging a resource writes its placement into the Map.
@@ -1862,7 +1885,7 @@ test.describe('resizing by touch', () => {
 
   // No `@parity` tag: the reporter wants exactly one test per claim, and the
   // mouse tests above already carry the two this Resource's resize control owns.
-  test('a touch drag resizes an Open Resource to the rect it dragged and commits one Edit on release', async ({
+  test('a touch drag commits one resize Edit on release and preserves the source draft', async ({
     page,
   }) => {
     await page.goto('/');
@@ -1870,6 +1893,10 @@ test.describe('resizing by touch', () => {
     const resource = nodeByTitle(page, 'A').first();
     await expect(resource).toBeVisible();
     const openedRevision = await openResourcePersisted(resource, 'A');
+    await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
+    const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+    await source.fill('Draft kept through a canvas resize');
+    await expect(source).toContainText('Draft kept through a canvas resize');
     const persistence = page.getByTestId('persistence-status');
     const beforePosition = await positionOf(resource);
     // A Resource's rect is drawn through a CSS transition, so it may still be
@@ -1942,6 +1969,8 @@ test.describe('resizing by touch', () => {
     await quiescent(page);
     await expect(persistence).toHaveAttribute('data-revision', String(openedRevision + 1));
 
+    await expect(source).toContainText('Draft kept through a canvas resize');
+    await closeEdit(page, 'A', true);
     await page.reload();
     await selectCanvas(page, 'Collection 1');
     const persisted = nodeByTitle(page, 'A').first();
@@ -2685,6 +2714,11 @@ test(
       await resourceActions(page, 'B')
     )
       .getByRole('menuitem', { name: 'Remove from Map' })
+      .click();
+    // B ends Edges in this Map's Graphs, so the removal asks first (UI-85).
+    await page
+      .getByRole('alertdialog', { name: 'Remove “B” from “Collection 1”?' })
+      .getByRole('button', { name: 'Remove from Map' })
       .click();
     await expect(nodeByTitle(page, 'B')).toHaveCount(0);
 
@@ -3546,10 +3580,12 @@ for (const key of ['Backspace', 'Delete'] as const) {
 /**
  * The app-owned canvas key removes a selected Resource from this Map through the
  * completed Space Edit lifecycle. The Resource still belongs to the Space; the
- * projection loses it and the Map-owned Edges incident to it together.
+ * projection loses it and the Map-owned Edges incident to it together. Because
+ * Edges would go, it asks first, naming each Graph that loses them, and Escape
+ * keeps everything and returns the caret to the Resource (UI-85).
  */
 for (const key of ['Backspace', 'Delete'] as const) {
-  test(`${key} with a Resource selected removes it and its Edges from this Map`, async ({
+  test(`${key} with a Resource selected asks, then removes it and its Edges from this Map`, async ({
     page,
   }) => {
     await page.goto('/');
@@ -3573,6 +3609,25 @@ for (const key of ['Backspace', 'Delete'] as const) {
     await expect(resource).toHaveClass(/selected/);
 
     await page.keyboard.press(key);
+    const question = page.getByRole('alertdialog', { name: 'Remove “A” from “Collection 1”?' });
+    await expect(question).toContainText(
+      'Removes “A” from this Map and deletes its Edges in each Graph listed. It stays in the Space.',
+    );
+    const reach = question.getByRole('region', { name: 'Graphs that lose Edges' });
+    for (const graph of ['Long', 'Mid', 'Short']) await expect(reach).toContainText(graph);
+    await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(page.locator('.react-flow__node')).toHaveCount(drawnResources);
+    await expect(page.locator('.react-flow__edge')).toHaveCount(drawn);
+    await expect(resource).toBeFocused();
+    await expect(page.getByTestId('persistence-status')).toHaveAttribute('data-revision', '0');
+
+    await page.keyboard.press(key);
+    await expect(question.getByRole('button', { name: 'Remove from Map' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    await expect(page.locator('.react-flow')).toBeFocused();
     await quiescent(page);
 
     await expect(page.locator('.react-flow__node')).toHaveCount(drawnResources - 1);
@@ -3707,7 +3762,7 @@ async function titleEdge(page: Page, label: string, name: string, title: string)
 }
 
 test(
-  'a selected Edge reveals its toolbar over its midpoint, and Delete removes the Edge',
+  'a selected Edge reveals its toolbar near its midpoint, and Delete removes the Edge',
   {
     tag: [
       '@parity:edge-toolbar-offers-edit-title-and-delete',
@@ -3728,11 +3783,12 @@ test(
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName('Hide Title A → B');
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName('Delete Edge A → B');
 
-    // An untitled Edge's toolbar is centred on the drawn path's middle.
+    // This short Edge's toolbar stays centred horizontally and moves above the
+    // midpoint to clear the nearby connection handles.
     const middle = await pointOnEdge(edgeNamed(page, AB), 0.5);
     const box = await boxOf(toolbar, 'the Edge toolbar');
     expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
-    expect(Math.abs(box.y + box.height / 2 - middle.y)).toBeLessThan(8);
+    expect(box.y + box.height).toBeLessThan(middle.y);
 
     // **Gated on the Active Graph, not on selection alone.** Activating another
     // Graph is not an Edit and moves no Edge, but an Edge outside the Active
@@ -4378,3 +4434,53 @@ test(
     await expect(presentControl(page)).toBeVisible();
   },
 );
+
+test('a Mermaid draft and a refused Markdown Save survive independent Map authoring', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+  await settled(page);
+  const a = nodeByTitle(page, 'A').first();
+  await (await controls(a)).getByRole('button', { name: 'Edit Resource A' }).click();
+  const source = page.getByRole('textbox', { name: 'Markdown source of A' });
+  await source.fill('Kept through authoring');
+  await openResource(nodeByTitle(page, 'B').first(), 'B');
+  await createResource(page, 'Mermaid Resource');
+  const title = page.getByRole('textbox', { name: 'Resource title' });
+  await expect(title).toBeFocused();
+  await title.fill('Sequence');
+  await title.press('Enter');
+  const diagram = nodeByTitle(page, 'Sequence').first();
+  await (await controls(diagram)).getByRole('button', { name: 'Edit Resource Sequence' }).click();
+  const mermaid = page.getByRole('textbox', { name: 'Mermaid source of Sequence' });
+  await mermaid.fill('flowchart LR\nA --> B');
+  await page.getByRole('tab', { name: /^A/u }).click();
+  await expect(source).toBeFocused();
+  await page.route(
+    (url) => url.pathname === '/assets',
+    (route) => route.fulfill({ status: 500 }),
+    { times: 1 },
+  );
+  await editorPaneSave(page, 'A').click();
+  await expect(editorPane(page, 'A').getByRole('alert')).toContainText('Save refused');
+  await expect(source).toBeFocused();
+  await editorPaneSave(page, 'A').click();
+  await expect(mermaid).toBeFocused();
+  await expect(mermaid).toContainText('A --> B');
+  const beforeSequence = await persistedRevision(page);
+  await editorPaneSave(page, 'Sequence').click();
+  await expect(mermaid).toHaveCount(0);
+  await persistedAt(page, beforeSequence + 1);
+  await page.reload();
+  await expect(diagram.locator('svg[aria-roledescription] .node')).toHaveCount(2, {
+    timeout: 20000,
+  });
+  await openResource(a, 'A');
+  await expect(a).toContainText('Kept through authoring');
+  await expect(
+    (await controls(nodeByTitle(page, 'B').first())).getByRole('button', {
+      name: 'Close Resource B',
+    }),
+  ).toBeVisible();
+});

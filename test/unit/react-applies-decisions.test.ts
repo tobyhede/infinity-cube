@@ -24,7 +24,7 @@ const COUNTED_OPERATORS = new Set([
 ]);
 
 /**
- * The decisions each file still makes inside React, from before ADR 0184.
+ * The baseline of counted React syntax for each file.
  * These only ever go down: move a decision into a pure function and lower the
  * file's number in the same commit, and delete the entry at zero. Never raise
  * one, and never add a file.
@@ -40,8 +40,8 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/canvas-rendering.ts': { branch: 1 },
     'packages/app/src/canvas-resource-authoring.ts': { branch: 1 },
     'packages/app/src/components/Application.tsx': { branch: 2 },
-    'packages/app/src/components/AuthorableEdge.tsx': { branch: 15 },
-    'packages/app/src/components/CanvasContinuation.tsx': { branch: 13 },
+    'packages/app/src/components/AuthorableEdge.tsx': { branch: 14 },
+    'packages/app/src/components/CanvasContinuation.tsx': { branch: 12 },
     'packages/app/src/components/CanvasMapEmbed.tsx': { branch: 3, calculation: 6 },
     'packages/app/src/components/ChromeContinuation.tsx': { branch: 12 },
     'packages/app/src/components/CommandDock.tsx': { branch: 18 },
@@ -51,8 +51,8 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/CommandDockSpaces.tsx': { branch: 9 },
     'packages/app/src/components/DeleteConfirmation.tsx': { branch: 4 },
     'packages/app/src/components/EmbeddedMapAuthoring.tsx': {
-      branch: 15,
-      'render write': 2,
+      branch: 14,
+      'render write': 1,
       calculation: 2,
     },
     'packages/app/src/components/FullView.tsx': { branch: 1 },
@@ -74,9 +74,9 @@ const CEILING = new Map<string, Ceiling>(
       'render write': 4,
     },
     'packages/app/src/components/ShellNotice.tsx': { branch: 3 },
-    'packages/app/src/components/ShortcutSheet.tsx': { branch: 2 },
+    'packages/app/src/components/ShortcutSheet.tsx': { branch: 1 },
     'packages/app/src/components/SpaceCanvas.tsx': {
-      branch: 138,
+      branch: 133,
       'render write': 5,
       calculation: 4,
     },
@@ -86,8 +86,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/components/cameras.tsx': { branch: 1 },
     'packages/app/src/components/command-dock-shared.ts': { branch: 1 },
     'packages/app/src/dock-chrome.ts': { branch: 6 },
-    'packages/app/src/edge-authoring-react.tsx': { branch: 22 },
-    'packages/app/src/keep-editor-in-view.ts': { branch: 2, calculation: 2 },
+    'packages/app/src/edge-authoring-react.tsx': { branch: 18 },
     'packages/app/src/key-dispatcher.ts': { branch: 9 },
     'packages/app/src/leave-guard.ts': { branch: 1 },
     'packages/app/src/name-on-creation.ts': { branch: 1 },
@@ -95,7 +94,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/app/src/placement-rendering.ts': { branch: 3 },
     'packages/app/src/referenceable-spaces.ts': { branch: 4 },
     'packages/app/src/resource-placement.ts': { branch: 7, calculation: 10 },
-    'packages/app/src/resource-rail-actions.tsx': { branch: 17 },
+    'packages/app/src/resource-rail-actions.tsx': { branch: 16 },
     'packages/app/src/space-resource-targets.ts': { branch: 5 },
     'packages/plugin-image/src/view.tsx': { branch: 32, calculation: 3 },
     'packages/plugin-markdown/src/view.tsx': { branch: 1 },
@@ -109,11 +108,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/react-flow-adapter/src/RoutedEdge.tsx': { branch: 4 },
     'packages/react-flow-adapter/src/ZoomSlider.tsx': { calculation: 14, branch: 1 },
     'packages/react-flow-adapter/src/connection-target-proximity.tsx': { branch: 8 },
-    'packages/resource-api/src/view/source-edited.tsx': {
-      branch: 53,
-      'render write': 1,
-      calculation: 7,
-    },
+    'packages/resource-api/src/view/source-edited.tsx': { branch: 33, 'render write': 1 },
     'packages/ui/src/CanvasCommandToolbar.tsx': { branch: 1 },
     'packages/ui/src/ChoiceMenu.tsx': { branch: 2 },
     'packages/ui/src/EdgeTitle.tsx': { branch: 4 },
@@ -132,7 +127,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/ui/src/ResourceKindIcon.tsx': { branch: 7 },
     'packages/ui/src/ResourceRailActions.tsx': { branch: 2 },
     'packages/ui/src/ResourceSearchCombobox.tsx': { branch: 3 },
-    'packages/ui/src/ResourceTextHost.tsx': { branch: 8 },
+    'packages/ui/src/ResourceTextHost.tsx': { branch: 3 },
     'packages/ui/src/SpaceResourceSelectors.tsx': { branch: 18 },
     'packages/ui/src/Stage.tsx': { branch: 1 },
     'packages/ui/src/SwatchMenu.tsx': { branch: 1 },
@@ -632,7 +627,7 @@ function counted(): ReadonlyMap<string, readonly DecisionSite[]> {
   return found;
 }
 
-describe('React applies decisions; pure functions make them (ADR 0184)', () => {
+describe('React syntax ratchet', () => {
   it('finds calculations, branches and state writes but leaves markup and request counters alone', () => {
     const source = [
       'import { useEffect, useMemo, useState } from "react";',
@@ -749,7 +744,7 @@ describe('React applies decisions; pure functions make them (ADR 0184)', () => {
         ];
       }),
     );
-    expect(differences, 'Decide outside React (ADR 0184) and never raise a ceiling').toEqual([]);
+    expect(differences, 'Keep React syntax within the existing ceilings').toEqual([]);
   });
 
   it('never raises a ceiling above the pull request base', () => {

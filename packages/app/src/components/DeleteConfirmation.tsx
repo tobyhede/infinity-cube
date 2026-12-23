@@ -14,6 +14,7 @@ import {
 import {
   DELETE_ACTION_LABELS,
   deleteQuestionTitle,
+  reachLabel,
   type DeleteConfirmation as DeleteConfirmationInteraction,
   type DeleteQuestionWords,
   type FocusFallback,
@@ -108,7 +109,7 @@ export function DeleteConfirmation({
         </AlertDialogHeader>
         {reaches ? (
           <section
-            aria-label="What the deletion reaches"
+            aria-label={reachLabel(subject.kind)}
             tabIndex={0}
             className="min-h-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

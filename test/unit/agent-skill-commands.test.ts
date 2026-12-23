@@ -55,15 +55,23 @@ const SHADCN_CLI_SKILL_DIRECTORIES = [
 
 const SKILL_INSTRUCTION_FILE = /\.(md|ya?ml)$/;
 
-const skillInstructionFiles = (directory: URL): readonly URL[] =>
+const skillFiles = (directory: URL, include: RegExp): readonly URL[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const child = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory);
     return entry.isDirectory()
-      ? skillInstructionFiles(child)
-      : SKILL_INSTRUCTION_FILE.test(entry.name)
+      ? skillFiles(child, include)
+      : include.test(entry.name)
         ? [child]
         : [];
   });
+
+const skillInstructionFiles = (directory: URL): readonly URL[] =>
+  skillFiles(directory, SKILL_INSTRUCTION_FILE);
+
+// The files a shadcn version pin could hide in: everything but the images.
+const SKILL_IMAGE_FILE = /\.(png|jpe?g|gif|svg|webp)$/;
+const shadcnCliFiles = (directory: URL): readonly URL[] =>
+  skillFiles(directory, /./).filter((file) => !SKILL_IMAGE_FILE.test(file.pathname));
 
 const namedRootScripts = (skill: string): readonly string[] =>
   [...skill.matchAll(BACKTICKED_PNPM_COMMAND)]
@@ -233,7 +241,7 @@ describe('commands in the mandatory shadcn-first UI workflow', () => {
 
   it('keeps every vendored shadcn CLI invocation on the audited version', () => {
     const mutableInvocations = SHADCN_CLI_SKILL_DIRECTORIES.flatMap((directory) =>
-      skillInstructionFiles(directory).flatMap((file) =>
+      shadcnCliFiles(directory).flatMap((file) =>
         [...readFileSync(file, 'utf8').matchAll(/shadcn@([^\s`,)]+)/g)]
           .filter((match) => match[1] !== AUDITED_SHADCN_VERSION)
           .map((match) => `${file.pathname}: shadcn@${match[1] ?? ''}`),
@@ -241,5 +249,23 @@ describe('commands in the mandatory shadcn-first UI workflow', () => {
     );
 
     expect(mutableInvocations).toEqual([]);
+  });
+
+  it('looks for shadcn invocations in every file but the images', () => {
+    for (const directory of SHADCN_CLI_SKILL_DIRECTORIES) {
+      const tracked = spawnSync('git', ['ls-files', '-z', '--', '.'], {
+        cwd: directory,
+        encoding: 'utf8',
+      })
+        .stdout.split('\0')
+        .filter((file) => file !== '' && !SKILL_IMAGE_FILE.test(file))
+        .map((file) => new URL(file, directory).pathname);
+      expect(tracked).not.toEqual([]);
+      // An ignored file the working tree holds, such as a `.DS_Store`, is
+      // read too; only a tracked file left unread is a gap.
+      expect(shadcnCliFiles(directory).map((file) => file.pathname)).toEqual(
+        expect.arrayContaining(tracked),
+      );
+    }
   });
 });

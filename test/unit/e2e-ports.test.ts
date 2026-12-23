@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import appManifest from '../../packages/app/package.json';
 import {
   E2E_PORT_BASE,
-  POSTGRES_E2E_PORT,
+  MOUNT_E2E_PORT,
   workerScopedViteCacheDir,
 } from '../../packages/app/e2e/projects';
 
@@ -11,7 +11,7 @@ import {
  * blames startup rather than the collision. The default suite's range is
  * open-ended — `E2E_PORT_BASE + workerIndex` for whatever worker count
  * Playwright picks, which `--workers` can raise at will — so the only durable
- * separation is for the PostgreSQL port to sit below the base where no
+ * separation is for the mount project's fixed port to sit below the base where no
  * non-negative index can reach it.
  */
 
@@ -42,8 +42,8 @@ function developerPorts(): number[] {
 }
 
 describe('E2E host ports', () => {
-  it('puts the PostgreSQL host out of every worker index reach', () => {
-    expect(POSTGRES_E2E_PORT).toBeLessThan(E2E_PORT_BASE);
+  it('puts the mount project’s host out of every worker index reach', () => {
+    expect(MOUNT_E2E_PORT).toBeLessThan(E2E_PORT_BASE);
   });
 
   it('keeps both suites clear of the ports a developer runs by hand', () => {
@@ -56,7 +56,7 @@ describe('E2E host ports', () => {
     expect(reserved.length).toBeGreaterThan(1);
 
     for (const port of reserved) {
-      expect(POSTGRES_E2E_PORT, `PostgreSQL host clear of ${port}`).not.toBe(port);
+      expect(MOUNT_E2E_PORT, `mount host clear of ${port}`).not.toBe(port);
       expect(E2E_PORT_BASE, `default suite above ${port}`).toBeGreaterThan(port);
     }
   });

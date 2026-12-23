@@ -1,13 +1,13 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { newUuid } from '@project/core';
-import { createServer } from 'vite';
 import { SqlSpaceRepository } from '../../src/persistence/sql-space-repository';
 import { postgresSqlStore } from '../../src/prisma/sql-store';
 import { clearInfinityCubeContent } from '../support/clear-infinity-cube-content';
 import { postgresTestDatabase } from '../support/postgres-database';
 import {
   dragResourceAndCapturePosition,
+  enableResourceBorder,
+  expectResourceBorderEnabled,
   expectRestartProofExport,
   expectResourceRestoredAt,
   openStoredSpace,
@@ -16,44 +16,15 @@ import {
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
-  startRestartProofHost,
+  startCommandHost,
   type StartedRestartProofHost,
 } from '../support/restart-proof-host';
 import { runWithCleanup } from '../support/run-with-cleanup';
-import { POSTGRES_E2E_PORT } from '../../packages/app/e2e/projects';
 
-const appRoot = fileURLToPath(new URL('../../packages/app', import.meta.url));
-const configFile = fileURLToPath(new URL('../../packages/app/vite.config.ts', import.meta.url));
-
-const startViteHost = async (): Promise<StartedRestartProofHost> => {
-  const server = await createServer({
-    root: appRoot,
-    configFile,
-    mode: 'postgres-e2e',
-    // Below the default suite's `E2E_PORT_BASE + workerIndex` range, which no
-    // worker index can reach downward: this project is opt-in and may be running
-    // beside a normal `pnpm e2e`, and `strictPort` turns any overlap into a
-    // failure that blames the wrong resource.
-    server: { host: '127.0.0.1', port: POSTGRES_E2E_PORT, strictPort: true },
-  });
-  try {
-    await server.listen();
-    const baseURL = server.resolvedUrls?.local[0];
-    if (baseURL === undefined) throw new Error('Vite did not publish a loopback URL');
-    return { baseURL, stop: () => server.close() };
-  } catch (error) {
-    // The caller only learns of a server it can close on success, so a failure
-    // between here and the return would strand one holding the fixed port —
-    // and the retry of a `strictPort` host then fails for the wrong reason.
-    await server.close();
-    throw error;
-  }
-};
-
-// The Vite host unless `INFINITY_CUBE_RESTART_PROOF_HOST` names a command
-// (`test/support/restart-proof-host.ts`), so the same proof runs against
-// another runtime's host over the same database, as the SQLite proof does.
-const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE]);
+// The Rust CLI's `serve --store postgres` unless `INFINITY_CUBE_RESTART_PROOF_HOST`
+// names another command (`test/support/restart-proof-host.ts`), so the same
+// proof runs against another build of the host over the same database.
+const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'postgres');
 
 // Every host process this test has spawned, killed after it however it ended,
 // for the reason `sqlite-persistence.spec.ts` gives.
@@ -63,10 +34,7 @@ test.afterEach(() => {
 });
 
 const startHost = (): Promise<StartedRestartProofHost> =>
-  startRestartProofHost(host, {
-    startVite: startViteHost,
-    onSpawn: (kill) => spawnedHosts.push(kill),
-  });
+  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
 
 test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
   // The same handle `clearInfinityCubeContent` holds, not a second one beside it.
@@ -78,8 +46,11 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
+  const otherMapId = newUuid();
   const graphId = newUuid();
+  const otherGraphId = newUuid();
   const title = `HTTP restart ${spaceId}`;
+  const fixtureInput = { spaceId, resourceId, mapId, otherMapId, graphId, otherGraphId, title };
   let firstHost: StartedRestartProofHost | undefined;
   let secondHost: StartedRestartProofHost | undefined;
   let firstContext: BrowserContext | undefined;
@@ -110,7 +81,7 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     // This Space is Meta, and says so rather than being inferred to be. A
     // one-Space aggregate has nowhere else for the root to be, but naming it is
     // what the lifecycle takes (ADR 0078) — array position decides nothing.
-    const fixture = restartProofFixture({ spaceId, resourceId, mapId, graphId, title });
+    const fixture = restartProofFixture(fixtureInput);
     const initialized = await repository.initializeAggregate({
       metaSpaceId: spaceId,
       spaces: [fixture],
@@ -130,6 +101,7 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
       220,
       '1',
     );
+    await enableResourceBorder(openedFirst.page, 'Restart resource');
 
     await firstContext.close();
     firstContext = undefined;
@@ -140,21 +112,19 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     await first.stop();
 
     const stored = await repository.loadSpace(spaceId);
-    expect(stored?.revision).toBe(1n);
+    expect(stored?.revision).toBe(2n);
 
     const second = await startHost();
     secondHost = second;
     const openedSecond = await openStoredSpace(browser, second.baseURL, spaceId, title);
     secondContext = openedSecond.context;
-    await expectResourceRestoredAt(openedSecond.page, 'Restart resource', durablePosition, '1');
+    await expectResourceRestoredAt(openedSecond.page, 'Restart resource', durablePosition, '2');
+    await expectResourceBorderEnabled(openedSecond.page, 'Restart resource');
 
-    // Durability is only half of what the aggregate owes; the other half is
-    // that it can leave again, at the revision the drag actually reached. An
-    // export taken at revision 0 would still write a directory that reads back
-    // and still record *something*, so the assertion that matters is the
-    // projected revision: `markExported` runs after the bytes land, and 1n is
-    // what says it recorded the edit rather than the fixture.
-    await expectRestartProofExport(repository, fixture);
+    await expectRestartProofExport(
+      repository,
+      restartProofFixture(fixtureInput, durablePosition, true),
+    );
   };
 
   // Every step runs whatever failed before it, and the failure reported is the

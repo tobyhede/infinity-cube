@@ -4,7 +4,7 @@ import { dockCommandAvailability } from '../src/dock-command-availability';
 
 const spaceId = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
 const metaSpaceId = uuidSchema.parse('00000000-0000-4000-8000-000000000002');
-const availability = { chromeTitleEdit: true, deleteResource: true, navigate: true, present: true };
+const availability = { chromeTitleEdit: true, deleteResource: true, leaveMap: true, present: true };
 const facts = {
   availability,
   spaceId,

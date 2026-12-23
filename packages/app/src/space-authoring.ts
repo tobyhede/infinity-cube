@@ -4,6 +4,7 @@ import {
   newEmptyResourceDocument,
   resourceReferences,
   spaceReferences,
+  type ResourceBorder,
   type ResourceDocument,
   type ResourceId,
   type Graph,
@@ -140,16 +141,6 @@ export type AuthoringCompletion =
       readonly size: { readonly width: number; readonly height: number };
     }
   /**
-   * Resize the editor: the Edit size the canvas draws one Resource at while
-   * its plugin edits it in place (ADR 0178). Its `size` is kept and nothing is
-   * displaced.
-   */
-  | {
-      readonly kind: 'resized-editor';
-      readonly resourceId: ResourceId;
-      readonly editSize: { readonly width: number; readonly height: number };
-    }
-  /**
    * Change Map content: what one Resource's plugin keeps for it on the Map the
    * Edit is written into (ADR 0142), as an Ur Resource keeps its Shape (ADR
    * 0121). Its plugin's schema decides what is accepted; the value the plugin is
@@ -159,6 +150,11 @@ export type AuthoringCompletion =
       readonly kind: 'changed-map-content';
       readonly resourceId: ResourceId;
       readonly content: JsonValue;
+    }
+  | {
+      readonly kind: 'changed-resource-border';
+      readonly resourceId: ResourceId;
+      readonly border: ResourceBorder;
     }
   | {
       readonly kind: 'connected-resources';
@@ -220,7 +216,7 @@ export type AuthoringCompletion =
       readonly anchor: MapPosition;
     }
   /** Remove from Map: membership, position and incident Edges, in this Map only. */
-  | { readonly kind: 'removed-resource-from-map'; readonly resourceId: ResourceId }
+  | { readonly kind: 'removed-resource-from-map'; readonly resourceIds: readonly ResourceId[] }
   /** Delete Resource from Space: the same removal, cascaded through every Map. */
   | { readonly kind: 'deleted-resource'; readonly resourceId: ResourceId }
   | { readonly kind: 'renamed-map'; readonly mapId: UUID; readonly title: string }
@@ -298,8 +294,8 @@ type MapRequiredOperation = Extract<
   | { readonly kind: 'added-resource-to-map' }
   | { readonly kind: 'removed-resource-from-map' }
   | { readonly kind: 'resized-resource' }
-  | { readonly kind: 'resized-editor' }
   | { readonly kind: 'changed-map-content' }
+  | { readonly kind: 'changed-resource-border' }
   | { readonly kind: 'renamed-map' }
   | { readonly kind: 'renamed-graph' }
   | { readonly kind: 'recolored-graph' }
@@ -330,6 +326,7 @@ export type StoredSpaceRefusal =
 export type AuthoringRefusal =
   | { readonly code: 'map-not-found' }
   | { readonly code: 'map-required'; readonly operation: MapRequiredOperation }
+  | { readonly code: 'open-source-edit'; readonly title: string }
   | { readonly code: 'resource-not-found' }
   | { readonly code: 'resource-kind-immutable' }
   | { readonly code: 'reference-target-immutable' }
@@ -628,7 +625,12 @@ interface SpaceAuthoringDependencies {
    * one door every Edit enters by, whichever control or Space made it.
    */
   readonly exclusiveWork?:
-    { readonly withdraws: () => boolean; readonly exclusiveRunning: () => boolean } | undefined;
+    | {
+        readonly protectedBy?: (ids: readonly string[], mapId?: MapId) => string | undefined;
+        readonly withdraws: () => boolean;
+        readonly exclusiveRunning: () => boolean;
+      }
+    | undefined;
   /**
    * The Spaces the aggregate, as read when the application opened, holds
    * because a plugin is missing (ADR 0142). The store refuses a commit that
@@ -1180,6 +1182,13 @@ export function createSpaceAuthoring({
     // whole-snapshot operation is never overwritten by a copy of the Map taken
     // before that operation ran.
     const mapId: UUID = resolved.map.id;
+    if (completion.kind === 'removed-resource-from-map' || completion.kind === 'deleted-resource') {
+      const title =
+        completion.kind === 'removed-resource-from-map'
+          ? exclusiveWork?.protectedBy?.(completion.resourceIds, mapId)
+          : exclusiveWork?.protectedBy?.([completion.resourceId]);
+      if (title !== undefined) return refuse({ code: 'open-source-edit', title });
+    }
     let createdResourceId: ResourceId | undefined;
     let connection: GraphEdge | null = null;
     // The Map's own placement, read fresh at derivation — the one source of
@@ -1275,21 +1284,21 @@ export function createSpaceAuthoring({
       const outcome = SnapshotEdit.resize(snapshot, mapId, completion.resourceId, completion.size);
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
-    } else if (completion.kind === 'resized-editor') {
-      const outcome = SnapshotEdit.resizeEditor(
-        snapshot,
-        mapId,
-        completion.resourceId,
-        completion.editSize,
-      );
-      if (outcome.kind !== 'completed') return notCompleted(outcome);
-      snapshot = outcome.snapshot;
     } else if (completion.kind === 'changed-map-content') {
       const outcome = SnapshotEdit.changeMapContent(
         snapshot,
         mapId,
         completion.resourceId,
         completion.content,
+      );
+      if (outcome.kind !== 'completed') return notCompleted(outcome);
+      snapshot = outcome.snapshot;
+    } else if (completion.kind === 'changed-resource-border') {
+      const outcome = SnapshotEdit.changeResourceBorder(
+        snapshot,
+        mapId,
+        completion.resourceId,
+        completion.border,
       );
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
@@ -1330,7 +1339,7 @@ export function createSpaceAuthoring({
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'removed-resource-from-map') {
-      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, completion.resourceId);
+      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, completion.resourceIds);
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'deleted-resource') {

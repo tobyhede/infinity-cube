@@ -128,16 +128,40 @@ function open(
 ) {
   const loaded = { snapshot, revision: 0n, exportedRevision: null };
   const session = openSpaceSession(MemorySpaceBackend.asMeta(loaded), loaded);
-  const { navigation, authoring } = composeApp({
+  const { navigation, authoring, pluginGate } = composeApp({
     spaceSession: session,
     selection: mapId,
     newId,
   });
-  return { session, navigation, authoring };
+  return { session, navigation, authoring, pluginGate };
 }
 
 const openPositioned = (newId?: () => UUID) =>
   newId === undefined ? open() : open(positionedSnapshot, undefined, newId);
+
+it('rechecks a stale mixed removal before cutting any Edges', () => {
+  const { authoring, session, pluginGate } = open();
+  const remove = () =>
+    authoring.complete(CANVAS, {
+      kind: 'removed-resource-from-map',
+      resourceIds: [RESOURCE_B, RESOURCE_A],
+    });
+  const before = session.getState().working;
+  const edit = pluginGate.claim(
+    [{ resource: RESOURCE_A, mapId: MAP_ID, key: Symbol(), title: () => 'A' }],
+    () => null,
+    true,
+  );
+  pluginGate.claim([{ resource: RESOURCE_C, key: Symbol() }], () => null, true);
+  const refusal = { kind: 'refused', refusal: { code: 'open-source-edit', title: 'A' } };
+  expect(remove()).toEqual(refusal);
+  expect(authoring.complete(CANVAS, { kind: 'deleted-resource', resourceId: RESOURCE_A })).toEqual(
+    refusal,
+  );
+  expect(session.getState().working).toBe(before);
+  edit?.release();
+  expect(remove().kind).toBe('completed');
+});
 
 describe('Add Map', () => {
   it('creates and selects an empty Map with one empty Active Graph', () => {
@@ -258,6 +282,34 @@ describe('Add Resource', () => {
       x: 500,
       y: 400,
     });
+  });
+});
+
+describe('Create Mermaid Resource', () => {
+  it('places a new Mermaid Resource Open, storing `{ open: true }` (ADR 0191)', () => {
+    const { authoring, session } = openPositioned();
+
+    expect(authoring.complete(CANVAS, createdEmpty('mermaid', CENTRE))).toEqual({
+      kind: 'completed',
+      createdResourceId: MINTED,
+    });
+
+    expect(session.getState().working.resources[2]).toEqual({
+      id: MINTED,
+      document: { title: 'Resource 1', kind: 'mermaid', content: { url: EMPTY_ASSET_REF } },
+    });
+    expect(mapOf(session.getState().working, MAP_ID)?.positions[MINTED]).toEqual({
+      ...CENTRE,
+      content: { open: true },
+    });
+  });
+
+  it('leaves a Markdown Resource Closed where it is created, storing no Map content (ADR 0178)', () => {
+    const { authoring, session } = openPositioned();
+
+    authoring.complete(CANVAS, createdEmpty('markdown', CENTRE));
+
+    expect(mapOf(session.getState().working, MAP_ID)?.positions[MINTED]).toEqual(CENTRE);
   });
 });
 
@@ -677,139 +729,46 @@ describe('Resource size and Open', () => {
   });
 });
 
-describe('Resize the editor writes an Edit size (ADR 0178)', () => {
-  type Authoring = ReturnType<typeof open>['authoring'];
-  const resizeEditor = (authoring: Authoring, resourceId: UUID) =>
-    authoring.complete(CANVAS, {
-      kind: 'resized-editor',
-      resourceId,
-      editSize: { width: 640, height: 360 },
-    });
+/** An entry storing an editSize loads and edits, and Edits keep it (ADR 0192). */
+describe('A stored Edit size', () => {
+  const editSize = { width: 640, height: 360 };
+  const stored: SpaceSnapshot = {
+    ...positionedSnapshot,
+    document: {
+      ...positionedSnapshot.document,
+      maps: (positionedSnapshot.document.maps ?? []).map((m) =>
+        m.id === MAP_ID
+          ? { ...m, positions: { ...m.positions, [RESOURCE_A]: { x: 10, y: 20, editSize } } }
+          : m,
+      ),
+    },
+  };
 
-  it('writes the Edit size and keeps the size, the Map content and every other Resource', () => {
-    const { authoring, session } = open();
-    authoring.complete(CANVAS, {
-      kind: 'changed-map-content',
-      resourceId: RESOURCE_A,
-      content: { open: true },
-    });
-    authoring.complete(CANVAS, {
+  it('stays on its entry through a Resize, a move and a Map content Edit, which write none elsewhere', () => {
+    const { authoring, session } = open(stored);
+    const complete = (completion: Parameters<typeof authoring.complete>[1]) =>
+      expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'completed' });
+    complete({
       kind: 'resized-resource',
       resourceId: RESOURCE_A,
       size: { width: 300, height: 200 },
     });
-    const before = mapOf(session.getState().working, MAP_ID)?.positions;
-
-    expect(resizeEditor(authoring, RESOURCE_A)).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions).toEqual({
-      ...before,
-      [RESOURCE_A]: {
-        x: 10,
-        y: 20,
-        size: { width: 300, height: 200 },
-        editSize: { width: 640, height: 360 },
-        content: { open: true },
-      },
+    complete({
+      kind: 'settled-resource-movement',
+      moved: new Map([[RESOURCE_A, { x: 30, y: 40 }]]),
     });
-  });
+    complete({ kind: 'changed-map-content', resourceId: RESOURCE_A, content: { open: true } });
 
-  it('writes an Edit size that differs from the stored one only in height', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-
-    expect(
-      authoring.complete(CANVAS, {
-        kind: 'resized-editor',
-        resourceId: RESOURCE_A,
-        editSize: { width: 640, height: 400 },
-      }),
-    ).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual({
-      width: 640,
-      height: 400,
-    });
-  });
-
-  it('keeps the Edit size through a later Resize', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-
-    expect(
-      authoring.complete(CANVAS, {
-        kind: 'resized-resource',
-        resourceId: RESOURCE_A,
-        size: { width: 300, height: 200 },
-      }),
-    ).toEqual({ kind: 'completed' });
-    expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]).toMatchObject({
+    const positions = mapOf(session.getState().working, MAP_ID)?.positions;
+    expect(positions?.[RESOURCE_A]).toEqual({
+      x: 30,
+      y: 40,
       size: { width: 300, height: 200 },
-      editSize: { width: 640, height: 360 },
+      editSize,
+      content: { open: true },
     });
-  });
-
-  it('writes the Edit size on the Map it is made on, and no other', () => {
-    const twoMaps: SpaceSnapshot = {
-      ...positionedSnapshot,
-      document: {
-        ...positionedSnapshot.document,
-        maps: [
-          ...(positionedSnapshot.document.maps ?? []),
-          {
-            id: OTHER_MAP_ID,
-            title: 'Map 2',
-            kind: 'positioned',
-            positions: { [RESOURCE_A]: { x: 0, y: 0, editSize: { width: 400, height: 300 } } },
-            graphs: [{ id: OTHER_GRAPH_ID, title: 'Other', edges: [] }],
-          },
-        ],
-      },
-    };
-    const { authoring, session } = open(twoMaps);
-    resizeEditor(authoring, RESOURCE_A);
-    const after = session.getState().working;
-    expect(mapOf(after, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual({
-      width: 640,
-      height: 360,
-    });
-    expect(mapOf(after, OTHER_MAP_ID)).toEqual(mapOf(twoMaps, OTHER_MAP_ID));
-  });
-
-  it('is unchanged at the Edit size the entry already stores', () => {
-    const { authoring, session } = open();
-    resizeEditor(authoring, RESOURCE_A);
-    const before = session.getState().working;
-
-    expect(resizeEditor(authoring, RESOURCE_A)).toEqual({ kind: 'unchanged' });
-    expect(session.getState().working).toBe(before);
-  });
-
-  it.each([
-    { editSize: { width: 100, height: 50 }, floored: { width: 260, height: 146 } },
-    { editSize: { width: 100, height: 400 }, floored: { width: 260, height: 400 } },
-    { editSize: { width: 640, height: 50 }, floored: { width: 640, height: 146 } },
-  ])(
-    'floors an Edit size of $editSize at the Closed Size on each axis',
-    ({ editSize, floored }) => {
-      const { authoring, session } = open();
-      const complete = () =>
-        authoring.complete(CANVAS, { kind: 'resized-editor', resourceId: RESOURCE_A, editSize });
-
-      expect(complete).not.toThrow();
-      expect(mapOf(session.getState().working, MAP_ID)?.positions[RESOURCE_A]?.editSize).toEqual(
-        floored,
-      );
-    },
-  );
-
-  it('refuses a Resource the Map does not place', () => {
-    const { authoring, session } = open();
-    const before = session.getState().working;
-
-    expect(resizeEditor(authoring, RESOURCE_C)).toEqual({
-      kind: 'refused',
-      refusal: { code: 'resource-not-in-map' },
-    });
-    expect(session.getState().working).toBe(before);
+    for (const [id, at] of Object.entries(positions ?? {}))
+      if (id !== RESOURCE_A) expect(at).not.toHaveProperty('editSize');
   });
 });
 
@@ -904,6 +863,40 @@ describe('Exclusive work begun while Edits are queued (ADR 0142)', () => {
     expect(mapOf(session.getState().working, MAP_ID)?.title).toBe('By the work');
     finish();
     await work;
+  });
+});
+
+describe('Change Resource border', () => {
+  it('writes the full border to one Map entry, including a shown border at zero opacity', () => {
+    const otherMap = {
+      id: OTHER_MAP_ID,
+      kind: 'positioned',
+      title: 'Map 2',
+      positions: { [RESOURCE_A]: { x: 20, y: 30 } },
+      graphs: [{ id: OTHER_GRAPH_ID, title: 'Other', edges: [] }],
+    } satisfies NonNullable<SpaceSnapshot['document']['maps']>[number];
+    const original = {
+      ...positionedSnapshot,
+      document: {
+        ...positionedSnapshot.document,
+        maps: [...(positionedSnapshot.document.maps ?? []), otherMap],
+      },
+    };
+    const { authoring, session } = open(original);
+    const completion = {
+      kind: 'changed-resource-border',
+      resourceId: RESOURCE_A,
+      border: { shown: true, width: 'thick', style: 'dashed', opacity: 0 },
+    } as const;
+
+    expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'completed' });
+    const working = session.getState().working;
+    expect(mapOf(working, MAP_ID)?.positions).toEqual({
+      [RESOURCE_A]: { x: 10, y: 20, border: completion.border },
+      [RESOURCE_B]: { x: 300, y: 40 },
+    });
+    expect(mapOf(working, OTHER_MAP_ID)).toEqual(otherMap);
+    expect(authoring.complete(CANVAS, completion)).toEqual({ kind: 'unchanged' });
   });
 });
 
@@ -1049,7 +1042,7 @@ describe('Change Map content (ADR 0142)', () => {
       resourceId: RESOURCE_A,
       content: { shape: 'diamond' },
     });
-    authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A });
+    authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_A] });
 
     authoring.complete(CANVAS, {
       kind: 'added-resource-to-map',
@@ -2202,7 +2195,10 @@ describe('Edge Title', () => {
       const { authoring, session } = open(withEdges([{ ...AB, title: 'Goes' }, survivor]));
 
       expect(
-        authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A }),
+        authoring.complete(CANVAS, {
+          kind: 'removed-resource-from-map',
+          resourceIds: [RESOURCE_A],
+        }),
       ).toEqual({ kind: 'completed' });
       expect(edgesOf(session.getState().working)).toEqual([survivor]);
     });
@@ -2375,7 +2371,7 @@ describe('Map membership', () => {
     const { authoring } = open(sparse);
 
     expect(
-      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_C }),
+      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_C] }),
     ).toEqual({
       kind: 'refused',
       refusal: { code: 'resource-not-in-map' },
@@ -2567,7 +2563,7 @@ describe('Delete Resource from Space', () => {
     const { authoring, session } = open(referenced);
 
     expect(
-      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceId: RESOURCE_A }),
+      authoring.complete(CANVAS, { kind: 'removed-resource-from-map', resourceIds: [RESOURCE_A] }),
     ).toEqual({
       kind: 'completed',
     });
