@@ -144,7 +144,7 @@ describe('passing requests to the Rust host', () => {
     expect(upstream.received.map(({ method: m, url }) => [m, url])).toEqual([[method, path]]);
   });
 
-  it('names the Rust host in Host, as it refuses any other (Storage ST-114)', async () => {
+  it('names the Rust host in Host, as it refuses any other (Storage ST-120)', async () => {
     const upstream = await startUpstream(() => ({ status: 200, body: '' }));
     const vite = await startViteStandIn(upstream.port);
 

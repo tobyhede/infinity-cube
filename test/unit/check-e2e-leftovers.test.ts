@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { E2E_DIRECTORY_PREFIX, RUST_CLI } from '../../packages/app/e2e/rust-host';
 
 /**
  * `scripts/check-e2e-leftovers.sh`, which each CI `e2e` shard runs after
  * `pnpm e2e`: it fails the shard on any `infinity-cube` process or
  * `infinity-cube-e2e-*` directory the run left. Driven here over a stand-in
  * `/proc` and temporary directory: the process table is what the script
- * reads, not this machine's processes.
+ * reads, not this machine's processes. The stand-ins are named by the e2e
+ * host's own constants, so renaming either without the script fails here.
  */
 
 const script = fileURLToPath(new URL('../../scripts/check-e2e-leftovers.sh', import.meta.url));
@@ -55,11 +57,7 @@ describe('check-e2e-leftovers', () => {
   it('fails on a Rust host that outlived the run, naming it', () => {
     const { proc, temp } = scratch();
     processWith(proc, 1, ['/sbin/docker-init']);
-    processWith(proc, 4242, [
-      '/__w/infinity-cube/infinity-cube/target/debug/infinity-cube',
-      'run',
-      '--no-open',
-    ]);
+    processWith(proc, 4242, [RUST_CLI, 'run', '--no-open']);
 
     const result = check(proc, temp);
 
@@ -70,11 +68,11 @@ describe('check-e2e-leftovers', () => {
 
   it('fails on a temporary directory that outlived the run, naming it', () => {
     const { proc, temp } = scratch();
-    mkdirSync(join(temp, 'infinity-cube-e2e-abc'));
+    mkdirSync(join(temp, `${E2E_DIRECTORY_PREFIX}abc`));
 
     const result = check(proc, temp);
 
     expect(result.status).toBe(1);
-    expect(result.output).toContain('infinity-cube-e2e-abc');
+    expect(result.output).toContain(`${E2E_DIRECTORY_PREFIX}abc`);
   });
 });
