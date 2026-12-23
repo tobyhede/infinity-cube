@@ -5,8 +5,6 @@ export {
   type HostProcess,
   type HostProcessCommand,
   type HostProcessStart,
-  type HostProcessStartOptions,
-  type RunToExitOptions,
   type SpawnHook,
 } from './host-process';
 export {
@@ -14,7 +12,4 @@ export {
   readStartupMessage,
   refusedMessageSchema,
   startupMessageReader,
-  startupMessageSchema,
-  type StartupMessage,
-  type StartupMessageReader,
 } from './startup-message';

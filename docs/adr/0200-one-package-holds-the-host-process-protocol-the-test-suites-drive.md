@@ -25,4 +25,4 @@ There is one wire line, so there should be one reader. Two readers can drift apa
 
 ## Consequences
 
-A change to the startup message changes `packages/host-process/src/startup-message.ts` and `conformance/http/README.md`, and both suites see it. A new driver of a host process starts from the package, not from a copy of it. The package's tests (`packages/host-process/test/`) run in the unit suite.
+A change to the startup message changes `packages/host-process/src/startup-message.ts` and `conformance/http/README.md`, and both suites see it. A new driver of a host process starts from the package, not from a copy of it. The package's tests (`packages/host-process/test/`) run in the unit suite. Every wait the package makes has a deadline (startup, refusal, the SIGINT grace period, a run to its exit), so it takes no `AbortSignal`: only test suites drive it, and none has a wait of its own to cancel.

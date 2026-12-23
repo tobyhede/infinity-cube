@@ -280,6 +280,15 @@ describe('starting and stopping a host process', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
+  it('keeps the spawn error as the cause of a start that failed', async () => {
+    await expect(
+      startHostProcess(
+        { name: 'missing', program: '/nonexistent/host-binary', args: [] },
+        { ...options, readStartupMessage },
+      ),
+    ).rejects.toMatchObject({ cause: { code: 'ENOENT' } });
+  });
+
   it('sets the variables a command names over its own environment', async () => {
     const pid = await pidFile();
     const started = await startHostProcess(
@@ -312,6 +321,22 @@ describe('starting and stopping a host process', () => {
     started.process.closeStdin();
 
     expect(await started.process.exited).toBe(0);
+  });
+
+  it('refuses to close the standard input of a host started without one', async () => {
+    const pid = await pidFile();
+    const started = await startHostProcess(
+      nodeCommand(
+        `console.log(JSON.stringify({ kind: 'listening', port: 4100 })); setInterval(() => {}, 1_000);`,
+        pid.file,
+      ),
+      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
+    );
+    if (started.kind !== 'listening') throw new Error('refused');
+
+    expect(() => started.process.closeStdin()).toThrow(
+      /stand-in host was started with no standard input to close/,
+    );
   });
 });
 

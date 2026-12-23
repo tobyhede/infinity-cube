@@ -180,7 +180,7 @@ export const startE2eRustHost = async (
     } else {
       const args = [...leading, 'init', directory];
       await runProcessToExit(
-        { name: [program, ...args].join(' '), program, args },
+        { name: 'infinity-cube init', program, args },
         { deadlineMs: options.initDeadlineMs ?? INIT_DEADLINE_MS, onSpawn },
       );
     }

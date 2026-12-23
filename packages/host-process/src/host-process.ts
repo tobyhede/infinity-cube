@@ -37,7 +37,7 @@ export interface HostProcess {
   /** SIGKILL, unless the process has already exited, answering once it has. */
   readonly killAndWait: () => Promise<void>;
   readonly signal: (signal: NodeJS.Signals) => void;
-  /** Close the process's standard input; nothing for one started with it ignored. */
+  /** Close the process's standard input; throws for one started with it ignored. */
   readonly closeStdin: () => void;
   /**
    * SIGINT, then SIGKILL once `graceMs` pass without an exit. Answers once the
@@ -117,7 +117,7 @@ const watch = (
   onSpawn?.(kill);
   const failed = new Promise<never>((_, reject) => {
     child.once('error', (error) => {
-      reject(new Error(`${command.name} could not be started: ${error.message}`));
+      reject(new Error(`${command.name} could not be started: ${error.message}`, { cause: error }));
     });
   });
   failed.catch(() => undefined);
@@ -267,7 +267,12 @@ export const startHostProcess = async <M extends StartupMessage>(
       kill,
       killAndWait: watched.killAndWait,
       signal: (name) => child.kill(name),
-      closeStdin: () => child.stdin?.end(),
+      closeStdin: () => {
+        if (child.stdin === null) {
+          throw new Error(`${command.name} was started with no standard input to close`);
+        }
+        child.stdin.end();
+      },
       stop,
     },
   };

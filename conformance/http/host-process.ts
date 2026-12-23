@@ -6,6 +6,7 @@ import {
   startHostProcess,
   startupMessageReader,
   type HostProcess,
+  type HostProcessStart,
   type SpawnHook,
 } from '@project/host-process';
 import { z } from 'zod';
@@ -176,13 +177,7 @@ export interface RunningHost extends ConformanceHost, HostProcess {
 
 export type HostStart =
   | { readonly kind: 'listening'; readonly host: RunningHost }
-  | {
-      readonly kind: 'refused';
-      /** The refusal the host announced, if it announced one before exiting. */
-      readonly message: string | undefined;
-      readonly exitCode: number | null;
-      readonly stderr: string;
-    };
+  | Extract<HostProcessStart<HostAnnouncement>, { readonly kind: 'refused' }>;
 
 const substitute = (argument: string, values: Readonly<Record<string, string>>): string =>
   argument.replaceAll(
