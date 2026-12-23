@@ -9,6 +9,8 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use unicode_normalization::UnicodeNormalization;
+
 /// What a folder holds, by name.
 pub trait Listing {
     /// The names of the entries directly in `folder`, or `None` when nothing
@@ -116,7 +118,8 @@ fn unlisted(folder: &Path, source: io::Error) -> Refused {
 const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 
 /// The folder name New Space gives a Space named `name` (ADR 0188): the name
-/// in lower case, its letters and digits kept, apostrophes dropped, and each
+/// in Unicode Normalization Form C, so a letter and a separate accent mark
+/// count as the one accented letter, then in lower case, its letters and digits kept, apostrophes dropped, and each
 /// run of anything else between two kept characters made one `-`, so
 /// `Q3/Q4 Review!` is `q3-q4-review`. Letters and digits are Unicode's, so a
 /// name in any script keeps its words. The page previews the same rule
@@ -126,7 +129,8 @@ const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 pub fn folder_name(name: &str) -> String {
     let mut folder = String::with_capacity(name.len());
     let mut separated = false;
-    for character in name.to_lowercase().chars() {
+    let composed: String = name.nfc().collect();
+    for character in composed.to_lowercase().chars() {
         if APOSTROPHES.contains(&character) {
             continue;
         }

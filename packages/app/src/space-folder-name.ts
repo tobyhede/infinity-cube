@@ -6,7 +6,8 @@ const KEPT = /^[\p{Alphabetic}\p{N}]$/u;
 
 /**
  * The folder name New Space gives a Space named `name` (ADR 0188): the name
- * in lower case, its letters and digits kept, apostrophes dropped, and each
+ * in Unicode Normalization Form C, so a letter and a separate accent mark
+ * count as the one accented letter, then in lower case, its letters and digits kept, apostrophes dropped, and each
  * run of anything else between two kept characters made one `-`. The shell
  * decides the folder by the same rule (`folder_name` in
  * `packages/desktop/src-tauri/src/new_space_folder.rs`); this previews it,
@@ -15,7 +16,7 @@ const KEPT = /^[\p{Alphabetic}\p{N}]$/u;
 export function spaceFolderName(name: string): string {
   let folder = '';
   let separated = false;
-  for (const character of name.toLowerCase()) {
+  for (const character of name.normalize('NFC').toLowerCase()) {
     if (APOSTROPHES.has(character)) continue;
     if (KEPT.test(character)) {
       if (separated && folder !== '') folder += '-';

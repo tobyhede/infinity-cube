@@ -15,6 +15,7 @@
   { "name": "Deck.", "folder": "deck" },
   { "name": "a<b>c:d\"e|f?g*h", "folder": "a-b-c-d-e-f-g-h" },
   { "name": "Café Crème", "folder": "café-crème" },
+  { "name": "Cafe\u0301 Cre\u0300me", "folder": "café-crème" },
   { "name": "ΣΟΦΟΣ", "folder": "σοφος" },
   { "name": "東京 2026", "folder": "東京-2026" },
   { "name": "con.txt", "folder": "con-txt" },
