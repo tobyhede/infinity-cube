@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { getRequestListener } from '@hono/node-server';
-import type { Plugin } from 'vite';
+import type { Connect, Plugin } from 'vite';
 // Relative, and by rule: Vite loads this config in Node and externalizes bare
 // specifiers, so `@project/http` would hand Node the package's TypeScript
 // source and the dev server would not start at all. Type-only, so nothing of
@@ -53,8 +53,6 @@ export type SpaceHttpPluginOptions = SpaceHttpModuleOptions | SpaceHttpApplicati
 const defaultPreviewLoader = async (modulePath: string): Promise<unknown> =>
   import(pathToFileURL(modulePath).href);
 
-type Next = (error?: unknown) => void;
-
 /**
  * Whether the request is one the Fetch application owns outright
  * (`host-paths.ts`). A target the URL parser cannot read belongs to Vite: the
@@ -65,8 +63,6 @@ const isApplicationRequest = (request: IncomingMessage): boolean => {
   const pathname = pathnameOf(request.url);
   return pathname !== undefined && isApplicationPathname(pathname);
 };
-
-const pathname = (request: IncomingMessage): string | undefined => pathnameOf(request.url);
 
 const writeProductResponse = (
   response: ServerResponse,
@@ -122,7 +118,11 @@ const loadApplication = async (
 
 const installMiddleware = (
   register: (
-    middleware: (request: IncomingMessage, response: ServerResponse, next: Next) => void,
+    middleware: (
+      request: IncomingMessage,
+      response: ServerResponse,
+      next: Connect.NextFunction,
+    ) => void,
   ) => void,
   application: Promise<FetchApplication>,
   httpServer: ClosingServer | null,
@@ -169,7 +169,7 @@ const installMiddleware = (
       return;
     }
 
-    const productPath = pathname(request);
+    const productPath = pathnameOf(request.url);
     if (productPath === undefined) {
       next();
       return;

@@ -31,10 +31,8 @@ export function e2eViteConfig(rustPort: number, workerIndex: number): InlineConf
 }
 
 /** Start one test's Vite host as {@link e2eViteConfig} configures it. */
-export const createE2eViteServer = (
-  rustPort: number,
-  workerIndex: number,
-): Promise<ViteDevServer> => createServer(e2eViteConfig(rustPort, workerIndex));
+const createE2eViteServer = (rustPort: number, workerIndex: number): Promise<ViteDevServer> =>
+  createServer(e2eViteConfig(rustPort, workerIndex));
 
 /**
  * Keep idle keep-alive sockets open on a test host. Node closes an idle

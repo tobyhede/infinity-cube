@@ -5,16 +5,14 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { pipeline } from 'node:stream';
-import type { Plugin } from 'vite';
+import type { Connect, Plugin } from 'vite';
 import { isApplicationPathname, isProductPathname, pathnameOf } from './host-paths';
-
-type Next = (error?: Error) => void;
 
 /** A Connect middleware, as Vite's `server.middlewares.use` takes one. */
 export type RustHostMiddleware = (
   request: IncomingMessage,
   response: ServerResponse,
-  next: Next,
+  next: Connect.NextFunction,
 ) => void;
 
 /**
