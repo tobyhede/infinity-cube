@@ -1,7 +1,7 @@
 # mise pins Node and pnpm
 
-Status: proposed
-Date: 2026-11-30
+Status: accepted
+Date: 2026-12-23
 Related: 0071, 0174, 0179
 
 Node was pinned in `.node-version` and `engines.node`, and pnpm in `packageManager`, in the root `package.json`. Every CI job installed them with `pnpm/action-setup` and `actions/setup-node`. Nothing put the pinned Node on a contributor's or an agent's `PATH`: an agent runs commands in a shell that reads no interactive rc file, so on a machine with nvm it got nvm's default Node. On 2026-11-29 an agent session ran Node 24 instead of the pinned 26.8.1. Commands with no `package.json` script, such as the `rust` job's Rust checks and the HTTP conformance run against the Rust CLI, were spelled out in `AGENTS.md` and the workflow files.

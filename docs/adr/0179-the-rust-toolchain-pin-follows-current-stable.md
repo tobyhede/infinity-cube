@@ -1,7 +1,7 @@
 # The Rust toolchain pin follows current stable
 
-Status: proposed
-Date: 2026-11-26
+Status: accepted
+Date: 2026-12-23
 Refines: 0155
 Related: 0156
 
