@@ -24,7 +24,7 @@ const COUNTED_OPERATORS = new Set([
 ]);
 
 /**
- * The decisions each file still makes inside React, from before ADR 0184.
+ * The baseline of counted React syntax for each file.
  * These only ever go down: move a decision into a pure function and lower the
  * file's number in the same commit, and delete the entry at zero. Never raise
  * one, and never add a file.
@@ -627,7 +627,7 @@ function counted(): ReadonlyMap<string, readonly DecisionSite[]> {
   return found;
 }
 
-describe('React applies decisions; pure functions make them (ADR 0184)', () => {
+describe('React syntax ratchet', () => {
   it('finds calculations, branches and state writes but leaves markup and request counters alone', () => {
     const source = [
       'import { useEffect, useMemo, useState } from "react";',
@@ -744,7 +744,7 @@ describe('React applies decisions; pure functions make them (ADR 0184)', () => {
         ];
       }),
     );
-    expect(differences, 'Decide outside React (ADR 0184) and never raise a ceiling').toEqual([]);
+    expect(differences, 'Keep React syntax within the existing ceilings').toEqual([]);
   });
 
   it('never raises a ceiling above the pull request base', () => {
