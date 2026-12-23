@@ -22,24 +22,31 @@ import { runWithCleanup } from '../support/run-with-cleanup';
 // proof runs against another build of the host over the same file.
 const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'sqlite');
 
-// Every host process this test has spawned, killed after it however it ended.
-// A test that times out while a host starts never learns of that host from
-// `startHost`, and its own cleanup may never run, but Playwright still runs
-// `afterEach`; killing a host that has already exited does nothing.
-const spawnedHosts: (() => void)[] = [];
+// Every host and CLI process this test has spawned, killed after it however it
+// ended. A test that times out while a host starts, or while an `import` or
+// `export` runs, never learns of that process from the step that spawned it,
+// and its own cleanup may never run, but Playwright still runs `afterEach`;
+// killing a process that has already exited does nothing.
+const spawnedProcesses: (() => void)[] = [];
 test.afterEach(() => {
-  for (const kill of spawnedHosts.splice(0)) kill();
+  for (const kill of spawnedProcesses.splice(0)) kill();
 });
 
-const startHost = (): Promise<StartedRestartProofHost> =>
-  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
+const onSpawn = (kill: () => void): void => {
+  spawnedProcesses.push(kill);
+};
+
+const startHost = (): Promise<StartedRestartProofHost> => startCommandHost(host, { onSpawn });
 
 test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   // The file `SQLITE_PATH` names, as the job (or a developer's own export)
   // provides it — already migrated, by `test:integration:sqlite` in CI or by
   // `infinity-cube migrate --store sqlite` locally. The proof reaches it only
   // through the Rust CLI (`test/support/restart-proof-cli.ts`), which refuses
-  // an unset or unmigrated path in the words a host uses.
+  // an unset, blank or missing path (`crates/cli/tests/import_export.rs` ›
+  // `refuses_an_unset_or_blank_sqlite_path`,
+  // `refuses_a_file_that_does_not_exist_and_creates_nothing`); a refused
+  // Import fails the proof with the CLI's output.
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
@@ -62,7 +69,7 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     // comment in `postgres-persistence.spec.ts`: a mapless Space's first
     // working load would mint an *empty* Map (ADR 0079), stranding the
     // fixture's Resource off every canvas.
-    await seedRestartProofStore('sqlite', restartProofFixture(fixtureInput));
+    await seedRestartProofStore('sqlite', restartProofFixture(fixtureInput), { onSpawn });
 
     const first = await startHost();
     firstHost = first;
@@ -104,6 +111,8 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     await expectRestartProofCliExport(
       'sqlite',
       restartProofFixture(fixtureInput, durablePosition, true),
+      2,
+      { onSpawn },
     );
   };
 

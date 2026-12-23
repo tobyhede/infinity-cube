@@ -1,8 +1,8 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { LOCK_FILE_NAME } from '../../src/run/directory-lock';
+import { REPOSITORY_ROOT } from './repository-root';
 
 /**
  * The directories the suite runs a host on, and how it reads one back. Every
@@ -10,7 +10,6 @@ import { LOCK_FILE_NAME } from '../../src/run/directory-lock';
  * itself, because a host writes its edits into the directory it runs.
  */
 
-export const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const FIXTURE = join(REPOSITORY_ROOT, 'packages/app/fixture');
 
 /** The fixture's Meta Space, as its `aggregate.json` names it. */

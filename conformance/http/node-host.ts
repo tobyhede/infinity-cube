@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REPOSITORY_ROOT } from './fixture';
+import { REPOSITORY_ROOT } from './repository-root';
 import type { HostCommand } from './host-process';
 
 /**

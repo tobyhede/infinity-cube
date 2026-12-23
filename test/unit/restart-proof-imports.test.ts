@@ -9,8 +9,8 @@ import { z } from 'zod';
  * #794: the SQLite restart proof seeds and checks its store through the Rust
  * CLI alone, so nothing it loads, however indirectly, reaches the TypeScript
  * store, repository, Export or ORM code. This walks the modules the proof
- * loads from its own source, as `aggregate-package-browser-safe.test.ts` reads
- * a package's: a type-only import loads nothing, so it is not followed.
+ * loads from its own source: a type-only import loads nothing, so it is not
+ * followed.
  */
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -32,14 +32,23 @@ const FORBIDDEN_MODULES = [
 /** The ORM's packages, and Node's own SQLite driver. */
 const FORBIDDEN_PACKAGES = [/^@prisma-next\//u, /^node:sqlite$/u];
 
-/** Every module specifier `file` loads at run time. */
-const runtimeSpecifiers = (file: string): readonly string[] => {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(join(repoRoot, file), 'utf8'),
-    ts.ScriptTarget.Latest,
-  );
+/** Whether `callee` is `createRequire`, which answers a `require` function. */
+const isCreateRequire = (callee: ts.Expression): boolean =>
+  ts.isIdentifier(callee) && callee.text === 'createRequire';
+
+/**
+ * Every module specifier the source `text` of `file` loads at run time: a
+ * static or dynamic import or re-export, or a string-literal argument to
+ * `require`, a function `createRequire` answered, or `getBuiltinModule`.
+ */
+const specifiersIn = (file: string, text: string): readonly string[] => {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
   const specifiers: string[] = [];
+  // The bare names that load a module, those bound to a function
+  // `createRequire` answered among them, and the calls of a bare name with a
+  // string literal, kept until every such binding is known.
+  const requireNames = new Set(['require', 'getBuiltinModule']);
+  const namedCalls: { readonly name: string; readonly specifier: string }[] = [];
   const visit = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node) &&
@@ -55,16 +64,36 @@ const runtimeSpecifiers = (file: string): readonly string[] => {
     ) {
       specifiers.push(node.moduleSpecifier.text);
     } else if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      ts.isCallExpression(node.initializer) &&
+      isCreateRequire(node.initializer.expression)
+    ) {
+      requireNames.add(node.name.text);
+    } else if (
       ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments[0] !== undefined &&
       ts.isStringLiteral(node.arguments[0])
     ) {
-      specifiers.push(node.arguments[0].text);
+      const callee = node.expression;
+      const specifier = node.arguments[0].text;
+      if (
+        callee.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isPropertyAccessExpression(callee) && callee.name.text === 'getBuiltinModule') ||
+        (ts.isCallExpression(callee) && isCreateRequire(callee.expression))
+      ) {
+        specifiers.push(specifier);
+      } else if (ts.isIdentifier(callee)) {
+        namedCalls.push({ name: callee.text, specifier });
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
+  for (const { name, specifier } of namedCalls) {
+    if (requireNames.has(name)) specifiers.push(specifier);
+  }
   return specifiers;
 };
 
@@ -74,8 +103,13 @@ const sourceFileAt = (path: string): string | undefined =>
     (candidate) => existsSync(join(repoRoot, candidate)) && /\.(?:tsx?|json)$/u.test(candidate),
   );
 
-/** The source a `@project/<name>[/<subpath>]` specifier names, through the package's `exports`. */
-const workspaceSource = (specifier: string): string | undefined => {
+/**
+ * The source a `@project/<name>[/<subpath>]` specifier names, through the
+ * package's `exports`, or `undefined` for any other specifier. An `@project/`
+ * specifier no `exports` entry names exactly throws, so a module behind it is
+ * never left unwalked.
+ */
+const projectPackageSource = (specifier: string): string | undefined => {
   const match = /^@project\/([^/]+)(\/.*)?$/u.exec(specifier);
   if (match?.[1] === undefined) return undefined;
   const packageDirectory = `packages/${match[1]}`;
@@ -83,7 +117,24 @@ const workspaceSource = (specifier: string): string | undefined => {
     .object({ exports: z.record(z.string()).optional() })
     .parse(JSON.parse(readFileSync(join(repoRoot, packageDirectory, 'package.json'), 'utf8')));
   const target = manifest.exports?.[`.${match[2] ?? ''}`];
-  return target === undefined ? undefined : join(packageDirectory, target);
+  if (target === undefined) {
+    throw new Error(`${specifier} names no entry in ${packageDirectory}/package.json's exports`);
+  }
+  return join(packageDirectory, target);
+};
+
+/**
+ * The repository file `specifier`, loaded from `file`, names, or `undefined`
+ * for a package outside the repository. A relative specifier naming no file
+ * throws.
+ */
+const repositorySource = (file: string, specifier: string): string | undefined => {
+  if (!specifier.startsWith('.')) return projectPackageSource(specifier);
+  const resolved = sourceFileAt(relative(repoRoot, join(repoRoot, dirname(file), specifier)));
+  if (resolved === undefined) {
+    throw new Error(`${file} imports ${specifier}, which names no source file`);
+  }
+  return resolved;
 };
 
 /** The repository modules, by repo-root-relative path, and the packages a module loads. */
@@ -101,17 +152,60 @@ const loadedFrom = (entry: string): LoadedModules => {
     if (modules.has(file)) continue;
     modules.add(file);
     if (file.endsWith('.json')) continue;
-    for (const specifier of runtimeSpecifiers(file)) {
-      const resolved = specifier.startsWith('.')
-        ? sourceFileAt(relative(repoRoot, join(repoRoot, dirname(file), specifier)))
-        : workspaceSource(specifier);
-      if (resolved !== undefined) pending.push(resolved);
-      else if (!specifier.startsWith('.')) packages.add(specifier);
-      else throw new Error(`${file} imports ${specifier}, which names no source file`);
+    for (const specifier of specifiersIn(file, readFileSync(join(repoRoot, file), 'utf8'))) {
+      const resolved = repositorySource(file, specifier);
+      if (resolved === undefined) packages.add(specifier);
+      else pending.push(resolved);
     }
   }
   return { modules, packages };
 };
+
+describe('the module walk', () => {
+  it.each([
+    ['a static import', "import { a } from 'static';", ['static']],
+    ['a re-export', "export { a } from 'reexported';", ['reexported']],
+    ['a dynamic import', "await import('dynamic');", ['dynamic']],
+    ['a type-only import, which it skips', "import type { A } from 'types';", []],
+    ['a type-only re-export, which it skips', "export type { A } from 'types';", []],
+    [
+      'a built-in module loaded by `process.getBuiltinModule`',
+      "const run = () => process.getBuiltinModule('node:sqlite');",
+      ['node:sqlite'],
+    ],
+    [
+      'a built-in module loaded by a bare `getBuiltinModule`',
+      "const { getBuiltinModule } = process; getBuiltinModule('node:sqlite');",
+      ['node:sqlite'],
+    ],
+    ['a module loaded by `require`', "const a = require('required');", ['required']],
+    [
+      'a module loaded through `createRequire`',
+      "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nload('created');\ncreateRequire(import.meta.url)('inline');",
+      ['node:module', 'created', 'inline'],
+    ],
+  ])('reads %s', (_name, text, specifiers) => {
+    expect([...specifiersIn('module.ts', text)].sort()).toEqual([...specifiers].sort());
+  });
+
+  it.each([
+    ['a wildcard export it does not resolve', '@project/ui/components/button'],
+    ['a package with no exports', '@project/app'],
+    ['a subpath the package does not export', '@project/core/not-exported'],
+  ])('fails on an `@project/` specifier naming %s', (_name, specifier) => {
+    expect(() => repositorySource('test/e2e/module.ts', specifier)).toThrow(specifier);
+  });
+
+  it('names a package outside the repository as a package', () => {
+    expect(repositorySource('test/e2e/module.ts', 'node:fs')).toBeUndefined();
+  });
+
+  it('follows an `@project/` specifier to the source its package exports', () => {
+    expect(repositorySource('test/e2e/module.ts', '@project/core')).toBe(
+      'packages/core/src/index.ts',
+    );
+  });
+});
 
 describe('the SQLite restart proof', () => {
   it('loads no TypeScript store, repository, Export or ORM code', () => {

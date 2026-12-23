@@ -17,28 +17,50 @@ import type { RestartProofStore } from './restart-proof-host';
 /** How long one `import` or `export` is given to exit before it is killed. */
 const CLI_DEADLINE_MS = 30_000;
 
+/** How a restart proof runs the Rust CLI. */
+export interface RustCliOptions {
+  /** The program and its leading arguments: {@link RUST_CLI} by default. */
+  readonly cli?: readonly string[];
+  /**
+   * Handed a way to kill the command as soon as it is spawned, so a proof
+   * that times out mid-command can kill it rather than leave it holding the
+   * store open.
+   */
+  readonly onSpawn?: (kill: () => void) => void;
+}
+
+/** What a Rust CLI command that exited zero printed. */
+export interface RustCliOutput {
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
 /**
- * Run one Rust CLI command to exit and answer what it printed on standard
- * output. A command that exits non-zero fails, naming the command and its exit
- * status with everything it printed, so a failed proof shows why. `cli` is the
- * program and its leading arguments: {@link RUST_CLI} by default.
+ * Run one Rust CLI command to exit and answer what it printed. A command that
+ * exits non-zero or is killed by a signal fails, naming the command and its
+ * exit status or signal with everything it printed, so a failed proof shows
+ * why. An empty `cli` is refused rather than read as the default.
  */
 export const runRustCli = async (
   args: readonly string[],
-  cli: readonly string[] = [RUST_CLI],
-): Promise<string> => {
-  const [program = RUST_CLI, ...leading] = cli;
+  options: RustCliOptions = {},
+): Promise<RustCliOutput> => {
+  const [program, ...leading] = options.cli ?? [RUST_CLI];
+  if (program === undefined) throw new Error('The Rust CLI command is empty');
   const command = ['infinity-cube', ...args].join(' ');
   const result = await runCommand(program, [...leading, ...args], {
     timeoutMs: CLI_DEADLINE_MS,
     timeoutLabel: command,
+    onSpawn: (kill) => options.onSpawn?.(kill),
   });
   if (result.status !== 0) {
-    throw new Error(
-      `${command} exited ${String(result.status)}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
-    );
+    const ended =
+      result.status === null
+        ? `was killed by ${String(result.signal)}`
+        : `exited ${String(result.status)}`;
+    throw new Error(`${command} ${ended}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
   }
-  return result.stdout;
+  return { stdout: result.stdout, stderr: result.stderr };
 };
 
 /**
@@ -87,11 +109,11 @@ const inTemporaryDirectory = async <T>(
 export const seedRestartProofStore = (
   store: RestartProofStore,
   space: SpaceSnapshot,
-  cli?: readonly string[],
+  options?: RustCliOptions,
 ): Promise<void> =>
   inTemporaryDirectory('infinity-cube-restart-proof-seed-', async (directory) => {
     await writeAggregateDirectory(directory, space);
-    await runRustCli(['import', directory, '--store', store, '--dangerous-replace'], cli);
+    await runRustCli(['import', directory, '--store', store, '--dangerous-replace'], options);
   });
 
 /** Every file under `directory`, by relative path, with its bytes in base64. */
@@ -115,19 +137,29 @@ const changedPaths = (
     .sort();
 
 /**
- * Check that `store` holds `expected` as its whole aggregate, through
- * `infinity-cube export <dir> --store <store>`: `aggregate.json` names it as
- * the Meta Space and its `space.json` holds its document. A second Export
- * into the same directory must then change no file.
+ * Check what `store` holds through `infinity-cube export <dir> --store <store>`:
+ * the Export says it exported `expected` at `revision` and prints nothing on
+ * standard error, where it names any revision it did not record as exported;
+ * `aggregate.json` names `expected` as the Meta Space; and its `space.json`
+ * holds its document. A second Export into the same directory must then change
+ * no file. No Resource file is compared, and no other Space directory is
+ * looked for.
  */
 export const expectRestartProofCliExport = (
   store: RestartProofStore,
   expected: SpaceSnapshot,
-  cli?: readonly string[],
+  revision: number,
+  options?: RustCliOptions,
 ): Promise<void> =>
   inTemporaryDirectory('infinity-cube-restart-proof-export-', async (directory) => {
     const exportArgs = ['export', directory, '--store', store];
-    await runRustCli(exportArgs, cli);
+    const said = await runRustCli(exportArgs, options);
+    const recorded = `Exported space ${expected.id} at revision ${String(revision)}`;
+    if (!said.stdout.split('\n').includes(recorded) || said.stderr !== '') {
+      throw new Error(
+        `Export did not say "${recorded}" with nothing on standard error\nstdout:\n${said.stdout}\nstderr:\n${said.stderr}`,
+      );
+    }
     const aggregateFile: unknown = JSON.parse(
       await readFile(join(directory, 'aggregate.json'), 'utf8'),
     );
@@ -143,7 +175,7 @@ export const expectRestartProofCliExport = (
       ...expected.document,
     });
     const exported = await filesUnder(directory);
-    await runRustCli(exportArgs, cli);
+    await runRustCli(exportArgs, options);
     const changed = changedPaths(exported, await filesUnder(directory));
     if (changed.length > 0) {
       throw new Error(

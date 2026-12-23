@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 
 export interface CommandResult {
   status: number | null;
+  /** The signal that ended the command, when one did: then `status` is null. */
+  signal: NodeJS.Signals | null;
   stdout: string;
   stderr: string;
 }
@@ -11,6 +13,11 @@ export interface RunCommandOptions {
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
   readonly timeoutLabel?: string;
+  /**
+   * Handed a way to kill the command's process group as soon as it is
+   * spawned, so a caller abandoned before the command exits can still kill it.
+   */
+  readonly onSpawn?: (kill: () => void) => void;
 }
 
 const CLI_PROCESS_TIMEOUT_MS = 10_000;
@@ -74,10 +81,10 @@ export const runCommand = (
     const handleError = (error: Error): void => {
       settle(() => reject(timedOut ? timeoutError : error));
     };
-    const handleClose = (status: number | null): void => {
+    const handleClose = (status: number | null, signal: NodeJS.Signals | null): void => {
       settle(() => {
         if (timedOut) reject(timeoutError);
-        else resolve({ status, stdout, stderr });
+        else resolve({ status, signal, stdout, stderr });
       });
     };
     const handleTimedOutExit = (): void => {
@@ -91,10 +98,9 @@ export const runCommand = (
     child.once('error', handleError);
     child.once('close', handleClose);
     child.once('exit', handleTimedOutExit);
-    const timeout = setTimeout(() => {
-      timedOut = true;
+    const killGroup = (): void => {
       const pid = child.pid;
-      if (pid === undefined) return;
+      if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
       try {
         process.kill(-pid, 'SIGKILL');
       } catch {
@@ -102,7 +108,12 @@ export const runCommand = (
         // direct child so a still-running process is not left untouched.
         child.kill('SIGKILL');
       }
+    };
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      killGroup();
     }, timeoutMs);
+    options.onSpawn?.(killGroup);
   });
 
 /**
