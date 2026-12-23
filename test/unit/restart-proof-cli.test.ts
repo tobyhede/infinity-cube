@@ -86,7 +86,9 @@ const fixture = {
   ],
 } satisfies SpaceSnapshot;
 
-// What the Rust CLI's Export prints for the fixture's aggregate at revision 2.
+// What the Rust CLI's Export prints for the fixture's aggregate at revision 2
+// (`crates/cli/tests/export_relative.rs`,
+// `given_a_working_directory::names_the_exported_directory_as_it_was_typed`).
 const exportedAtRevision2 = `Exported the aggregate rooted at ${spaceId} to out\nExported space ${spaceId} at revision 2\n`;
 
 let workdir: string | undefined;

@@ -137,7 +137,9 @@ const changedPaths = (
 /**
  * Check what `store` holds through `infinity-cube export <dir> --store <store>`:
  * the Export says it exported `expected` at `revision` and prints nothing on
- * standard error, where it names any revision it did not record as exported;
+ * standard error, where it names each Space whose exported revision it did not
+ * record (`crates/cli/src/database.rs`,
+ * `given_an_export::names_each_space_whose_export_was_not_recorded_and_still_succeeds`);
  * `aggregate.json` names `expected` as the Meta Space; and its `space.json`
  * holds its document. A second Export into the same directory must then change
  * no file. No Resource file is compared, and no other Space directory is
