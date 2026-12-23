@@ -243,6 +243,16 @@ const PLUGIN_LIST_IMPORTS = {
   ],
 };
 
+/**
+ * `@project/host-process` is test infrastructure: the suites that start a host
+ * as its own process import it, and no product code does (ADR 0200).
+ */
+const HOST_PROCESS_IMPORT = {
+  regex: '^@project/host-process$',
+  message:
+    '@project/host-process starts hosts for the test suites; no product code imports it (ADR 0200).',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -705,7 +715,16 @@ export default tseslint.config(
     files: ['packages/*/src/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'],
     ignores: ['packages/plugins/**', 'packages/plugin-*/**'],
     rules: {
-      '@typescript-eslint/no-restricted-imports': ['error', PLUGIN_LIST_IMPORTS],
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [...PLUGIN_LIST_IMPORTS.patterns, HOST_PROCESS_IMPORT] },
+      ],
+    },
+  },
+  {
+    files: ['packages/plugins/src/**/*.{ts,tsx}', 'packages/plugin-*/src/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [HOST_PROCESS_IMPORT] }],
     },
   },
   // The list's domain half is loaded by the server and the CLI, so it names no view.

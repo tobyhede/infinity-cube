@@ -116,31 +116,12 @@ export const startCommandHost = async (
   }
   const { host } = started;
   if (host.secret !== undefined) {
-    host.kill();
-    await host.exited;
+    await host.killAndWait();
     throw new Error(
       `${command.name} announced a launch secret, which the restart proof cannot present: its browser would hold no session cookie`,
     );
   }
   const stopDeadlineMs = options.stopDeadlineMs ?? STOP_DEADLINE_MS;
-  const stop = async (): Promise<void> => {
-    host.signal('SIGINT');
-    let timer: NodeJS.Timeout | undefined;
-    const timedOut = new Promise<'timed-out'>((resolve) => {
-      timer = setTimeout(() => resolve('timed-out'), stopDeadlineMs);
-    });
-    const outcome = await Promise.race([host.exited, timedOut]);
-    clearTimeout(timer);
-    if (outcome === 'timed-out') {
-      host.kill();
-      await host.exited;
-      throw new Error(
-        `${command.name} did not exit within ${String(stopDeadlineMs)}ms of SIGINT, and was killed\n${host.stderr()}`,
-      );
-    }
-    if (outcome !== 0) {
-      throw new Error(`${command.name} exited ${String(outcome)} on SIGINT\n${host.stderr()}`);
-    }
-  };
+  const stop = (): Promise<void> => host.stop(stopDeadlineMs);
   return { baseURL: host.origin, stop };
 };

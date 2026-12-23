@@ -248,7 +248,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 
 ## Toolchain
 
-These are engineering decisions, restated in [Build and tooling](../agents/build-tooling.md) and [Anti-slop](../agents/anti-slop.md) rather than in a requirements document.
+These are engineering decisions, restated in [Build and tooling](../agents/build-tooling.md), [Anti-slop](../agents/anti-slop.md) and [Package boundaries](../agents/architecture.md) rather than in a requirements document.
 
 | ADR | Binds |
 | --- | --- |
@@ -256,6 +256,7 @@ These are engineering decisions, restated in [Build and tooling](../agents/build
 | [0062](0062-the-narrowing-assertions-we-have-are-the-most-we-will-have.md) | The narrowing assertions in the tree are a ceiling. Nothing new joins them. |
 | [0071](0071-native-typed-array-codecs-set-the-platform-floor.md) | Native Typed Array codecs set the platform floor. |
 | [0157](0157-webkit-joins-chromium-under-the-browser-floor.md) | WebKit is a supported engine, tested in CI beside Chromium, and the desktop application declares a minimum operating system instead of relying on an evergreen browser (refines 0071). |
+| [0200](0200-one-package-holds-the-host-process-protocol-the-test-suites-drive.md) | `@project/host-process` holds the startup message, the free-port helper and the start-and-stop lifecycle that the HTTP conformance suite and the browser suites' Rust hosts both import; a suite extends the message, as conformance adds the launch secret, and keeps no copy. |
 
 ## Guidance and records
 

@@ -185,7 +185,7 @@ describe('a browser test’s Rust host over a new Space', () => {
     process.env['STAND_IN_INIT_EXIT'] = '1';
     const before = await e2eDirectories();
 
-    await expect(start({ kind: 'init' })).rejects.toThrow(/init .* exited 1/);
+    await expect(start({ kind: 'init' })).rejects.toThrow(/^infinity-cube init exited 1/);
 
     expect(await e2eDirectories()).toEqual(before);
   });
@@ -196,7 +196,7 @@ describe('a browser test’s Rust host over a new Space', () => {
     const before = await e2eDirectories();
 
     await expect(start({ kind: 'init' }, { initDeadlineMs: 500 })).rejects.toThrow(
-      /init .* did not exit within 500ms/,
+      /^infinity-cube init did not exit within 500ms/,
     );
 
     expect(isAlive(await hang.pid())).toBe(false);
