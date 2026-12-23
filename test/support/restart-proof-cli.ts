@@ -37,8 +37,8 @@ export interface RustCliOutput {
 }
 
 /** Whether spawning failed because the program is not there. */
-const isMissingProgram = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT';
+const isMissingProgram = (cause: unknown): boolean =>
+  cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
 
 /**
  * Run one Rust CLI command to exit and answer what it printed. A command that
@@ -58,13 +58,13 @@ export const runRustCli = async (
     timeoutMs: CLI_DEADLINE_MS,
     timeoutLabel: command,
     onSpawn: (kill) => options.onSpawn?.(kill),
-  }).catch((error: unknown) => {
-    throw isMissingProgram(error)
+  }).catch((cause: unknown) => {
+    throw isMissingProgram(cause)
       ? new Error(
           `The restart proof runs the Rust CLI at ${program}, which is not built. Build it first: cargo build -p infinity-cube --locked`,
-          { cause: error },
+          { cause },
         )
-      : error;
+      : cause;
   });
   if (result.status !== 0) {
     throw new Error(
