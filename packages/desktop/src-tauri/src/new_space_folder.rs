@@ -118,11 +118,13 @@ fn unlisted(folder: &Path, source: io::Error) -> Refused {
 const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 
 /// The folder name New Space gives a Space named `name` (ADR 0188): the name
-/// in Unicode Normalization Form C, so a letter and a separate accent mark
-/// count as the one accented letter, then in lower case, its letters and digits kept, apostrophes dropped, and each
-/// run of anything else between two kept characters made one `-`, so
-/// `Q3/Q4 Review!` is `q3-q4-review`. Letters and digits are Unicode's, so a
-/// name in any script keeps its words. The page previews the same rule
+/// in Unicode Normalization Form C (Storage ST-131), so a letter and a separate
+/// accent mark are read as the one accented letter where Unicode has a single
+/// character for the pair, then in lower case, its letters and digits kept,
+/// apostrophes dropped, and each run of anything else between two kept
+/// characters made one `-`, so `Q3/Q4 Review!` is `q3-q4-review`. Letters and
+/// digits are Unicode's, so a name in any script keeps its words. The page
+/// previews the same rule
 /// (`packages/app/src/space-folder-name.ts`), and both are held to
 /// `new_space_folder/folder_names.json`.
 #[must_use]

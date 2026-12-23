@@ -6,10 +6,12 @@ const KEPT = /^[\p{Alphabetic}\p{N}]$/u;
 
 /**
  * The folder name New Space gives a Space named `name` (ADR 0188): the name
- * in Unicode Normalization Form C, so a letter and a separate accent mark
- * count as the one accented letter, then in lower case, its letters and digits kept, apostrophes dropped, and each
- * run of anything else between two kept characters made one `-`. The shell
- * decides the folder by the same rule (`folder_name` in
+ * in Unicode Normalization Form C (Storage ST-131), so a letter and a separate
+ * accent mark are read as the one accented letter where Unicode has a single
+ * character for the pair, then in lower case, its letters and digits kept,
+ * apostrophes dropped, and each run of anything else between two kept
+ * characters made one `-`. The shell decides the folder by the same rule
+ * (`folder_name` in
  * `packages/desktop/src-tauri/src/new_space_folder.rs`); this previews it,
  * and both are held to `new_space_folder/folder_names.json`.
  */
