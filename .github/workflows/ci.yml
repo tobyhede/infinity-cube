@@ -455,12 +455,14 @@ jobs:
   # toolchain, and three builds of one binary buy nothing. Cached as the
   # `postgres` and `sqlite` jobs cache their CLI, under a key of its own,
   # since two jobs saving one key leave the loser a 409. The artifact is
-  # built on `ubuntu-latest`, the same Ubuntu release as the image the shards
-  # run in, and its TLS is rustls, so it needs nothing from the image but libc.
+  # built on `ubuntu-24.04`, the release of the `noble` image the shards run
+  # in, pinned so a move of `ubuntu-latest` cannot link it against a newer
+  # glibc than the image has. Its TLS is rustls, so it needs nothing from the
+  # image but libc.
   rust-cli:
     needs: reuse-pr-ci
     if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A cold cache compiles the whole CLI.
     timeout-minutes: 30
     steps:
