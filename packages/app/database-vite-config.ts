@@ -94,7 +94,10 @@ export const runViteConfig = (application: FetchApplication): InlineConfig => ({
  * The browser application's configuration in front of an `infinity-cube`
  * process listening on `127.0.0.1:<port>`: Vite serves the application from
  * source, and every request the server answers goes to that process
- * (`vite-rust-host-proxy.ts`). No TypeScript server code loads.
+ * (`vite-rust-host-proxy.ts`). No TypeScript server code loads. It loads no
+ * database either: it lives here because this module is the one shared owner
+ * of every Vite config that spends `workspaceAliases`, as
+ * `test/unit/current-domain-vocabulary.test.ts` records.
  */
 export const rustHostViteConfig = (port: number): UserConfig => ({
   resolve: { alias: workspaceAliases() },

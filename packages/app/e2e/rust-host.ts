@@ -72,7 +72,11 @@ const STOP_DEADLINE_MS = 15_000;
 
 /**
  * The one line the CLI writes to standard output (Storage ST-120): that it
- * listens, or why it will not.
+ * listens, or why it will not. `conformance/http/host-process.ts` reads the
+ * same line, and the same goes for `freePort` below; this package cannot
+ * import that module, because the lint rule against relative imports leaving
+ * a package forbids it, so each keeps its own copy until #797 gives them one
+ * package to share.
  */
 const announcementSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('listening'), port: z.number().int().min(1).max(65_535) }),

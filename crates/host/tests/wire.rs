@@ -522,6 +522,36 @@ mod given_a_product_address {
         .await;
         html_problem(&response, 405);
     }
+
+    /// The browser suites' Vite host passes a product address to the Rust
+    /// host and serves its own page whenever the answer is 200
+    /// (`packages/app/vite-rust-host-proxy.ts`), so a 200 here is only ever
+    /// the application page (Storage ST-132).
+    #[tokio::test]
+    async fn answers_200_only_with_the_application_page() {
+        let host = open().await;
+        let mut pages = 0;
+        for method in ["GET", "POST", "PUT", "DELETE"] {
+            for path in [
+                "/".to_owned(),
+                "/spaces".to_owned(),
+                META_ADDRESS.to_owned(),
+                format!("{META_ADDRESS}/notes"),
+                "/spaces/EAAAAAAAQACAAAAAAAAAAQ".to_owned(),
+                "/spaces/%41AAAAAAAQACAAAAAAAAAQA".to_owned(),
+            ] {
+                let response = send(&host, method, &path, &[], Bytes::new()).await;
+                if response.status() == 200 {
+                    assertions::shell(&response);
+                    pages += 1;
+                }
+            }
+        }
+        assert!(
+            pages > 0,
+            "a stored Space's address is answered with the page"
+        );
+    }
 }
 
 /// What a caller hands `handle` is the request target as received, which no
