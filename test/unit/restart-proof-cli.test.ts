@@ -10,9 +10,10 @@ import {
 import { inTemporaryDirectory } from '../support/temporary-directory';
 
 /**
- * The Rust CLI steps the SQLite restart proof (`test/e2e/sqlite-persistence.spec.ts`)
- * seeds and checks its store through, run here against a stand-in program so
- * no binary or database is needed.
+ * The Rust CLI steps the restart proofs (`test/e2e/sqlite-persistence.spec.ts`,
+ * `test/e2e/postgres-persistence.spec.ts`) seed and check their stores
+ * through, run here against a stand-in program so no binary or database is
+ * needed.
  */
 
 // A stand-in CLI: `sh -c <script> sh <leading...> <args...>`, so the

@@ -1,9 +1,5 @@
-import { expect, test, type BrowserContext } from '@playwright/test';
+import { test, type BrowserContext } from '@playwright/test';
 import { newUuid } from '@project/core';
-import { SqlSpaceRepository } from '../../src/persistence/sql-space-repository';
-import { postgresSqlStore } from '../../src/prisma/sql-store';
-import { clearInfinityCubeContent } from '../support/clear-infinity-cube-content';
-import { postgresTestDatabase } from '../support/postgres-database';
 import {
   dragResourceAndCapturePosition,
   enableResourceBorder,
@@ -12,7 +8,7 @@ import {
   openStoredSpace,
   restartProofFixture,
 } from '../support/restart-proof';
-import { expectRestartProofExport } from '../support/restart-proof-repository-export';
+import { expectRestartProofCliExport, seedRestartProofStore } from '../support/restart-proof-cli';
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
@@ -26,23 +22,27 @@ import { runWithCleanup } from '../support/run-with-cleanup';
 // proof runs against another build of the host over the same database.
 const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'postgres');
 
-// Every host process this test has spawned, killed after it however it ended,
-// for the reason `sqlite-persistence.spec.ts` gives.
-const spawnedHosts: (() => void)[] = [];
+// Every host and CLI process this test has spawned, killed after it however it
+// ended, for the reason `sqlite-persistence.spec.ts` gives.
+const spawnedProcesses: (() => void)[] = [];
 test.afterEach(() => {
-  for (const kill of spawnedHosts.splice(0)) kill();
+  for (const kill of spawnedProcesses.splice(0)) kill();
 });
 
-const startHost = (): Promise<StartedRestartProofHost> =>
-  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
+const onSpawn = (kill: () => void): void => {
+  spawnedProcesses.push(kill);
+};
+
+const startHost = (): Promise<StartedRestartProofHost> => startCommandHost(host, { onSpawn });
 
 test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
-  // The same handle `clearInfinityCubeContent` holds, not a second one beside it.
-  // That module opens its client at import, so a client of this spec's own
-  // would leave that one live after the `finally` below closed only its own —
-  // one pool per process is what the closing `finally` can actually account
-  // for.
-  const repository = new SqlSpaceRepository(postgresSqlStore(postgresTestDatabase));
+  // The database `DATABASE_URL` names, as the job (or a developer's own
+  // export) provides it — already migrated, by `infinity-cube migrate --store
+  // postgres`. The proof reaches it only through the Rust CLI
+  // (`test/support/restart-proof-cli.ts`), which refuses an unset or blank
+  // `DATABASE_URL` (`crates/cli/tests/import_export_postgres.rs` ›
+  // `refuses_an_unset_or_blank_database_url`); a refused Import fails the
+  // proof with the CLI's output.
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
@@ -55,40 +55,27 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
   let secondHost: StartedRestartProofHost | undefined;
   let firstContext: BrowserContext | undefined;
   let secondContext: BrowserContext | undefined;
-  let spaceRemains: boolean | undefined;
 
   const proof = async (): Promise<void> => {
-    // Before the fixture, not only after it. `initializeAggregate` establishes
-    // first state and leaves an initialized repository exactly as it is (ADR
-    // 0078), so on a developer's database that already holds a Meta Space it
-    // would answer `already-initialized` and write nothing — and the drag below
-    // would then be looking for a Resource that was never stored. So the empty
-    // repository this test needs has to be arranged rather than assumed. Safe
-    // for the same reason the cleanup below is: `workers: 1` and one test, so
-    // nothing else holds this `DATABASE_URL`.
-    await clearInfinityCubeContent();
-
+    // `import --dangerous-replace` replaces whatever the database holds, so a
+    // database an earlier or interrupted run, or a developer, left an
+    // aggregate in starts from this fixture alone, and no clear runs before
+    // it or after the proof. Safe because `workers: 1` and one test mean
+    // nothing else holds this `DATABASE_URL`. It exits before either host
+    // connects.
+    //
     // The Map is part of the fixture, and has to be. A mapless Space is
     // initialized on its first working load (ADR 0079), and that initialization
-    // mints an *empty* Map — `positions: {}` in `working-space.ts`. The
-    // fixture's Resource would then belong to the Space and to no Map, so the
-    // canvas would draw nothing and `nodeByTitle` below would wait out the
-    // timeout with the Resource sitting in the Resources list. Placing the Resource here
-    // also keeps this test about durability alone: initialization is a write,
-    // and an unasked-for write is one more resource between the drag and the
-    // revision this asserts.
+    // mints an *empty* Map. The fixture's Resource would then belong to the
+    // Space and to no Map, so the canvas would draw nothing and the drag below
+    // would wait out the timeout with the Resource sitting in the Resources
+    // list. Placing the Resource here also keeps this test about durability
+    // alone: initialization is a write, and an unasked-for write is one more
+    // revision between the drag and the revision this asserts.
     //
-    // This Space is Meta, and says so rather than being inferred to be. A
-    // one-Space aggregate has nowhere else for the root to be, but naming it is
-    // what the lifecycle takes (ADR 0078) — array position decides nothing.
-    const fixture = restartProofFixture(fixtureInput);
-    const initialized = await repository.initializeAggregate({
-      metaSpaceId: spaceId,
-      spaces: [fixture],
-    });
-    if (initialized.kind !== 'initialized') {
-      throw new Error(`The fixture aggregate was not established: ${initialized.kind}`);
-    }
+    // This Space is Meta, and the Aggregate directory the seed writes says so
+    // rather than leaving it inferred (ADR 0078).
+    await seedRestartProofStore('postgres', restartProofFixture(fixtureInput), { onSpawn });
 
     const first = await startHost();
     firstHost = first;
@@ -111,9 +98,8 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     firstHost = undefined;
     await first.stop();
 
-    const stored = await repository.loadSpace(spaceId);
-    expect(stored?.revision).toBe(2n);
-
+    // The two hosts run in sequence, never together. The second host showing
+    // revision 2 is what proves the first stored both Edits.
     const second = await startHost();
     secondHost = second;
     const openedSecond = await openStoredSpace(browser, second.baseURL, spaceId, title);
@@ -121,14 +107,22 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     await expectResourceRestoredAt(openedSecond.page, 'Restart resource', durablePosition, '2');
     await expectResourceBorderEnabled(openedSecond.page, 'Restart resource');
 
-    await expectRestartProofExport(
-      repository,
+    await secondContext.close();
+    secondContext = undefined;
+    secondHost = undefined;
+    await second.stop();
+
+    await expectRestartProofCliExport(
+      'postgres',
       restartProofFixture(fixtureInput, durablePosition, true),
+      2,
+      { onSpawn },
     );
   };
 
   // Every step runs whatever failed before it, and the failure reported is the
-  // proof's own or else the first step's (`test/support/run-with-cleanup.ts`).
+  // proof's own or else the first step's (`test/support/run-with-cleanup.ts`):
+  // a host that fails to stop does not hide why the proof failed.
   await runWithCleanup(proof, [
     async () => {
       await secondContext?.close();
@@ -142,29 +136,5 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     async () => {
       await firstHost?.stop();
     },
-    // Cleanup records what it observed rather than asserting it, so it
-    // neither hides the proof's own failure nor strands the connection below.
-    //
-    // Not a per-Space delete, because this Space *is* the Meta Space: the
-    // fixture above names it as the root of the aggregate it establishes.
-    // `repository_state_meta_space_id_fkey` is `Restrict`, so deleting the
-    // Space row while repository state still names it fails — which the
-    // integration suite asserts on purpose, in *prevents direct deletion of
-    // the Meta Space while repository state names it*.
-    //
-    // `clearInfinityCubeContent` drops the repository-state row first, which
-    // is what releases the key, and it is the same reset the integration suite
-    // runs. Safe here for the reason it is safe there: `workers: 1` and one
-    // test, so nothing else holds this `DATABASE_URL`.
-    async () => {
-      try {
-        await clearInfinityCubeContent();
-        spaceRemains = (await repository.loadSpace(spaceId)) !== undefined;
-      } finally {
-        await postgresTestDatabase.close();
-      }
-    },
   ]);
-
-  expect(spaceRemains).toBe(false);
 });
