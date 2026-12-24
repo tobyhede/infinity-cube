@@ -421,16 +421,20 @@ jobs:
 
       # Its two hosts are the Rust CLI's `serve --store sqlite` over the file
       # the steps above migrated, so it also proves the Rust host serves that
-      # file with no migration of its own. The proof clears the file's content
-      # before it seeds. The binary is built without the browser application
+      # file with no migration of its own. The proof seeds it with `import
+      # --dangerous-replace`, which replaces whatever it holds, so nothing
+      # clears it. The binary is built without the browser application
       # embedded and serves the one `vite build` writes through `--built`.
       - name: Build the browser application and the Rust CLI
         run: |
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      - name: Prove a SQLite edit survives a fresh host
-        run: pnpm e2e:sqlite
+      # Twice against one file, to show the seed replaces what the first run left.
+      - name: Prove a SQLite edit survives a fresh host, twice against one file
+        run: |
+          pnpm e2e:sqlite
+          pnpm e2e:sqlite
 
       # Its own artifact name, for the reason the `e2e` job below records:
       # `upload-artifact` refuses a second upload under a name already claimed in

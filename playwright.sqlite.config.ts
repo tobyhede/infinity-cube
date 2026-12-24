@@ -14,12 +14,13 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   // Deliberately not the `retries: 2` of the default suite, for the same
   // reason `playwright.postgres.config.ts` sets `retries: 0`: each attempt
-  // mints its own Space and Resource ids and cleans them up in `finally`, so a
-  // retry is safe — but this test exists to answer whether an edit is
+  // mints its own Space and Resource ids and replaces whatever the file holds
+  // with them through `infinity-cube import --dangerous-replace`, so a retry
+  // is safe — but this test exists to answer whether an edit is
   // durable, and a pass on the second attempt does not answer that question
   // the way a pass on a flaky interaction test does.
   retries: 0,
-  // The one test starts two Vite hosts in sequence, drives a drag through the
+  // The one test starts two hosts in sequence, drives a drag through the
   // browser and round-trips the SQLite file between them. Playwright's 30s
   // default is a cold-start away from failing on timing rather than on
   // durability.

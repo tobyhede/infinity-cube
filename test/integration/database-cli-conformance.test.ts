@@ -170,7 +170,7 @@ const contentsOf = (store: Store) =>
 
 /** What one runtime answered a case, and what it left behind. */
 interface Answered {
-  readonly status: number | null;
+  readonly status: number;
   readonly stdout: string;
   readonly stderr: string;
   /** What the store holds, or `undefined` for a case that has none. */

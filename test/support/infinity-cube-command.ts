@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 
+/** What a command that exited printed, and the status it exited with. */
 export interface CommandResult {
-  status: number | null;
+  status: number;
   stdout: string;
   stderr: string;
 }
@@ -10,18 +11,35 @@ export interface RunCommandOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
+  /** Names the command in the error a timeout or a signal rejects with. */
   readonly timeoutLabel?: string;
+  /**
+   * Handed a way to kill the command's process group as soon as it is
+   * spawned, so a caller abandoned before the command exits can still kill it.
+   */
+  readonly onSpawn?: (kill: () => void) => void;
 }
+
+/** `headline` followed by everything a command printed, for an error that shows why it failed. */
+export const withOutput = (
+  headline: string,
+  { stdout, stderr }: Pick<CommandResult, 'stdout' | 'stderr'>,
+): string => `${headline}\nstdout:\n${stdout}\nstderr:\n${stderr}`;
 
 const CLI_PROCESS_TIMEOUT_MS = 10_000;
 const DEFAULT_TIMEOUT_LABEL = 'command';
 
 /**
- * Run one command, capturing stdout/stderr and enforcing a timeout.
+ * Run one command, capturing stdout/stderr and enforcing a timeout. It
+ * answers the status of a command that exits, whatever the status. A command
+ * killed by a signal, or still running at the timeout, rejects instead, with
+ * an error naming `timeoutLabel`, how the command ended and everything it
+ * printed.
  *
  * Exported so a test can inject a short-lived, deterministic reproduction
  * (`test/unit/infinity-cube-command.test.ts`) without spawning a real `cube` CLI.
- * `runInfinityCubeScript` below is the one production caller.
+ * `runInfinityCubeScript` below and `runRustCli` in `restart-proof-cli.ts`
+ * call it.
  *
  * `detached: true` makes the spawned process the leader of its own POSIX
  * process group rather than joining ours, so a grandchild it starts without
@@ -30,8 +48,10 @@ const DEFAULT_TIMEOUT_LABEL = 'command';
  * (`process.kill(-pid, 'SIGKILL')`), not just the direct child: killing only
  * the direct child can leave such a grandchild alive holding the
  * stdout/stderr pipes open, and `close` never fires while any process still
- * holds a write end open. We also settle on the direct child's own `exit`
- * once we know we have timed out, rather than only on `close`, so a
+ * holds a write end open. The group is signalled until the promise settles,
+ * so a grandchild that outlives the direct child is killed too. We also settle
+ * on the direct child's own `exit` once we know we have timed out, or at the
+ * timeout when it has already exited, rather than only on `close`, so a
  * still-open stream elsewhere cannot keep the promise pending after we have
  * already given up on the command.
  */
@@ -64,7 +84,9 @@ export const runCommand = (
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const timeoutError = new Error(`${timeoutLabel} timed out after ${timeoutMs}ms`);
+    const endedEarly = (how: string): Error =>
+      new Error(withOutput(`${timeoutLabel} ${how}`, { stdout, stderr }));
+    const timedOutError = (): Error => endedEarly(`timed out after ${timeoutMs}ms`);
     const captureStdout = (chunk: string): void => {
       stdout += chunk;
     };
@@ -72,17 +94,18 @@ export const runCommand = (
       stderr += chunk;
     };
     const handleError = (error: Error): void => {
-      settle(() => reject(timedOut ? timeoutError : error));
+      settle(() => reject(timedOut ? timedOutError() : error));
     };
-    const handleClose = (status: number | null): void => {
+    const handleClose = (status: number | null, signal: NodeJS.Signals | null): void => {
       settle(() => {
-        if (timedOut) reject(timeoutError);
+        if (timedOut) reject(timedOutError());
+        else if (status === null) reject(endedEarly(`was killed by ${String(signal)}`));
         else resolve({ status, stdout, stderr });
       });
     };
     const handleTimedOutExit = (): void => {
       if (!timedOut) return;
-      settle(() => reject(timeoutError));
+      settle(() => reject(timedOutError()));
     };
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
@@ -91,10 +114,9 @@ export const runCommand = (
     child.once('error', handleError);
     child.once('close', handleClose);
     child.once('exit', handleTimedOutExit);
-    const timeout = setTimeout(() => {
-      timedOut = true;
+    const killGroup = (): void => {
       const pid = child.pid;
-      if (pid === undefined) return;
+      if (pid === undefined || settled) return;
       try {
         process.kill(-pid, 'SIGKILL');
       } catch {
@@ -102,7 +124,15 @@ export const runCommand = (
         // direct child so a still-running process is not left untouched.
         child.kill('SIGKILL');
       }
+    };
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      killGroup();
+      if (child.exitCode !== null || child.signalCode !== null) {
+        settle(() => reject(timedOutError()));
+      }
     }, timeoutMs);
+    options.onSpawn?.(killGroup);
   });
 
 /**

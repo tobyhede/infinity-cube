@@ -1,18 +1,14 @@
-import { expect, test, type BrowserContext } from '@playwright/test';
+import { test, type BrowserContext } from '@playwright/test';
 import { newUuid } from '@project/core';
-import { SqlSpaceRepository } from '../../src/persistence/sql-space-repository';
-import { createSqliteDatabase, requireConfiguredSqlitePath } from '../../src/sqlite/db';
-import { sqliteSqlStore } from '../../src/sqlite/sql-store';
-import { clearSqliteContent } from '../support/clear-sqlite-content';
 import {
   dragResourceAndCapturePosition,
   enableResourceBorder,
   expectResourceBorderEnabled,
-  expectRestartProofExport,
   expectResourceRestoredAt,
   openStoredSpace,
   restartProofFixture,
 } from '../support/restart-proof';
+import { expectRestartProofCliExport, seedRestartProofStore } from '../support/restart-proof-cli';
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
@@ -26,24 +22,31 @@ import { runWithCleanup } from '../support/run-with-cleanup';
 // proof runs against another build of the host over the same file.
 const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'sqlite');
 
-// Every host process this test has spawned, killed after it however it ended.
-// A test that times out while a host starts never learns of that host from
-// `startHost`, and its own cleanup may never run, but Playwright still runs
-// `afterEach`; killing a host that has already exited does nothing.
-const spawnedHosts: (() => void)[] = [];
+// Every host and CLI process this test has spawned, killed after it however it
+// ended. A test that times out while a host starts, or while an `import` or
+// `export` runs, never learns of that process from the step that spawned it,
+// and its own cleanup may never run, but Playwright still runs `afterEach`;
+// killing a process that has already exited does nothing.
+const spawnedProcesses: (() => void)[] = [];
 test.afterEach(() => {
-  for (const kill of spawnedHosts.splice(0)) kill();
+  for (const kill of spawnedProcesses.splice(0)) kill();
 });
 
-const startHost = (): Promise<StartedRestartProofHost> =>
-  startCommandHost(host, { onSpawn: (kill) => spawnedHosts.push(kill) });
+const onSpawn = (kill: () => void): void => {
+  spawnedProcesses.push(kill);
+};
+
+const startHost = (): Promise<StartedRestartProofHost> => startCommandHost(host, { onSpawn });
 
 test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
-  // `SQLITE_PATH` as the job (or a developer's own export) provides it —
-  // already migrated, by `test:integration:sqlite` in CI or by
-  // `infinity-cube migrate --store sqlite` locally. `requireConfiguredSqlitePath` is the one
-  // message a host and this proof both report for an unset path.
-  const path = requireConfiguredSqlitePath();
+  // The file `SQLITE_PATH` names, as the job (or a developer's own export)
+  // provides it — already migrated, by `test:integration:sqlite` in CI or by
+  // `infinity-cube migrate --store sqlite` locally. The proof reaches it only
+  // through the Rust CLI (`test/support/restart-proof-cli.ts`), which refuses
+  // an unset, blank or missing path (`crates/cli/tests/import_export.rs` ›
+  // `refuses_an_unset_or_blank_sqlite_path`,
+  // `refuses_a_file_that_does_not_exist_and_creates_nothing`); a refused
+  // Import fails the proof with the CLI's output.
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
@@ -56,41 +59,17 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   let secondHost: StartedRestartProofHost | undefined;
   let firstContext: BrowserContext | undefined;
   let secondContext: BrowserContext | undefined;
-  let spaceRemains: boolean | undefined;
-  let seeded = false;
 
   const proof = async (): Promise<void> => {
-    // Seeded through a connection of its own, closed before either host opens
-    // the same file: a second live writer against one SQLite file is
-    // unsupported, so this proof never holds more than one connection to
-    // it open at a time rather than trusting two to coexist.
-    const seedDatabase = createSqliteDatabase(path);
-    try {
-      // Before the fixture as well as after it — as the PostgreSQL proof does,
-      // and for its reason: `initializeAggregate` leaves an initialized
-      // repository exactly as it is (ADR 0078), so a file still holding a Space
-      // answers `already-initialized`, writes nothing, and sends the drag below
-      // looking for a Resource that was never stored. The cleanup that ends this
-      // test handles this run failing; this handles a run that never reached
-      // that cleanup at all — a killed process, a CI timeout.
-      await clearSqliteContent(seedDatabase);
-      const seedRepository = new SqlSpaceRepository(sqliteSqlStore(seedDatabase));
-      // The Map is part of the fixture, and has to be — see the matching
-      // comment in `postgres-persistence.spec.ts`, which this mirrors exactly:
-      // a mapless Space's first working load would mint an *empty*
-      // Map (ADR 0079), stranding the fixture's Resource off every canvas.
-      const fixture = restartProofFixture(fixtureInput);
-      const initialized = await seedRepository.initializeAggregate({
-        metaSpaceId: spaceId,
-        spaces: [fixture],
-      });
-      if (initialized.kind !== 'initialized') {
-        throw new Error(`The fixture aggregate was not established: ${initialized.kind}`);
-      }
-      seeded = true;
-    } finally {
-      await seedDatabase.close();
-    }
+    // `import --dangerous-replace` replaces whatever the file holds, so a file
+    // an earlier or interrupted run left a Space in starts from this fixture
+    // alone, and no clear runs before it or after the proof. It exits before
+    // either host opens the file, so the proof never has two writers on it.
+    // The Map is part of the fixture, and has to be — see the matching
+    // comment in `postgres-persistence.spec.ts`: a mapless Space's first
+    // working load would mint an *empty* Map (ADR 0079), stranding the
+    // fixture's Resource off every canvas.
+    await seedRestartProofStore('sqlite', restartProofFixture(fixtureInput), { onSpawn });
 
     const first = await startHost();
     firstHost = first;
@@ -113,18 +92,10 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     await first.stop();
 
     // The two hosts run in sequence, never together, and each has exited,
-    // its process and its handle on the file gone, before `stop` answers (`test/unit/restart-proof-host.test.ts`,
-    // "serves at the port it announced ... and stops on SIGINT").
-    const afterFirstDatabase = createSqliteDatabase(path);
-    try {
-      const stored = await new SqlSpaceRepository(sqliteSqlStore(afterFirstDatabase)).loadSpace(
-        spaceId,
-      );
-      expect(stored?.revision).toBe(2n);
-    } finally {
-      await afterFirstDatabase.close();
-    }
-
+    // its process and its handle on the file gone, before `stop` answers
+    // (`test/unit/restart-proof-host.test.ts`, "serves at the port it
+    // announced ... and stops on SIGINT"). The second host showing revision 2
+    // is what proves the first stored both Edits.
     const second = await startHost();
     secondHost = second;
     const openedSecond = await openStoredSpace(browser, second.baseURL, spaceId, title);
@@ -137,22 +108,17 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     secondHost = undefined;
     await second.stop();
 
-    const exportDatabase = createSqliteDatabase(path);
-    try {
-      const exportRepository = new SqlSpaceRepository(sqliteSqlStore(exportDatabase));
-      await expectRestartProofExport(
-        exportRepository,
-        restartProofFixture(fixtureInput, durablePosition, true),
-      );
-    } finally {
-      await exportDatabase.close();
-    }
+    await expectRestartProofCliExport(
+      'sqlite',
+      restartProofFixture(fixtureInput, durablePosition, true),
+      2,
+      { onSpawn },
+    );
   };
 
   // Every step runs whatever failed before it, and the failure reported is the
   // proof's own or else the first step's (`test/support/run-with-cleanup.ts`):
-  // a host that fails to stop neither hides why the proof failed nor skips the
-  // file's cleanup.
+  // a host that fails to stop does not hide why the proof failed.
   await runWithCleanup(proof, [
     async () => {
       await secondContext?.close();
@@ -166,24 +132,5 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     async () => {
       await firstHost?.stop();
     },
-    // Clean up the Space and Resource this proof minted, as the PostgreSQL proof
-    // does — so a rerun against the same `SQLITE_PATH` (a developer iterating
-    // without re-migrating) meets an empty file rather than an
-    // already-initialized one. Here, after every host and connection above has
-    // closed or failed to, so a failed durability or export step still cleans up.
-    async () => {
-      if (!seeded) return;
-      const cleanupDatabase = createSqliteDatabase(path);
-      try {
-        await clearSqliteContent(cleanupDatabase);
-        spaceRemains =
-          (await new SqlSpaceRepository(sqliteSqlStore(cleanupDatabase)).loadSpace(spaceId)) !==
-          undefined;
-      } finally {
-        await cleanupDatabase.close();
-      }
-    },
   ]);
-
-  expect(spaceRemains).toBe(false);
 });

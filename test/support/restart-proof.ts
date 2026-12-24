@@ -1,7 +1,4 @@
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   EMPTY_ASSET_REF,
   encodeCompactUuid,
@@ -9,8 +6,6 @@ import {
   type SpaceSnapshot,
   type UUID,
 } from '@project/core';
-import { type SpaceRepository, AGGREGATE_FILE_NAME } from '@project/aggregate';
-import { exportAggregate } from '../../src/export/export-aggregate';
 import {
   dragBy,
   nodeByTitle,
@@ -83,32 +78,6 @@ export const restartProofFixture = (
     },
   ],
 });
-
-export async function expectRestartProofExport(
-  repository: SpaceRepository,
-  expected: SpaceSnapshot,
-): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), 'infinity-cube-restart-proof-export-'));
-  try {
-    await expect(exportAggregate(repository, directory)).resolves.toMatchObject({
-      kind: 'exported',
-    });
-    const aggregateFile: unknown = JSON.parse(
-      await readFile(join(directory, AGGREGATE_FILE_NAME), 'utf8'),
-    );
-    expect(aggregateFile).toEqual({ version: 1, metaSpaceId: expected.id });
-    const spaceFile: unknown = JSON.parse(
-      await readFile(join(directory, expected.id, 'space.json'), 'utf8'),
-    );
-    expect(spaceFile).toEqual({ id: expected.id, ...expected.document });
-    await expect(repository.loadSpace(expected.id)).resolves.toMatchObject({
-      revision: 2n,
-      exportedRevision: 2n,
-    });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
 
 async function openBorderMenu(page: Page, title: string) {
   const controls = await resourceControls(page, nodeByTitle(page, title));

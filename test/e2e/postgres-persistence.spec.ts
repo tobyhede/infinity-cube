@@ -8,11 +8,11 @@ import {
   dragResourceAndCapturePosition,
   enableResourceBorder,
   expectResourceBorderEnabled,
-  expectRestartProofExport,
   expectResourceRestoredAt,
   openStoredSpace,
   restartProofFixture,
 } from '../support/restart-proof';
+import { expectRestartProofExport } from '../support/restart-proof-repository-export';
 import {
   RESTART_PROOF_HOST_VARIABLE,
   restartProofHostFromEnvironment,
