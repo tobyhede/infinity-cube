@@ -10,13 +10,14 @@ ADR 0188 makes a new Space's folder from its name, keeping letters and digits an
 ## The decision
 
 - **A combining mark that follows a kept character is kept.** A combining mark is a character in Unicode's general category M. One that follows no kept character, at the start of a name or after a separator, is treated as ADR 0188 treats any other character.
+- **An invisible combining mark is dropped, without separating words.** These are the marks Unicode also lists as `Default_Ignorable_Code_Point`, such as the emoji variation selector U+FE0F and the combining grapheme joiner U+034F. They are dropped before the name is composed.
 - **The name is put in lower case, then converted to Unicode Normalization Form C (NFC).** A letter and a separate mark become the one accented letter where Unicode has one, so the two ways of typing a name give one folder. Lower case comes first because some accented letters have a single character only in lower case, such as `ǰ`.
 - **The Title is the name as typed, and folders already written keep their names.**
 
 ## Why
 
 - **A word stays one word.** NFC alone joins only the pairs Unicode has a character for, and takes a few characters, such as `क़` (U+0958), apart into a letter and a mark. Keeping marks covers both.
-- **Two folders should not look the same and differ underneath.** NFC gives the composed and decomposed forms of a name the same bytes.
+- **Two folders should not look the same and differ underneath.** NFC gives the composed and decomposed forms of a name the same bytes, and dropping invisible marks keeps out characters nobody can see.
 
 ## Rejected
 

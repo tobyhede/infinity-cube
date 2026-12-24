@@ -118,10 +118,25 @@ fn unlisted(folder: &Path, source: io::Error) -> Refused {
 /// `Ada's notes` is `adas-notes`.
 const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 
+/// Whether a character is a combining mark that draws nothing, such as an emoji
+/// variation selector: general category M and Unicode's
+/// `Default_Ignorable_Code_Point`.
+fn is_invisible_mark(character: char) -> bool {
+    matches!(
+        character,
+        '\u{34F}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180B}'..='\u{180D}'
+            | '\u{180F}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
 /// The folder name New Space gives a Space named `name` (ADR 0188, ADR 0201):
 /// the name in lower case, then in Unicode Normalization Form C, its letters and
-/// digits kept with the combining marks that follow them, apostrophes dropped,
-/// and each run of anything else between two kept characters made one `-`, so
+/// digits kept with the combining marks that follow them, apostrophes and
+/// invisible marks dropped, and each run of anything else between two kept characters made one `-`, so
 /// `Q3/Q4 Review!` is `q3-q4-review`. Letters and digits are Unicode's, so a
 /// name in any script keeps its words. The page previews the same rule
 /// (`packages/app/src/space-folder-name.ts`), and both are held to
@@ -130,7 +145,12 @@ const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 pub fn folder_name(name: &str) -> String {
     let mut folder = String::with_capacity(name.len());
     let mut separated = false;
-    let composed: String = name.to_lowercase().nfc().collect();
+    let composed: String = name
+        .to_lowercase()
+        .chars()
+        .filter(|&character| !is_invisible_mark(character))
+        .nfc()
+        .collect();
     for character in composed.chars() {
         if APOSTROPHES.contains(&character) {
             continue;
