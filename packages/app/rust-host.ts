@@ -79,7 +79,10 @@ export interface RustHost {
   readonly stop: () => Promise<void>;
 }
 
-/** How long the process has to announce itself, inside a browser test's 30s timeout. */
+/**
+ * How long the process has to announce itself, for a browser test or a
+ * development script: short enough to fit a browser test's 30s timeout.
+ */
 const ANNOUNCE_DEADLINE_MS = 20_000;
 
 /** How long `init` has to exit before it is killed, leaving the run its announce deadline. */

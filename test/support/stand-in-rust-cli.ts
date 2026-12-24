@@ -8,7 +8,8 @@ import { z } from 'zod';
  * <dir>` and `serve --store <store>` announce themselves and answer every
  * request with {@link standInAnswerSchema}, `run` having written an Edit into
  * the directory it runs. SIGINT stops it, exiting zero; a second exits one, as
- * the real one does (Storage ST-63). `POST /exit` ends it unasked.
+ * the real one does (Storage ST-63). A request to
+ * `/api/exit` ends it unasked.
  */
 const STAND_IN = String.raw`
 const fs = require('node:fs');
