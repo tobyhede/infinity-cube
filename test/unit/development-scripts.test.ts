@@ -51,7 +51,11 @@ const startScript = async (env?: Record<string, string>): Promise<Script> => {
       `const { runScript } = await import(${JSON.stringify(module)});
        await runScript({ kind: 'init' }, ${JSON.stringify(options)});`,
     ],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // Vite colours the port inside the address it prints whenever `CI` is set.
+      env: { ...process.env, NO_COLOR: '1' },
+    },
   );
   cleanups.push(() => {
     child.kill('SIGKILL');
