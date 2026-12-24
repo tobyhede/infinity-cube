@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -382,5 +383,43 @@ describe('running a process to its exit', () => {
     ).rejects.toThrow(/stand-in host did not exit within 500ms/);
     expect(handed).toBe(true);
     expect(await pid.gone()).toBe(true);
+  });
+});
+
+describe('a host started in the background of a terminal', () => {
+  it('hands over standard error as it is written', async () => {
+    const { file } = await pidFile();
+    const written: string[] = [];
+    const started = await startHostProcess(
+      {
+        ...nodeCommand(`console.error('starting up');${listens(0)}`, file),
+        onStderr: (text) => written.push(text),
+      },
+      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
+    );
+    if (started.kind !== 'listening') throw new Error('Expected the host to listen');
+
+    await expect.poll(() => written.join('')).toBe('starting up\n');
+    await started.process.stop(5_000);
+  });
+
+  // A terminal sends Ctrl-C to its whole foreground process group. A host in
+  // that group would be signalled twice, by the terminal and by its owner, and
+  // the Rust CLI exits at once on a second signal (Storage ST-63).
+  it.skipIf(process.platform === 'win32').each([
+    ['leads a process group of its own when detached', true],
+    ['shares its owner’s process group otherwise', false],
+  ])('%s', async (_, detached) => {
+    const { file, pid } = await pidFile();
+    const started = await startHostProcess(
+      { ...nodeCommand(listens(0), file), detached },
+      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
+    );
+    if (started.kind !== 'listening') throw new Error('Expected the host to listen');
+
+    const child = await pid();
+    const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(child)], { encoding: 'utf8' });
+    expect(Number(group) === child).toBe(detached);
+    await started.process.stop(5_000);
   });
 });

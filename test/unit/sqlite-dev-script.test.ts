@@ -9,8 +9,8 @@ const missingParent = '/no-such-infinity-cube-sqlite-parent/infinity-cube.db';
 /*
  * `dev:sqlite` prints one line and exits 1 for a `SQLITE_PATH` it will not
  * accept. The resolution happens in the script, so the script owns that
- * diagnostic; an unresolvable path must not reach the migration or the Vite
- * host either, which is what the empty stdout holds.
+ * diagnostic; an unresolvable path must not reach the migration or either
+ * host, which is what the empty stdout holds.
  */
 describe('pnpm dev:sqlite', () => {
   it.each([
@@ -33,7 +33,8 @@ describe('pnpm dev:sqlite', () => {
           '--import',
           'tsx',
           '--disable-warning=DEP0205',
-          join(repositoryRoot, 'scripts/dev-sqlite.ts'),
+          join(repositoryRoot, 'scripts/dev.ts'),
+          'sqlite',
         ],
         {
           cwd: repositoryRoot,

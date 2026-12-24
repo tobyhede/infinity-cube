@@ -602,3 +602,7 @@ PR #791 finds the newest desktop preview from the `desktop-preview` branch's Ato
 ## A New Space folder name keeps its marks (24 December 2026)
 
 Issue #801: `folder_name` and the page's preview, `spaceFolderName`, put the name in lower case, convert it to Unicode Normalization Form C, keep a combining mark that follows a kept character, and drop an invisible one (ST-131). ADR 0201, proposed, decides this as a refinement of [ADR 0188](../../adr/0188-a-new-spaces-folder-is-its-name-made-url-friendly.md); until it is accepted, ST-131 owns the detail. ADR 0190, proposed in PR #696 and not on `main`, states the earlier order. Both sides are held by the cases in `new_space_folder/folder_names.json`.
+
+## The development scripts on the Rust host (24 December 2026)
+
+#705 moves `pnpm dev`, `dev:new`, `dev:fixture`, `dev:roadmap` and `dev:sqlite` onto the Rust CLI, by the same route (#620, no ADR). New rule ST-133. The Vite modes `e2e-fixture`, `e2e-empty` and `roadmap`, the memory catalogs they chose and `packages/app/vite.sqlite.config.ts` are gone. `pnpm dev` is now under `strictPort`, as #705 asks of every script: it moved to the next free port before. ST-126's path policy moves from `src/sqlite/db.ts` to `src/sqlite/path.ts`, unchanged, so `pnpm dev:sqlite` reads it without loading a driver.

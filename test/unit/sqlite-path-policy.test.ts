@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { configuredSqlitePath } from '../../src/sqlite/db';
+import { configuredSqlitePath } from '../../src/sqlite/path';
 
 const originalPath = process.env['SQLITE_PATH'];
 let temporaryRoot: string | undefined;

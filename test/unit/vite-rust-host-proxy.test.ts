@@ -283,6 +283,20 @@ describe('a Rust host that drops a request before answering it', () => {
   });
 });
 
+describe('a Rust host that ends before it answers', () => {
+  it('hands the failure to Vite rather than hanging the request', async () => {
+    const port = await listen(
+      createServer((request) => {
+        // Past the end of the request, so nothing is left to send when it goes.
+        request.resume().once('end', () => setImmediate(() => request.socket.destroy()));
+      }),
+    );
+    const vite = await startViteStandIn(port);
+
+    expect(await send(vite, 'GET', '/api/spaces')).toMatchObject({ status: 502, body: 'failed' });
+  });
+});
+
 describe('a Rust host that stops part-way through an answer', () => {
   it('ends the response rather than leaving the request waiting', async () => {
     const port = await listen(
@@ -373,6 +387,39 @@ describe('a request the browser abandons once its body has ended', () => {
     outgoing.destroy();
 
     await upstreamClosed.promise;
+  });
+
+  it('reports no failure to Vite, which would show it in the page', async () => {
+    let reached: () => void = () => undefined;
+    const reachedUpstream = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const upstreamPort = await listen(
+      createServer((request) => {
+        request.resume().once('end', () => reached());
+      }),
+    );
+    const middleware = rustHostMiddleware(upstreamPort);
+    const reported: unknown[] = [];
+    let closed: () => void = () => undefined;
+    const responseClosed = new Promise<void>((resolve) => {
+      closed = resolve;
+    });
+    const vite = await listen(
+      createServer((request, response) => {
+        response.once('close', () => setTimeout(closed, 100));
+        middleware(request, response, (error) => reported.push(error));
+      }),
+    );
+
+    const outgoing = httpRequest({ host: '127.0.0.1', port: vite, path: '/api/x', agent: false });
+    outgoing.on('error', () => undefined);
+    outgoing.end();
+    await reachedUpstream;
+    outgoing.destroy();
+    await responseClosed;
+
+    expect(reported).toEqual([]);
   });
 
   it('survives the Rust host answering after the browser has gone', async () => {

@@ -17,6 +17,14 @@ export interface HostProcessCommand {
    * default.
    */
   readonly stdin?: 'pipe' | 'ignore';
+  /**
+   * Start the process as the leader of a process group of its own, so a
+   * terminal's Ctrl-C reaches it only through its owner: the Rust CLI exits at
+   * once on a second signal (Storage ST-63).
+   */
+  readonly detached?: boolean | undefined;
+  /** Handed standard error as it is written, as well as it being kept for failures. */
+  readonly onStderr?: ((text: string) => void) | undefined;
 }
 
 /** Handed a way to kill the process as soon as it is spawned, before it has announced or exited. */
@@ -110,6 +118,7 @@ const watch = (
     cwd: command.cwd,
     env: command.env === undefined ? process.env : { ...process.env, ...command.env },
     stdio: [command.stdin ?? 'ignore', stdout, 'pipe'],
+    detached: command.detached ?? false,
   });
   const kill = (): void => {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -131,6 +140,7 @@ const watch = (
       .setEncoding('utf8')
       .on('data', (chunk: string) => {
         stderr += chunk;
+        command.onStderr?.(chunk);
       })
       .once('close', resolve);
   });

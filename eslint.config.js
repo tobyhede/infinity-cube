@@ -244,13 +244,14 @@ const PLUGIN_LIST_IMPORTS = {
 };
 
 /**
- * `@project/host-process` is test infrastructure: the suites that start a host
- * as its own process import it, and no product code does (ADR 0200).
+ * `@project/host-process` is test and development tooling: the suites and the
+ * development scripts that start a host as its own process import it, and no
+ * product code does (ADR 0200).
  */
 const HOST_PROCESS_IMPORT = {
   regex: '^@project/host-process$',
   message:
-    '@project/host-process starts hosts for the test suites; no product code imports it (ADR 0200).',
+    '@project/host-process starts hosts for the test suites and development scripts; no product code imports it (ADR 0200).',
 };
 
 export default tseslint.config(

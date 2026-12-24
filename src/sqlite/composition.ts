@@ -1,5 +1,5 @@
 import type { DatabaseTarget } from '../database/database-target';
-import { sqliteCliPath, sqliteDevelopmentPath, sqliteHostPath, sqliteMigrationPath } from './db';
+import { sqliteCliPath, sqliteHostPath, sqliteMigrationPath } from './path';
 import { sqliteTarget } from './target';
 
 export interface SqlitePathComposition {
@@ -42,8 +42,3 @@ export const sqliteHostComposition = (envPath?: string): SqliteTargetComposition
 /** The existing-file target and path the SQLite CLI opens. */
 export const sqliteCliComposition = (envPath?: string): SqliteTargetComposition =>
   targetComposition(() => sqliteCliPath(envPath));
-
-/** The one path development passes to both migration and the Vite host. */
-export const sqliteDevelopmentComposition = (envPath?: string): SqlitePathComposition => ({
-  path: sqliteDevelopmentPath(envPath),
-});

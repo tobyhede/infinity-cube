@@ -8,11 +8,22 @@ Read [`AGENTS.md`](../AGENTS.md) before changing code. It routes coding agents t
 
 Local PostgreSQL also needs Docker Engine or Docker Desktop with Compose v2.
 
+Each script runs Vite, for the browser code and its hot reload, in front of the Rust CLI, which answers every server request. The scripts start the CLI and never build it, so build it first, and again after you change or pull Rust code:
+
 ```sh
-pnpm dev             # PostgreSQL-backed, http://localhost:5173 (database must be up); edits outlive a restart
-pnpm dev:new         # one-resource memory Space, http://localhost:5174; edits survive a reload, not a restart
-pnpm dev:fixture     # tracked fixture in memory, http://localhost:5175; edits survive a reload, not a restart
+cargo build -p infinity-cube --locked
 ```
+
+Then start one:
+
+```sh
+pnpm dev             # PostgreSQL-backed, http://localhost:5173 (database must be up and migrated); edits outlive a restart
+pnpm dev:new         # a new Space, http://localhost:5174; edits survive a reload, not a restart
+pnpm dev:fixture     # a copy of the tracked fixture, http://localhost:5175; edits survive a reload, not a restart
+pnpm dev:roadmap     # a copy of the generated roadmap Space, http://localhost:5176; edits survive a reload, not a restart
+```
+
+A script whose port is taken stops rather than moving to another. Ctrl-C stops both processes and removes the temporary copy.
 
 ## Verify
 
@@ -54,7 +65,7 @@ Local PostgreSQL is optional. `pnpm verify` and `pnpm e2e` do not need it.
 SQLite is an opt-in, file-backed development host beside PostgreSQL, not a replacement for it.
 
 ```sh
-pnpm dev:sqlite                                                            # app at http://localhost:5177, file at .scratch/sqlite/infinity-cube.db
+pnpm dev:sqlite                                                            # build the Rust CLI first; app at http://localhost:5177, file at .scratch/sqlite/infinity-cube.db
 SQLITE_PATH=/absolute/path/infinity-cube.db pnpm test:integration:sqlite   # migrates that file, then tests against temp files of its own
 ```
 

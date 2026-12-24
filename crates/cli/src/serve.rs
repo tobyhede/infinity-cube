@@ -63,7 +63,7 @@ pub(crate) fn sqlite_path(value: Option<&OsStr>) -> Result<SqlitePath, String> {
 
 /// The file `SQLITE_PATH` names, by [`sqlite_path`], which must exist and be
 /// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
-/// words (`src/sqlite/db.ts`).
+/// words (`src/sqlite/path.ts`).
 pub(crate) fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
     let path = sqlite_path(value)?;
     match std::fs::metadata(path.as_path()) {

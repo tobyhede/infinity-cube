@@ -1,6 +1,7 @@
 #!/bin/sh
 # Fails when a `pnpm e2e` run left an `infinity-cube` process or an
-# `infinity-cube-e2e-*` temporary directory behind (Storage ST-132). CI's `e2e`
+# `infinity-cube-e2e-*` or `infinity-cube-dev-*` temporary directory behind
+# (Storage ST-132, ST-133). CI's `e2e`
 # shards run it after the suite, failed tests included.
 #
 # Usage: check-e2e-leftovers.sh [proc-root] [temp-root]
@@ -38,7 +39,7 @@ if [ -n "$hosts" ]; then
   exit 1
 fi
 
-left="$(find "$temp_root" -maxdepth 1 -name 'infinity-cube-e2e-*')"
+left="$(find "$temp_root" -maxdepth 1 \( -name 'infinity-cube-e2e-*' -o -name 'infinity-cube-dev-*' \))"
 if [ -n "$left" ]; then
   echo "Temporary directories outlived the run:"
   echo "$left"

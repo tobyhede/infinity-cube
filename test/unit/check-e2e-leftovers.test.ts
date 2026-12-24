@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEVELOPMENT_DIRECTORY_PREFIX } from '../../packages/app/development-host';
 import { E2E_DIRECTORY_PREFIX, RUST_CLI } from '../../packages/app/e2e/rust-host';
 
 /**
  * `scripts/check-e2e-leftovers.sh`, which each CI `e2e` shard runs after
  * `pnpm e2e`: it fails the shard on any `infinity-cube` process or
- * `infinity-cube-e2e-*` directory the run left. Driven here over a stand-in
+ * `infinity-cube-e2e-*` or `infinity-cube-dev-*` directory the run left. Driven here over a stand-in
  * `/proc` and temporary directory: the process table is what the script
  * reads, not this machine's processes. The stand-ins are named by the e2e
  * host's own constants, so renaming either without the script fails here.
@@ -66,13 +67,17 @@ describe('check-e2e-leftovers', () => {
     expect(result.output).toContain('4242');
   });
 
-  it('fails on a temporary directory that outlived the run, naming it', () => {
+  // `e2e/development-host.spec.ts` runs a development script's host.
+  it.each([
+    ['a test’s host', E2E_DIRECTORY_PREFIX],
+    ['a development host', DEVELOPMENT_DIRECTORY_PREFIX],
+  ])('fails on a temporary directory of %s that outlived the run, naming it', (_, prefix) => {
     const { proc, temp } = scratch();
-    mkdirSync(join(temp, `${E2E_DIRECTORY_PREFIX}abc`));
+    mkdirSync(join(temp, `${prefix}abc`));
 
     const result = check(proc, temp);
 
     expect(result.status).toBe(1);
-    expect(result.output).toContain(`${E2E_DIRECTORY_PREFIX}abc`);
+    expect(result.output).toContain(`${prefix}abc`);
   });
 });
