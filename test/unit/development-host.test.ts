@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '@project/host-process';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -72,9 +72,20 @@ const sourceAggregate = async (): Promise<string> => {
   return directory;
 };
 
-/** The temporary directories development hosts make, by the prefix they share. */
-const developmentDirectories = async (): Promise<string[]> =>
-  (await readdir(tmpdir())).filter((name) => name.startsWith('infinity-cube-dev-')).sort();
+/**
+ * A log the stand-in's `init` writes, and the temporary directory of the one
+ * start it was given to. Other development hosts may make and remove theirs in
+ * the same place meanwhile, so a test looks only for its own.
+ */
+const initializationLog = async () => {
+  const log = join(await scratchDirectory(), 'initialized');
+  const madeDirectory = async (): Promise<string> => {
+    const [aggregate, ...others] = (await readFile(log, 'utf8')).trimEnd().split('\n');
+    if (aggregate === undefined || others.length > 0) throw new Error('Expected one `init`');
+    return dirname(aggregate);
+  };
+  return { env: { STAND_IN_INITIALIZED: log }, madeDirectory };
+};
 
 describe('a development host over a directory', () => {
   it('passes server requests to the Rust host and serves the application from source', async () => {
@@ -123,16 +134,16 @@ describe('a development host over a directory', () => {
     await new Promise<void>((resolve) => taken.listen(0, 'localhost', resolve));
     const address = taken.address();
     if (!(address instanceof Object)) throw new Error('Expected a port');
-    const before = await developmentDirectories();
+    const { env, madeDirectory } = await initializationLog();
     try {
-      await expect(start({ kind: 'init' }, { port: address.port })).rejects.toThrow(
+      await expect(start({ kind: 'init' }, { port: address.port, env })).rejects.toThrow(
         /already in use/,
       );
     } finally {
       taken.close();
     }
 
-    expect(await developmentDirectories()).toEqual(before);
+    expect(existsSync(await madeDirectory())).toBe(false);
   });
 
   it('reports a Rust process that ends unasked', async () => {
@@ -158,13 +169,13 @@ describe('a development host whose Rust host cannot start', () => {
   });
 
   it('names the refusal and the build when the CLI refuses', async () => {
-    const before = await developmentDirectories();
+    const { env, madeDirectory } = await initializationLog();
 
-    const failure = start({ kind: 'init' }, { env: { STAND_IN_REFUSE: 'run' } });
+    const failure = start({ kind: 'init' }, { env: { ...env, STAND_IN_REFUSE: 'run' } });
 
     await expect(failure).rejects.toThrow('run refused');
     await expect(failure).rejects.toThrow(BUILD);
-    expect(await developmentDirectories()).toEqual(before);
+    expect(existsSync(await madeDirectory())).toBe(false);
   });
 });
 

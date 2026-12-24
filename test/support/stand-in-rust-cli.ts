@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * A stand-in for the `infinity-cube` CLI under Node, so a test of the hosts
  * that start it needs no Rust build. `init <dir>` writes `aggregate.json`;
- * `migrate` appends a line to the file its `STAND_IN_MIGRATED` names; `run
+ * `migrate` appends a line to the file its `STAND_IN_MIGRATED` names. A file
+ * `STAND_IN_INITIALIZED` names is given each directory `init` wrote. `run
  * <dir>` and `serve --store <store>` announce themselves and answer every
  * request with {@link standInAnswerSchema}, `run` having written an Edit into
  * the directory it runs. SIGINT stops it, exiting zero; a second exits one, as
@@ -21,6 +22,7 @@ if (process.env.STAND_IN_REFUSE === verb) {
 if (verb === 'init') {
   fs.mkdirSync(rest[0], { recursive: true });
   fs.writeFileSync(path.join(rest[0], 'aggregate.json'), '{"initialized":true}');
+  if (process.env.STAND_IN_INITIALIZED) fs.appendFileSync(process.env.STAND_IN_INITIALIZED, rest[0] + '\n');
   process.exit(0);
 }
 if (verb === 'migrate') {
