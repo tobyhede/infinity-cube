@@ -1,13 +1,13 @@
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EMPTY_ASSET_REF, type SpaceSnapshot, uuidSchema } from '@project/core';
 import {
   expectRestartProofCliExport,
   runRustCli,
   seedRestartProofStore,
 } from '../support/restart-proof-cli';
+import { inTemporaryDirectory } from '../support/temporary-directory';
 
 /**
  * The Rust CLI steps the SQLite restart proof (`test/e2e/sqlite-persistence.spec.ts`)
@@ -91,17 +91,11 @@ const fixture = {
 // `given_a_working_directory::names_the_exported_directory_as_it_was_typed`).
 const exportedAtRevision2 = `Exported the aggregate rooted at ${spaceId} to out\nExported space ${spaceId} at revision 2\n`;
 
-let workdir: string | undefined;
-
-const freshWorkdir = async (): Promise<string> => {
-  workdir = await mkdtemp(join(tmpdir(), 'restart-proof-cli-'));
-  return workdir;
-};
-
-afterEach(async () => {
-  if (workdir !== undefined) await rm(workdir, { recursive: true, force: true });
-  workdir = undefined;
-});
+// A test body run in a fresh working directory, removed however it ends.
+const inWorkdir =
+  (body: (workdir: string) => Promise<void>): (() => Promise<void>) =>
+  () =>
+    inTemporaryDirectory('restart-proof-cli-', body);
 
 describe('runRustCli', () => {
   it('answers what a command that exits zero printed', async () => {
@@ -127,13 +121,16 @@ describe('runRustCli', () => {
     );
   });
 
-  it('fails a CLI that is not built, naming the build command', async () => {
-    const missing = join(await freshWorkdir(), 'target', 'debug', 'infinity-cube');
+  it(
+    'fails a CLI that is not built, naming the build command',
+    inWorkdir(async (workdir) => {
+      const missing = join(workdir, 'target', 'debug', 'infinity-cube');
 
-    await expect(runRustCli(['export', 'out'], { cli: [missing] })).rejects.toThrow(
-      `The restart proof runs the Rust CLI at ${missing}, which is not built. Build it first: cargo build -p infinity-cube --locked`,
-    );
-  });
+      await expect(runRustCli(['export', 'out'], { cli: [missing] })).rejects.toThrow(
+        `The restart proof runs the Rust CLI at ${missing}, which is not built. Build it first: cargo build -p infinity-cube --locked`,
+      );
+    }),
+  );
 
   it('fails a command killed by a signal, naming the signal', async () => {
     const killed = runRustCli(['import', 'seed'], {
@@ -158,47 +155,50 @@ describe('runRustCli', () => {
 });
 
 describe('seedRestartProofStore', () => {
-  it('imports the fixture as an Aggregate directory, replacing what the store holds', async () => {
-    const store = join(await freshWorkdir(), 'store');
+  it(
+    'imports the fixture as an Aggregate directory, replacing what the store holds',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
 
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
 
-    expect(JSON.parse(await readFile(join(store, 'aggregate.json'), 'utf8'))).toEqual({
-      version: 1,
-      metaSpaceId: spaceId,
-    });
-    expect(JSON.parse(await readFile(join(store, spaceId, 'space.json'), 'utf8'))).toEqual({
-      id: spaceId,
-      version: 1,
-      title: 'Restart',
-      maps: [
-        {
-          id: mapId,
-          title: 'Map 1',
-          kind: 'positioned',
-          positions: { [resourceId]: { x: 0, y: 220 } },
-          graphs: [{ id: graphId, title: 'Graph 1', edges: [] }],
-          activeGraph: graphId,
-        },
-      ],
-      defaultMap: mapId,
-    });
-    expect(
-      JSON.parse(await readFile(join(store, spaceId, 'resources', `${resourceId}.json`), 'utf8')),
-    ).toEqual({
-      id: resourceId,
-      title: 'Restart resource',
-      kind: 'markdown',
-      content: { url: EMPTY_ASSET_REF },
-    });
-    expect((await readdir(store, { recursive: true })).sort()).toEqual([
-      spaceId,
-      `${spaceId}/resources`,
-      `${spaceId}/resources/${resourceId}.json`,
-      `${spaceId}/space.json`,
-      'aggregate.json',
-    ]);
-  });
+      expect(JSON.parse(await readFile(join(store, 'aggregate.json'), 'utf8'))).toEqual({
+        version: 1,
+        metaSpaceId: spaceId,
+      });
+      expect(JSON.parse(await readFile(join(store, spaceId, 'space.json'), 'utf8'))).toEqual({
+        id: spaceId,
+        version: 1,
+        title: 'Restart',
+        maps: [
+          {
+            id: mapId,
+            title: 'Map 1',
+            kind: 'positioned',
+            positions: { [resourceId]: { x: 0, y: 220 } },
+            graphs: [{ id: graphId, title: 'Graph 1', edges: [] }],
+            activeGraph: graphId,
+          },
+        ],
+        defaultMap: mapId,
+      });
+      expect(
+        JSON.parse(await readFile(join(store, spaceId, 'resources', `${resourceId}.json`), 'utf8')),
+      ).toEqual({
+        id: resourceId,
+        title: 'Restart resource',
+        kind: 'markdown',
+        content: { url: EMPTY_ASSET_REF },
+      });
+      expect((await readdir(store, { recursive: true })).sort()).toEqual([
+        spaceId,
+        `${spaceId}/resources`,
+        `${spaceId}/resources/${resourceId}.json`,
+        `${spaceId}/space.json`,
+        'aggregate.json',
+      ]);
+    }),
+  );
 
   it('fails with the output of an Import the store refuses', async () => {
     await expect(
@@ -212,65 +212,80 @@ describe('seedRestartProofStore', () => {
 });
 
 describe('expectRestartProofCliExport', () => {
-  it('passes when the store exports the expected Space and a second export changes no file', async () => {
-    const store = join(await freshWorkdir(), 'store');
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+  it(
+    'passes when the store exports the expected Space and a second export changes no file',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
 
-    await expect(
-      expectRestartProofCliExport('sqlite', fixture, 2, {
-        cli: directoryStore(store, { says: exportedAtRevision2 }),
-      }),
-    ).resolves.toBeUndefined();
-  });
-
-  it('fails when the store exports another Space document', async () => {
-    const store = join(await freshWorkdir(), 'store');
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
-    const moved = {
-      ...fixture,
-      document: { ...fixture.document, title: 'Moved' },
-    } satisfies SpaceSnapshot;
-
-    await expect(
-      expectRestartProofCliExport('sqlite', moved, 2, {
-        cli: directoryStore(store, { says: exportedAtRevision2 }),
-      }),
-    ).rejects.toThrow(/Moved/);
-  });
-
-  it('fails when the Export does not say it exported the Space at the expected revision', async () => {
-    const store = join(await freshWorkdir(), 'store');
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
-
-    await expect(
-      expectRestartProofCliExport('sqlite', fixture, 2, {
-        cli: directoryStore(store, { says: `Exported space ${spaceId} at revision 1\n` }),
-      }),
-    ).rejects.toThrow(`Exported space ${spaceId} at revision 2`);
-  });
-
-  it('fails when the Export says a revision went unrecorded', async () => {
-    const store = join(await freshWorkdir(), 'store');
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
-
-    await expect(
-      expectRestartProofCliExport('sqlite', fixture, 2, {
-        cli: directoryStore(store, {
-          says: exportedAtRevision2,
-          warns: `The aggregate was exported, but these projected revisions were not recorded\n  ${spaceId}: busy\n`,
+      await expect(
+        expectRestartProofCliExport('sqlite', fixture, 2, {
+          cli: directoryStore(store, { says: exportedAtRevision2 }),
         }),
-      }),
-    ).rejects.toThrow(/were not recorded/);
-  });
+      ).resolves.toBeUndefined();
+    }),
+  );
 
-  it('fails when a second export into the same directory changes a file', async () => {
-    const store = join(await freshWorkdir(), 'store');
-    await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+  it(
+    'fails when the store exports another Space document',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+      const moved = {
+        ...fixture,
+        document: { ...fixture.document, title: 'Moved' },
+      } satisfies SpaceSnapshot;
 
-    await expect(
-      expectRestartProofCliExport('sqlite', fixture, 2, {
-        cli: directoryStore(store, { says: exportedAtRevision2, shouldStamp: true }),
-      }),
-    ).rejects.toThrow(/stamp/);
-  });
+      await expect(
+        expectRestartProofCliExport('sqlite', moved, 2, {
+          cli: directoryStore(store, { says: exportedAtRevision2 }),
+        }),
+      ).rejects.toThrow(/Moved/);
+    }),
+  );
+
+  it(
+    'fails when the Export does not say it exported the Space at the expected revision',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+
+      await expect(
+        expectRestartProofCliExport('sqlite', fixture, 2, {
+          cli: directoryStore(store, { says: `Exported space ${spaceId} at revision 1\n` }),
+        }),
+      ).rejects.toThrow(`Exported space ${spaceId} at revision 2`);
+    }),
+  );
+
+  it(
+    'fails when the Export says a revision went unrecorded',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+
+      await expect(
+        expectRestartProofCliExport('sqlite', fixture, 2, {
+          cli: directoryStore(store, {
+            says: exportedAtRevision2,
+            warns: `The aggregate was exported, but these projected revisions were not recorded\n  ${spaceId}: busy\n`,
+          }),
+        }),
+      ).rejects.toThrow(/were not recorded/);
+    }),
+  );
+
+  it(
+    'fails when a second export into the same directory changes a file',
+    inWorkdir(async (workdir) => {
+      const store = join(workdir, 'store');
+      await seedRestartProofStore('sqlite', fixture, { cli: directoryStore(store) });
+
+      await expect(
+        expectRestartProofCliExport('sqlite', fixture, 2, {
+          cli: directoryStore(store, { says: exportedAtRevision2, shouldStamp: true }),
+        }),
+      ).rejects.toThrow(/stamp/);
+    }),
+  );
 });

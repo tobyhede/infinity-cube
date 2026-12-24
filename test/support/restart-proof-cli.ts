@@ -9,7 +9,9 @@ import { inTemporaryDirectory } from './temporary-directory';
 
 /**
  * The Rust CLI steps a restart proof seeds and checks its store through, so
- * the proof loads no TypeScript store, repository, Export or ORM code.
+ * the proof loads no TypeScript store, repository, Export or ORM code
+ * (`test/unit/restart-proof-imports.test.ts`, "loads no TypeScript store,
+ * repository, Export or ORM code").
  * The file names are written out here rather than imported from
  * `@project/aggregate`: importing it would fail
  * `test/unit/restart-proof-imports.test.ts`.
