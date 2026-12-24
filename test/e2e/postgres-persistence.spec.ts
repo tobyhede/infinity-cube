@@ -39,10 +39,11 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
   // The database `DATABASE_URL` names, as the job (or a developer's own
   // export) provides it — already migrated, by `infinity-cube migrate --store
   // postgres`. The proof reaches it only through the Rust CLI
-  // (`test/support/restart-proof-cli.ts`), which refuses an unset or blank
-  // `DATABASE_URL` (`crates/cli/tests/import_export_postgres.rs` ›
-  // `refuses_an_unset_or_blank_database_url`); a refused Import fails the
-  // proof with the CLI's output.
+  // (`test/support/restart-proof-cli.ts`). With the variable unset, the CLI
+  // takes it from the nearest `.env` at or above where it runs
+  // (`database_url` in `crates/cli/src/serve.rs`), so the database named
+  // there is the one the proof replaces. A refused Import fails the proof
+  // with the CLI's output.
   const spaceId = newUuid();
   const resourceId = newUuid();
   const mapId = newUuid();
