@@ -159,6 +159,9 @@ Work a Resource plugin runs under a Claim that withholds authoring and navigatio
 Bytes with a media type, named by their content, that a Resource reaches by a URL in its Resource content or Map content. Every file a Resource uses is one, a picture or Markdown text alike.
 _Avoid_: sidecar, attachment; asset as a name for an Image Resource. "Sidecar" names only the production Node host, `src/desktop/` (Storage ST-113), never an Asset.
 
+**Slug**:
+A Title made URL-friendly to be part of a file name, so a person can find the file by it. It identifies nothing, and is never an Id.
+
 **Asset store**:
 Where an Aggregate's Assets are kept.
 
