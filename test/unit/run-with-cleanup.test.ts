@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { runWithCleanup } from '../support/run-with-cleanup';
 
 /**
- * How the SQLite restart proof (`test/e2e/sqlite-persistence.spec.ts`) tears
- * down: every step runs whatever failed before it, and the failure reported is
- * the first one, so a host that fails to stop neither skips the other host's
- * stop nor hides why the proof failed.
+ * How the restart proofs (`test/e2e/sqlite-persistence.spec.ts`,
+ * `test/e2e/postgres-persistence.spec.ts`) tear down: every step runs whatever
+ * failed before it, and the failure reported is the first one, so a host that
+ * fails to stop neither skips the other host's stop nor hides why the proof
+ * failed.
  */
 
 describe('running a body with cleanup', () => {

@@ -12,13 +12,14 @@ export default defineConfig({
   // the other two configs carry: a committed `test.only` here would narrow a
   // one-test project to nothing and still report green.
   forbidOnly: !!process.env['CI'],
-  // Deliberately not the `retries: 2` of the other two configs. Each attempt
-  // mints its own Space and Resource ids and deletes them in `finally`, so a retry
-  // is safe — but this test exists to answer whether an edit is durable, and a
-  // pass on the second attempt does not answer that question the way a pass on
-  // a flaky interaction test does.
+  // Deliberately not the `retries: 2` of the default suite. Each attempt
+  // mints its own Space and Resource ids and replaces whatever the database
+  // holds with them through `infinity-cube import --dangerous-replace`, so a
+  // retry is safe — but this test exists to answer whether an edit is durable,
+  // and a pass on the second attempt does not answer that question the way a
+  // pass on a flaky interaction test does.
   retries: 0,
-  // The one test starts two Vite hosts in sequence, drives a drag through the
+  // The one test starts two hosts in sequence, drives a drag through the
   // browser and round-trips PostgreSQL between them. Playwright's 30s default
   // is a cold-start away from failing on timing rather than on durability.
   timeout: 120_000,

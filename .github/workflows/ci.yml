@@ -324,16 +324,22 @@ jobs:
 
       # Its two hosts are the Rust CLI's `serve --store postgres` over the
       # database the steps above migrated, so it also proves the Rust host
-      # serves that database with no migration of its own. The binary is built
-      # without the browser application embedded and serves the one `vite
-      # build` writes through `--built` (`test/support/restart-proof-host.ts`).
+      # serves that database with no migration of its own. The proof seeds it
+      # with `import --dangerous-replace`, which replaces whatever it holds, so
+      # nothing clears it. The binary is built without the browser application
+      # embedded and serves the one `vite build` writes through `--built`
+      # (`test/support/restart-proof-host.ts`).
       - name: Build the browser application and the Rust CLI
         run: |
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      - name: Prove a PostgreSQL edit survives a fresh host
-        run: pnpm e2e:postgres
+      # Twice against one database, to show the seed succeeds over the
+      # aggregate the first run left.
+      - name: Prove a PostgreSQL edit survives a fresh host, twice against one database
+        run: |
+          pnpm e2e:postgres
+          pnpm e2e:postgres
 
       # Its own artifact name, for the reason the `e2e` job below records:
       # `upload-artifact` refuses a second upload under a name already claimed in
@@ -430,7 +436,8 @@ jobs:
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      # Twice against one file, to show the seed replaces what the first run left.
+      # Twice against one file, to show the seed succeeds over the aggregate
+      # the first run left.
       - name: Prove a SQLite edit survives a fresh host, twice against one file
         run: |
           pnpm e2e:sqlite
