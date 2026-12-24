@@ -1,5 +1,5 @@
 import { parse as parseEnv } from 'dotenv';
-import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseTargetConfigurationError } from '../database/database-target';
@@ -35,7 +35,6 @@ export const SQLITE_ENV_PATH = fileURLToPath(new URL('../../.env', import.meta.u
 export const DEFAULT_SQLITE_PATH = resolve(repositoryRoot, '.scratch/sqlite/infinity-cube.db');
 
 export interface SqlitePathOptions {
-  readonly defaultPath?: string;
   readonly envPath?: string;
   readonly required?: boolean;
   readonly existing?: boolean;
@@ -69,8 +68,7 @@ export const configuredSqlitePath = (options: SqlitePathOptions = {}): string | 
   const configured = (
     process.env['SQLITE_PATH'] ?? environmentFilePath(options.envPath ?? SQLITE_ENV_PATH)
   )?.trim();
-  const selected = configured === undefined || configured === '' ? options.defaultPath : configured;
-  if (selected === undefined) {
+  if (configured === undefined || configured === '') {
     if (options.required === true) {
       throw new DatabaseTargetConfigurationError('SQLITE_PATH must name the SQLite database file');
     }
@@ -80,9 +78,11 @@ export const configuredSqlitePath = (options: SqlitePathOptions = {}): string | 
    * `node:path`, not a leading-separator test: a drive-letter or UNC path is
    * absolute on Windows and `resolve` below already treats it as one.
    */
-  if (!isAbsolute(selected))
-    throw new DatabaseTargetConfigurationError(`SQLITE_PATH must be an absolute path: ${selected}`);
-  const absolute = requireWritableParent(selected);
+  if (!isAbsolute(configured))
+    throw new DatabaseTargetConfigurationError(
+      `SQLITE_PATH must be an absolute path: ${configured}`,
+    );
+  const absolute = requireWritableParent(configured);
   if (options.existing === true && !existsSync(absolute)) {
     throw new Error(
       `SQLite database file does not exist: ${absolute}. Run infinity-cube migrate --store sqlite first.`,
@@ -125,13 +125,19 @@ export const sqliteCliPath = (envPath?: string): string =>
   requireConfiguredSqlitePath(
     envPath === undefined ? { existing: true } : { envPath, existing: true },
   );
-export const sqliteDevelopmentPath = (envPath?: string): string => {
-  const configured = configuredSqlitePath(
-    envPath === undefined
-      ? { defaultPath: DEFAULT_SQLITE_PATH }
-      : { defaultPath: DEFAULT_SQLITE_PATH, envPath },
-  );
-  if (configured === undefined)
-    throw new Error('The SQLite development path could not be resolved');
-  return configured;
+
+/**
+ * The file `pnpm dev:sqlite` uses: the one `SQLITE_PATH` names, or else the
+ * default. Only the default's parent is made, and only when the default is the
+ * file used; the parent of a file `SQLITE_PATH` names is the operator's to
+ * prepare.
+ */
+export const sqliteDevelopmentPath = (
+  envPath?: string,
+  defaultPath: string = DEFAULT_SQLITE_PATH,
+): string => {
+  const configured = configuredSqlitePath(envPath === undefined ? {} : { envPath });
+  if (configured !== undefined) return configured;
+  mkdirSync(dirname(defaultPath), { recursive: true });
+  return requireWritableParent(defaultPath);
 };
