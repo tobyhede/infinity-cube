@@ -10,6 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 /// What a folder holds, by name.
 pub trait Listing {
@@ -117,26 +118,25 @@ fn unlisted(folder: &Path, source: io::Error) -> Refused {
 /// `Ada's notes` is `adas-notes`.
 const APOSTROPHES: [char; 2] = ['\'', '\u{2019}'];
 
-/// The folder name New Space gives a Space named `name` (ADR 0188): the name
-/// in Unicode Normalization Form C (Storage ST-131), so a letter and a separate
-/// accent mark are read as the one accented letter where Unicode has a single
-/// character for the pair, then in lower case, its letters and digits kept,
-/// apostrophes dropped, and each run of anything else between two kept
-/// characters made one `-`, so `Q3/Q4 Review!` is `q3-q4-review`. Letters and
-/// digits are Unicode's, so a name in any script keeps its words. The page
-/// previews the same rule
+/// The folder name New Space gives a Space named `name` (ADR 0188, ADR 0201):
+/// the name in lower case, then in Unicode Normalization Form C, its letters and
+/// digits kept with the combining marks that follow them, apostrophes dropped,
+/// and each run of anything else between two kept characters made one `-`, so
+/// `Q3/Q4 Review!` is `q3-q4-review`. Letters and digits are Unicode's, so a
+/// name in any script keeps its words. The page previews the same rule
 /// (`packages/app/src/space-folder-name.ts`), and both are held to
 /// `new_space_folder/folder_names.json`.
 #[must_use]
 pub fn folder_name(name: &str) -> String {
     let mut folder = String::with_capacity(name.len());
     let mut separated = false;
-    let composed: String = name.nfc().collect();
-    for character in composed.to_lowercase().chars() {
+    let composed: String = name.to_lowercase().nfc().collect();
+    for character in composed.chars() {
         if APOSTROPHES.contains(&character) {
             continue;
         }
-        if character.is_alphabetic() || character.is_numeric() {
+        let marks_kept = is_combining_mark(character) && !separated && !folder.is_empty();
+        if character.is_alphabetic() || character.is_numeric() || marks_kept {
             if separated && !folder.is_empty() {
                 folder.push('-');
             }

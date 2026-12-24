@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-02
 Refines: 0171
+Refined by: 0201
 Related: 0124, 0167
 
 ADR 0171 has New Space write the folder `<location>/<name>`, so the name a person types is both the Space's Title and its folder's name. A Title is written for people: `A Space with a long descriptive name`, `Q3/Q4 review`, `Ada's notes`. As a folder name, that means spaces and capitals in every path a person types, copies into a terminal, puts in a URL or commits to a repository. It also means New Space refuses ordinary Titles: a `/` is refused on every platform, and `:` or a trailing dot is refused on Windows. The person then has to change their Title to suit the file system.
