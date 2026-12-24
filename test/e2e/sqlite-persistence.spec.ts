@@ -65,10 +65,10 @@ test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
     // an earlier or interrupted run left a Space in starts from this fixture
     // alone, and no clear runs before it or after the proof. It exits before
     // either host opens the file, so the proof never has two writers on it.
-    // The Map is part of the fixture, and has to be — see the matching
-    // comment in `postgres-persistence.spec.ts`: a mapless Space's first
-    // working load would mint an *empty* Map (ADR 0079), stranding the
-    // fixture's Resource off every canvas.
+    // The fixture places the Resource on a Map so the browser can drag it.
+    // A mapless Space would initialize an empty Map on its first working
+    // load (ADR 0079), leaving the Resource off the canvas and adding a write
+    // to the revision count.
     await seedRestartProofStore('sqlite', restartProofFixture(fixtureInput), { onSpawn });
 
     const first = await startHost();

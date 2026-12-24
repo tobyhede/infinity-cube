@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +12,8 @@ import { z } from 'zod';
  */
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+
+const repositoryPath = (path: string): string => path.split(sep).join('/');
 
 /** The proofs, repo-root-relative. */
 const SQLITE_PROOF = 'test/e2e/sqlite-persistence.spec.ts';
@@ -133,7 +135,7 @@ const projectPackageSource = (specifier: string): string | undefined => {
   if (target === undefined) {
     throw new Error(`${specifier} names no entry in ${packageDirectory}/package.json's exports`);
   }
-  return join(packageDirectory, target);
+  return repositoryPath(join(packageDirectory, target));
 };
 
 /**
@@ -143,7 +145,9 @@ const projectPackageSource = (specifier: string): string | undefined => {
  */
 const repositorySource = (file: string, specifier: string): string | undefined => {
   if (!specifier.startsWith('.')) return projectPackageSource(specifier);
-  const resolved = sourceFileAt(relative(repoRoot, join(repoRoot, dirname(file), specifier)));
+  const resolved = sourceFileAt(
+    repositoryPath(relative(repoRoot, join(repoRoot, dirname(file), specifier))),
+  );
   if (resolved === undefined) {
     throw new Error(`${file} imports ${specifier}, which names no source file`);
   }
@@ -275,7 +279,7 @@ describe('the browser suites', () => {
   const suites = BROWSER_SUITE_DIRECTORIES.flatMap((directory) =>
     readdirSync(join(repoRoot, directory), { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.spec.ts'))
-      .map((file) => join(directory, file)),
+      .map((file) => repositoryPath(join(directory, file))),
   ).sort();
 
   it('are found under each directory', () => {

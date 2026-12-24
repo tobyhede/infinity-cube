@@ -22,8 +22,8 @@ import { runWithCleanup } from '../support/run-with-cleanup';
 // proof runs against another build of the host over the same database.
 const host = restartProofHostFromEnvironment(process.env[RESTART_PROOF_HOST_VARIABLE], 'postgres');
 
-// Every host and CLI process this test has spawned, killed after it however it
-// ended, for the reason `sqlite-persistence.spec.ts` gives.
+// Kill any host or CLI process still running after the test, including a
+// process spawned before startup failed to return a host handle.
 const spawnedProcesses: (() => void)[] = [];
 test.afterEach(() => {
   for (const kill of spawnedProcesses.splice(0)) kill();
@@ -95,7 +95,9 @@ test('a PostgreSQL-backed edit survives a fresh host', async ({ browser }) => {
     firstContext = undefined;
     // Cleared before it is stopped, so a stop that fails is not tried again
     // below on a host that has already exited. A host started by command has
-    // exited, its process gone, before `stop` answers.
+    // exited, its process gone, before `stop` answers
+    // (`test/unit/restart-proof-host.test.ts`, "serves at the port it
+    // announced ... and stops on SIGINT").
     firstHost = undefined;
     await first.stop();
 
