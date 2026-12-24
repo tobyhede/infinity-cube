@@ -598,3 +598,7 @@ PR #791 finds the newest desktop preview from the `desktop-preview` branch's Ato
 ## The browser test suites on the Rust host (22 December 2026)
 
 #706 moves `pnpm e2e`, `pnpm e2e:postgres` and `pnpm e2e:sqlite` onto the Rust CLI, by the route the maintainer recorded on #620 (no ADR: ADR 0155 already makes Rust the end state, and ADR 0034 calls the Vite wiring prototype composition). New rule ST-132. The Vite host's `e2e-fixture` and `e2e-empty` modes remain for `pnpm dev:fixture` and `pnpm dev:new` until #705 moves the development scripts; the restart proofs' Vite variant and their fixed ports (`POSTGRES_E2E_PORT`, `SQLITE_E2E_PORT`) are gone.
+
+## A New Space folder name keeps its marks (24 December 2026)
+
+Issue #801: `folder_name` and the page's preview, `spaceFolderName`, put the name in lower case, convert it to Unicode Normalization Form C, keep a combining mark that follows a kept character, and drop an invisible one (ST-131). ADR 0201, proposed, decides this as a refinement of [ADR 0188](../../adr/0188-a-new-spaces-folder-is-its-name-made-url-friendly.md); until it is accepted, ST-131 owns the detail. ADR 0190, proposed in PR #696 and not on `main`, states the earlier order. Both sides are held by the cases in `new_space_folder/folder_names.json`.
