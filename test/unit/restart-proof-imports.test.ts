@@ -6,14 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 /**
- * The SQLite and PostgreSQL restart proofs seed and check their stores through
- * the Rust CLI alone, every other `pnpm e2e` suite reaches its store through a
- * Rust host, and a story suite reaches no store, so nothing a browser suite
- * loads, however indirectly, reaches the TypeScript store, repository, Export
- * or ORM code. This walks the modules each suite loads from its own source: a
- * type-only import loads nothing, so it is not followed. It walks no other
- * entry: not a Playwright config, and not the story server `pnpm e2e:ladle`
- * starts.
+ * Walks runtime imports and re-exports from each browser suite's source
+ * (Storage ST-132). Type-only imports, Playwright configs and the Ladle
+ * story server are outside this walk.
  */
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -290,12 +285,7 @@ describe('the browser suites', () => {
     expect(suites).toContain('packages/app/ladle-e2e/stage.spec.ts');
   });
 
-  // The suites load three packages the browser application shares with the
-  // server, so none of them is refused here: `@project/core`;
-  // `@project/persistence`, whose wire codec reads a host's answers; and
-  // `@project/http`, for the product addresses, whose entry module also
-  // defines the HTTP application `createSpaceHttpApp`.
-  it.each(suites)('%s loads no TypeScript server, store or ORM code', (suite) => {
+  it.each(suites)('%s loads no TypeScript server, aggregate package or ORM code', (suite) => {
     expect(forbiddenLoads(loadedFrom(suite), SUITE_FORBIDDEN_MODULES)).toEqual([]);
   });
 });
