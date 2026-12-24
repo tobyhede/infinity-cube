@@ -20,6 +20,12 @@ export interface RunCommandOptions {
   readonly onSpawn?: (kill: () => void) => void;
 }
 
+/** `headline` followed by everything a command printed, for an error that shows why it failed. */
+export const withOutput = (
+  headline: string,
+  { stdout, stderr }: Pick<CommandResult, 'stdout' | 'stderr'>,
+): string => `${headline}\nstdout:\n${stdout}\nstderr:\n${stderr}`;
+
 const CLI_PROCESS_TIMEOUT_MS = 10_000;
 const DEFAULT_TIMEOUT_LABEL = 'command';
 
@@ -79,7 +85,7 @@ export const runCommand = (
     let stderr = '';
     let timedOut = false;
     const endedEarly = (how: string): Error =>
-      new Error(`${timeoutLabel} ${how}\nstdout:\n${stdout}\nstderr:\n${stderr}`);
+      new Error(withOutput(`${timeoutLabel} ${how}`, { stdout, stderr }));
     const timedOutError = (): Error => endedEarly(`timed out after ${timeoutMs}ms`);
     const captureStdout = (chunk: string): void => {
       stdout += chunk;

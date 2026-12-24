@@ -5,8 +5,9 @@ import {
   STORE_BACKED_LAUNCH,
   type HostCommand,
   type HostStartOptions,
+  hostCommandOf,
+  hostCommandSchema,
 } from '../../conformance/http/host-process';
-import { hostCommandOf, hostCommandSchema } from '../../conformance/http/node-host';
 import { RUST_CLI } from '../../packages/app/e2e/rust-host';
 
 /**

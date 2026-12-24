@@ -1,9 +1,9 @@
 import { deepStrictEqual } from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { SpaceSnapshot } from '@project/core';
+import { AGGREGATE_FILE_VERSION, type SpaceSnapshot } from '@project/core';
 import { RUST_CLI } from '../../packages/app/e2e/rust-host';
-import { runCommand } from './infinity-cube-command';
+import { runCommand, withOutput, type CommandResult } from './infinity-cube-command';
 import type { RestartProofStore } from './restart-proof-host';
 import { inTemporaryDirectory } from './temporary-directory';
 
@@ -11,10 +11,8 @@ import { inTemporaryDirectory } from './temporary-directory';
  * The Rust CLI steps a restart proof seeds and checks its store through, so
  * the proof loads no TypeScript store, repository, Export or ORM code
  * (`test/unit/restart-proof-imports.test.ts`, "loads no TypeScript store,
- * repository, Export or ORM code").
- * The file names are written out here rather than imported from
- * `@project/aggregate`: importing it would fail
- * `test/unit/restart-proof-imports.test.ts`.
+ * repository, Export or ORM code"). That test is also why the file names are
+ * written out here rather than imported from `@project/aggregate`.
  */
 
 /** How long one `import` or `export` is given to exit before it is killed. */
@@ -33,10 +31,7 @@ export interface RustCliOptions {
 }
 
 /** What a Rust CLI command that exited zero printed. */
-export interface RustCliOutput {
-  readonly stdout: string;
-  readonly stderr: string;
-}
+export type RustCliOutput = Pick<CommandResult, 'stdout' | 'stderr'>;
 
 /** Whether spawning failed because the program is not there. */
 const isMissingProgram = (cause: unknown): boolean =>
@@ -69,9 +64,7 @@ export const runRustCli = async (
       : cause;
   });
   if (result.status !== 0) {
-    throw new Error(
-      `${command} exited ${String(result.status)}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
-    );
+    throw new Error(withOutput(`${command} exited ${String(result.status)}`, result));
   }
   return { stdout: result.stdout, stderr: result.stderr };
 };
@@ -84,7 +77,7 @@ export const runRustCli = async (
 const writeAggregateDirectory = async (root: string, space: SpaceSnapshot): Promise<void> => {
   await writeFile(
     join(root, 'aggregate.json'),
-    `${JSON.stringify({ version: 1, metaSpaceId: space.id }, null, 2)}\n`,
+    `${JSON.stringify({ version: AGGREGATE_FILE_VERSION, metaSpaceId: space.id }, null, 2)}\n`,
   );
   const resources = join(root, space.id, 'resources');
   await mkdir(resources, { recursive: true });
@@ -127,15 +120,6 @@ const filesUnder = async (directory: string): Promise<Record<string, string>> =>
   return files;
 };
 
-/** The paths whose bytes differ between two readings of one directory, or that only one holds. */
-const changedPaths = (
-  before: Readonly<Record<string, string>>,
-  after: Readonly<Record<string, string>>,
-): readonly string[] =>
-  [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((path) => before[path] !== after[path])
-    .sort();
-
 /**
  * Check what `store` holds through `infinity-cube export <dir> --store <store>`:
  * the Export says it exported `expected` at `revision` and prints nothing on
@@ -159,14 +143,14 @@ export const expectRestartProofCliExport = (
     const recorded = `Exported space ${expected.id} at revision ${String(revision)}`;
     if (!said.stdout.split('\n').includes(recorded) || said.stderr !== '') {
       throw new Error(
-        `Export did not say "${recorded}" with nothing on standard error\nstdout:\n${said.stdout}\nstderr:\n${said.stderr}`,
+        withOutput(`Export did not say "${recorded}" with nothing on standard error`, said),
       );
     }
     const aggregateFile: unknown = JSON.parse(
       await readFile(join(directory, 'aggregate.json'), 'utf8'),
     );
     deepStrictEqual(aggregateFile, {
-      version: 1,
+      version: AGGREGATE_FILE_VERSION,
       metaSpaceId: expected.id,
     });
     const spaceFile: unknown = JSON.parse(
@@ -178,10 +162,6 @@ export const expectRestartProofCliExport = (
     });
     const exported = await filesUnder(directory);
     await runRustCli(exportArgs, options);
-    const changed = changedPaths(exported, await filesUnder(directory));
-    if (changed.length > 0) {
-      throw new Error(
-        `A second Export into the same directory changed these files: ${changed.join(', ')}`,
-      );
-    }
+    // A file a second Export changes, adds or removes is named in the assertion's diff.
+    deepStrictEqual(await filesUnder(directory), exported);
   });

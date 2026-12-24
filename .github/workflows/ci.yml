@@ -430,8 +430,7 @@ jobs:
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      # Twice against the same file, so the second run shows the seed replaces
-      # whatever the first left there.
+      # Twice against one file, to show the seed replaces what the first run left.
       - name: Prove a SQLite edit survives a fresh host, twice against one file
         run: |
           pnpm e2e:sqlite

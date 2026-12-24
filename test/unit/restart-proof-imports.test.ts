@@ -18,72 +18,32 @@ const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 /** The proof, repo-root-relative. */
 const SQLITE_PROOF = 'test/e2e/sqlite-persistence.spec.ts';
 
-/** The repository's TypeScript store, repository, Export and ORM code. */
-const FORBIDDEN_MODULES = [
-  'src/persistence/',
-  'src/sqlite/',
-  'src/prisma/',
-  'src/export/',
-  'src/database/',
-  'packages/aggregate/',
-  'packages/persistence/',
-];
+/** The TypeScript server, which holds the store, Export and ORM code, and the packages it shares. */
+const FORBIDDEN_MODULES = ['src/', 'packages/aggregate/', 'packages/persistence/'];
 
 /** The ORM's packages, and Node's own SQLite driver. */
 const FORBIDDEN_PACKAGES = [/^@prisma-next\//u, /^node:sqlite$/u];
 
-/** Whether `callee` is `createRequire`, which answers a `require` function. */
-const isCreateRequire = (callee: ts.Expression): boolean =>
-  ts.isIdentifier(callee) && callee.text === 'createRequire';
-
-/**
- * Whether `node` is handed on as a value rather than called: bound to a name,
- * assigned, passed as an argument, returned, or put in an array or object.
- */
-const isHandedOn = (node: ts.Expression): boolean => {
-  const { parent } = node;
-  return (
-    (ts.isVariableDeclaration(parent) && parent.initializer === node) ||
-    (ts.isBinaryExpression(parent) &&
-      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      parent.right === node) ||
-    ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&
-      parent.arguments?.includes(node) === true) ||
-    (ts.isPropertyAssignment(parent) && parent.initializer === node) ||
-    ts.isShorthandPropertyAssignment(parent) ||
-    ts.isReturnStatement(parent) ||
-    ts.isArrayLiteralExpression(parent)
-  );
-};
+/** The names that load a module by a route the walk does not follow. */
+const UNFOLLOWED_LOADERS = new Set(['require', 'createRequire', 'getBuiltinModule']);
 
 /**
  * Every module specifier the source `text` of `file` loads at run time: a
- * static or dynamic import or re-export, or the argument to `require`, a
- * function `createRequire` answered, or `getBuiltinModule`. A load whose
- * argument is not a string literal, or a template literal with no
- * substitution, throws, so a module the walk cannot name is never skipped.
- * So does a load function handed on rather than called, such as an alias of
- * `require`, since the walk does not follow it to its calls.
+ * static or dynamic import or re-export. A dynamic import whose argument is not
+ * a string literal, or a template literal with no substitution, throws, so a
+ * module the walk cannot name is never skipped. So does any use of a name in
+ * {@link UNFOLLOWED_LOADERS}, however it is used: no module the proof loads
+ * needs one, and banning the name leaves no alias to trace.
  */
 const specifiersIn = (file: string, text: string): readonly string[] => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const specifiers: string[] = [];
-  // The bare names that load a module, those bound to a function
-  // `createRequire` answered among them, and the calls of a bare name, kept
-  // until every such binding is known.
-  const requireNames = new Set(['require', 'getBuiltinModule']);
-  const namedCalls: { readonly name: string; readonly call: ts.CallExpression }[] = [];
-  const handedOnNames: ts.Identifier[] = [];
-  const specifierOf = (call: ts.CallExpression): string => {
-    const [argument] = call.arguments;
-    if (argument !== undefined && ts.isStringLiteralLike(argument)) return argument.text;
-    throw new Error(`${file} loads a module it does not name literally: ${call.getText(source)}`);
-  };
-  const handedOn = (node: ts.Node): Error =>
-    new Error(
-      `${file} hands a module-loading function on without calling it: ${node.parent.getText(source)}`,
-    );
   const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && UNFOLLOWED_LOADERS.has(node.text)) {
+      throw new Error(
+        `${file} uses a module loader the walk does not follow: ${node.parent.getText(source)}`,
+      );
+    }
     if (
       ts.isImportDeclaration(node) &&
       ts.isStringLiteral(node.moduleSpecifier) &&
@@ -97,49 +57,18 @@ const specifiersIn = (file: string, text: string): readonly string[] => {
       !node.isTypeOnly
     ) {
       specifiers.push(node.moduleSpecifier.text);
-    } else if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      ts.isCallExpression(node.initializer) &&
-      isCreateRequire(node.initializer.expression)
-    ) {
-      requireNames.add(node.name.text);
-    } else if (ts.isIdentifier(node) && isHandedOn(node)) {
-      handedOnNames.push(node);
-    } else if (
-      ts.isPropertyAccessExpression(node) &&
-      node.name.text === 'getBuiltinModule' &&
-      isHandedOn(node)
-    ) {
-      throw handedOn(node);
-    } else if (ts.isCallExpression(node)) {
-      const callee = node.expression;
-      if (
-        isCreateRequire(callee) &&
-        isHandedOn(node) &&
-        !(ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name))
-      ) {
-        throw handedOn(node);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [argument] = node.arguments;
+      if (argument === undefined || !ts.isStringLiteralLike(argument)) {
+        throw new Error(
+          `${file} loads a module it does not name literally: ${node.getText(source)}`,
+        );
       }
-      if (
-        callee.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isPropertyAccessExpression(callee) && callee.name.text === 'getBuiltinModule') ||
-        (ts.isCallExpression(callee) && isCreateRequire(callee.expression))
-      ) {
-        specifiers.push(specifierOf(node));
-      } else if (ts.isIdentifier(callee)) {
-        namedCalls.push({ name: callee.text, call: node });
-      }
+      specifiers.push(argument.text);
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  const handedOnLoad = handedOnNames.find((name) => requireNames.has(name.text));
-  if (handedOnLoad !== undefined) throw handedOn(handedOnLoad);
-  for (const { name, call } of namedCalls) {
-    if (requireNames.has(name)) specifiers.push(specifierOf(call));
-  }
   return specifiers;
 };
 
@@ -219,22 +148,6 @@ describe('the module walk', () => {
     ],
     ['a type-only import, which it skips', "import type { A } from 'types';", []],
     ['a type-only re-export, which it skips', "export type { A } from 'types';", []],
-    [
-      'a built-in module loaded by `process.getBuiltinModule`',
-      "const run = () => process.getBuiltinModule('node:sqlite');",
-      ['node:sqlite'],
-    ],
-    [
-      'a built-in module loaded by a bare `getBuiltinModule`',
-      "const { getBuiltinModule } = process; getBuiltinModule('node:sqlite');",
-      ['node:sqlite'],
-    ],
-    ['a module loaded by `require`', "const a = require('required');", ['required']],
-    [
-      'a module loaded through `createRequire`',
-      "import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nload('created');\ncreateRequire(import.meta.url)('inline');",
-      ['node:module', 'created', 'inline'],
-    ],
   ])('reads %s', (_name, text, specifiers) => {
     expect([...specifiersIn('module.ts', text)].sort()).toEqual([...specifiers].sort());
   });
@@ -242,12 +155,6 @@ describe('the module walk', () => {
   it.each([
     ['a dynamic import of a substituted template literal', 'await import(`../${name}`);'],
     ['a dynamic import of a variable', 'await import(path);'],
-    ['a `require` of a variable', 'require(path);'],
-    [
-      'a function `createRequire` answered, called with a variable',
-      'const load = createRequire(import.meta.url);\nload(path);',
-    ],
-    ['`getBuiltinModule` called with a variable', 'process.getBuiltinModule(name);'],
   ])('fails on %s, which it cannot follow', (_name, text) => {
     expect(() => specifiersIn('module.ts', text)).toThrow(
       /^module\.ts loads a module it does not name literally: /u,
@@ -255,20 +162,14 @@ describe('the module walk', () => {
   });
 
   it.each([
+    ['a `require` call', "const a = require('required');"],
     ['an alias of `require`', "const load = require;\nload('../../src/sqlite/db');"],
-    ['an alias of `getBuiltinModule`', 'const load = process.getBuiltinModule;'],
-    [
-      'an alias of a function `createRequire` answered',
-      'const load = createRequire(import.meta.url);\nconst again = load;',
-    ],
-    ['`require` passed as an argument', 'wrap(require);'],
-    [
-      'a function `createRequire` answered, passed as an argument',
-      'wrap(createRequire(import.meta.url));',
-    ],
-  ])('fails on %s, which it does not follow', (_name, text) => {
+    ['`process.getBuiltinModule`', "process.getBuiltinModule('node:sqlite');"],
+    ['a renamed `getBuiltinModule`', 'const { getBuiltinModule: load } = process;'],
+    ['an import of `createRequire`', "import { createRequire as make } from 'node:module';"],
+  ])('fails on %s, a loader it does not follow', (_name, text) => {
     expect(() => specifiersIn('module.ts', text)).toThrow(
-      /^module\.ts hands a module-loading function on without calling it: /u,
+      /^module\.ts uses a module loader the walk does not follow: /u,
     );
   });
 

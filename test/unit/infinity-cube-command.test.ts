@@ -101,39 +101,6 @@ describe('runCommand', () => {
     return true;
   };
 
-  it('rejects with a timeout error and leaves no grandchild running', async () => {
-    workdir = await mkdtemp(join(tmpdir(), 'infinity-cube-command-'));
-    const pidFile = join(workdir, 'grandchild.pid');
-    const script = `sleep ${GRANDCHILD_SLEEP_SECONDS} & echo $! > '${pidFile}'; wait`;
-
-    const settled = await raceAgainstGuard('sh', ['-c', script]);
-
-    if (settled.kind === 'race-guard-fired') {
-      throw new Error(
-        `runCommand did not settle within ${RACE_GUARD_MS}ms — a grandchild holding ` +
-          'stdout/stderr open is keeping the promise pending past its timeout',
-      );
-    }
-    expect(settled.kind).toBe('rejected');
-    if (settled.kind !== 'rejected') return;
-    expect(settled.error).toBeInstanceOf(Error);
-    if (!(settled.error instanceof Error)) return;
-    expect(settled.error.message).toMatch(
-      new RegExp(`^command timed out after ${TIMEOUT_MS}ms\\n`, 'u'),
-    );
-
-    const pidText = await readFile(pidFile, 'utf8');
-    const grandchildPid = Number.parseInt(pidText.trim(), 10);
-    expect(Number.isInteger(grandchildPid)).toBe(true);
-
-    const exited = await waitForProcessExit(grandchildPid, GRANDCHILD_EXIT_DEADLINE_MS);
-    if (!exited) {
-      throw new Error(
-        `grandchild pid ${grandchildPid} was still alive ${GRANDCHILD_EXIT_DEADLINE_MS}ms after runCommand settled`,
-      );
-    }
-  });
-
   const grandchildPidIn = async (pidFile: string): Promise<number> => {
     const grandchildPid = Number.parseInt((await readFile(pidFile, 'utf8')).trim(), 10);
     expect(Number.isInteger(grandchildPid)).toBe(true);
@@ -149,6 +116,33 @@ describe('runCommand', () => {
     }
   };
 
+  const expectTimedOut = (settled: Settled): void => {
+    expect(settled.kind).toBe('rejected');
+    if (settled.kind !== 'rejected') return;
+    expect(settled.error).toBeInstanceOf(Error);
+    if (!(settled.error instanceof Error)) return;
+    expect(settled.error.message).toMatch(
+      new RegExp(`^command timed out after ${TIMEOUT_MS}ms\\n`, 'u'),
+    );
+  };
+
+  it('rejects with a timeout error and leaves no grandchild running', async () => {
+    workdir = await mkdtemp(join(tmpdir(), 'infinity-cube-command-'));
+    const pidFile = join(workdir, 'grandchild.pid');
+    const script = `sleep ${GRANDCHILD_SLEEP_SECONDS} & echo $! > '${pidFile}'; wait`;
+
+    const settled = await raceAgainstGuard('sh', ['-c', script]);
+
+    if (settled.kind === 'race-guard-fired') {
+      throw new Error(
+        `runCommand did not settle within ${RACE_GUARD_MS}ms — a grandchild holding ` +
+          'stdout/stderr open is keeping the promise pending past its timeout',
+      );
+    }
+    expectTimedOut(settled);
+    await expectGrandchildGone(await grandchildPidIn(pidFile));
+  });
+
   // The shell exits at once, leaving a backgrounded grandchild in its process
   // group holding stdout/stderr open, so only killing that group ends the
   // command's output.
@@ -161,13 +155,7 @@ describe('runCommand', () => {
 
     const settled = await raceAgainstGuard('sh', ['-c', exitingParentScript(pidFile)]);
 
-    expect(settled.kind).toBe('rejected');
-    if (settled.kind !== 'rejected') return;
-    expect(settled.error).toBeInstanceOf(Error);
-    if (!(settled.error instanceof Error)) return;
-    expect(settled.error.message).toMatch(
-      new RegExp(`^command timed out after ${TIMEOUT_MS}ms\\n`, 'u'),
-    );
+    expectTimedOut(settled);
     await expectGrandchildGone(await grandchildPidIn(pidFile));
   });
 
