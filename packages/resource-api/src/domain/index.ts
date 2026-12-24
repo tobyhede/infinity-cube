@@ -4,7 +4,7 @@ import { z } from 'zod';
 /**
  * The domain half of the Resource API (ADR 0142): what a Resource plugin
  * declares about its Resources, and the one structure a Resource is. It names
- * no view and imports no React, because the server and the CLI load it.
+ * no view and imports no React, because the TypeScript intake loads it.
  */
 
 export { titleName } from './title';

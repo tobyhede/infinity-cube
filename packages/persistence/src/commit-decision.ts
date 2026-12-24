@@ -9,10 +9,9 @@ import type { RepositoryCommitResult } from './repository';
  * `decideCommit` takes what an implementation has already read and answers what
  * it must do next — answer the caller, or write — before any write happens. The
  * implementations keep their own reads, writes, locking and error
- * classification; nothing here names a store. `SqlSpaceRepository`,
- * `MemorySpaceRepository` and `MemorySpaceBackend` call it, and
- * `test/support/repository-contract.ts` holds the repositories to what it
- * decides.
+ * classification; nothing here names a store. `MemorySpaceRepository` and
+ * `MemorySpaceBackend` call it, and `test/support/repository-contract.ts` holds
+ * the repository to what it decides, as its Rust port holds the Rust host's.
  */
 
 type WrittenChange = Exclude<SpaceChange, { kind: 'delete' }>;
@@ -28,7 +27,7 @@ type CommitDecision =
     };
 
 /** The revision a created or updated Space carries once the commit lands. */
-export const committedRevision = (change: WrittenChange): bigint =>
+const committedRevision = (change: WrittenChange): bigint =>
   change.kind === 'create' ? 0n : change.expectedRevision + 1n;
 
 const ascendingById = (left: LoadedSpace, right: LoadedSpace): number => {

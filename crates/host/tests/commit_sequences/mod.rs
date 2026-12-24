@@ -24,21 +24,20 @@
 //!
 //! **Resource order is normalised by neither side of a comparison.** Every
 //! snapshot a step commits lists its Resources out of ascending id order, and
-//! each store must answer them ascending (Storage ST-21): each answer and
-//! each stored Space is asserted ascending on each store before the two are
-//! compared. **Key order** is the durable store's to keep or not: a store
-//! that keeps it ([`KeyOrder::Kept`], SQLite's text column) is compared
-//! exactly; one that reorders it ([`KeyOrder::Reordered`], PostgreSQL's
-//! `jsonb`) is compared as the TypeScript contract's `toEqual` compares, with
-//! every JSON object on both sides put in ascending key order
+//! each store must answer them ascending (Storage ST-21): each answer and each
+//! stored Space is asserted ascending on each store before the two are
+//! compared. **Key order** is the durable store's to keep or not: a store that
+//! keeps it ([`KeyOrder::Kept`], SQLite's text column) is compared exactly; one
+//! that reorders it ([`KeyOrder::Reordered`], PostgreSQL's `jsonb`) is compared
+//! with every JSON object on both sides put in ascending key order
 //! (`repository_contract::InKeyOrder`): each Resource's content, each
-//! placement's Map content and each Map's positions, keyed by Resource id.
-//! The values must still agree, and the memory store's side is normalised
-//! the same way, so neither side's order decides the comparison.
+//! placement's Map content and each Map's positions, keyed by Resource id. The
+//! values must still agree, and the memory store's side is normalised the same
+//! way, so neither side's order decides the comparison.
 //!
 //! The stores share `decide_commit`, so a defect in it is the same on both
 //! and passes here; the repository contract (`tests/repository_contract/`)
-//! holds TypeScript's absolute answers, and these come after it.
+//! holds the absolute answers, and these come after it.
 
 #![allow(
     dead_code,
@@ -263,9 +262,9 @@ pub enum Step {
     MarkExported { space: usize, revision: Expected },
 }
 
-/// What a deletion does to the other stored Spaces referring to the Space
-/// it deletes: the TypeScript differential's "partial-deletion",
-/// "incomplete-deletion-proposal" and "complete-deletion".
+/// What a deletion does to the other stored Spaces referring to the Space it
+/// deletes: "partial-deletion", "incomplete-deletion-proposal" and
+/// "complete-deletion".
 #[derive(Debug, Clone, Copy)]
 pub enum Referrers {
     /// Leaves them alone.
@@ -360,9 +359,8 @@ impl Fixed {
     }
 }
 
-/// The TypeScript differential's scenarios that need no Space Resource
-/// added, no deletion and no ceiling, in
-/// one sequence from the initial aggregate: "topology-preserving-update",
+/// The scenarios that need no Space Resource added, no deletion and no ceiling,
+/// in one sequence from the initial aggregate: "topology-preserving-update",
 /// "update-conflict", "map-internal-update", "graph-added",
 /// "selected-graph-replaced", "create-ordinary-space", "create-conflict",
 /// "delete-conflict", "duplicate-space-change" and "mismatched-snapshot".
@@ -476,18 +474,16 @@ pub fn reference_and_deletion_steps() -> Fixed {
     }
 }
 
-/// The TypeScript differential's deletion scenarios, each on a Space that
-/// three ordinary Spaces refer to and Meta does not, as that test's parents
-/// refer to its shared Space. Two Spaces are created from Meta; each of the
-/// three ordinary Spaces then stored is given a Space Resource referring to
-/// the last, the third and the last each a Note, and the last is dropped
-/// from Meta. Deleting the last
-/// alone is a conflict ("partial-deletion"); deleting it while the first
-/// Space referring to it is retitled, keeping its Space Resource, and the
-/// other two drop theirs, four changes with the delete last, is refused
-/// ("incomplete-deletion-proposal"); its Note is dropped; and deleting it
-/// while all three drop theirs, four changes with the delete first, commits
-/// ("complete-deletion").
+/// The deletion scenarios, each on a Space that three ordinary Spaces refer to
+/// and Meta does not. Two Spaces are created from Meta; each of the three
+/// ordinary Spaces then stored is given a Space Resource referring to the last,
+/// the third and the last each a Note, and the last is dropped from Meta.
+/// Deleting the last alone is a conflict ("partial-deletion"); deleting it
+/// while the first Space referring to it is retitled, keeping its Space
+/// Resource, and the other two drop theirs, four changes with the delete last,
+/// is refused ("incomplete-deletion-proposal"); its Note is dropped; and
+/// deleting it while all three drop theirs, four changes with the delete first,
+/// commits ("complete-deletion").
 pub fn deletion_from_several_parents_steps() -> Fixed {
     let delete = |referrers, updates_first| Step::Delete {
         space: 4,

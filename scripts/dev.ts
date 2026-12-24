@@ -1,7 +1,6 @@
-import { DatabaseTargetConfigurationError } from '../src/database/database-target';
-import { sqliteDevelopmentPath } from '../src/sqlite/path';
 import { runScript } from './dev/run-script';
 import { DEVELOPMENT_SCRIPTS, isDevelopmentScriptName } from './dev/scripts';
+import { developmentSqlitePath, SqlitePathError } from './dev/sqlite-path';
 
 /** `scripts/dev.ts <name>`: the development script `package.json` calls `dev` or `dev:<name>`. */
 
@@ -17,11 +16,11 @@ const fail = (message: string): never => {
  * it is reported as one line and nothing is started
  * (`test/unit/sqlite-dev-script.test.ts`).
  */
-const developmentSqlitePath = (): string => {
+const sqlitePathOrFail = (): string => {
   try {
-    return sqliteDevelopmentPath();
+    return developmentSqlitePath();
   } catch (error) {
-    if (!(error instanceof DatabaseTargetConfigurationError)) throw error;
+    if (!(error instanceof SqlitePathError)) throw error;
     return fail(error.message);
   }
 };
@@ -33,6 +32,6 @@ if (!isDevelopmentScriptName(name) || rest.length > 0) {
   const { port, store } = DEVELOPMENT_SCRIPTS[name];
   await runScript(store, {
     port,
-    env: name === 'sqlite' ? { SQLITE_PATH: developmentSqlitePath() } : undefined,
+    env: name === 'sqlite' ? { SQLITE_PATH: sqlitePathOrFail() } : undefined,
   });
 }

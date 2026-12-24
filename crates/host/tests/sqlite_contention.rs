@@ -151,13 +151,11 @@ async fn serves_beside(lock: Lock) {
     drop(held);
 }
 
-// Case: serves loadSpace beside a * lock without waiting
 #[tokio::test]
 async fn serves_load_space_beside_a_shared_lock_without_waiting() {
     serves_beside(Lock::Shared).await;
 }
 
-// Case: serves loadSpace beside a * lock without waiting
 #[tokio::test]
 async fn serves_load_space_beside_a_reserved_lock_without_waiting() {
     serves_beside(Lock::Reserved).await;
@@ -194,55 +192,44 @@ async fn fails_after_the_busy_timeout(operation: Operation, lock: Lock) {
     );
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
 #[tokio::test]
 async fn fails_a_commit_against_a_shared_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::Commit, Lock::Shared).await;
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
 #[tokio::test]
 async fn fails_a_replacement_against_a_shared_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::ReplaceAggregate, Lock::Shared).await;
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
-/// The TypeScript writer fails here at once, its transaction deferred
-/// (`test/integration/sqlite-contention.test.ts` › `fails commit against a
-/// reserved lock as immediate BUSY, leaving the file unchanged and
-/// unlocked`); the Rust writer opens with `BEGIN IMMEDIATE`, so it waits for
-/// the write lock and fails only once the busy timeout has run out. A
-/// deferred `BEGIN` fails this test, answering at once.
+/// The writer opens with `BEGIN IMMEDIATE`, so it waits for the write lock and
+/// fails only once the busy timeout has run out. A deferred `BEGIN` fails this
+/// test, answering at once.
 #[tokio::test]
 async fn fails_a_commit_against_a_reserved_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::Commit, Lock::Reserved).await;
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
 #[tokio::test]
 async fn fails_a_replacement_against_a_reserved_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::ReplaceAggregate, Lock::Reserved).await;
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
 #[tokio::test]
 async fn fails_a_commit_against_an_exclusive_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::Commit, Lock::Exclusive).await;
 }
 
-/// Not a port: the TypeScript matrix leaves this pair out.
 #[tokio::test]
 async fn fails_a_replacement_against_an_exclusive_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::ReplaceAggregate, Lock::Exclusive).await;
 }
 
-// Case: fails * against a * lock as * BUSY, leaving the file unchanged and unlocked
 #[tokio::test]
 async fn fails_load_space_against_an_exclusive_lock_after_the_busy_timeout() {
     fails_after_the_busy_timeout(Operation::LoadSpace, Lock::Exclusive).await;
 }
 
-// Case: recovers on the same runtime when its first read meets an exclusive lock
 /// The repository's first statement meets the lock, so the file is opened
 /// for the first time under it; let go, the next read answers.
 #[tokio::test]
@@ -263,16 +250,15 @@ async fn recovers_when_its_first_read_meets_an_exclusive_lock() {
     assert_eq!(store.list_spaces().await, Ok(expected));
 }
 
-// Case: answers HTTP as retryable 503 persistence-unavailable inside the client timeout, never 409
 /// A commit and a read against a holder committing each answer 503
-/// `persistence-unavailable` once the busy timeout has run out, never 409;
-/// let go, the same commit lands. The browser answers a 503
+/// `persistence-unavailable` once the busy timeout has run out, never 409; let
+/// go, the same commit lands. The browser answers a 503
 /// `persistence-unavailable` as a retryable failure
-/// (`packages/http/test/http-backend.test.ts` › `maps %s to retryable %s`)
-/// and retries only when asked (`packages/persistence/test/session.test.ts`
-/// › `stops on retryable failure and retries the latest working snapshot
-/// explicitly`); the Rust host's longest wait is its five-second default
-/// busy timeout (`sql/sqlite.rs`'s `pins_the_default_busy_timeout`).
+/// (`packages/http/test/http-backend.test.ts` › `maps %s to retryable %s`) and
+/// retries only when asked (`packages/persistence/test/session.test.ts` ›
+/// `stops on retryable failure and retries the latest working snapshot
+/// explicitly`); the Rust host's longest wait is its five-second default busy
+/// timeout (`sql/sqlite.rs`'s `pins_the_default_busy_timeout`).
 #[tokio::test]
 async fn answers_http_as_503_persistence_unavailable_never_409() {
     let (file, store) = seeded(SHORT).await;

@@ -46,17 +46,26 @@ Local PostgreSQL is optional. `pnpm verify` and `pnpm e2e` do not need it.
    DATABASE_URL=postgresql://infinity_cube:<your-local-password>@127.0.0.1:55432/infinity_cube
    ```
 
-2. Start PostgreSQL 17.5, run the real database test, and stop the container:
+2. Start PostgreSQL 17.5, migrate the database, run the restart proof against it, and stop the container:
 
    ```sh
    pnpm postgres:up
-   pnpm test:integration:postgres
+   mise run migrate postgres
+   cargo build -p infinity-cube --locked
+   pnpm --filter @project/app exec vite build
+   pnpm e2e:postgres
    pnpm postgres:down
    ```
 
-   Done when the integration test passes and `postgres:down` exits zero. The test emits the Prisma Next contract, applies pending migrations with the Rust toolchain pinned in [rust-toolchain.toml](../rust-toolchain.toml), and writes and reads a Space. To run the schema steps alone, use `pnpm contract:emit` and `mise run migrate postgres`. A database created by the old Prisma Next migrator needs a fresh database or a backup and reset before the Rust migrator can manage it.
+   Done when the proof passes and `postgres:down` exits zero. The proof replaces everything the database holds. The migration runs with the Rust toolchain pinned in [rust-toolchain.toml](../rust-toolchain.toml). A database created by the old Prisma Next migrator needs a fresh database or a backup and reset before the Rust migrator can manage it.
 
-   The role in `DATABASE_URL` needs permission to create databases. Compose grants this permission to `POSTGRES_USER`. The cross-runtime test creates a separate database, replays rows into it, and drops it.
+3. To run the Rust host's own PostgreSQL tests, name the server in `INFINITY_CUBE_POSTGRES_TEST_URL`, with a role that may create databases, as Compose's `POSTGRES_USER` may:
+
+   ```sh
+   INFINITY_CUBE_POSTGRES_TEST_URL=<server> cargo nextest run -p host --run-ignored only -E 'binary(/^postgres/)'
+   ```
+
+   Each test creates a database of its own and drops it.
 
 `pnpm postgres:down` keeps the named data volume. `docker compose down --volumes` deletes local database state.
 
@@ -65,33 +74,32 @@ Local PostgreSQL is optional. `pnpm verify` and `pnpm e2e` do not need it.
 SQLite is an opt-in, file-backed development host beside PostgreSQL, not a replacement for it.
 
 ```sh
-pnpm dev:sqlite                                                            # build the Rust CLI first; app at http://localhost:5177, file at .scratch/sqlite/infinity-cube.db
-SQLITE_PATH=/absolute/path/infinity-cube.db pnpm test:integration:sqlite   # migrates that file, then tests against temp files of its own
+pnpm dev:sqlite   # build the Rust CLI first; app at http://localhost:5177, file at .scratch/sqlite/infinity-cube.db
 ```
 
-- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default). Run `mise run migrate sqlite` on it before `cube import` or `cube export`.
-- **One InfinityCube process per file.** Stop `pnpm dev:sqlite` before running `cube import --store sqlite` or `cube export --store sqlite` on the same file.
+- **`SQLITE_PATH` is an absolute path** to a file in a local directory you own (`pnpm dev:sqlite` has its own default). Run `mise run migrate sqlite` on it before `infinity-cube import` or `infinity-cube export`.
+- **One InfinityCube process per file.** Stop `pnpm dev:sqlite` before running `infinity-cube import --store sqlite` or `infinity-cube export --store sqlite` on the same file.
 - **To back up**, stop the host and copy the file, or use `sqlite3 infinity-cube.db ".backup copy.db"`.
 
 The [Storage requirements' SQLite host rules](requirements/storage.md#the-sqlite-host) say what each refusal answers and what happens when two processes meet.
 
 ## Importing and Exporting a database
 
-The `cube` CLI moves a complete [Aggregate directory](aggregate-directory.md) in and out of a database, always the whole aggregate.
+The `infinity-cube` command moves a complete [Aggregate directory](aggregate-directory.md) in and out of a database, always the whole aggregate. From the clone, `cargo build -p infinity-cube --locked` writes it to `target/debug/infinity-cube`.
 
 ```sh
-pnpm cube export ./my-aggregate                       # write the complete stored aggregate
-pnpm cube import ./my-aggregate                       # initialize an empty repository from it
-pnpm cube import ./my-aggregate --dangerous-replace   # replace the stored aggregate outright
+infinity-cube export ./my-aggregate --store postgres                       # write the complete stored aggregate
+infinity-cube import ./my-aggregate --store postgres                       # initialize an empty repository from it
+infinity-cube import ./my-aggregate --store postgres --dangerous-replace   # replace the stored aggregate outright
 ```
 
-Both verbs reach PostgreSQL unless `--store sqlite` names SQLite. A host initializes an empty database when it starts, so importing into a database a host has run needs `--dangerous-replace`. The [Storage requirements' Import rules](requirements/storage.md#import) say when `import` refuses and what replacing does.
+Both verbs need `--store`: `postgres` reaches the database `DATABASE_URL` names, and `sqlite` the file `SQLITE_PATH` names. A host initializes an empty database when it starts, so importing into a database a host has run needs `--dangerous-replace`. The [Storage requirements' Import rules](requirements/storage.md#import) say when `import` refuses and what replacing does.
 
 An exported directory is the only way to move an aggregate between the two databases:
 
 ```sh
-pnpm cube export ./my-aggregate                                                              # from PostgreSQL
-SQLITE_PATH=/absolute/path/infinity-cube.db pnpm cube import ./my-aggregate --store sqlite   # into an empty, migrated SQLite file
+infinity-cube export ./my-aggregate --store postgres                                              # from PostgreSQL
+SQLITE_PATH=/absolute/path/infinity-cube.db infinity-cube import ./my-aggregate --store sqlite   # into an empty, migrated SQLite file
 ```
 
 ## Architecture

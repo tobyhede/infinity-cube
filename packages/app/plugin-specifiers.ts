@@ -5,7 +5,7 @@
  * needing the hyphen, neither matches `@project/plugins/…`, which
  * `test/unit/plugin-aliases.test.ts` holds ("refuses the plugin list"), as it
  * resolves every plugin through `vitest.config.ts`, which aliases both halves
- * with these, and the server builds' shared list, which carries the domain
+ * with these, and the application builds' shared list, which carries the domain
  * half alone.
  *
  * Imported by Vite and Vitest configs, so it imports nothing.

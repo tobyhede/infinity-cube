@@ -18,8 +18,7 @@ use super::*;
 
 /// `value` with every object's keys in ascending order: what a value read
 /// back from files Export wrote is compared as, since Export writes
-/// content it does not own in canonical order (TypeScript's `toEqual`
-/// ignores key order alike).
+/// content it does not own in canonical order.
 fn keys_sorted(value: &JsonValue) -> JsonValue {
     match value {
         JsonValue::Array(items) => JsonValue::Array(items.iter().map(keys_sorted).collect()),
@@ -266,7 +265,6 @@ async fn reread(directory: &Path) -> MemorySpaceRepository {
     store
 }
 
-// Case: carries a Resource whose plugin is missing through Import and Export byte-identical
 pub async fn carries_a_missing_plugin_resource_through_import_and_export<H: Harness>(
     harness: &mut H,
 ) -> Ran {

@@ -1,9 +1,8 @@
 //! A Space snapshot as JSON: the files Export writes (`space.json` and one
 //! file per Resource) and the snapshot the HTTP application answers.
 //!
-//! Every object is built key by key in the order the TypeScript Export
-//! writes it (`src/aggregate-directory/write-space-directory.ts`), so the
-//! bytes do not depend on the order a file or a commit wrote its keys in:
+//! Every object is built key by key in the order Export writes it, so the bytes
+//! do not depend on the order a file or a commit wrote its keys in:
 //!
 //! - `space.json`: `version`, `id`, `title`, `maps`, `defaultMap`; each Map
 //!   `id`, `title`, `kind`, `positions` (by Resource id in code unit order),

@@ -1,15 +1,11 @@
-//! SQLite's store of statements (`src/sqlite/sql-store.ts`), over the schema
-//! `migrations-sql/sqlite/` produces when `infinity-cube migrate` applies it
-//! (Storage ST-125). It reads the rows the TypeScript host writes
-//! (`tests/sqlite.rs` › `given_rows_the_typescript_host_wrote`) and writes
-//! rows of the same shape (`given_rows_the_typescript_host_reads`).
+//! SQLite's store of statements, over the schema `migrations-sql/sqlite/`
+//! produces when `infinity-cube migrate` applies it (Storage ST-125). A file
+//! the retired TypeScript host wrote is still read (`tests/sqlite_rows.rs`).
 //!
 //! The file is opened as ST-128 says: the rollback journal in `delete` mode
 //! and `synchronous=FULL`, set on every connection rather than left to the
 //! driver. Nothing here migrates, and nothing creates a file that does not
-//! exist: one that is missing answers as a store that is not answering, where
-//! the TypeScript host's driver creates an empty file and then fails on its
-//! missing tables.
+//! exist: one that is missing answers as a store that is not answering.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -215,8 +211,8 @@ fn unavailable_code(code: i64, file_exists: impl FnOnce() -> bool) -> bool {
     }
 }
 
-/// A row's document stored as something other than text, a BLOB among them,
-/// which the TypeScript host also fails to read: broken stored state.
+/// A row's document stored as something other than text, a BLOB among them:
+/// broken stored state.
 #[derive(Debug, thiserror::Error)]
 #[error("stored {table} row {id} holds a document that is not text")]
 struct NotText {

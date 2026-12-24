@@ -28,7 +28,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
 /* `readInIdOrder` and its ordering rule are `@project/persistence`'s, shared
  * with `MemorySpaceBackend` so the two in-memory stores cannot drift apart from
- * each other or from the SQL adapters. `listSpaces` below still sorts by collation,
+ * each other or from the Rust host's stores. `listSpaces` below still sorts by collation,
  * and its order stays outside the contract for the reason stated there. */
 
 const loadedAggregate = (metaSpaceId: UUID, spaces: Iterable<LoadedSpace>): LoadedAggregate => ({
@@ -37,10 +37,11 @@ const loadedAggregate = (metaSpaceId: UUID, spaces: Iterable<LoadedSpace>): Load
 });
 
 /**
- * The in-process `SpaceRepository`: the whole aggregate held in memory for the
- * life of the process, deciding commits and the aggregate lifecycle by the same
- * rules as `SqlSpaceRepository`, and held to the same shared contract
- * (`test/unit/memory-space-repository.test.ts`).
+ * The in-page `SpaceRepository` a mount establishes: the whole aggregate held
+ * in memory for the life of the page (ADR 0131), deciding commits and the
+ * aggregate lifecycle by the same rules as the Rust host's stores, and held to
+ * the same shared contract (`test/unit/memory-space-repository.test.ts`,
+ * `test/unit/repository-contract-rust-ports.test.ts`).
  */
 export class MemorySpaceRepository implements SpaceRepository {
   readonly #spaces = new Map<UUID, LoadedSpace>();
@@ -75,13 +76,10 @@ export class MemorySpaceRepository implements SpaceRepository {
    *
    * A named constructor rather than a third meaning for the `metaSpaceId`
    * argument, and it exists because **no sequence of seam calls reaches this
-   * state on the SQL repository**, so the shared contract cannot set it up.
-   * `SqlSpaceRepository` writes the singleton Meta row inside the same
-   * transaction that writes the Spaces (`#replaceAllSpaces`), and every other
-   * path that would store a Space without one — `commit` — is refused with
-   * `invalid-commit` first. The state is what an out-of-band deletion of the
-   * singleton row, or a half-migrated database, leaves behind; the SQL
-   * repository refuses it, and this is what lets the memory one be asked.
+   * state**, so the shared contract cannot set it up: both lifecycle doors
+   * write the Meta identity with the Spaces, and `commit` refuses to store a
+   * Space without one as `invalid-commit`. A database reaches it when the Meta
+   * row is deleted out of band; this is what lets the memory store be asked.
    */
   static withoutMetaIdentity(spaces: readonly LoadedSpace[]): MemorySpaceRepository {
     const repository = new MemorySpaceRepository();

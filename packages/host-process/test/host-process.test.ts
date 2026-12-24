@@ -304,41 +304,6 @@ describe('starting and stopping a host process', () => {
     );
     expect(started).toMatchObject({ kind: 'refused', message: 'set string' });
   });
-
-  it('stops a host that reads standard input when it is closed', async () => {
-    const pid = await pidFile();
-    const started = await startHostProcess(
-      {
-        ...nodeCommand(
-          `process.stdin.on('end', () => process.exit(0)).resume(); console.log(JSON.stringify({ kind: 'listening', port: 4100 }));`,
-          pid.file,
-        ),
-        stdin: 'pipe',
-      },
-      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
-    );
-    if (started.kind !== 'listening') throw new Error('refused');
-
-    started.process.closeStdin();
-
-    expect(await started.process.exited).toBe(0);
-  });
-
-  it('refuses to close the standard input of a host started without one', async () => {
-    const pid = await pidFile();
-    const started = await startHostProcess(
-      nodeCommand(
-        `console.log(JSON.stringify({ kind: 'listening', port: 4100 })); setInterval(() => {}, 1_000);`,
-        pid.file,
-      ),
-      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
-    );
-    if (started.kind !== 'listening') throw new Error('refused');
-
-    expect(() => started.process.closeStdin()).toThrow(
-      /stand-in host was started with no standard input to close/,
-    );
-  });
 });
 
 describe('running a process to its exit', () => {

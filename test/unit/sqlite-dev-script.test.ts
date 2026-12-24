@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SQLITE_PATH } from '../../src/sqlite/path';
+import { DEFAULT_SQLITE_PATH } from '../../scripts/dev/sqlite-path';
 import { runCommand } from '../support/infinity-cube-command';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));

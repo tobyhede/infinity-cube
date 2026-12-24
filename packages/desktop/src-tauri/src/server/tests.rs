@@ -377,7 +377,7 @@ mod given_a_folder_another_run_holds {
                 "{} is open in another InfinityCube window or run: close it there first.",
                 directory.display()
             ),
-            "as the Node sidecar words it"
+            "names the directory and what to do"
         );
         let _stopped = holder.stop().await;
     }

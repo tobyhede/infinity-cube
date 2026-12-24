@@ -1,6 +1,6 @@
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetHashOfPath, titleName, uuidSchema, type Resource, type UUID } from '@project/core';
 import { isOfKind } from '@project/plugins/testing';
@@ -8,7 +8,6 @@ import { loadSpaceAggregate } from '@project/graph';
 import { isAssetHash } from '@project/persistence';
 import { afterEach, describe, expect, it } from 'vitest';
 import { importFixture } from '../support/import-fixture';
-import { exportAggregate } from '../../src/export/export-aggregate';
 import { MemorySpaceRepository } from '@project/aggregate';
 
 const META_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000040');
@@ -41,7 +40,7 @@ const traverseFromMeta = (metaId: UUID, targetsBySpace: ReadonlyMap<UUID, readon
 };
 
 describe('tracked fixture aggregate', () => {
-  it('imports as a complete Meta-rooted aggregate through the production importer', async () => {
+  it('imports as a complete Meta-rooted aggregate through the reader a mount uses', async () => {
     const repository = new MemorySpaceRepository();
     const meta = await importFixture(repository);
 
@@ -191,39 +190,5 @@ describe('tracked fixture assets', () => {
     const repository = new MemorySpaceRepository();
     await expect(importFixture(repository, { directory: copy })).rejects.toThrow(misnamed);
     await expect(repository.listSpaces()).resolves.toEqual([]);
-  });
-});
-
-/** Every file under `root`, keyed by its path relative to `root`, as bytes. */
-const filesUnder = async (root: string): Promise<Record<string, Buffer>> => {
-  const entries = await readdir(root, { recursive: true, withFileTypes: true });
-  const files: Record<string, Buffer> = {};
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name);
-    files[relative(root, path)] = await readFile(path);
-  }
-  return files;
-};
-
-describe('tracked fixture export', () => {
-  it('exports the tracked fixture byte for byte, and its own export again', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'infinity-cube-fixture-export-'));
-    temporaryDirectories.push(root);
-    const exportOf = async (directory: string, destination: string) => {
-      const repository = new MemorySpaceRepository();
-      await importFixture(repository, { directory });
-      await exportAggregate(repository, destination);
-      return filesUnder(destination);
-    };
-
-    const first = await exportOf(trackedFixture, join(root, 'first'));
-    const second = await exportOf(join(root, 'first'), join(root, 'second'));
-    // Both Resource files and Markdown text assets are among what round-trips.
-    expect(Object.keys(first).filter((path) => path.endsWith('.json')).length).toBeGreaterThan(0);
-    expect(Object.keys(first).filter((path) => path.endsWith('.md')).length).toBeGreaterThan(0);
-    expect(second).toEqual(first);
-    // The tracked fixture is itself in Export's canonical form.
-    expect(first).toEqual(await filesUnder(trackedFixture));
   });
 });

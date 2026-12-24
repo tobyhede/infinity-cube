@@ -5,7 +5,6 @@ import {
   STORE_BACKED_LAUNCH,
   type HostCommand,
   type HostStartOptions,
-  hostCommandOf,
   hostCommandSchema,
 } from '../../conformance/http/host-process';
 import { RUST_CLI } from '../../packages/app/e2e/rust-host';
@@ -26,8 +25,7 @@ import { RUST_CLI } from '../../packages/app/e2e/rust-host';
  * sets variables over the proof's own environment, which the host otherwise
  * inherits (`SQLITE_PATH` or `DATABASE_URL` among them). The host announces itself on standard
  * output as the HTTP conformance suite's hosts do
- * (`conformance/http/README.md`), with no launch secret, and stops on SIGINT,
- * exiting zero.
+ * (`conformance/http/README.md`), and stops on SIGINT, exiting zero.
  */
 export const RESTART_PROOF_HOST_VARIABLE = 'INFINITY_CUBE_RESTART_PROOF_HOST';
 
@@ -41,15 +39,15 @@ export const BUILT_APPLICATION = fileURLToPath(new URL('../../packages/app/dist'
 /** The store a restart proof's host serves. */
 export type RestartProofStore = 'sqlite' | 'postgres';
 
-// The conformance suite's command schema, less the two keys this proof fixes:
-// a key copied from the suite's description (`stopsOnStdinClose`, `keepsLock`)
-// fails rather than being read as doing something here.
-const commandSchema = hostCommandSchema
-  .omit({ stopsOnStdinClose: true, keepsLock: true })
-  .refine((command) => !command.argv.some((argument) => DIRECTORY_PLACEHOLDER.test(argument)), {
+// The conformance suite's command schema, less the placeholders this proof has
+// no value for.
+const commandSchema = hostCommandSchema.refine(
+  (command) => !command.argv.some((argument) => DIRECTORY_PLACEHOLDER.test(argument)),
+  {
     message: 'A restart proof host command takes only {port}: it runs no directory or build',
     path: ['argv'],
-  });
+  },
+);
 
 /**
  * The host the environment names, or, when it names none, the Rust CLI
@@ -63,8 +61,6 @@ export const restartProofHostFromEnvironment = (
     return {
       name: 'Rust CLI',
       argv: [RUST_CLI, 'serve', '--store', store, '--port', '{port}', '--built', BUILT_APPLICATION],
-      stopsOnStdinClose: false,
-      keepsLock: false,
     };
   }
   let parsed: unknown;
@@ -73,11 +69,7 @@ export const restartProofHostFromEnvironment = (
   } catch {
     throw new Error(`${RESTART_PROOF_HOST_VARIABLE} is not valid JSON: ${variable}`);
   }
-  return hostCommandOf({
-    ...commandSchema.parse(parsed),
-    stopsOnStdinClose: false,
-    keepsLock: false,
-  });
+  return commandSchema.parse(parsed);
 };
 
 /** A host the proof started, reachable at `baseURL`. */
@@ -100,10 +92,6 @@ const STOP_DEADLINE_MS = 15_000;
  * through the line it announces, stopped by SIGINT. `onSpawn` is handed a way
  * to kill the host as soon as it is spawned, so a proof abandoned while the
  * host starts can still kill it.
- *
- * A host that announces a launch secret is stopped and fails the start: the
- * driver trades the secret for a session cookie that only its own requests
- * carry, and the proof's browser would hold none.
  */
 export const startCommandHost = async (
   command: HostCommand,
@@ -116,12 +104,6 @@ export const startCommandHost = async (
     );
   }
   const { host } = started;
-  if (host.secret !== undefined) {
-    await host.killAndWait();
-    throw new Error(
-      `${command.name} announced a launch secret, which the restart proof cannot present: its browser would hold no session cookie`,
-    );
-  }
   const stopDeadlineMs = options.stopDeadlineMs ?? STOP_DEADLINE_MS;
   const stop = (): Promise<void> => host.stop(stopDeadlineMs);
   return { baseURL: host.origin, stop };

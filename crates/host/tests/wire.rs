@@ -1,11 +1,10 @@
-//! The HTTP conformance cases held against the Rust application as a
-//! `Request -> Response` function, each on a fresh Import of the tracked
-//! fixture. The cases the desktop scheme handler runs too are written once in
-//! `crates/http-conformance` and generated here by its `cases!`, in the
-//! module `conformance`; this file holds the cases that need a store that
-//! cannot serve (`store-condition-cases.ts`) or that only this adapter runs,
-//! and the application's own behaviour past the cases. A test porting a case
-//! carries `// Case: <its name>`, which
+//! The HTTP conformance cases held against the Rust application as a `Request
+//! -> Response` function, each on a fresh Import of the tracked fixture. The
+//! cases the desktop scheme handler runs too are written once in
+//! `crates/http-conformance` and generated here by its `cases!`, in the module
+//! `conformance`; this file holds the cases that need a store that cannot serve
+//! or that only this adapter runs, and the application's own behaviour past the
+//! cases. A test porting a case carries `// Case: <its name>`, which
 //! `test/unit/http-conformance-rust-ports.test.ts` holds to the case lists.
 
 #![allow(
@@ -176,7 +175,7 @@ mod given_a_commit {
         text.replace(PLACEHOLDER, &content)
     }
 
-    /// ADR 0160 keeps this difference: the Node host decodes a body nested
+    /// ADR 0160 keeps this difference: the Fetch application decodes a body nested
     /// past intake's limit (`packages/http/test/space-http-app.test.ts` ›
     /// "decodes a body nested deeper than the Rust host reads"), and this one
     /// refuses it as malformed JSON.
@@ -220,8 +219,8 @@ mod given_a_commit {
         );
     }
 
-    /// The Node host reads the body through `Request#json()`, whose UTF-8
-    /// decode drops a leading byte order mark.
+    /// The Fetch application reads the body through `Request#json()`, whose
+    /// UTF-8 decode drops a leading byte order mark.
     #[tokio::test]
     async fn commits_a_body_that_opens_with_a_byte_order_mark() {
         let host = open().await;
@@ -356,7 +355,7 @@ mod given_a_change_from_another_site {
         assert_eq!(
             json_of(response)["detail"],
             DETAIL,
-            "the same detail as the Node host"
+            "the detail the Fetch application gives"
         );
     }
 
@@ -556,8 +555,7 @@ mod given_a_product_address {
 
 /// What a caller hands `handle` is the request target as received, which no
 /// URL parser has normalised: the application collapses its dot segments as a
-/// WHATWG URL parser does, and decodes the API and asset paths as Hono does,
-/// so it answers what the Node host answers behind its listener.
+/// WHATWG URL parser does, and decodes the API and asset paths as Hono does.
 mod given_a_request_target_as_received {
     use super::*;
 
@@ -673,7 +671,6 @@ fn over<R: SpaceRepository>(store: R) -> Host<R> {
 mod given_a_store_that_cannot_serve {
     use super::*;
 
-    // Case: answers / with 503 persistence-unavailable while no Meta Space is established
     #[tokio::test]
     async fn answers_the_root_503_while_no_meta_space_is_established() {
         let host = over(MemorySpaceRepository::new());
@@ -697,7 +694,6 @@ mod given_a_store_that_cannot_serve {
         );
     }
 
-    // Case: answers 503 persistence-unavailable for every read and write of an unreachable store
     #[tokio::test]
     async fn answers_503_for_every_read_and_write_of_an_unreachable_store() {
         let host = over(Failing(|| {
@@ -730,7 +726,6 @@ mod given_a_store_that_cannot_serve {
         );
     }
 
-    // Case: answers 500 internal-error for broken stored state
     #[tokio::test]
     async fn answers_500_for_broken_stored_state() {
         let host = over(Failing(|| {
@@ -757,7 +752,6 @@ mod given_a_product_address_over_a_store_that_cannot_serve {
         }
     }
 
-    // Case: answers a product address over a %s store with %s
     #[tokio::test]
     async fn answers_an_unreachable_store_503() {
         let host = over(Failing(|| {
@@ -772,7 +766,6 @@ mod given_a_product_address_over_a_store_that_cannot_serve {
         .await;
     }
 
-    // Case: answers a product address over a %s store with %s
     #[tokio::test]
     async fn answers_broken_stored_state_500() {
         let host = over(Failing(|| {

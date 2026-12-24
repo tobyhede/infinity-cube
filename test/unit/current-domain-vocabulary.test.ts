@@ -131,8 +131,7 @@ const RETIRED_INITIAL_BINDING = new RegExp(
   ].join(''),
 );
 
-const isImplementationSource = (file: string): boolean =>
-  file.startsWith('src/') || /^packages\/[^/]+\/src\//.test(file);
+const isImplementationSource = (file: string): boolean => /^packages\/[^/]+\/src\//.test(file);
 
 /**
  * An accepted ADR is immutable and a resolved issue record is history — both
@@ -671,14 +670,7 @@ const RETIRED_LOOSE_BARE = new RegExp(RETIRED_LOOSE_NAME, 'i');
  * specs, Ladle stories, story fixtures, `styles.css`, the root unit tests and
  * `vitest.setup.ts`, and only the first of those sits under a `src/`.
  */
-const AUTHORED_TREES = [
-  'packages/',
-  'src/',
-  'test/',
-  'scripts/',
-  'crates/',
-  'conformance/',
-] as const;
+const AUTHORED_TREES = ['packages/', 'test/', 'scripts/', 'crates/', 'conformance/'] as const;
 
 const isAuthoredSource = (file: string): boolean =>
   AUTHORED_TREES.some((tree) => file.startsWith(tree)) ||
@@ -686,8 +678,7 @@ const isAuthoredSource = (file: string): boolean =>
 
 /**
  * The modules that are pnpm's vocabulary rather than ours: the alias table,
- * the shared database Vite config, the mount build's Vite config and the HTTP
- * server and desktop sidecar build configs that import it, the plugin alias
+ * the shared browser Vite config, the mount build's Vite config, the plugin alias
  * test and its support module, which import the alias table to resolve every
  * plugin through it, and the toolchain check that reads the package list plus its test. Cargo's
  * inheritance keys are forgiven by line instead (`CARGO_INHERITANCE`), and so is
@@ -701,10 +692,8 @@ const isAuthoredSource = (file: string): boolean =>
  */
 const MONOREPO_VOCABULARY: readonly string[] = [
   `packages/app/${RETIRED_LOOSE_NAME}-aliases.ts`,
-  'packages/app/database-vite-config.ts',
+  'packages/app/browser-vite-config.ts',
   'packages/app/vite.mount.config.ts',
-  'packages/app/http-server-build.config.ts',
-  'packages/app/desktop-sidecar-build.config.ts',
   'test/support/plugin-packages.ts',
   'test/unit/plugin-aliases.test.ts',
   'scripts/check-typescript-toolchain.ts',
@@ -1258,11 +1247,6 @@ const QUALIFIED_SPELLINGS: readonly string[] = [
   `graph-${retiredMapLower}`,
   `caller-${retiredMapLower}`,
   `re-${retiredMapLower}`,
-  // The tracked fixture's name. The unhyphenated phrase is already the verb by
-  // the rename script's own reckoning, which protects `${retiredMapLower} fixture`
-  // as prose about arranging rather than as the entity; the hyphenated form is
-  // the same phrase and takes the same reading.
-  `abstract-${retiredMapLower}`,
   // A package's name in the lockfile: Cytoscape's base library, which Mermaid
   // brings in, and which is someone else's catalogue as Lucide's glyph is.
   `${retiredMapLower}-base`,
@@ -1539,7 +1523,7 @@ describe('no value is bound to a local named after the Map (ADR 0101)', () => {
     expect(authored).toContain('packages/graph/test/graph.property.test.ts');
     expect(authored).toContain('packages/app/e2e/space-routing.spec.ts');
     expect(authored).toContain('packages/app/stories/support/spaces.ts');
-    expect(authored).toContain('scripts/persistence-cost/scenarios.ts');
+    expect(authored).toContain('scripts/space-resource-drag-benchmark/scenarios.ts');
   });
 
   it('finds no binding named map in the source the repo authors', () => {
@@ -1645,9 +1629,8 @@ describe('no value is bound to a local named after the Map (ADR 0101)', () => {
  * applies (ADR 0174); ADR 0085 says migration history is not rewritten. It is scoped to this block rather than added
  * to `HISTORICAL_TREES` because that list feeds `scannableFiles()`, which every
  * other block starts from, and none of them has been asked whether it wants the
- * tree gone. `src/prisma/` stays in scope: `contract.prisma` is authored and the
- * two emitted artifacts beside it are regenerated from it, so a retired model
- * name there is a live defect rather than a record.
+ * tree gone. The Rust stores' SQL stays in scope: it reads the schema as it is
+ * now, so a retired name there is a live defect rather than a record.
  *
  * What needs a **file** exemption is the one carve-out: the vendored shadcn
  * registry. `packages/ui/src/components/card.tsx`
@@ -1689,7 +1672,7 @@ const RETIRED_RESOURCE_NAME = new RegExp(
     // ...and read back off a value.
     `\\.${retiredResourceLower}s\\b`,
     // The retired name as a whole quoted string, which is how the database
-    // spells it and how no compound arm above can see it: a Prisma `@@map`, a
+    // spells it and how no compound arm above can see it: a
     // migration's table field, a raw identifier in the repository. Without this
     // the model rename could land with every table name still retired and the
     // scan silent.
@@ -1864,10 +1847,10 @@ describe('a Resource is named once (ADR 0085, ADR 0101)', () => {
   );
 
   it('reaches the kinds of file this rename actually touched', () => {
-    // The domain schema and the authored database contract. A file list that
+    // The domain schema and a store's SQL. A file list that
     // quietly stopped resolving would report nothing forever.
     expect(scanned).toContain('packages/core/src/schema.ts');
-    expect(scanned).toContain('src/prisma/contract.prisma');
+    expect(scanned).toContain('crates/host/src/sql/postgres.rs');
   });
 
   it('finds no compound of the retired name anywhere it still governs', () => {
@@ -2224,11 +2207,11 @@ const expectSchemaExclusionsEarned = (): void => {
 };
 
 describe('a Map has no retired identifier (ADR 0101)', () => {
-  it('reaches source and both live database contracts', () => {
+  it('reaches source and both SQL stores', () => {
     const scanned = currentVocabularyFiles();
     expect(scanned).toContain('packages/core/src/schema.ts');
-    expect(scanned).toContain('src/prisma/contract.prisma');
-    expect(scanned).toContain('src/sqlite/contract.prisma');
+    expect(scanned).toContain('crates/host/src/sql/postgres.rs');
+    expect(scanned).toContain('crates/host/src/sql/sqlite.rs');
   });
 
   it('finds no retired identifier shape', () => {
@@ -2341,11 +2324,11 @@ describe('the retired Map noun guard reads every shape it governs', () => {
 });
 
 describe('a Resource has no retired identifier (ADR 0101)', () => {
-  it('reaches source and both live database contracts', () => {
+  it('reaches source and both SQL stores', () => {
     const scanned = currentVocabularyFiles();
     expect(scanned).toContain('packages/core/src/schema.ts');
-    expect(scanned).toContain('src/prisma/contract.prisma');
-    expect(scanned).toContain('src/sqlite/contract.prisma');
+    expect(scanned).toContain('crates/host/src/sql/postgres.rs');
+    expect(scanned).toContain('crates/host/src/sql/sqlite.rs');
   });
 
   it('finds no retired identifier shape', () => {
@@ -2792,9 +2775,9 @@ describe('aggregate has one meaning (ADR 0088)', () => {
   const scanned = scannableFiles();
 
   it('reaches the kinds of file this rename actually touched', () => {
-    // The repository that holds both senses and the schema whose comment
+    // A repository that holds both senses and the schema whose comment
     // called one Space an aggregate.
-    expect(scanned).toContain('src/persistence/sql-space-repository.ts');
+    expect(scanned).toContain('crates/host/src/sql/postgres.rs');
     expect(scanned).toContain('packages/core/src/schema.ts');
   });
 
@@ -3020,11 +3003,8 @@ const FOREIGN_ALIAS_FILES: readonly string[] = [
   'tools/oxlint/anti-slop/rules/no-object-parameters.ts',
   'tools/oxlint/anti-slop/rules/no-unsafe-dictionary-type.ts',
   `packages/app/${PATH_ALIAS_MODULE}.ts`,
-  'packages/app/database-vite-config.ts',
+  'packages/app/browser-vite-config.ts',
   'packages/app/vite.mount.config.ts',
-  'packages/app/http-server-build.config.ts',
-  'packages/app/desktop-sidecar-build.config.ts',
-  'packages/app/e2e/space-resource-drag-benchmark-vite.config.ts',
   'vitest.config.ts',
   'vitest.integration.config.ts',
   'packages/app/components.json',
@@ -3033,7 +3013,6 @@ const FOREIGN_ALIAS_FILES: readonly string[] = [
   // Read the path-alias configs' real `resolve.alias` output, parse it and
   // resolve every plugin through it — path aliases throughout, in more shapes
   // than a mask reaches.
-  'test/unit/http-server-build-config.test.ts',
   'test/unit/plugin-aliases.test.ts',
   'test/support/plugin-packages.ts',
   // The plugin specifier patterns every path-alias list above shares.
@@ -3648,8 +3627,8 @@ describe('the word for what a person opens is gone (ADR 0164)', () => {
     expect(authored).toContain('packages/app/src/components/notes-window.css');
     expect(authored).toContain('packages/graph/src/presentation-notes.ts');
     expect(authored).toContain('crates/cli/src/arguments.rs');
-    expect(authored).toContain('src/desktop/desktop-process.ts');
-    expect(authored).toContain('test/unit/run.test.ts');
+    expect(authored).toContain('scripts/dev.ts');
+    expect(authored).toContain('test/unit/development-host.test.ts');
     expect(
       authored.filter((file) => file.startsWith('conformance/intake/directory/')).length,
     ).toBeGreaterThan(0);

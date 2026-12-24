@@ -5,11 +5,10 @@
 //! `commit_sequences`'; SQLite keeps the content key order it is given, so
 //! it is compared exactly.
 //!
-//! The two stores share `decide_commit`, so a defect in it is the same on
-//! both and passes here; the repository contract
-//! (`tests/repository_contract/`) holds TypeScript's answers, and
-//! `given_a_space_at_the_revision_ceiling` in `src/commit/tests.rs` and in
-//! `tests/sqlite.rs` the ceiling's.
+//! The two stores share `decide_commit`, so a defect in it is the same on both
+//! and passes here; the repository contract (`tests/repository_contract/`)
+//! holds the absolute answers, and `given_a_space_at_the_revision_ceiling` in
+//! `src/commit/tests.rs` and in `tests/sqlite.rs` the ceiling's.
 
 #![allow(
     clippy::unwrap_used,
@@ -142,10 +141,10 @@ async fn the_generated_steps_reach_every_kind_of_answer() {
     );
 }
 
-/// The steps the TypeScript differential's scenarios name, beyond those
-/// above, each make the answer that scenario exists to reach on the memory
-/// store: placing Resources, drawing an Edge and adding a Graph commit, and
-/// committing at revisions near the ceiling reaches it and then fails.
+/// The steps the scenarios name, beyond those above, each make the answer that
+/// scenario exists to reach on the memory store: placing Resources, drawing an
+/// Edge and adding a Graph commit, and committing at revisions near the ceiling
+/// reaches it and then fails.
 #[tokio::test]
 async fn the_map_internal_and_ceiling_steps_reach_the_answers_they_exist_for() {
     assert_reaches(
@@ -155,9 +154,8 @@ async fn the_map_internal_and_ceiling_steps_reach_the_answers_they_exist_for() {
     .await;
 }
 
-/// The TypeScript differential's scenarios that need no Space Resource
-/// added, no deletion and no ceiling each make the answer that scenario
-/// exists to reach.
+/// The scenarios that need no Space Resource added, no deletion and no ceiling
+/// each make the answer that scenario exists to reach.
 #[tokio::test]
 async fn the_scenario_steps_reach_the_answers_they_exist_for() {
     assert_reaches(commit_sequences::scenario_steps(), "the scenario steps").await;
@@ -190,9 +188,9 @@ async fn the_reference_and_deletion_steps_reach_the_answers_they_exist_for() {
     .await;
 }
 
-/// The TypeScript differential's "partial-deletion",
-/// "incomplete-deletion-proposal" and "complete-deletion", on a Space three
-/// ordinary Spaces refer to, make the answers each exists to reach.
+/// "partial-deletion", "incomplete-deletion-proposal" and "complete-deletion",
+/// on a Space three ordinary Spaces refer to, make the answers each exists to
+/// reach.
 #[tokio::test]
 async fn the_deletion_scenarios_reach_the_answers_they_exist_for() {
     assert_reaches(

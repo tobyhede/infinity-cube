@@ -20,12 +20,10 @@ describe('isAggregateInvariant', () => {
     expect(isAggregateInvariant('Stored Spaces exist without a Meta Space')).toBe(false);
   });
 
-  // The driver does not always rethrow what the transaction callback threw. When
-  // the rollback after a callback error itself fails, `@prisma-next/sql-runtime`
-  // destroys the connection and throws `RUNTIME.TRANSACTION_ROLLBACK_FAILED`
-  // with the original on `.cause`. A bare `instanceof` on the top-level error
-  // reads that as an unreachable database and retries what no retry cures.
-  it('walks the cause chain the driver wraps a rollback failure in', () => {
+  // A store may wrap what failed and carry the original only on `.cause`. A bare
+  // `instanceof` on the top-level error reads that as an unreachable database
+  // and retries what no retry cures.
+  it('walks the cause chain a store wraps a rollback failure in', () => {
     const wrapped = new Error('Transaction rollback failed after callback error');
     wrapped.cause = new AggregateInvariantError('Stored Spaces exist without a Meta Space');
 

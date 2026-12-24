@@ -1,16 +1,17 @@
-//! The Rust counterpart of the TypeScript repository contract
-//! (`spaceRepositoryContract`, `test/support/repository-contract.ts`): its
-//! cases written once, here, and run against every Rust store by
-//! [`repository_cases!`], as `http_conformance::cases!` runs the HTTP cases
-//! against every adapter. Each case asserts the contract's own answers,
-//! values read back from the store (after a reopen where the store keeps
-//! anything), never agreement with another store.
+//! The repository contract every store keeps: its cases written once, here, and
+//! run against every Rust store by [`repository_cases!`], as
+//! `http_conformance::cases!` runs the HTTP cases against every adapter. Each
+//! case asserts the contract's own answers, values read back from the store
+//! (after a reopen where the store keeps anything), never agreement with
+//! another store.
 //!
-//! A case porting a contract case carries `// Case: <its name>`, which
-//! `test/unit/repository-contract-rust-ports.test.ts` holds to the contract.
-//! A case needing what a store's [`Harness`] cannot provide answers
-//! [`Unprovided`], and its test says it was skipped and why rather than
-//! passing empty, as the TypeScript contract's `context.skip()` does.
+//! The TypeScript memory store Mounting runs is held to the part of it that
+//! `test/support/repository-contract.ts` writes. A case here answering one of
+//! those carries `// Case: <its name>`, which
+//! `test/unit/repository-contract-rust-ports.test.ts` holds to that file. A
+//! case needing what a store's [`Harness`] cannot provide answers
+//! [`Unprovided`], and its test says it was skipped and why rather than passing
+//! empty.
 
 #![allow(
     dead_code,
@@ -408,8 +409,7 @@ pub enum KeyOrder {
     Kept,
     /// It answers content in an order of its own (PostgreSQL's `jsonb` sorts
     /// keys by length, then by bytes), so both sides are compared with every
-    /// JSON object in ascending key order, as the TypeScript contract's
-    /// `toEqual` compares.
+    /// JSON object in ascending key order.
     Reordered,
 }
 

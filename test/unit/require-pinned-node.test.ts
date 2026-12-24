@@ -202,7 +202,6 @@ describe('every Vitest and Playwright config', () => {
         'scripts/space-resource-drag-benchmark/playwright.config.ts',
         'vitest.config.ts',
         'vitest.integration.config.ts',
-        'vitest.sqlite.config.ts',
       ]),
     );
   });

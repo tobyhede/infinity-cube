@@ -607,7 +607,6 @@ mod races {
         reached
     }
 
-    // Case: refuses a %s-path commit whose row moved before the lock, writing no Resource (fast)
     #[tokio::test]
     async fn a_fast_path_commit_whose_row_moved_before_the_lock_conflicts_writing_no_resource() {
         let file = migrated().await;
@@ -630,7 +629,6 @@ mod races {
         );
     }
 
-    // Case: refuses a %s-path commit whose row moved before the lock, writing no Resource (complete-aggregate)
     #[tokio::test]
     async fn an_aggregate_path_commit_whose_row_moved_before_the_lock_conflicts_writing_no_resource()
      {

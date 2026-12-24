@@ -2,8 +2,7 @@
  * What the HTTP conformance suite drives: a host it can send a `Request` to and
  * read a `Response` from. Every case is written against this and nothing else,
  * so the same case runs over loopback HTTP against a host process
- * (`host-process.ts`) and in process against a `Request -> Response` function,
- * such as the desktop sidecar's handler or a scheme handler.
+ * (`host-process.ts`) and in process against a `Request -> Response` function.
  */
 
 /** One request and its answer, with nothing in between that a case can see. */
@@ -15,7 +14,7 @@ export interface ConformanceHost {
    * `http://127.0.0.1:5123`. A case builds every URL from it.
    */
   readonly origin: string;
-  /** Answers a request addressed under {@link origin}, past any lock the host keeps. */
+  /** Answers a request addressed under {@link origin}. */
   readonly exchange: Exchange;
 }
 

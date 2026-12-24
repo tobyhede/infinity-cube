@@ -2,6 +2,7 @@
 
 Status: accepted
 Date: 2026-11-18
+Refined by: 0202
 Related: 0117, 0119, 0155, 0156
 
 ADR 0117 left concurrent writers to git: Running took no lock, and two runs of one directory were to be recovered with git. With four hosts that can run a directory (`pnpm cube run`, the Rust CLI's `infinity-cube run`, the desktop application and the Node desktop sidecar), two processes running one directory is easy to reach, and each Exports over the other, so Edits answered 200 are lost without either run saying so. The desktop shell guarded only within its own process (its `Registry`). The maintainer decided on 18 November 2026 that every host locks the directory it runs, and a second opener is refused.

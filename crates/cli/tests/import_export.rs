@@ -1,17 +1,13 @@
-//! `infinity-cube import` and `infinity-cube export --store sqlite`, started
-//! as a process, as `cube import` and `cube export` answer them: Import
-//! initializes an empty file, answers the same aggregate as unchanged and
-//! another as already initialized, and replaces only with
+//! `infinity-cube import` and `infinity-cube export --store sqlite`, started as
+//! a process: Import initializes an empty file, answers the same aggregate as
+//! unchanged and another as already initialized, and replaces only with
 //! `--dangerous-replace` (ADR 0078, ADR 0094); Export writes the canonical
-//! directory in place and records each Space's Export; both refuse what
-//! `serve --store sqlite` refuses of `SQLITE_PATH` (Storage ST-126), and
-//! neither runs while another process holds the file (ST-127).
+//! directory in place and records each Space's Export; both refuse what `serve
+//! --store sqlite` refuses of `SQLITE_PATH` (Storage ST-126), and neither runs
+//! while another process holds the file (ST-127).
 //!
-//! Each test carrying `// Case:` ports the case of
-//! `test/integration/sqlite-infinity-cube-cli.test.ts` it names, which
-//! `test/unit/database-cli-rust-ports.test.ts` holds to that file. Every file
-//! is migrated by `sqlx`'s migrator from `migrations-sql/sqlite/` as test
-//! setup, standing in for `infinity-cube migrate --store sqlite`.
+//! Every file is migrated by `sqlx`'s migrator from `migrations-sql/sqlite/` as
+//! test setup, standing in for `infinity-cube migrate --store sqlite`.
 
 #![cfg(unix)]
 #![allow(
@@ -144,7 +140,6 @@ fn fresh(meta: &str, ids: &[&str]) -> (SpaceId, Vec<(SpaceId, Revision, Option<R
 mod given_an_empty_file {
     use super::*;
 
-    // Case: initializes an empty file, reports an identical re-import as unchanged, and refuses a different one
     #[test]
     fn initializes_it_answers_the_same_import_as_unchanged_and_refuses_another() {
         let migrated = Migrated::new();
@@ -237,7 +232,6 @@ mod given_an_empty_file {
 mod given_an_initialized_file {
     use super::*;
 
-    // Case: replaces the stored aggregate only with --dangerous-replace
     #[test]
     fn replaces_it_only_with_dangerous_replace() {
         let migrated = Migrated::new();
@@ -253,7 +247,6 @@ mod given_an_initialized_file {
         );
     }
 
-    // Case: answers a replacement authorized against a superseded Meta identity as a conflict
     //
     // A stale Meta identity needs another writer between the Import's read
     // and its replacement, which two processes cannot be made to interleave
@@ -409,7 +402,6 @@ impl SpaceRepository for Racing {
 mod given_a_file_holding_broken_state {
     use super::*;
 
-    // Case: truncates a file holding broken state with --dangerous-replace, and only with it
     #[test]
     fn truncates_it_with_dangerous_replace_and_only_with_it() {
         let migrated = Migrated::new();
@@ -443,7 +435,6 @@ mod given_a_file_holding_broken_state {
 mod given_an_export {
     use super::*;
 
-    // Case: exports the canonical directory, records the projected revisions, and survives reopen
     #[test]
     fn writes_the_canonical_directory_records_each_export_and_survives_a_reopen() {
         let migrated = Migrated::new();
@@ -533,7 +524,6 @@ mod given_an_export {
         );
     }
 
-    // Case: stores the assets an imported directory carries, and exports them again
     #[test]
     fn stores_the_assets_an_imported_directory_carries_and_exports_them_again() {
         let migrated = Migrated::new();
@@ -569,7 +559,6 @@ mod given_an_export {
 mod given_a_sqlite_path_naming_no_file {
     use super::*;
 
-    // Case: refuses to run without SQLITE_PATH naming a file
     #[test]
     fn refuses_an_unset_or_blank_sqlite_path() {
         let unread = Path::new("unread");
@@ -589,7 +578,6 @@ mod given_a_sqlite_path_naming_no_file {
         assert!(!unread.exists(), "nothing written");
     }
 
-    // Case: refuses a SQLITE_PATH naming no file and creates nothing there
     #[test]
     fn refuses_a_file_that_does_not_exist_and_creates_nothing() {
         let directory = tempfile::tempdir().unwrap();

@@ -42,7 +42,6 @@ const REQUIRED_STORE_CACHE_JOBS = [
   'ci.yml postgres',
   'ci.yml sqlite',
   'ci.yml rust',
-  'persistence-cost.yml measure',
   'release.yml build',
   'release.yml desktop',
   'rust-toolchain.yml stale',
@@ -243,7 +242,6 @@ describe('the migrate task', () => {
   it.each([
     ['ci.yml', 'postgres', 'postgres'],
     ['ci.yml', 'sqlite', 'sqlite'],
-    ['persistence-cost.yml', 'measure', 'postgres'],
   ])('is how %s %s migrates %s', (workflow, job, store) => {
     const text =
       allJobs.find((entry) => entry.workflow === workflow && entry.job === job)?.text ?? '';

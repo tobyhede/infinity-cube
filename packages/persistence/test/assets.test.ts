@@ -5,7 +5,6 @@ import {
   assetHashOf,
   assetPath,
   EMPTY_ASSET,
-  extensionForMediaType,
   MAX_ASSET_BYTES,
   mediaTypeForExtension,
   normalizeMediaType,
@@ -89,17 +88,6 @@ describe('the host table of extensions and media types', () => {
     ['', 'application/octet-stream'],
   ])('maps .%s to %s', (extension, type) => {
     expect(mediaTypeForExtension(extension)).toBe(type);
-  });
-
-  it.each([
-    ['image/png', 'png'],
-    ['image/jpeg', 'jpg'],
-    ['text/markdown', 'md'],
-    ['text/vnd.mermaid', 'mmd'],
-    ['application/octet-stream', 'bin'],
-    ['application/x-made-up', 'bin'],
-  ])('writes %s with .%s', (type, extension) => {
-    expect(extensionForMediaType(type)).toBe(extension);
   });
 });
 

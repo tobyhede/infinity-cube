@@ -1,6 +1,6 @@
-//! Running an Aggregate directory (`src/run/run.ts`): Import it into a fresh
-//! memory store, serve the HTTP application over that store, and Export
-//! back in place once Edits have been quiet for the quiet period.
+//! Running an Aggregate directory: Import it into a fresh memory store, serve
+//! the HTTP application over that store, and Export back in place once Edits
+//! have been quiet for the quiet period.
 //!
 //! One writer task owns every write, so writes never overlap: an Edit during
 //! a write causes exactly one further write, nothing is written without an

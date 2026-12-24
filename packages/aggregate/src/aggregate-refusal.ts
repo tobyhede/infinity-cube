@@ -78,9 +78,9 @@ export interface AggregateReadRefusal {
 }
 
 /**
- * A refusal as the author of the directory `name` reads it, in the same words
- * wherever the directory was read from: `pnpm cube run`, `pnpm cube import`
- * and a mount (ADR 0130). No trailing newline; a stream adds its own.
+ * A refusal as the author of the directory `name` reads it, as a mount
+ * shows it (ADR 0130). The `infinity-cube` binary words a refusal the same way
+ * (`crates/cli/src/describe.rs`). No trailing newline.
  */
 export const describeAggregateReadRefusal = (
   refusal: AggregateReadRefusal,

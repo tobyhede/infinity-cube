@@ -1,10 +1,9 @@
 //! Import's order against a store: the assets are stored before the lifecycle
 //! door runs (Storage ST-49), so a failed asset write leaves the store fresh
 //! and the same Import can be tried again. Then the database Import the CLI
-//! runs (`src/import/import-aggregate.ts`): initializing an empty store,
-//! answering the same aggregate as unchanged and another as already
-//! initialized, and replacing only when told to, a Meta identity that moved
-//! being a conflict (ADR 0078, ADR 0094).
+//! runs: initializing an empty store, answering the same aggregate as unchanged
+//! and another as already initialized, and replacing only when told to, a Meta
+//! identity that moved being a conflict (ADR 0078, ADR 0094).
 
 #![allow(
     clippy::unwrap_used,

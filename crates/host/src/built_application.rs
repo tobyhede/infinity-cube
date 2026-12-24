@@ -27,9 +27,7 @@ pub enum BuiltApplicationError {
 /// link, the page's included, is followed only while it stays inside the
 /// directory. A file that cannot be read when a request names it, for want of
 /// permission or otherwise, is answered as no such file, so the request gets
-/// the page, as `builtFiles` in `src/desktop/static-files.ts` answers it, which
-/// `test/unit/desktop-static-files.test.ts` › "answers nothing for a file whose
-/// permissions forbid reading it" holds.
+/// the page.
 #[derive(Debug, Clone)]
 pub struct BuiltApplicationDirectory {
     root: PathBuf,

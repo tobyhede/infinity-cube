@@ -1,38 +1,71 @@
-import { build, createServer, preview, type PreviewServer, type ViteDevServer } from 'vite';
+import {
+  build,
+  createServer,
+  preview,
+  type InlineConfig,
+  type PreviewServer,
+  type ViteDevServer,
+} from 'vite';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
+import { rustHostViteConfig } from '../../packages/app/browser-vite-config';
+import { startDirectoryHost } from '../../packages/app/rust-host';
+import { runWithCleanup } from '../../packages/app/run-with-cleanup';
 import { benchmarkOptions, benchmarkScenario } from './scenarios';
 
-const configFile = fileURLToPath(
-  new URL('../../packages/app/e2e/space-resource-drag-benchmark-vite.config.ts', import.meta.url),
-);
+const repositoryFile = (path: string): string =>
+  fileURLToPath(new URL(`../../${path}`, import.meta.url));
+
+/** The application in front of the Rust host listening on `rustPort`. */
+const viteConfig = (rustPort: number): InlineConfig => ({
+  ...rustHostViteConfig(rustPort),
+  configFile: false,
+  mode: 'benchmark',
+  root: repositoryFile('packages/app'),
+});
+
+/** Serve the application in front of `rustPort`, from source or, in production mode, as built. */
+const startViteHost = async (rustPort: number): Promise<ViteDevServer | PreviewServer> => {
+  const config = viteConfig(rustPort);
+  if (process.env['BENCHMARK_BUILD_MODE'] === 'production') {
+    const built = {
+      ...config,
+      build: {
+        outDir: repositoryFile('.scratch/space-thing-drag-performance/benchmark-dist'),
+        emptyOutDir: true,
+      },
+    };
+    await build(built);
+    return preview({ ...built, preview: { host: '127.0.0.1', port: 0 } });
+  }
+  const server = await createServer({ ...config, server: { host: '127.0.0.1', port: 0 } });
+  return server.listen();
+};
+
+/** The Aggregate directory `generate.ts` wrote. A run is of a copy, so a drag never changes it. */
+const benchmarkDirectory = (): string => {
+  const directory = process.env['BENCHMARK_DIRECTORY'];
+  if (directory === undefined) throw new Error('BENCHMARK_DIRECTORY is required');
+  return directory;
+};
 
 const test = base.extend<{ server: ViteDevServer | PreviewServer }>({
   server: async ({ browserName: _browserName }, provide) => {
-    const production = process.env['BENCHMARK_BUILD_MODE'] === 'production';
-    let server: ViteDevServer | PreviewServer;
-    if (production) {
-      await build({ configFile, mode: 'benchmark' });
-      server = await preview({
-        configFile,
-        mode: 'benchmark',
-        preview: { host: '127.0.0.1', port: 0 },
-      });
-    } else {
-      const development = await createServer({
-        configFile,
-        mode: 'benchmark',
-        server: { host: '127.0.0.1', port: 0 },
-      });
-      await development.listen();
-      server = development;
-    }
-    try {
+    const rust = await startDirectoryHost(
+      { kind: 'copy', from: benchmarkDirectory() },
+      { directoryPrefix: 'infinity-cube-drag-benchmark-' },
+    );
+    let server: ViteDevServer | PreviewServer | undefined;
+    await runWithCleanup(async () => {
+      server = await startViteHost(rust.port);
       await provide(server);
-    } finally {
-      await server.close();
-    }
+    }, [
+      async () => {
+        await server?.close();
+      },
+      rust.stop,
+    ]);
   },
   page: async ({ browser, contextOptions, server }, provide) => {
     const baseURL = server.resolvedUrls?.local[0];

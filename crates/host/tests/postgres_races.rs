@@ -1,14 +1,11 @@
-//! Races between operations on the PostgreSQL store (ADR 0177): ports of
-//! `test/support/fast-path-races.ts`, which TypeScript runs on PostgreSQL with
-//! `runsCommitsConcurrently: true` (`test/integration/fast-path-races.test.ts`),
-//! and operations started together, each ending in a state one sequential
-//! order produces.
+//! Races between operations on the PostgreSQL store (ADR 0177): the fast path
+//! beside a deletion, a replacement and another Edit, and operations started
+//! together, each ending in a state one sequential order produces.
 //!
 //! A race pauses the first operation at a step through the repository's probe
-//! (`Step`), where `instrumentStore` holds the TypeScript store, sees the
-//! second waiting for a lock in `pg_stat_activity`, then releases the first.
-//! Both run on one repository, as TypeScript's two repositories share one
-//! pool. Every test needs the server `INFINITY_CUBE_POSTGRES_TEST_URL` names.
+//! (`Step`), sees the second waiting for a lock in `pg_stat_activity`, then
+//! releases the first. Both run on one repository. Every test needs the server
+//! `INFINITY_CUBE_POSTGRES_TEST_URL` names.
 
 #![allow(
     clippy::unwrap_used,
@@ -43,7 +40,7 @@ const EMPTY_ASSET_REF: &str = "/assets/47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSu
 /// how long a commit that must not wait may take to answer.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// `fast-path-races.ts`'s `idAt`.
+/// The id numbered `at` in this file's range.
 fn id_at(offset: u64) -> String {
     format!("21e00000-0000-4000-8000-{offset:012x}")
 }
@@ -176,8 +173,8 @@ fn space_a(
     snapshot(&ids.a, &document, &resources)
 }
 
-/// A Space shaped as `fast-path-races.ts`'s B, at `id` with its own Map,
-/// Graph and Resource, holding `extra` Resources besides.
+/// A Space shaped as B, at `id` with its own Map, Graph and Resource, holding
+/// `extra` Resources besides.
 fn space_like_b(
     id: &str,
     map: &str,
@@ -199,7 +196,7 @@ fn space_b(ids: &Ids, x: u32) -> SpaceSnapshot {
     space_like_b(&ids.b, &ids.b_map, &ids.b_graph, &ids.b_first, x, &[])
 }
 
-/// The race's fixtures, as `fast-path-races.ts` names them.
+/// The race's fixtures.
 struct Fixtures {
     ids: Ids,
     seed_meta: SpaceSnapshot,
@@ -353,7 +350,6 @@ fn pause_once(
 mod given_the_fast_path_beside_the_exclusive_lock {
     use super::*;
 
-    // Case: commits a Map-internal Edit under the shared aggregate lock only
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn commits_a_map_internal_edit_under_the_shared_aggregate_lock_only() {
@@ -390,9 +386,7 @@ mod given_the_fast_path_beside_the_exclusive_lock {
         assert_eq!(take(), vec![LockMode::Shared, LockMode::Exclusive]);
     }
 
-    // The fast path paused after its read and before its write, where
-    // TypeScript pauses it after `loadWithResources`.
-    // Case: serialises a Map-internal Edit that read first before a Graph deletion that reads after
+    // The fast path paused after its read and before its write.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn serialises_a_map_internal_edit_that_read_first_before_a_graph_deletion() {
@@ -433,9 +427,7 @@ mod given_the_fast_path_beside_the_exclusive_lock {
         );
     }
 
-    // The deletion paused under the exclusive lock as it reads every Space,
-    // where TypeScript pauses it after `loadEvery`: both hold the lock.
-    // Case: serialises a Graph deletion that read first before a Map-internal Edit that reads after
+    // The deletion paused under the exclusive lock as it reads every Space.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn serialises_a_graph_deletion_that_read_first_before_a_map_internal_edit() {
@@ -475,7 +467,6 @@ mod given_the_fast_path_beside_the_exclusive_lock {
         );
     }
 
-    // Case: keeps a replacement that recreates a Space at revision 0 from landing between a fast-path read and its write
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn keeps_a_replacement_from_landing_between_a_fast_path_read_and_its_write() {
@@ -525,9 +516,7 @@ mod given_the_fast_path_beside_the_exclusive_lock {
     }
 
     // The fast path paused once it has written A's row, before it reads A's
-    // Resource rows again and commits, where TypeScript pauses it after
-    // `deleteExcept`: written, and not committed.
-    // Case: keeps a Space deletion from passing at a revision a written but uncommitted fast path has moved
+    // Resource rows again and commits: written, and not committed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn keeps_a_space_deletion_from_passing_at_a_revision_an_uncommitted_fast_path_moved() {
@@ -573,7 +562,6 @@ mod given_the_fast_path_beside_the_exclusive_lock {
 
     // B has to commit while A is held, so it is awaited within a bound
     // rather than timed: a B that waits for A fails the bound.
-    // Case: lets Map-internal Edits to different Spaces commit side by side where the store runs commits concurrently
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn lets_map_internal_edits_to_different_spaces_commit_side_by_side() {

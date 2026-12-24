@@ -1,6 +1,5 @@
 //! The tools' work on the directory: paths confined to it, each file read,
-//! written, listed or deleted as `src/mcp/aggregate-mcp-server.ts` does, in
-//! its words, and `check` as the `check` verb reads the directory.
+//! written, listed or deleted, and `check` as the `check` verb reads the directory.
 //!
 //! Each refusal carries its kind, and the path it is about when there is
 //! one, as structured content, so a client and the conformance session read
@@ -24,8 +23,7 @@ pub(super) enum Encoding {
     Base64,
 }
 
-/// What a tool refused, by kind (`src/mcp/aggregate-mcp-server.ts`'s
-/// `RefusalKind`); `Failed` is a read or write the filesystem refused.
+/// What a tool refused, by kind; `Failed` is a read or write the filesystem refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RefusalKind {
     Absolute,

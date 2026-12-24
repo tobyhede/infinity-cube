@@ -4,8 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-// Relative to this module, not to the working directory, as in
-// `desktop-sidecar-build.config.ts`.
+// Relative to this module, not to the working directory.
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
 /**

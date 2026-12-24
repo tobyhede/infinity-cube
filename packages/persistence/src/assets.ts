@@ -182,10 +182,6 @@ const EXTENSION_MEDIA_TYPES: readonly (readonly [string, string])[] = [
 export const mediaTypeForExtension = (extension: string): string =>
   EXTENSION_MEDIA_TYPES.find(([listed]) => listed === extension.toLowerCase())?.[1] ?? OCTET_STREAM;
 
-/** The extension a media type is written with; an unlisted type is `bin`. */
-export const extensionForMediaType = (mediaType: string): string =>
-  EXTENSION_MEDIA_TYPES.find(([, listed]) => listed === mediaType)?.[0] ?? 'bin';
-
 /**
  * The only media types served inline from the application's origin: the four
  * picture types a browser draws without running anything. Every other asset is

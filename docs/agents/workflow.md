@@ -98,7 +98,7 @@ Update `CONTEXT.md` when a term is coined, sharpened or retired, in the same con
 
 Code follows these naming conventions:
 
-- A domain Map is never a local named `map`: use `(m)` for a short callback or a descriptive longer-lived name. A `…Map` suffix means the entity; lookup tables use `…ById` or `…ByKind`. Foreign names such as `.map(`, `.flatMap(`, `ReadonlyMap`, `WeakMap`, `MiniMap`, Prisma's `@@map` and Zod's `optionsMap` keep their spelling.
+- A domain Map is never a local named `map`: use `(m)` for a short callback or a descriptive longer-lived name. A `…Map` suffix means the entity; lookup tables use `…ById` or `…ByKind`. Foreign names such as `.map(`, `.flatMap(`, `ReadonlyMap`, `WeakMap`, `MiniMap` and Zod's `optionsMap` keep their spelling.
 - `Graph` and `GraphEdge` name the domain. A strategy's intermediate is `LayoutStrategyGraph`, a renderer's is `GraphRenderEdge`, and the canvas is `SpaceCanvas`. Use `LayoutStrategy*` for layout behaviour; authored data is a Map. Do not add aliases in retired domain vocabulary.
 - `path` is not a domain Graph: use `graphs` and `activeGraph`. Filesystem paths, HTTP and product URL paths, and React Flow's SVG `edge-path` retain their technical names.
 - “Arrangement” is prose, not a domain entity. `CanvasContent`'s `'resources'` means Resources are mounted on the canvas, not that Placement is settled.

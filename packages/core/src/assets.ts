@@ -20,7 +20,7 @@ export type AssetRef = `/assets/${string}`;
 export const isAssetRef = (value: unknown): value is AssetRef =>
   typeof value === 'string' && assetHashOfPath(value) !== undefined;
 
-/** The runtime parser the host's walk and a plugin's content schema share. */
+/** The runtime parser a plugin's content schema names. */
 export const assetRefSchema = z.custom<AssetRef>(isAssetRef, {
   message: 'An asset reference is /assets/ and the unpadded base64url SHA-256 of its bytes',
 });
@@ -33,25 +33,3 @@ export const assetRefHash = (ref: AssetRef): string => ref.slice(ASSET_COLLECTIO
 
 /** The reference to the asset of zero bytes, which always exists. */
 export const EMPTY_ASSET_REF: AssetRef = assetRef(EMPTY_ASSET_HASH);
-
-/**
- * Every asset reference in a JSON value, once each, in the order first met:
- * each whole string value `assetRefSchema` accepts, at any depth of arrays and
- * objects. An object's keys are names, not values, and are not read.
- *
- * The walk reads no kind and no declaration, so it finds the references of a
- * Resource whose plugin is missing as readily as any other, and a string that
- * only looks like a reference is treated as one (ADR 0142).
- */
-export const assetReferences = (value: unknown): readonly AssetRef[] => {
-  const found = new Set<AssetRef>();
-  const visit = (node: unknown): void => {
-    if (isAssetRef(node)) found.add(node);
-    else if (Array.isArray(node)) for (const item of node) visit(item);
-    else if (typeof node === 'object' && node !== null) {
-      for (const item of Object.values(node)) visit(item);
-    }
-  };
-  visit(value);
-  return [...found];
-};

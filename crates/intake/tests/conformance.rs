@@ -1,5 +1,5 @@
 //! The intake conformance corpus (ADR 0156): every directory case under
-//! `conformance/intake/directory/`, imported as `cube check` does and its
+//! `conformance/intake/directory/`, imported as `check` does and its
 //! answer compared with the case's `expect`, refusals as a multiset of
 //! (kind, file, id, field, edge). An accepted case's read model is compared
 //! with the files Export records for it, as JSON values: what each Space,

@@ -254,7 +254,7 @@ describe('commit wire policy', () => {
   // The drain is what lets a keep-alive connection survive its own 413, and it
   // buys that only by reading the body to its end. An honest overshoot well
   // inside the allowance is therefore pulled in full rather than abandoned once
-  // the cap is passed; `vite-hono-host.test.ts` pins the connection it saves.
+  // the cap is passed.
   it('drains an oversized body that ends within the drain allowance', async () => {
     const chunk = 64 * 1024;
     const chunks = (MAX_COMMIT_BODY_BYTES * 4) / chunk;
@@ -511,11 +511,10 @@ describe('Space HTTP reads', () => {
   });
 
   // Broken stored state and an unreachable database are told apart by type
-  // (`isAggregateInvariant`, which walks the cause chain), the way
-  // `packages/aggregate/src/space-host.ts` does for `GET /`: an invariant
-  // failure is a permanent defect no retry cures (500), answered from a single
-  // read. The second case is carried only on `cause`, because the driver does
-  // not always rethrow what a transaction callback threw.
+  // (`isAggregateInvariant`, which walks the cause chain): an invariant failure
+  // is a permanent defect no retry cures (500), answered from a single read.
+  // The second case is carried only on `cause`, because a store may wrap what
+  // failed.
   it.each([
     { failure: 'a direct invariant failure', error: new AggregateInvariantError('broken') },
     {
@@ -795,9 +794,8 @@ describe('Space HTTP aggregate commit', () => {
     expect(logError).toHaveBeenCalledWith('Failed to commit spaces', failure);
   });
 
-  // `SqlSpaceRepository#commit` (`src/persistence/sql-space-repository.ts`)
-  // wraps a stored revision it cannot read back as broken stored state,
-  // exactly as its aggregate read's own decode step does — so an
+  // Judging a commit reads every stored Space, and broken stored state met
+  // there is raised exactly as the aggregate read raises it — so an
   // `AggregateInvariantError` can reach this route, not only
   // `GET /api/aggregate`. Told apart from an unreachable database by type
   // (`isAggregateInvariant`), the same rule that route applies: a

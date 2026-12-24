@@ -387,7 +387,7 @@ fn notify_in_dialog(
 fn unrun(directory: &Path, error: &ImportError) -> Option<Started> {
     let shown = directory.display();
     let message = match error {
-        // A presenter has no `pnpm cube init`: the shell offers to write a
+        // A presenter may have no `infinity-cube` command: the shell offers to write a
         // new Space there instead.
         ImportError::Empty => return Some(Started::Empty),
         ImportError::Locked => {

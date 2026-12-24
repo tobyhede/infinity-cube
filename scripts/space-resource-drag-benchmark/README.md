@@ -1,6 +1,6 @@
 # Space Resource drag benchmark
 
-This diagnostic benchmark creates valid, deterministic aggregates and measures real React Flow drag gestures in an isolated browser and memory repository. It is not a CI timing gate and its largest scenario is not a supported-capacity claim.
+This diagnostic benchmark creates valid, deterministic aggregates and measures real React Flow drag gestures in an isolated browser, in front of an `infinity-cube` process running a copy of the generated Aggregate directory. It is not a CI timing gate and its largest scenario is not a supported-capacity claim.
 
 ## Scenarios
 
@@ -10,7 +10,7 @@ Choose one value from each dimension:
 - `BENCHMARK_DENSITY`: `sparse` or `dense`
 - `BENCHMARK_OPEN_PARENTS`: `1` or `3`
 
-Every scenario includes an ordinary Markdown Resource, the selected number of Open Space Resources and a second Space Resource embedding level. The generator validates the complete aggregate through normal intake. The browser asserts exact mounted and visible Resource and Edge counts before measuring.
+Every scenario includes an ordinary Markdown Resource, the selected number of Open Space Resources and a second Space Resource embedding level. `test/unit/space-resource-drag-benchmark.test.ts` holds every scenario to intake, and the Rust host's Import judges the directory again. The browser asserts exact mounted and visible Resource and Edge counts before measuring.
 
 Generate a scenario from the repository root:
 
@@ -19,7 +19,7 @@ BENCHMARK_SCALE=10 BENCHMARK_DENSITY=sparse BENCHMARK_OPEN_PARENTS=1 \
   pnpm exec tsx scripts/space-resource-drag-benchmark/generate.ts
 ```
 
-The command reports the generated directory. Pass its absolute path when running the browser benchmark:
+The command reports the generated directory. Build the Rust CLI with `cargo build -p infinity-cube --locked`, then pass its absolute path when running the browser benchmark:
 
 ```sh
 BENCHMARK_DIRECTORY=/absolute/path/to/.scratch/space-thing-drag-performance/generated/10-sparse-1 \

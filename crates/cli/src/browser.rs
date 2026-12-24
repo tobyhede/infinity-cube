@@ -1,5 +1,5 @@
-//! Opening the run in the system's browser, as `cube run` does unless
-//! `--no-open`: the platform's own opener, never waited on.
+//! Opening the run in the system's browser, unless `--no-open`: the platform's
+//! own opener, never waited on.
 
 use std::process::{Command, Stdio};
 

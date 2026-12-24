@@ -41,8 +41,6 @@ export {
   type ProductDestination,
   type ProductDestinationResolution,
   type ProductDestinationSnapshotResolution,
-  type ProductRequestResolver,
-  type ProductResponse,
 } from './product-destination';
 
 export { HttpSpaceBackend, httpAssetClient } from './backend';
@@ -175,8 +173,7 @@ type BoundedBody =
  * reader without consuming the rest, so nothing downstream can drain the
  * request: Node's own `_dump()` cannot resume a stream the web wrapper holds,
  * the socket dies with the 413, and a keep-alive client loses the connection.
- * Both are pinned by tests — the size cases in this package, the connection
- * reuse in `vite-hono-host.test.ts`.
+ * The size cases in this package pin both.
  *
  * Do not add a declared-length pre-check. The bound does not need one —
  * counting catches an honest over-declaration too, only later — and trusting
@@ -304,9 +301,8 @@ const requireSupportedRequestMedia = createMiddleware(async (context, next) => {
   //
   // This is the module's one host requirement, and it is not free: `new Request`
   // resolves to whatever `globalThis.Request` is, so the host must hand in
-  // requests that constructor accepts. `@hono/node-server` satisfies it by
-  // installing its own `Request`/`Response` globals, which is why the Vite host
-  // must not disable that. Portable does not mean indifferent to the host.
+  // requests that constructor accepts, as the page Mounting runs in does.
+  // Portable does not mean indifferent to the host.
   const headers = new Headers(context.req.raw.headers);
   headers.set('Content-Type', 'application/json');
   context.req.raw = new Request(context.req.raw, { headers });
@@ -562,13 +558,9 @@ export const createSpaceHttpApp = (
           // name `internal-error` among them. Whether a broken-stored-state
           // commit should read differently to the author is tracked at
           // `.scratch/database-persistence/issues/35-internal-error-has-no-distinct-client-treatment.md`.
-          // `commit` (`SqlSpaceRepository`,
-          // `src/persistence/sql-space-repository.ts`) raises the same
-          // `AggregateInvariantError` the aggregate read does — reading the
-          // stored Space a write is about to replace, or writing its own new
-          // revision, under `#writeUpdate`'s row lock, and reading every stored
-          // Space to judge a complete-aggregate commit against — so this
-          // route can meet it too.
+          // `commit` may raise the same `AggregateInvariantError` the
+          // aggregate read does, since judging a commit reads every stored
+          // Space, so this route can meet it too.
           //
           // `commit` is called once on an invariant failure. It never raises
           // a missing Meta identity as a thrown invariant failure —
@@ -587,9 +579,8 @@ export const createSpaceHttpApp = (
         return context.json(encodeLoadedAggregate(loaded), 200);
       } catch (error) {
         invokeLogError(logError, 'Failed to load the Space aggregate', error);
-        // An invariant failure is a permanent defect no retry cures, and
-        // `packages/aggregate/src/space-host.ts` answers `GET /` by the same
-        // rule; `storedFailureAnswer` answers it and the other two arms.
+        // An invariant failure is a permanent defect no retry cures;
+        // `storedFailureAnswer` answers it and the other two arms.
         return storedFailureAnswer(context, error);
       }
     })

@@ -25,7 +25,7 @@ Accepted ADRs in [`docs/adr/`](docs/adr/README.md) are binding and append-only. 
 | Change, vendor or publish a tracked skill | [Skills](docs/agents/workflow.md#skills) |
 | Change assertions, parsing, mocks, injected ids, reflective access or anti-slop suppressions | [Anti-slop](docs/agents/anti-slop.md) |
 | Change TypeScript, Vite configuration, formatting or a spike harness | [Build and tooling](docs/agents/build-tooling.md) |
-| Change the Fetch application or Node HTTP adapter | [HTTP and Hono](docs/agents/http.md), [Storage and hosts](docs/requirements/storage.md) |
+| Change the Fetch application or a host's HTTP | [HTTP and Hono](docs/agents/http.md), [Storage and hosts](docs/requirements/storage.md) |
 | Write or resolve an issue, or triage work | [Issue tracker](docs/agents/issue-tracker.md), [Triage labels](docs/agents/triage-labels.md) |
 
 ## Agent skills
@@ -51,7 +51,7 @@ InfinityCube has one domain context across its packages. See [Domain docs](docs/
 - **`eslint-suppressions.json` only shrinks:** it is generated, never hand-edited or regenerated to admit a new assertion. See [Anti-slop](docs/agents/anti-slop.md#the-suppressions-baseline).
 - **A module bundled into a Vite config imports `@project/*` by relative path**, or the dev server will not start. See [Build and tooling](docs/agents/build-tooling.md).
 - **When the chrome changes, search `test/e2e/` too:** the PostgreSQL and SQLite restart proofs drive it and run only in CI's database jobs.
-- **A schema change is a new plain-SQL file in each of `migrations-sql/postgres/` and `migrations-sql/sqlite/`.** `infinity-cube migrate` is the only migrator (ADR 0174); until rust-host 20 the same change updates the Prisma Next contract. See [Build and tooling](docs/agents/build-tooling.md#database-contracts).
+- **A schema change is a new plain-SQL file in each of `migrations-sql/postgres/` and `migrations-sql/sqlite/`.** `infinity-cube migrate` is the only migrator (ADR 0174). See [Build and tooling](docs/agents/build-tooling.md#database-contracts).
 
 ## Before claiming done
 
@@ -71,7 +71,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 | Task | Read |
 | --- | --- |
 | Install tools, set up PostgreSQL/SQLite, build, run `pnpm dev*` (Vite over the Rust CLI; first `cargo build -p infinity-cube --locked`) | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
-| Migrate, Import or Export a database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `pnpm cube`/`infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
+| Migrate, Import or Export a database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or edit an Aggregate (`infinity-cube mcp`) | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
 | Build a preview archive or desktop bundle | [Preview builds](docs/development.md#preview-builds), [desktop bundles](packages/desktop/README.md#build), [release workflow](.github/workflows/release.yml) |

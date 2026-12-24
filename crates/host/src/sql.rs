@@ -1,11 +1,10 @@
-//! The one SQL repository (Storage ST-3, `src/persistence/sql-space-repository.ts`):
-//! every [`SpaceRepository`] method written once, over a database's own small
-//! store of statements ([`SqlStore`]), deciding each commit by the same
-//! [`decide_commit`] the memory store does. SQLite's statements are
-//! [`SqliteStore`]; a second database adds a second store, not a second
-//! repository.
+//! The one SQL repository (Storage ST-3): every [`SpaceRepository`] method
+//! written once, over a database's own small store of statements
+//! ([`SqlStore`]), deciding each commit by the same [`decide_commit`] the
+//! memory store does. SQLite's statements are [`SqliteStore`]; a second
+//! database adds a second store, not a second repository.
 //!
-//! The repository runs the TypeScript PostgreSQL protocol (ADR 0177): an
+//! The repository runs the PostgreSQL protocol of ADR 0177: an
 //! aggregate lock taken first in every locking transaction, exclusive for an
 //! aggregate commit, `load_aggregate` and both lifecycle doors and shared for
 //! the single-Space fast path; the fast path and the aggregate decision in

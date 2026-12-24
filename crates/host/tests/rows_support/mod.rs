@@ -1,6 +1,6 @@
-//! What the rows-across-runtimes tests share (Storage ST-125): the script
-//! `conformance/rows/script.json`, run on any repository, and what each
-//! store's rows must read as, the script run on the memory store.
+//! What the rows tests share (Storage ST-125): the script
+//! `conformance/rows/script.json`, run on any repository, and what each store's
+//! rows must read as, the script run on the memory store.
 
 use std::path::{Path, PathBuf};
 
@@ -17,8 +17,7 @@ use crate::repository_contract::InKeyOrder as _;
 pub use crate::repository_contract::KeyOrder;
 
 /// Each table, in an order its foreign keys accept, and the key it is listed
-/// by: as `test/support/postgres-rows.ts` and `scripts/sqlite-rows-fixture.ts`
-/// list them.
+/// by.
 pub const TABLES: [(&str, &str); 4] = [
     ("spaces", "id"),
     ("resources", "id"),
