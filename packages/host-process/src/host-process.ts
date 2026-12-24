@@ -170,7 +170,11 @@ const watch = (
   return { child, kill, exited, failed, stderr: () => stderr, killAndWait };
 };
 
-const withDeadline = async <T>(
+/**
+ * What `work` settles with, or a rejection with `timedOut`'s error once
+ * `deadlineMs` pass first. Nothing cancels `work`, which may still settle.
+ */
+export const withDeadline = async <T>(
   work: Promise<T>,
   deadlineMs: number,
   timedOut: () => Error,

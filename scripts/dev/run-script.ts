@@ -12,9 +12,10 @@ const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
  * host ends (Storage ST-133). This owns the process: its signals and its exit.
  *
  * A signal after the first is ignored, since pnpm forwards the one a terminal
- * has already sent this process, and the stop has a deadline of its own. An
- * exit before the hosts have started, or part-way through a stop, still kills
- * the Rust process and removes its directory (`packages/app/rust-host.ts`).
+ * has already sent this process, and each half of the stop, Vite's and the Rust
+ * host's, has a deadline of its own. An exit before the hosts have started, or
+ * part-way through a stop, still kills the Rust process and removes its
+ * directory (`packages/app/rust-host.ts`).
  */
 export const runScript = async (
   store: DevelopmentStore,

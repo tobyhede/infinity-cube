@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { SpawnHook } from '@project/host-process';
+import { withDeadline, type SpawnHook } from '@project/host-process';
 import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
 import { z } from 'zod';
 import { rustHostViteConfig } from './database-vite-config';
@@ -42,6 +42,8 @@ export interface DevelopmentHostOptions {
   readonly env?: Readonly<Record<string, string>> | undefined;
   /** Handed what the Rust CLI writes to standard error, as it is written. */
   readonly onStderr?: ((text: string) => void) | undefined;
+  /** How long Vite has to close before the stop goes on without it: {@link VITE_CLOSE_DEADLINE_MS} by default. */
+  readonly viteCloseDeadlineMs?: number | undefined;
   /** Handed a way to kill each Rust process as soon as it is spawned. */
   readonly onSpawn?: SpawnHook | undefined;
   /**
@@ -55,9 +57,19 @@ export interface DevelopmentHost {
   readonly server: ViteDevServer;
   /** Resolves with the Rust process's exit code once it is gone, asked to stop or not. */
   readonly rustExited: Promise<number | null>;
-  /** Close Vite, stop the Rust process and remove any temporary directory it ran. */
+  /**
+   * Close Vite, stop the Rust process and remove any temporary directory it
+   * ran, whether or not Vite closes in time. Fails when it does not.
+   */
   readonly stop: () => Promise<void>;
 }
+
+/**
+ * How long Vite has to close. Its close waits for every request, transform and
+ * plugin hook in flight and has no limit of its own, so one that never settles
+ * would otherwise keep the Rust process from ever being stopped.
+ */
+const VITE_CLOSE_DEADLINE_MS = 5_000;
 
 const spaceIdentitySchema = z.object({ id: z.string().uuid() });
 
@@ -118,7 +130,13 @@ export const startDevelopmentHost = async (
   const rust = await startRustHost(store, options);
   let server: ViteDevServer | undefined;
   const closeVite = async (): Promise<void> => {
-    await server?.close();
+    if (server === undefined) return;
+    const deadlineMs = options.viteCloseDeadlineMs ?? VITE_CLOSE_DEADLINE_MS;
+    await withDeadline(
+      server.close(),
+      deadlineMs,
+      () => new Error(`Vite did not close within ${String(deadlineMs)}ms`),
+    );
   };
   try {
     server = await createServer(developmentViteConfig(rust.port, options));

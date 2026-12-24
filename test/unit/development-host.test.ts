@@ -10,6 +10,7 @@ import {
   layOutAsAggregate,
   startDevelopmentHost,
   type DevelopmentHost,
+  type DevelopmentHostOptions,
   type DevelopmentStore,
 } from '../../packages/app/development-host';
 import { readAggregate, readSingleSpace } from '../../src/aggregate-directory';
@@ -42,13 +43,14 @@ const scratchDirectory = async (): Promise<string> => {
 
 const start = async (
   store: DevelopmentStore,
-  options: { readonly port?: number; readonly env?: Record<string, string> } = {},
+  options: Pick<Partial<DevelopmentHostOptions>, 'port' | 'env' | 'viteCloseDeadlineMs'> = {},
 ): Promise<{ readonly host: DevelopmentHost; readonly port: number }> => {
   const port = options.port ?? (await freePort());
   const host = await startDevelopmentHost(store, {
     port,
     cli: STAND_IN_RUST_CLI,
     env: options.env,
+    viteCloseDeadlineMs: options.viteCloseDeadlineMs,
     onSpawn: (kill) => kills.push(kill),
     vite: { cacheDir: join(await scratchDirectory(), 'vite'), logLevel: 'silent' },
   });
@@ -144,6 +146,22 @@ describe('a development host over a directory', () => {
     }
 
     expect(existsSync(await madeDirectory())).toBe(false);
+  });
+
+  it('stops the Rust process, and says so, when Vite does not close in time', async () => {
+    const { host, port } = await start({ kind: 'init' }, { viteCloseDeadlineMs: 50 });
+    const { pid, subject } = await answered(port);
+    const close = host.server.close.bind(host.server);
+    // As it is while a transform or a plugin hook Vite waits for never settles.
+    host.server.close = () => new Promise(() => undefined);
+    try {
+      await expect(host.stop()).rejects.toThrow('Vite did not close within 50ms');
+    } finally {
+      await close();
+    }
+
+    expect(isAlive(pid)).toBe(false);
+    expect(existsSync(subject)).toBe(false);
   });
 
   it('reports a Rust process that ends unasked', async () => {

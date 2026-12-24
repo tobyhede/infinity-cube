@@ -3,6 +3,7 @@ export {
   runProcessToExit,
   startHostProcess,
   stderrForFailure,
+  withDeadline,
   type HostProcess,
   type HostProcessCommand,
   type HostProcessStart,
