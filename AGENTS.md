@@ -70,8 +70,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 
 | Task | Read |
 | --- | --- |
-| Install tools, set up PostgreSQL or SQLite, build the app | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
-| Run `pnpm dev*` | [Development servers](docs/development.md#development-servers) |
+| Install tools, set up PostgreSQL/SQLite, build, run `pnpm dev*` | [Developing InfinityCube](docs/development.md), [package scripts](package.json) |
 | Migrate, Import or Export a database | `mise run migrate <postgres\|sqlite>` (`infinity-cube migrate`), [migrations-sql](migrations-sql/README.md); `pnpm cube`/`infinity-cube` `import\|export <dir> --store <db>`, [Storage](docs/requirements/storage.md#operations-index) |
 | Inspect a dev host, run an isolated Aggregate or database host, check or edit an Aggregate (`infinity-cube mcp`) | [Running hosts](docs/agents/verification.md#running-hosts), [Storage and hosts](docs/requirements/storage.md#operations-index) |
 | Choose targeted checks, troubleshoot CI, or run browser, database or Rust proofs | [Verification commands](docs/agents/verification.md#verification-commands), [CI](.github/workflows/ci.yml) |
@@ -85,7 +84,7 @@ Keep to the MVP. Don't over-generalize the domain model and don't add features b
 export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH"
 ```
 
-- **zsh** — Add the line to `~/.zshenv`. On macOS, repeat it at the end of `~/.zprofile`, after any `brew shellenv` command. Login zsh runs macOS's `path_helper` and then `~/.zprofile` after `~/.zshenv`. Either can move other directories ahead of the shims.
+- **zsh** — Add the line to `~/.zshenv`. Both interactive and non-interactive zsh read it. On macOS, repeat it at the end of `~/.zprofile`, after any `brew shellenv` command. Login zsh runs macOS's `path_helper` and then `~/.zprofile` after `~/.zshenv`. Either can move other directories ahead of the shims.
 - **Interactive bash** — Add the line at the end of `~/.bashrc`. Login bash reads the first available file among `~/.bash_profile`, `~/.bash_login`, and `~/.profile`. Add the line at the end of that file too, or have it source `~/.bashrc` at the end.
 - **Non-interactive bash** — Add the line to a file such as `~/.bash_env` and export its absolute path as `BASH_ENV`, for example `export BASH_ENV="$HOME/.bash_env"`. Bash reads the file only if `BASH_ENV` is set in its environment. Export it from the login file your shell actually reads, following the order above for Bash. If a launcher starts Bash without a login shell, as a GUI app might, set it in the launcher. Do not rely on `~/.bashrc` for `bash -lc`: an interactive-only guard can skip the shims line. Bash in POSIX mode and non-interactive `sh` ignore `BASH_ENV`. For those shells, put the shims first on `PATH` in the environment they inherit.
 - **nvm** — If a startup file loads nvm, repeat the shims line at the end of that file. Interactive zsh reads `~/.zshrc` after `~/.zshenv` and any `~/.zprofile`. If you run `nvm use` later, or a directory-change hook runs it, run the shims line again to put mise back first.
@@ -96,7 +95,7 @@ From the environment that starts your scripts or agent, check the non-interactiv
 
 ### mise tasks
 
-Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them.
+Commands with no `package.json` script are mise tasks, run as CI runs them: `mise run migrate <postgres|sqlite>` (with `DATABASE_URL` or `SQLITE_PATH` set), and the `rust` job's `mise run rust:fmt`, `rust:clippy`, `rust:doctest`, `rust:test`, and `rust:conformance` (the HTTP conformance suite against the Rust CLI, after `pnpm --filter @project/app exec vite build`). `mise tasks` lists them. Every other command stays a `pnpm` script.
 
 ## Package layout & boundaries
 
