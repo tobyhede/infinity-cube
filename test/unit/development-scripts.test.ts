@@ -1,11 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '@project/host-process';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { layOutAsAggregate } from '../../packages/app/development-host';
+import { TRACKED_FIXTURE } from '../../packages/app/rust-host';
+import { DEVELOPMENT_SCRIPTS } from '../../scripts/dev/scripts';
 import { isAlive, STAND_IN_RUST_CLI, standInAnswerSchema } from '../support/stand-in-rust-cli';
 
 /**
@@ -121,4 +125,40 @@ describe('a development script', () => {
     expect(script.output()).toContain('The Rust host stopped by itself (exit 7)');
     expect(existsSync(subject)).toBe(false);
   }, 30_000);
+});
+
+describe('the development scripts by name', () => {
+  it('gives each its own port and store', () => {
+    expect(DEVELOPMENT_SCRIPTS).toEqual({
+      postgres: { port: 5173, store: { kind: 'database', store: 'postgres', migrate: false } },
+      new: { port: 5174, store: { kind: 'init' } },
+      fixture: { port: 5175, store: { kind: 'copy', from: TRACKED_FIXTURE } },
+      roadmap: {
+        port: 5176,
+        store: {
+          kind: 'copy',
+          from: fileURLToPath(new URL('../../.scratch/v1-release/roadmap-space', import.meta.url)),
+          amend: layOutAsAggregate,
+        },
+      },
+      sqlite: { port: 5177, store: { kind: 'database', store: 'sqlite', migrate: true } },
+    });
+  });
+
+  it('is what each `pnpm dev*` command starts', async () => {
+    const { scripts } = z
+      .object({ scripts: z.record(z.string()) })
+      .parse(JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')));
+    const started = Object.entries(scripts)
+      .filter(([command]) => /^dev(?::|$)/u.test(command))
+      .map(([command, line]) => [command, / scripts\/dev\.ts (\S+)$/u.exec(line)?.[1]]);
+
+    expect(Object.fromEntries(started)).toEqual({
+      dev: 'postgres',
+      'dev:new': 'new',
+      'dev:fixture': 'fixture',
+      'dev:roadmap': 'roadmap',
+      'dev:sqlite': 'sqlite',
+    });
+  });
 });
