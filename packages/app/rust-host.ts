@@ -8,6 +8,7 @@ import {
   readStartupMessage,
   runProcessToExit,
   startHostProcess,
+  stderrForFailure,
   type HostProcessCommand,
   type SpawnHook,
 } from '@project/host-process';
@@ -166,10 +167,8 @@ const startListening = async (
     onSpawn,
   });
   if (started.kind === 'refused') {
-    // Standard error already shown as it was written is not said twice.
-    const stderr = command.onStderr === undefined ? `\n${started.stderr}` : '';
     throw new Error(
-      `${command.name} refused to start: ${started.message ?? '(no announcement)'} (exit ${String(started.exitCode)})${stderr}`,
+      `${command.name} refused to start: ${started.message ?? '(no announcement)'} (exit ${String(started.exitCode)})${stderrForFailure(command, started.stderr)}`,
     );
   }
   return {

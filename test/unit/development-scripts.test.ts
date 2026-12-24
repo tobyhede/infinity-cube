@@ -27,13 +27,14 @@ interface Script {
   readonly exited: Promise<number | null>;
 }
 
-const startScript = async (): Promise<Script> => {
+const startScript = async (env?: Record<string, string>): Promise<Script> => {
   const scratch = await mkdtemp(join(tmpdir(), 'development-scripts-test-'));
   cleanups.push(() => rm(scratch, { recursive: true, force: true }));
   const port = await freePort();
   const options = {
     port,
     cli: STAND_IN_RUST_CLI,
+    env,
     vite: { cacheDir: join(scratch, 'vite') },
   };
   const child = spawn(
@@ -97,6 +98,18 @@ describe('a development script', () => {
     script.child.kill('SIGINT');
     await script.exited;
   }, 30_000);
+
+  it.each(['init', 'run'])(
+    'says once what the Rust CLI says when its %s fails',
+    async (verb) => {
+      const script = await startScript({ STAND_IN_REFUSE: verb });
+
+      expect(await script.exited).toBe(1);
+      expect(script.output()).toContain(`infinity-cube ${verb}`);
+      expect(script.output().split('refused, says the stand-in')).toHaveLength(2);
+    },
+    30_000,
+  );
 
   it('stops, saying why, when the Rust host ends unasked', async () => {
     const script = await startScript();
