@@ -334,8 +334,8 @@ jobs:
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      # Twice against one database, to show the seed replaces what the first
-      # run left.
+      # Twice against one database, to show the seed succeeds over the
+      # aggregate the first run left.
       - name: Prove a PostgreSQL edit survives a fresh host, twice against one database
         run: |
           pnpm e2e:postgres
@@ -436,7 +436,8 @@ jobs:
           pnpm --filter @project/app exec vite build
           cargo build -p infinity-cube --locked
 
-      # Twice against one file, to show the seed replaces what the first run left.
+      # Twice against one file, to show the seed succeeds over the aggregate
+      # the first run left.
       - name: Prove a SQLite edit survives a fresh host, twice against one file
         run: |
           pnpm e2e:sqlite

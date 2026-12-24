@@ -7,11 +7,13 @@ import { z } from 'zod';
 
 /**
  * The SQLite and PostgreSQL restart proofs seed and check their stores through
- * the Rust CLI alone, and every other browser suite reaches its store through
- * a Rust host, so nothing a browser suite loads, however indirectly, reaches
- * the TypeScript store, repository, Export or ORM code. This walks the modules
- * each suite loads from its own source: a type-only import loads nothing, so
- * it is not followed.
+ * the Rust CLI alone, every other `pnpm e2e` suite reaches its store through a
+ * Rust host, and a story suite reaches no store, so nothing a browser suite
+ * loads, however indirectly, reaches the TypeScript store, repository, Export
+ * or ORM code. This walks the modules each suite loads from its own source: a
+ * type-only import loads nothing, so it is not followed. It walks no other
+ * entry: not a Playwright config, and not the story server `pnpm e2e:ladle`
+ * starts.
  */
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -20,11 +22,16 @@ const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const SQLITE_PROOF = 'test/e2e/sqlite-persistence.spec.ts';
 const POSTGRES_PROOF = 'test/e2e/postgres-persistence.spec.ts';
 
-/** Where the browser suites live: every `*.spec.ts` under these is one. */
-const BROWSER_SUITE_DIRECTORIES = ['test/e2e', 'packages/app/e2e'];
+/**
+ * Where the browser suites live: every `*.spec.ts` under these is one. The
+ * first two hold the `pnpm e2e` suites and the proofs, the last the story
+ * suites `pnpm e2e:ladle` runs.
+ */
+const BROWSER_SUITE_DIRECTORIES = ['test/e2e', 'packages/app/e2e', 'packages/app/ladle-e2e'];
 
 /**
- * The one module whose load by path the walk lets pass. The Vite plugin that
+ * The one load by path the walk lets pass: {@link PATH_LOAD}, once, in this
+ * module. The Vite plugin that
  * hosts a TypeScript HTTP application loads its preview module by a path it
  * is handed, and the `pnpm e2e` suites reach that plugin's module through the
  * shared Vite config module, though their own config never builds the plugin
@@ -33,17 +40,22 @@ const BROWSER_SUITE_DIRECTORIES = ['test/e2e', 'packages/app/e2e'];
  */
 const PATH_LOADING_PLUGIN = 'packages/app/vite-space-http-plugin.ts';
 
-/**
- * The TypeScript server, which holds the HTTP application and the store,
- * repository, Export and ORM code: what no browser suite loads.
- */
-const SERVER_MODULES = ['src/'];
+/** The plugin's load by path, as its source writes it. */
+const PATH_LOAD = 'import(pathToFileURL(modulePath).href)';
 
 /**
- * What a restart proof must not load: the server and the two packages it
- * shares with the browser application, which the proofs have no use for.
+ * What no browser suite loads: the TypeScript server under `src/`, which
+ * holds the hosts and the store, repository, Export and ORM code, and
+ * `@project/aggregate`, which holds `MemorySpaceRepository` and
+ * `createSpaceHost`.
  */
-const PROOF_FORBIDDEN_MODULES = [...SERVER_MODULES, 'packages/aggregate/', 'packages/persistence/'];
+const SUITE_FORBIDDEN_MODULES = ['src/', 'packages/aggregate/'];
+
+/**
+ * What a restart proof must not load: what no suite loads, and
+ * `@project/persistence`, which the proofs have no use for.
+ */
+const PROOF_FORBIDDEN_MODULES = [...SUITE_FORBIDDEN_MODULES, 'packages/persistence/'];
 
 /** The ORM's packages, and Node's own SQLite driver. */
 const FORBIDDEN_PACKAGES = [/^@prisma-next\//u, /^node:sqlite$/u];
@@ -55,14 +67,15 @@ const UNFOLLOWED_LOADERS = new Set(['require', 'createRequire', 'getBuiltinModul
  * Every module specifier the source `text` of `file` loads at run time: a
  * static or dynamic import or re-export. A dynamic import whose argument is not
  * a string literal, or a template literal with no substitution, throws unless
- * `file` is {@link PATH_LOADING_PLUGIN}, so a module the walk cannot name is
- * skipped nowhere else. So does any use of a name in
+ * it is the first {@link PATH_LOAD} in {@link PATH_LOADING_PLUGIN}, so a module
+ * the walk cannot name is skipped nowhere else. So does any use of a name in
  * {@link UNFOLLOWED_LOADERS}, however it is used: no module the proof loads
  * needs one, and banning the name leaves no alias to trace.
  */
 const specifiersIn = (file: string, text: string): readonly string[] => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const specifiers: string[] = [];
+  let pathLoads = 0;
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && UNFOLLOWED_LOADERS.has(node.text)) {
       throw new Error(
@@ -86,7 +99,11 @@ const specifiersIn = (file: string, text: string): readonly string[] => {
       const [argument] = node.arguments;
       if (argument !== undefined && ts.isStringLiteralLike(argument)) {
         specifiers.push(argument.text);
-      } else if (file !== PATH_LOADING_PLUGIN) {
+      } else if (
+        file !== PATH_LOADING_PLUGIN ||
+        node.getText(source) !== PATH_LOAD ||
+        ++pathLoads > 1
+      ) {
         throw new Error(
           `${file} loads a module it does not name literally: ${node.getText(source)}`,
         );
@@ -207,16 +224,22 @@ describe('the module walk', () => {
     expect(() => repositorySource('test/e2e/module.ts', specifier)).toThrow(specifier);
   });
 
-  it('lets pass only the load by path of the plugin the suites never build', () => {
-    expect(specifiersIn(PATH_LOADING_PLUGIN, "import 'named';\nawait import(path);")).toEqual([
+  it('lets pass only the one load by path of the plugin the suites never build', () => {
+    expect(specifiersIn(PATH_LOADING_PLUGIN, `import 'named';\nawait ${PATH_LOAD};`)).toEqual([
       'named',
     ]);
+    expect(() => specifiersIn(PATH_LOADING_PLUGIN, 'await import(path);')).toThrow(
+      /vite-space-http-plugin\.ts loads a module it does not name literally: import\(path\)$/u,
+    );
+    expect(() =>
+      specifiersIn(PATH_LOADING_PLUGIN, `await ${PATH_LOAD};\nawait ${PATH_LOAD};`),
+    ).toThrow(/vite-space-http-plugin\.ts loads a module it does not name literally: /u);
     // Still reached by a `pnpm e2e` suite, and still loading by path: when
     // either stops being so, the exception has no reason left.
     expect(loadedFrom('packages/app/e2e/editing.spec.ts').modules).toContain(PATH_LOADING_PLUGIN);
     expect(() =>
       specifiersIn('module.ts', readFileSync(join(repoRoot, PATH_LOADING_PLUGIN), 'utf8')),
-    ).toThrow(/^module\.ts loads a module it does not name literally: /u);
+    ).toThrow(`module.ts loads a module it does not name literally: ${PATH_LOAD}`);
   });
 
   it('names a package outside the repository as a package', () => {
@@ -260,16 +283,19 @@ describe('the browser suites', () => {
       .map((file) => join(directory, file)),
   ).sort();
 
-  it('are found under both directories', () => {
+  it('are found under each directory', () => {
     expect(suites).toContain(SQLITE_PROOF);
     expect(suites).toContain(POSTGRES_PROOF);
     expect(suites).toContain('packages/app/e2e/http-persistence.spec.ts');
+    expect(suites).toContain('packages/app/ladle-e2e/stage.spec.ts');
   });
 
-  // The `pnpm e2e` suites read a host's answers with the wire codec of
-  // `@project/persistence`, a package the browser application shares with the
-  // server, so only the server itself and the ORM are refused here.
+  // The suites load three packages the browser application shares with the
+  // server, so none of them is refused here: `@project/core`;
+  // `@project/persistence`, whose wire codec reads a host's answers; and
+  // `@project/http`, for the product addresses, whose entry module also
+  // defines the HTTP application `createSpaceHttpApp`.
   it.each(suites)('%s loads no TypeScript server, store or ORM code', (suite) => {
-    expect(forbiddenLoads(loadedFrom(suite), SERVER_MODULES)).toEqual([]);
+    expect(forbiddenLoads(loadedFrom(suite), SUITE_FORBIDDEN_MODULES)).toEqual([]);
   });
 });
