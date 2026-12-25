@@ -83,6 +83,7 @@ const traverseAheadOfTheApplication = (page: Page) =>
 
 test('a held traversal returns to the entry it left when the reader jumps on from each arrival', async ({
   page,
+  browserName,
 }) => {
   await traverseAheadOfTheApplication(page);
   await openPicturesAndElsewhere(page);
@@ -120,7 +121,11 @@ test('a held traversal returns to the entry it left when the reader jumps on fro
       url: window.location.href,
     }));
   // Each of the reader's arrivals is refused, and each return lands on the held entry.
-  const returned = { trail: '5 0 3 5 3', at: 3, url: heldUrl };
+  // The trail between is the engine's own: Chromium arrives at the first entry
+  // on the reader's queued jump before the application's return, and WebKit
+  // goes from the last entry straight to the held one.
+  const trail = browserName === 'webkit' ? '5 3 5 3' : '5 0 3 5 3';
+  const returned = { trail, at: 3, url: heldUrl };
   await expect.poll(where).toEqual(returned);
   await settled(page);
   expect(await where()).toEqual(returned);

@@ -1835,6 +1835,12 @@ test(
  */
 test.describe('resizing by touch', () => {
   test.use({ hasTouch: true });
+  // Not checked in WebKit (ADR 0157): Playwright sends a touch drag only
+  // through the Chrome DevTools Protocol, as `beginTouchGesture` explains.
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'A touch drag is sent through the Chrome DevTools Protocol, which only Chromium has.',
+  );
 
   /** A touch gesture already under way: one finger, moved and then ended. */
   interface TouchGesture {

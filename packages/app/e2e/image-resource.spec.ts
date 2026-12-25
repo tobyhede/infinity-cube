@@ -584,12 +584,23 @@ test('a picture dropped on a Resource, or on the Map an Open Space Resource draw
 });
 
 /**
+ * Put text on the system clipboard from the page. Chromium asks for the
+ * permission first. Playwright's WebKit has no clipboard permission to grant,
+ * and refuses the name, and lets the page write without one.
+ */
+async function copyToClipboard(page: Page, text: string): Promise<void> {
+  if (page.context().browser()?.browserType().name() === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+}
+
+/**
  * Paste text on the canvas the way an author does: the text on the system
  * clipboard, a click on the empty pane, and the paste shortcut.
  */
 async function pasteOnCanvas(page: Page, text: string): Promise<void> {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+  await copyToClipboard(page, text);
   const box = await boxOf(pane(page), 'the canvas pane');
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.75);
   await page.keyboard.press('ControlOrMeta+V');
@@ -1592,8 +1603,7 @@ test(
  * paste goes to the focused element and lands where the pointer is.
  */
 async function pasteOver(page: Page, focused: Locator, over: Locator, text: string): Promise<void> {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+  await copyToClipboard(page, text);
   await focused.focus();
   const box = await boxOf(over, 'the paste target');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -1649,8 +1659,7 @@ test('drop and paste create in an edited embedded Map and an inert drop or paste
   ).toHaveAttribute('data-id', /^embedded:/);
   await createdTitle.press('Escape');
   await expect.poll(async () => (await storedImages(page, targetId)).length).toBe(1);
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.evaluate((url) => navigator.clipboard.writeText(url), FIGURE_URL);
+  await copyToClipboard(page, FIGURE_URL);
   await child.focus();
   const box = await boxOf(child, 'the embedded Resource');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

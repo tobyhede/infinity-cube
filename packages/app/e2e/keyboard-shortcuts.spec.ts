@@ -280,7 +280,17 @@ test(
 test(
   '? shows the presenting keys, and Escape closes the sheet while presenting goes on',
   { tag: '@parity:shortcut-sheet-lists-the-presenting-keys' },
-  async ({ page }) => {
+  async ({ page, browserName }) => {
+    // WebKit keeps Escape for itself while the document is fullscreen: it
+    // leaves fullscreen, which leaves presenting (NV-58), and the page never
+    // sees the key. The sheet's own Escape is tested there with the fullscreen
+    // request refused, which presenting tolerates.
+    if (browserName === 'webkit') {
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () =>
+          Promise.reject(new TypeError('Permissions check failed'));
+      });
+    }
     await page.goto('/');
     const a = nodeByTitle(page, 'A').first();
     await expect(a).toBeVisible();

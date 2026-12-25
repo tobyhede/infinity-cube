@@ -31,6 +31,16 @@ function isReactFlowComplaint(text: string): boolean {
   return text.includes('[React Flow]') || text.includes('reactflow.dev/error#');
 }
 
+/**
+ * WebKit's report that a `ResizeObserver` callback resized something it had
+ * already notified in the same frame. It is not an exception: the browser
+ * delivers the notification on the next frame and loses nothing. Playwright's
+ * WebKit relays it as a page error, and the resize specs meet it there from
+ * time to time, when a pointer move's render lands inside the frame's
+ * notifications. Chromium reported none in the same specs.
+ */
+const DEFERRED_RESIZE_NOTICE = 'ResizeObserver loop completed with undelivered notifications.';
+
 /** The gate is auto-use, so no spec has to opt in; the collected messages are
  *  exposed as the fixture value for the rare test that wants to inspect them. */
 interface E2eFixtures {
@@ -69,7 +79,10 @@ export const test = base.extend<E2eFixtures>({
         if (type !== 'warning' && type !== 'error') return;
         if (isReactFlowComplaint(message.text())) complaints.push(`${type}: ${message.text()}`);
       });
-      page.on('pageerror', (error) => complaints.push(`pageerror: ${error.message}`));
+      page.on('pageerror', (error) => {
+        if (error.message !== DEFERRED_RESIZE_NOTICE)
+          complaints.push(`pageerror: ${error.message}`);
+      });
 
       await use(complaints);
 

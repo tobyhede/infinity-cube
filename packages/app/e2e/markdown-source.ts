@@ -5,10 +5,11 @@ export const PRIMARY_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Contro
 /**
  * Read the source CodeMirror is showing, preserving line breaks and leading spaces.
  *
- * Reading it needs a selection, because the rendered lines are separate elements and
- * `textContent` runs them together — so this takes one and puts back whatever was
- * there. Without that restore the read is destructive: it runs on a focused editor,
- * mid-test, and the next `Mod-z` or `Mod-a` then acts on a caret the test never set.
+ * It joins the rendered lines, since they are separate elements and the
+ * editor's own `textContent` runs them together. It takes no selection to do
+ * it: a selection's text differs by engine, WebKit ending it with a line break
+ * the source does not have, and taking one on a focused editor mid-test would
+ * have to be undone.
  *
  * It reads what is *rendered*, and CodeMirror renders only the lines in view. A
  * document taller than the pane would answer truncated, so this refuses rather than
@@ -25,20 +26,5 @@ export const markdownSource = (editor: Locator): Promise<string> =>
       );
     }
 
-    const selection = window.getSelection();
-    const previous = Array.from({ length: selection?.rangeCount ?? 0 }, (_unused, index) =>
-      selection?.getRangeAt(index),
-    );
-
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    const source = selection?.toString() ?? '';
-
-    selection?.removeAllRanges();
-    for (const restored of previous) {
-      if (restored !== undefined) selection?.addRange(restored);
-    }
-    return source;
+    return Array.from(element.querySelectorAll('.cm-line'), (line) => line.textContent).join('\n');
   });

@@ -238,7 +238,14 @@ test(
 
 test('the Notes window shows "not presenting" when the presenting window crashes', async ({
   page,
+  browserName,
 }) => {
+  // Not checked in WebKit (ADR 0157): nothing but the protocol's `Page.crash`
+  // takes a renderer down without running its `pagehide`.
+  test.skip(
+    browserName !== 'chromium',
+    'A renderer is crashed through the Chrome DevTools Protocol, which only Chromium has.',
+  );
   const spaceId = await seedPresented(page);
   const notes = await openNotesWindow(page, spaceId);
   await page.goto(presentPath(spaceId, ids.welcome));

@@ -26,6 +26,12 @@ export default defineConfig({
   // evidence — and `failOnFlakyTests` above is what makes a green run mean each
   // of those tests passed without a retry.
   reporter: [['list']],
+  // Chromium only, and that is decided (UI-110, issue 642): ADR 0157 left it to
+  // the change that added WebKit to `playwright.config.ts`. A story is evidence
+  // that a component behaves as the application does, and nothing ships it. The
+  // application is what the desktop applications draw in WebKit, and its suite
+  // runs there. A second engine here would double this repository's longest
+  // browser job to test a surface no presenter opens.
   use: {
     ...devices['Desktop Chrome'],
     baseURL: `http://localhost:${PORT}`,
