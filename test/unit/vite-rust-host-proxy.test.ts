@@ -324,7 +324,20 @@ describe('a request the browser abandons', () => {
       }),
     );
     const passedOn: unknown[] = [];
-    const vite = await startViteStandIn(port, passedOn);
+    const middleware = rustHostMiddleware(port);
+    let viteSideClosed: () => void = () => undefined;
+    const closedAtVite = new Promise<void>((resolve) => {
+      viteSideClosed = resolve;
+    });
+    const vite = await listen(
+      createServer((request, response) => {
+        void Promise.all([
+          new Promise<void>((resolve) => request.once('close', () => resolve())),
+          new Promise<void>((resolve) => response.once('close', () => resolve())),
+        ]).then(() => viteSideClosed());
+        middleware(request, response, (error) => passedOn.push(error));
+      }),
+    );
 
     const outgoing = httpRequest({
       host: '127.0.0.1',
@@ -339,8 +352,9 @@ describe('a request the browser abandons', () => {
     await reachedUpstream;
     outgoing.destroy();
 
-    await closed;
-    // The browser's own abort is reported just after the Rust host's side closes.
+    await Promise.all([closed, closedAtVite]);
+    // Both sides have ended, so the abort has been reported to the proxy; the
+    // delay is only a margin for callbacks already queued.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(passedOn).toEqual([]);
   });

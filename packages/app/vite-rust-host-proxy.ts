@@ -102,14 +102,14 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
       next();
       return;
     }
-    let passedOn = false;
+    let hasPassedOn = false;
     const fail = (error: Error): void => {
-      if (passedOn || response.destroyed) return;
+      if (hasPassedOn || response.destroyed) return;
       if (response.headersSent) {
         response.destroy(error);
         return;
       }
-      passedOn = true;
+      hasPassedOn = true;
       next(error);
     };
     const outgoing = httpRequest(
@@ -124,7 +124,7 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
       (upstream) => {
         if (!owned && upstream.statusCode === 200) {
           upstream.resume();
-          passedOn = true;
+          hasPassedOn = true;
           next();
           return;
         }
