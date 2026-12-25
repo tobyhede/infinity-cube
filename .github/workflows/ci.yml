@@ -497,7 +497,10 @@ jobs:
           name: infinity-cube-cli
           path: target/debug/infinity-cube
           if-no-files-found: error
-          retention-days: 1
+          # "Re-run failed jobs" does not run this job again once it has
+          # passed, so the shards need the binary for as long as their own
+          # failure reports are kept.
+          retention-days: 7
 
   e2e:
     needs: [reuse-pr-ci, rust-cli]

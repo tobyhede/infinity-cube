@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  freePort,
   readStartupMessage,
   runProcessToExit,
   startHostProcess,
@@ -148,9 +147,10 @@ const startRun = async (
 };
 
 /**
- * Start one test's `infinity-cube run <dir> --port <port> --no-open` over a
- * fresh temporary directory holding `aggregate`. A start that fails leaves no
- * process or directory behind.
+ * Start one test's `infinity-cube run <dir> --no-open` over a fresh temporary
+ * directory holding `aggregate`. The process picks its own port and announces
+ * it (Storage ST-120), so no other process can take the port before it binds.
+ * A start that fails leaves no process or directory behind.
  */
 export const startE2eRustHost = async (
   aggregate: E2eAggregate,
@@ -184,12 +184,7 @@ export const startE2eRustHost = async (
         { deadlineMs: options.initDeadlineMs ?? INIT_DEADLINE_MS, onSpawn },
       );
     }
-    const port = await freePort();
-    listening = await startRun(
-      program,
-      [...leading, 'run', directory, '--port', String(port), '--no-open'],
-      onSpawn,
-    );
+    listening = await startRun(program, [...leading, 'run', directory, '--no-open'], onSpawn);
   } catch (error) {
     await removeScratch();
     throw error;

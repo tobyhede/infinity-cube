@@ -82,12 +82,19 @@ const startUpstream = async (
   return { port, received };
 };
 
-/** A Vite stand-in: the middleware, then `vite` for whatever it passes on. */
-const startViteStandIn = async (upstreamPort: number): Promise<number> => {
+/**
+ * A Vite stand-in: the middleware, then `vite` for whatever it passes on. Each
+ * call to `next` is recorded in `passedOn`, with the error it was handed.
+ */
+const startViteStandIn = async (
+  upstreamPort: number,
+  passedOn: unknown[] = [],
+): Promise<number> => {
   const middleware = rustHostMiddleware(upstreamPort);
   return listen(
     createServer((request, response) => {
       middleware(request, response, (error) => {
+        passedOn.push(error);
         response.statusCode = error === undefined ? 200 : 502;
         response.end(error === undefined ? 'vite' : 'failed');
       });
@@ -244,11 +251,38 @@ describe('a Rust host that cannot be reached', () => {
   it('hands the failure to Vite rather than hanging the request', async () => {
     const closed = await listen(createServer());
     await new Promise<void>((resolve) => servers.pop()?.close(() => resolve()));
-    const vite = await startViteStandIn(closed);
+    const passedOn: unknown[] = [];
+    const vite = await startViteStandIn(closed, passedOn);
 
     const answer = await send(vite, 'GET', '/api/spaces');
 
     expect(answer).toMatchObject({ status: 502, body: 'failed' });
+    expect(passedOn).toEqual([expect.objectContaining({ code: 'ECONNREFUSED' })]);
+  });
+});
+
+describe('a Rust host that drops a request before answering it', () => {
+  it.each([
+    ['GET', undefined],
+    ['POST', '{"a":1}'],
+  ])('hands the failure of a %s to Vite once rather than hanging it', async (method, body) => {
+    const port = await listen(
+      createServer((request) => {
+        // Dropped once the whole request has been read and its sender has
+        // seen it sent, so the failure comes after the request's own end.
+        void readBody(request).then(() => setTimeout(() => request.socket.destroy(), 50));
+      }),
+    );
+    const passedOn: unknown[] = [];
+    const vite = await startViteStandIn(port, passedOn);
+
+    const outcome = await Promise.race([
+      send(vite, method, '/api/spaces', {}, body),
+      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 2_000)),
+    ]);
+
+    expect(outcome).toMatchObject({ status: 502, body: 'failed' });
+    expect(passedOn).toEqual([expect.objectContaining({ code: 'ECONNRESET' })]);
   });
 });
 
@@ -274,7 +308,7 @@ describe('a Rust host that stops part-way through an answer', () => {
 });
 
 describe('a request the browser abandons', () => {
-  it('abandons the request to the Rust host too', async () => {
+  it('abandons the request to the Rust host too, and reports no failure to Vite', async () => {
     let upstreamClosed: () => void = () => undefined;
     const closed = new Promise<void>((resolve) => {
       upstreamClosed = resolve;
@@ -289,7 +323,21 @@ describe('a request the browser abandons', () => {
         request.socket.once('close', () => upstreamClosed());
       }),
     );
-    const vite = await startViteStandIn(port);
+    const passedOn: unknown[] = [];
+    const middleware = rustHostMiddleware(port);
+    let viteSideClosed: () => void = () => undefined;
+    const closedAtVite = new Promise<void>((resolve) => {
+      viteSideClosed = resolve;
+    });
+    const vite = await listen(
+      createServer((request, response) => {
+        void Promise.all([
+          new Promise<void>((resolve) => request.once('close', () => resolve())),
+          new Promise<void>((resolve) => response.once('close', () => resolve())),
+        ]).then(() => viteSideClosed());
+        middleware(request, response, (error) => passedOn.push(error));
+      }),
+    );
 
     const outgoing = httpRequest({
       host: '127.0.0.1',
@@ -304,7 +352,11 @@ describe('a request the browser abandons', () => {
     await reachedUpstream;
     outgoing.destroy();
 
-    await closed;
+    await Promise.all([closed, closedAtVite]);
+    // Both sides have ended, so the abort has been reported to the proxy; the
+    // delay is only a margin for callbacks already queued.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(passedOn).toEqual([]);
   });
 });
 

@@ -22,7 +22,7 @@ pnpm e2e            # Playwright flows, each test on its own isolated server
 pnpm e2e:fixture    # only the scenarios backed by the tracked fixture
 ```
 
-The Playwright commands need the Chromium browser once: `pnpm exec playwright install chromium`. See [the CI workflow](../.github/workflows/ci.yml) for the full set of checks.
+The Playwright commands need the Chromium browser once: `pnpm exec playwright install chromium`. They also run the Rust CLI and never build it, so build it first, and again after a Rust change: `cargo build -p infinity-cube --locked`. See [the CI workflow](../.github/workflows/ci.yml) for the full set of checks.
 
 ## Local PostgreSQL
 
