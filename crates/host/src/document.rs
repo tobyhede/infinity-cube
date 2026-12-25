@@ -10,9 +10,9 @@
 //!   each Graph `id`, `title`, `color`, `headShape`, `edges`; each Edge
 //!   `from`, `to`, `title`, `titleHidden`. An absent member writes no key.
 //! - A Resource file: `id`, `title`, `kind`, `content`.
-//! - A listed plugin's content in its schema's key order (`canonicalContent`),
+//! - A listed plugin's content in its schema's key order,
 //!   and every other JSON value, Map content included, with its keys in
-//!   `canonicalJsonValue`'s order: code unit order, as JavaScript then lists an
+//!   canonical order: code unit order, as JavaScript then lists an
 //!   object's keys, array-index keys first and ascending.
 //!
 //! The snapshot on the wire is the stored one as `encodeLoadedSpace`
@@ -143,8 +143,8 @@ fn ordered(value: &JsonObject, keys: impl IntoIterator<Item = &'static str>) -> 
         .collect()
 }
 
-/// A Resource's content: a listed plugin's in its schema's key order
-/// (`canonicalResource`), any other in `order`.
+/// A Resource's content: a listed plugin's in its schema's key order,
+/// any other in `order`.
 fn content(resource: &Resource, order: Order) -> JsonValue {
     let Some(object) = resource.content.as_object() else {
         return resource.content.clone();
