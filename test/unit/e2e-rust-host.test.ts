@@ -15,8 +15,9 @@ import { startE2eRustHost, type E2eRustHost } from '../../packages/app/e2e/rust-
  * `STAND_IN_INIT_HANG` naming a file, by writing its pid there and never
  * exiting), and `run <dir> --no-open` by serving its pid and the directory it
  * runs on a free port it picks itself, writing an Edit into that directory, and
- * exiting zero on SIGINT, as the real one does. With `STAND_IN_PORT_TAKEN`, a
- * port `--port` names is refused as taken.
+ * exiting zero on SIGINT, as the real one does. It refuses any other `run`
+ * arguments, so a start that passes `--port`, which another process could take
+ * first, fails.
  */
 const STAND_IN = String.raw`
 const fs = require('node:fs');
@@ -35,16 +36,11 @@ if (process.env.STAND_IN_REFUSE) {
   console.log(JSON.stringify({ kind: 'refused', message: process.env.STAND_IN_REFUSE }));
   process.exit(1);
 }
-const port = rest.includes('--port') ? Number(rest[rest.indexOf('--port') + 1]) : 0;
-if (port !== 0 && process.env.STAND_IN_PORT_TAKEN) {
-  console.log(JSON.stringify({ kind: 'refused', message: 'port ' + port + ' is taken' }));
-  process.exit(1);
-}
-if (!rest.includes('--no-open')) process.exit(2);
+if (rest.join(' ') !== '--no-open') process.exit(2);
 fs.writeFileSync(path.join(directory, 'edited.json'), '{}');
 const server = require('node:http').createServer((_, response) =>
   response.end(JSON.stringify({ pid: process.pid, directory })));
-server.listen(port, '127.0.0.1', () => console.log(JSON.stringify({ kind: 'listening', port: server.address().port })));
+server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ kind: 'listening', port: server.address().port })));
 process.on('SIGINT', () => { server.close(); process.exit(Number(process.env.STAND_IN_STOP_EXIT ?? 0)); });
 `;
 
@@ -59,7 +55,6 @@ const kills: (() => void)[] = [];
 afterEach(() => {
   for (const kill of kills.splice(0)) kill();
   delete process.env['STAND_IN_REFUSE'];
-  delete process.env['STAND_IN_PORT_TAKEN'];
   delete process.env['STAND_IN_STOP_EXIT'];
   delete process.env['STAND_IN_INIT_EXIT'];
   delete process.env['STAND_IN_INIT_HANG'];
@@ -150,16 +145,6 @@ describe('a browser test’s Rust host over a copy of an Aggregate', () => {
     } finally {
       await first.stop();
       await second.stop();
-    }
-  });
-
-  it('leaves the process to pick its port, so no other can take it first', async () => {
-    process.env['STAND_IN_PORT_TAKEN'] = '1';
-    const host = await start({ kind: 'copy', from: await sourceAggregate() });
-    try {
-      expect(isAlive((await served(host)).pid)).toBe(true);
-    } finally {
-      await host.stop();
     }
   });
 
