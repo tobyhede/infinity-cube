@@ -131,7 +131,7 @@ describe('the Mermaid plugin’s view', () => {
     }
   });
 
-  it('edits from Closed, Saves, and is left Open drawing the saved diagram', async () => {
+  it('edits from Closed, Saves, and is left Closed until Opened on the saved diagram (ADR 0203)', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {
       content,
@@ -155,14 +155,15 @@ describe('the Mermaid plugin’s view', () => {
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     expect(stored).toEqual(['graph LR']);
     expect(rendered.commits.content).toEqual([{ url: SAVED_REF }]);
-    expect(rendered.commits.map).toEqual([open]);
-    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'true');
+    expect(rendered.commits.map).toEqual([]);
+    expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Resource Notes' }));
     expect(await screen.findByTestId('mermaid-diagram')).toHaveTextContent('graph LR');
     expect(screen.queryByRole('img', { name: 'Mermaid Resource' })).toBeNull();
     expect(rendered.commits.claims.released).toBe(1);
   });
 
-  it('is left Open by a Save that changed nothing, begun from Closed (ADR 0191)', async () => {
+  it('is left Closed by a Save that changed nothing, begun from Closed (ADR 0203)', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
       content,
       map: closed,
@@ -175,8 +176,8 @@ describe('the Mermaid plugin’s view', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     expect(rendered.commits.content).toEqual([]);
-    expect(rendered.commits.map).toEqual([open]);
-    expect(await screen.findByTestId('mermaid-diagram')).toHaveTextContent('graph TD');
+    expect(rendered.commits.map).toEqual([]);
+    expect(screen.queryByTestId('mermaid-diagram')).toBeNull();
   });
 
   it('commits no Open when Saved while already Open', async () => {

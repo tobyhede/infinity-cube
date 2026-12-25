@@ -102,7 +102,7 @@ test(
     await expect(source).toBeFocused();
     await expect(
       (await resourceControls(page, markdown)).getByRole('button', { name: 'Close Resource A' }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     await expect(source).toBeVisible();
     // Escape discards nothing; Delete on the edit's tab ends it, and a
     // keyboard exit returns focus to the Resource (ADR 0193).

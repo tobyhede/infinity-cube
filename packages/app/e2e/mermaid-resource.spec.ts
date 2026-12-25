@@ -236,6 +236,10 @@ test('an edit draws a Mermaid Resource at its size, with its source in the Edito
   );
   expect(await rect()).toEqual(size);
   await save(sized, 'Sized');
+  // Save changes no Map content, so the Resource is still Closed (ADR 0203).
+  await expect(
+    (await resourceControls(page, sized)).getByRole('button', { name: 'Open Resource Sized' }),
+  ).toBeVisible();
   await edit();
   await expect.poll(rect).toEqual(size);
 

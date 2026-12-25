@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-16
 Refines: 0193
+Refined by: 0203
 Related: 0195, 0196, 0198
 
 ADR 0193 withdrew other authoring to avoid conflicts with parked drafts. That rule also prevents an author from adding an idea to the Map while writing about it.

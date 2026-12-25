@@ -245,6 +245,7 @@ The current statement of these decisions is [UI](../requirements/ui.md), with Op
 | [0196](0196-a-plugin-marks-the-claim-it-takes-for-a-source-edit.md) | A source-edited view marks the Claim it takes for a source edit with `ClaimOptions.sourceEdit`, which carries no size; the host reads only that mark to hold leaving the Map, withdraw Full View and park every edit but the selected one (refines 0192, replacing its sentence that no plugin opts in). |
 | [0198](0198-the-editor-pane-shares-space-with-the-map.md) | The Editor Pane shares space with the Map while source edits are open (refines 0192 and 0193). |
 | [0199](0199-open-source-edits-allow-independent-map-authoring.md) | Open source edits allow independent Map authoring while protecting selected and parked drafts (refines 0193). |
+| [0203](0203-a-side-panel-edit-is-independent-of-the-canvas.md) | An edit in the Editor Pane is independent of the canvas and an inline edit belongs to its drawing: Open and Close stay available on a Markdown or Mermaid Resource throughout its edit, selected or parked, and keep its draft; Save never Opens a Resource, Mermaid included; an Open Space Resource whose Map draws a source edit still cannot be Closed (refines 0178, 0191, 0192, 0199). |
 
 ## Toolchain
 
