@@ -127,7 +127,10 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
     });
     // Every failure before the answer is an `error` on `outgoing`, including a
     // connection lost once the request has been sent, which `pipeline` does not
-    // report. After the answer, `writeUpstream` ends the response.
+    // report; `a Rust host that drops a request before answering it` in
+    // `test/unit/vite-rust-host-proxy.test.ts` holds that. After the answer an
+    // error here is ignored: `writeUpstream` ends the response, or Vite does
+    // for a product address passed on to it.
     outgoing.on('error', (error) => {
       if (!hasAnswered && !response.destroyed) next(error);
     });
