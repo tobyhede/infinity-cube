@@ -520,4 +520,5 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | [#642](https://github.com/tobyhede/infinity-cube/issues/642): the end-to-end suite runs in a WebKit project beside Chromium, on every pull request, inside the `CI passed` gate | → UI-110 (**built** for the WebKit project) |
 | #642: which tests stay in Chromium, which no ADR decides | → UI-110. The five that drive the browser through the Chrome DevTools Protocol: two touch resizes, two touch connections and the crashed presenting window. |
 | #642: whether the Ladle story suite also runs in WebKit, which ADR 0157 leaves to this change | → UI-110. It does not: nothing ships a story, and the application suite is what runs in WebKit. The Mount proof and the database restart proofs stay in Chromium for the same reason. |
-
+| #642: the minimum macOS and WebKitGTK, which ADR 0157 leaves to testing | → UI-110: macOS 15.2 and WebKitGTK 2.46.1 (**built** for the declaration; the suite on those systems **not built**). The platform-floor rule in `docs/agents/build-tooling.md` restates them. |
+| #642: the distributions the Linux bundle targets, which no ADR decides | → UI-110: Debian 12 and 13, Ubuntu 22.04 and 24.04, for the `.deb`. |

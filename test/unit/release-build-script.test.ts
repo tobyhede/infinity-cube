@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const release = resolve(import.meta.dirname, '../../release');
 const manifest = resolve(release, '../Cargo.toml');
+const tauriConfiguration = resolve(release, '../packages/desktop/src-tauri/tauri.conf.json');
 const temporaryDirectories: string[] = [];
 
 afterEach(async () => {
@@ -29,7 +30,12 @@ async function executable(directory: string, name: string, body: string): Promis
   await chmod(file, 0o755);
 }
 
-async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuild = false) {
+async function desktopBuild(
+  arch: 'arm64' | 'x86_64',
+  codesign: string,
+  mainBuild = false,
+  bundleMinimumMacos = '15.2',
+) {
   const version = /^version = "([^"]+)"$/m.exec(await readFile(manifest, 'utf8'))?.[1];
   if (!version) throw new Error('Cargo.toml does not declare a release version');
 
@@ -57,6 +63,9 @@ async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuil
   await copyFile(join(release, 'install.sh'), join(scripts, 'install.sh'));
   await writeFile(join(root, '.node-version'), process.version.slice(1));
   await copyFile(manifest, join(root, 'Cargo.toml'));
+  const configuration = join(root, 'packages', 'desktop', 'src-tauri');
+  await mkdir(configuration, { recursive: true });
+  await copyFile(tauriConfiguration, join(configuration, 'tauri.conf.json'));
   await writeFile(join(bundle, 'dmg', `InfinityCube_${version}_test.dmg`), 'disk image');
   await executable(
     app,
@@ -80,6 +89,7 @@ async function desktopBuild(arch: 'arm64' | 'x86_64', codesign: string, mainBuil
   'Print CFBundleExecutable') echo InfinityCube ;;
   'Print CFBundleShortVersionString') echo ${version} ;;
   'Print CFBundleIdentifier') echo dev.infinitycube.desktop ;;
+  'Print LSMinimumSystemVersion') echo ${bundleMinimumMacos} ;;
   *) exit 1 ;;
 esac`,
   );
@@ -132,6 +142,16 @@ describe('release/build.sh --desktop', () => {
     expect(await readFile(tauriArguments, 'utf8')).toContain(
       '--config\n{"plugins":{"updater":null}}',
     );
+  });
+
+  // The minimum macOS is declared in `tauri.conf.json` (UI-110) and takes
+  // effect only as the bundle's own `LSMinimumSystemVersion`.
+  it('refuses a bundle that declares another minimum macOS than the configuration', async () => {
+    const { run, out } = await desktopBuild('x86_64', 'exit 0', false, '10.13');
+
+    expect(run.status, run.stderr).toBe(1);
+    expect(run.stderr).toContain('the application declares macOS 10.13 as its minimum, not 15.2');
+    expect(await readdir(out)).toEqual([]);
   });
 
   it('leaves no release output after a failed smoke test', async () => {
