@@ -11,7 +11,7 @@ import type { OutlinePoint, OutlineSize, ResourceShapeOutline } from './resource
  * 0121). The stroke keeps the border's width however the drawing is scaled,
  * because `canvas-resource.css` gives it `vector-effect: non-scaling-stroke`.
  *
- * The ring and border follow the same outline. The mask keeps the ring
+ * The drag shadow, ring and border follow the same outline. The mask keeps the ring
  * outside the border even when the face or border is transparent.
  */
 export function ResourceShapeOutlineDrawing({
@@ -57,6 +57,7 @@ export function ResourceShapeOutlineDrawing({
           {layer({ className: 'canvas-resource__outline-ring-cutout' })}
         </mask>
       </defs>
+      {layer({ className: 'canvas-resource__outline-shadow' })}
       {layer({ className: 'canvas-resource__outline-ring', mask: `url(#${ringMask})` })}
       {layer({ className: 'canvas-resource__outline-edge' })}
     </svg>
