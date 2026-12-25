@@ -58,33 +58,14 @@ export class MemorySpaceRepository implements SpaceRepository {
    * seeded the other way round, the same two Spaces leave the one Meta does not
    * reach unreferenced, and `loadAggregate` refuses what it accepted before.
    *
-   * The overloads are what make the omission unwriteable rather than merely
-   * discouraged; `withoutMetaIdentity` below is the one deliberate way to reach
-   * the broken state, and it is named.
+   * The overloads make the omission unwriteable, and both lifecycle doors write
+   * the Meta identity with the Spaces, so no Meta identity means no Spaces.
    */
   constructor();
   constructor(spaces: readonly LoadedSpace[], metaSpaceId: UUID);
   constructor(spaces: readonly LoadedSpace[] = [], metaSpaceId?: UUID) {
     for (const space of spaces) this.#spaces.set(space.snapshot.id, clone(space));
     this.#metaSpaceId = metaSpaceId;
-  }
-
-  /**
-   * Stored Spaces that no Meta identity names — the contradictory state
-   * `loadAggregate` refuses and `establishMetaSpace` deliberately does not
-   * catch.
-   *
-   * A named constructor rather than a third meaning for the `metaSpaceId`
-   * argument, and it exists because **no sequence of seam calls reaches this
-   * state**, so the shared contract cannot set it up: both lifecycle doors
-   * write the Meta identity with the Spaces, and `commit` refuses to store a
-   * Space without one as `invalid-commit`. A database reaches it when the Meta
-   * row is deleted out of band; this is what lets the memory store be asked.
-   */
-  static withoutMetaIdentity(spaces: readonly LoadedSpace[]): MemorySpaceRepository {
-    const repository = new MemorySpaceRepository();
-    for (const space of spaces) repository.#spaces.set(space.snapshot.id, clone(space));
-    return repository;
   }
 
   listSpaces(): Promise<readonly SpaceSummary[]> {
@@ -101,12 +82,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   }
 
   loadAggregate(): Promise<AggregateLoadResult> {
-    if (this.#metaSpaceId === undefined) {
-      if (this.#spaces.size === 0) return Promise.resolve({ kind: 'uninitialized' });
-      return Promise.reject(
-        new AggregateInvariantError('Stored Spaces exist without a Meta Space'),
-      );
-    }
+    if (this.#metaSpaceId === undefined) return Promise.resolve({ kind: 'uninitialized' });
     const aggregate = loadedAggregate(this.#metaSpaceId, this.#spaces.values());
     const intake = loadSpaceAggregate({
       metaSpaceId: aggregate.metaSpaceId,
@@ -122,12 +98,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   initializeAggregate(input: AggregateInput): Promise<InitializeAggregateResult> {
     const intake = loadSpaceAggregate({ metaSpaceId: input.metaSpaceId, snapshots: input.spaces });
     if (!intake.ok) return Promise.resolve({ kind: 'aggregate-refused', errors: intake.errors });
-    if (this.#metaSpaceId !== undefined || this.#spaces.size > 0) {
-      if (this.#metaSpaceId === undefined) {
-        return Promise.reject(
-          new AggregateInvariantError('Stored Spaces exist without a Meta Space'),
-        );
-      }
+    if (this.#metaSpaceId !== undefined) {
       const existing = loadedAggregate(this.#metaSpaceId, this.#spaces.values());
       return Promise.resolve(classifyInitializedAggregate(input, existing));
     }
@@ -151,7 +122,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   ): Promise<ReplaceAggregateResult> {
     const intake = loadSpaceAggregate({ metaSpaceId: input.metaSpaceId, snapshots: input.spaces });
     if (!intake.ok) return Promise.resolve({ kind: 'aggregate-refused', errors: intake.errors });
-    if (this.#metaSpaceId === undefined && this.#spaces.size === 0) {
+    if (this.#metaSpaceId === undefined) {
       return Promise.resolve({ kind: 'uninitialized' });
     }
     if (this.#metaSpaceId !== expectedMetaSpaceId) {

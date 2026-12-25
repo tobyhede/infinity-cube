@@ -85,9 +85,9 @@ const declaredKindAndContentSchema = z.object({ kind: z.string(), content: z.unk
 /**
  * The content of a Resource whose kind names no plugin in this build: a JSON
  * object, as the envelope makes every Resource's content (ADR 0128), carried
- * whole and never read as the JSON value it parses to. Export writes it with
- * its keys sorted (`canonicalJsonValue`) and each number as JavaScript writes
- * it, so `1.0` comes back as `1` and an integer beyond 2^53 loses precision.
+ * whole and never read as the JSON value it parses to. Parsing it keeps each
+ * number as JavaScript does, so `1.0` comes back as `1` and an integer beyond
+ * 2^53 loses precision.
  */
 const unreadContentSchema: z.ZodType<JsonObject, z.ZodTypeDef, unknown> = jsonValueSchema.refine(
   (value): value is JsonObject =>

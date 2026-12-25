@@ -115,7 +115,7 @@ fn javascript_object(entries: &JsonObject) -> JsonObject {
         .collect()
 }
 
-/// `canonicalJsonValue`: every object's keys in code unit order, at every depth.
+/// Every object's keys in code unit order, at every depth.
 pub(crate) fn canonical_value(value: &JsonValue) -> JsonValue {
     match value {
         JsonValue::Array(items) => JsonValue::Array(items.iter().map(canonical_value).collect()),
