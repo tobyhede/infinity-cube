@@ -483,9 +483,11 @@
 }
 
 /* The lean's offset shadow: the outline drawn again beneath itself in the ink.
-   It is not a `drop-shadow` filter, whose offset WebKit clips and leaves behind
-   along the drag path. The border's opacity applies to the shadow's stroke, so
-   a hidden border casts none. */
+   Its stroke is solid under a dotted or dashed border. The border's opacity
+   applies to that stroke alone, so a hidden border still casts the filled
+   silhouette. Do not draw it with a `drop-shadow` filter: WebKit leaves the
+   filter's offset behind along the drag path (issue #688). CI does not run
+   WebKit (issue #642), so no test shows that trail. */
 .canvas-resource__outline-shadow {
   display: none;
   fill: var(--canvas-resource-ink-color);
