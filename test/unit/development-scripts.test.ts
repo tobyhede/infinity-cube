@@ -37,9 +37,11 @@ interface ScriptOptions {
   readonly env?: Record<string, string>;
   /** `open` for a standard input the test can end, read as a terminal's is; ended from the start by default. */
   readonly stdin?: 'open';
+  /** Code the script's process runs before the script. */
+  readonly before?: string;
 }
 
-const startScript = async ({ env, stdin }: ScriptOptions = {}): Promise<Script> => {
+const startScript = async ({ env, stdin, before = '' }: ScriptOptions = {}): Promise<Script> => {
   const scratch = await mkdtemp(join(tmpdir(), 'development-scripts-test-'));
   cleanups.push(() => rm(scratch, { recursive: true, force: true }));
   const port = await freePort();
@@ -57,6 +59,7 @@ const startScript = async ({ env, stdin }: ScriptOptions = {}): Promise<Script> 
       '--input-type=module',
       '-e',
       `${stdin === 'open' ? 'process.stdin.resume();' : ''}
+       ${before}
        const { runScript } = await import(${JSON.stringify(module)});
        await runScript({ kind: 'init' }, ${JSON.stringify(options)});`,
     ],
@@ -88,6 +91,20 @@ const stopLog = async () => {
     stopped: () => readFile(file, 'utf8').catch(() => 'killed'),
   };
 };
+
+/**
+ * Read standard input as a terminal's, so Vite takes its shortcuts from it, and
+ * signal the script part-way through the restart `r` asks for. Vite stops
+ * reading its shortcuts, which pauses standard input, as the server being
+ * replaced closes: both servers exist, and the script still holds the old one.
+ * Emitted, since a signal sent from outside could arrive after that moment.
+ */
+const SIGTERM_DURING_RESTART = `
+  process.stdin.isTTY = true;
+  process.stdin.once('pause', () => {
+    console.log('signalled during the restart');
+    process.emit('SIGTERM', 'SIGTERM', 15);
+  });`;
 
 /** The running stand-in, once the script serves it. */
 const servedBy = async ({ port, output }: Script) => {
@@ -135,6 +152,21 @@ describe('a development script', () => {
 
     script.child.kill('SIGTERM');
     expect(await script.exited, script.output()).toBe(0);
+    expect(await stopped()).toBe('stopped');
+    expect(isAlive(pid)).toBe(false);
+    expect(existsSync(subject)).toBe(false);
+  }, 30_000);
+
+  it('stops on a signal while Vite restarts, rather than leaving Vite to exit first', async () => {
+    const { env, stopped } = await stopLog();
+    const script = await startScript({ env, stdin: 'open', before: SIGTERM_DURING_RESTART });
+    const { pid, subject } = await servedBy(script);
+    await expect.poll(script.output, { timeout: 5_000 }).toContain('press h + enter');
+
+    script.child.stdin?.write('r\n');
+
+    expect(await script.exited, script.output()).toBe(0);
+    expect(script.output()).toContain('signalled during the restart');
     expect(await stopped()).toBe('stopped');
     expect(isAlive(pid)).toBe(false);
     expect(existsSync(subject)).toBe(false);

@@ -51,12 +51,16 @@ export const runScript = async (
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   }
-  // Outside CI, Vite's server answers standard input ending by exiting the process
-  // once it has closed, which would kill the Rust host rather than stop it. Its
-  // SIGTERM listener does the same, but `onSignal` was added first, and closing
-  // the server takes that listener off before it runs. Both are held by
-  // `test/unit/development-scripts.test.ts` ("goes on when its standard input
-  // ends, and still stops on a signal", "stops on SIGTERM").
+  // Vite answers SIGTERM, and outside CI standard input ending, by closing its
+  // servers and exiting the process, which would kill the Rust host rather than
+  // stop it. Closing the server takes those listeners off, but not while Vite
+  // restarts, when they are the new server's too. Vite adds them with its first
+  // server and not again on a restart, so taking them off once is enough. Held
+  // by `test/unit/development-scripts.test.ts` ("goes on when its standard
+  // input ends, and still stops on a signal", "stops on a signal while Vite
+  // restarts, rather than leaving Vite to exit first").
+  process.removeAllListeners('SIGTERM');
+  process.on('SIGTERM', onSignal);
   process.stdin.removeAllListeners('end');
 
   const { server, rustExited } = host;

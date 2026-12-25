@@ -199,6 +199,36 @@ describe('passing requests to the Rust host', () => {
     expect(upstream.received[0]?.headers.origin).toBe('http://attacker.example');
   });
 
+  it.each(['localhost', 'LOCALHOST:5173', '127.0.0.1', '127.0.0.1:5173', '[::1]:5173'])(
+    'passes a request naming the loopback host %s',
+    async (host) => {
+      const upstream = await startUpstream(() => ({ status: 200, body: 'rust' }));
+      const vite = await startViteStandIn(upstream.port);
+
+      expect(await send(vite, 'GET', '/api/spaces', { host })).toMatchObject({ body: 'rust' });
+    },
+  );
+
+  it.each([
+    ['POST', '/api/spaces', 'rebound.example:5173'],
+    ['GET', '/spaces/AAAAAAAAQACAAAAAAAAAQA', 'rebound.example:5173'],
+    ['GET', `/assets/${EMPTY_ASSET_HASH}`, 'rebound.example'],
+    ['GET', '/api/spaces', 'localhost.rebound.example'],
+    ['GET', '/api/spaces', '127.0.0.1.rebound.example:5173'],
+    ['GET', '/api/spaces', 'localhost:5173@rebound.example'],
+  ])(
+    'refuses %s %s naming the host "%s", as a page reached through DNS rebinding does',
+    async (method, path, host) => {
+      const upstream = await startUpstream(() => ({ status: 200, body: 'rust' }));
+      const vite = await startViteStandIn(upstream.port);
+
+      const answer = await send(vite, method, path, { host, origin: `http://${host}` });
+
+      expect(answer.status).toBe(421);
+      expect(upstream.received).toEqual([]);
+    },
+  );
+
   it.each([
     '/index.html',
     '/src/main.tsx',
