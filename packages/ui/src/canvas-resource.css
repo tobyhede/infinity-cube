@@ -481,9 +481,12 @@
   display: inline;
 }
 
-/* The lean's offset shadow, cast by the drawn outline rather than the rect. */
+/* The lean's offset shadow, cast by the drawn outline rather than the rect.
+   Without a layer of its own, WebKit clips the filter's offset and leaves
+   slices of the shadow along the drag path. */
 .canvas-resource[data-state='dragging'] .canvas-resource__outline {
   filter: drop-shadow(var(--canvas-resource-shadow-dragging));
+  will-change: transform;
 }
 
 /* The Title lays out in the rectangle inscribed in the Shape, whose insets
