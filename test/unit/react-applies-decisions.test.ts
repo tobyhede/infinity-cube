@@ -108,7 +108,7 @@ const CEILING = new Map<string, Ceiling>(
     'packages/react-flow-adapter/src/RoutedEdge.tsx': { branch: 4 },
     'packages/react-flow-adapter/src/ZoomSlider.tsx': { calculation: 14, branch: 1 },
     'packages/react-flow-adapter/src/connection-target-proximity.tsx': { branch: 8 },
-    'packages/resource-api/src/view/source-edited.tsx': { branch: 33, 'render write': 1 },
+    'packages/resource-api/src/view/source-edited.tsx': { branch: 32, 'render write': 1 },
     'packages/ui/src/CanvasCommandToolbar.tsx': { branch: 1 },
     'packages/ui/src/ChoiceMenu.tsx': { branch: 2 },
     'packages/ui/src/EdgeTitle.tsx': { branch: 4 },

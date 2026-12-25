@@ -139,13 +139,13 @@ export function createSourceEdit<
   };
 
   const setOpen = (opens: boolean): void => {
-    const { commitMap, map } = offer;
+    const { commitMap, map: mapContent } = offer;
     if (commitMap === undefined) return;
     sayOpen(null);
     // A running edit's refusal, as of its Save, is still the edit's to clear.
     if (running === null) say(null);
     // A commit that fails outright leaves the Resource as it was.
-    void commitMap({ ...map, open: opens })
+    void commitMap({ ...mapContent, open: opens })
       .then(refusalOf, () => null)
       .then((refused) => {
         if (refused !== null) sayOpen(refused);
