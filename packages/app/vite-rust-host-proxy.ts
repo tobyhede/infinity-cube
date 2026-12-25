@@ -90,8 +90,9 @@ const writeUpstream = (response: ServerResponse, upstream: IncomingMessage): voi
  *
  * Such a request is refused 421 unless its `Host` is a loopback one: a page
  * reached through DNS rebinding names its own host, and neither later check
- * would see that. Vite's runs after a plugin's middleware, and the Rust host is
- * sent its own name.
+ * would see that. Vite's runs after a plugin's middleware
+ * (`test/unit/development-host.test.ts` › "refuses a Host that is not a
+ * loopback one before Vite checks it"), and the Rust host is sent its own name.
  *
  * A Rust host that cannot be reached, or that drops the request before
  * answering it, is handed to `next` as an error, so the request fails rather

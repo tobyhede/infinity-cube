@@ -43,7 +43,10 @@ interface ScriptOptions {
 
 const startScript = async ({ env, stdin, before = '' }: ScriptOptions = {}): Promise<Script> => {
   const scratch = await mkdtemp(join(tmpdir(), 'development-scripts-test-'));
-  cleanups.push(() => rm(scratch, { recursive: true, force: true }));
+  // Vite's optimizer may still write its cache for a moment once the script has ended.
+  cleanups.push(() =>
+    rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+  );
   const port = await freePort();
   const options = {
     port,

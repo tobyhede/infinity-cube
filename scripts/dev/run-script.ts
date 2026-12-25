@@ -54,9 +54,10 @@ export const runScript = async (
   // Vite answers SIGTERM, and outside CI standard input ending, by closing its
   // servers and exiting the process, which would kill the Rust host rather than
   // stop it. Closing the server takes those listeners off, but not while Vite
-  // restarts, when they are the new server's too. Vite adds them with its first
-  // server and not again on a restart, so taking them off once is enough. Held
-  // by `test/unit/development-scripts.test.ts` ("goes on when its standard
+  // restarts, when they are the new server's too. Vite adds them again only if
+  // every server has closed first, so a stop just as a restart begins can still
+  // leave one, which only a further signal would meet. Held by
+  // `test/unit/development-scripts.test.ts` ("goes on when its standard
   // input ends, and still stops on a signal", "stops on a signal while Vite
   // restarts, rather than leaving Vite to exit first").
   process.removeAllListeners('SIGTERM');

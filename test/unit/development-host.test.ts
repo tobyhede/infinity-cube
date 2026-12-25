@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,10 @@ const kills: (() => void)[] = [];
 afterEach(async () => {
   for (const host of hosts.splice(0)) await host.stop();
   for (const kill of kills.splice(0)) kill();
-  for (const directory of scratch.splice(0)) await rm(directory, { recursive: true, force: true });
+  for (const directory of scratch.splice(0)) {
+    // Vite's optimizer may still write its cache for a moment once Vite has closed.
+    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  }
 });
 
 const scratchDirectory = async (): Promise<string> => {
@@ -68,6 +71,20 @@ const answered = async (port: number): Promise<StandInAnswer> =>
     await (await fetch(`http://localhost:${String(port)}/api/spaces`)).json(),
   );
 
+/** The status of a request for `path` that names `host`, which `fetch` cannot send. */
+const statusNaming = (host: string, port: number, path: string): Promise<number | undefined> =>
+  new Promise((resolve, reject) => {
+    const outgoing = httpRequest(
+      { host: 'localhost', port, path, headers: { host }, agent: false },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      },
+    );
+    outgoing.once('error', reject);
+    outgoing.end();
+  });
+
 const sourceAggregate = async (): Promise<string> => {
   const directory = await scratchDirectory();
   await writeFile(join(directory, 'aggregate.json'), '{"tracked":true}');
@@ -97,6 +114,15 @@ describe('a development host over a directory', () => {
     const page = await fetch(`http://localhost:${String(port)}/`);
     expect(await page.text()).toContain('/src/main.tsx');
   });
+
+  it('refuses a Host that is not a loopback one before Vite checks it', async () => {
+    const { port } = await tracked({ kind: 'init' });
+
+    // Vite's own refusal is a 403, which its middleware gives whatever it is handed.
+    expect(await statusNaming('rebound.example', port, '/src/main.tsx')).toBe(403);
+    expect(await statusNaming('rebound.example', port, '/api/spaces')).toBe(421);
+  });
+
   it('keeps hot reload: Vite answers its own client and update socket', async () => {
     const { port } = await tracked({ kind: 'init' });
 
