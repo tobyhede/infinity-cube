@@ -161,7 +161,6 @@ export function createSourceEdit<
       return;
     }
     say(null);
-    sayOpen(null);
     // Compare with the editor’s LF line endings so an unchanged CRLF source stays untouched.
     set({ draft: source, base: lineFeedText(source), saving: false, claim: held });
   };

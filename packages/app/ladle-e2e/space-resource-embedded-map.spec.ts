@@ -805,10 +805,12 @@ test('an unavailable rail command keeps its place and says so', async ({ page })
   // native property would take it off the keyboard.
   await expect(close).toHaveAttribute('aria-disabled', 'true');
   // `disabled:` utilities never match a toolbar item, so without its own rule an
-  // unavailable command draws at full ink.
+  // unavailable command draws at full ink and still takes the hover fill.
   const unavailable = await ink();
   expect(Number(unavailable.opacity)).toBeLessThan(Number(available.opacity));
   expect(unavailable.cursor).toBe('not-allowed');
+  await close.hover();
+  expect((await ink()).background).toBe(unavailable.background);
 
   // Reachable is not runnable.
   await close.focus();

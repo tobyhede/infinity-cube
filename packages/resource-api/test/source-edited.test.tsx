@@ -982,6 +982,25 @@ describe('editing a Closed source-edited view', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('says why Edit is refused in place of an earlier refused Open (ADR 0203)', async () => {
+    renderPlugin(plainView.View, {
+      content,
+      map: closed,
+      title: 'Notes',
+      grants: editable,
+      assets: reading({}),
+      mapCommitting: () => Promise.resolve({ refused: 'Not Open here.' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Resource Notes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not Open here.');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Resource Notes' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This note cannot be read, so it cannot be edited.',
+      ),
+    );
+  });
+
   it('forgets a refused read once it is not wanted, and reads again for the next Edit', async () => {
     let readable = false;
     const rendered = renderPlugin(plainView.View, {
