@@ -9,7 +9,7 @@ import {
 } from '../development-host';
 import { runWithCleanup } from '../run-with-cleanup';
 import { TRACKED_FIXTURE } from '../rust-host';
-import { expect, test as base } from './fixtures';
+import { expect, test as base, type Locator, type Page } from './fixtures';
 import { dragBy, nodeByTitle, positionOf, selectCanvas, settled } from './graph';
 import { E2E_PORT_BASE } from './projects';
 
@@ -20,14 +20,22 @@ import { E2E_PORT_BASE } from './projects';
  * one over a stand-in CLI.
  */
 
-const test = base.extend<{ store: DevelopmentStore }>({
+interface DevelopmentFixtures {
+  store: DevelopmentStore;
+  /** Variables the Rust host is given. */
+  env: Record<string, string>;
+}
+
+const test = base.extend<DevelopmentFixtures>({
   store: [{ kind: 'copy', from: TRACKED_FIXTURE }, { option: true }],
+  env: [{}, { option: true }],
   // The development host in place of the suite's own, on this worker's port.
-  e2eServer: async ({ store }, run, testInfo) => {
+  e2eServer: async ({ store, env }, run, testInfo) => {
     const cacheDir = await mkdtemp(path.join(tmpdir(), 'infinity-cube-e2e-vite-'));
     await runWithCleanup(async () => {
       const host = await startDevelopmentHost(store, {
         port: E2E_PORT_BASE + testInfo.workerIndex,
+        env,
         vite: { cacheDir },
       });
       await runWithCleanup(() => run(host.server), [host.stop]);
@@ -51,26 +59,32 @@ const filesOf = async (directory: string): Promise<ReadonlyMap<string, string>> 
   );
 };
 
-test('an Edit reaches the Rust host and never the tracked fixture', async ({ page }) => {
-  const before = await filesOf(TRACKED_FIXTURE);
-  await page.goto('/');
-  await selectCanvas(page, 'Collection 1');
-  const resource = nodeByTitle(page, 'A').first();
+/** Move `resource` on the open Map, and show that the Rust host stored the move. */
+const editReachesTheRustHost = async (page: Page, resource: Locator): Promise<void> => {
   await expect(resource).toBeVisible();
   await settled(page);
 
-  await dragBy(page, resource, 0, 180);
   const revision = page.getByTestId('persistence-status');
-  await expect(revision).toHaveAttribute('data-revision', '1');
+  const opened = Number(await revision.getAttribute('data-revision'));
+  const edited = String(opened + 1);
+  await dragBy(page, resource, 0, 180);
+  await expect(revision).toHaveAttribute('data-revision', edited);
   const moved = await positionOf(resource);
 
   // The browser holds nothing across a reload: what it shows is what the Rust host stored.
   await page.reload();
-  const reloaded = nodeByTitle(page, 'A').first();
-  await expect(reloaded).toBeVisible();
+  await expect(resource).toBeVisible();
   await settled(page);
-  expect(await positionOf(reloaded)).toEqual(moved);
-  await expect(revision).toHaveAttribute('data-revision', '1');
+  expect(await positionOf(resource)).toEqual(moved);
+  await expect(revision).toHaveAttribute('data-revision', edited);
+};
+
+test('an Edit reaches the Rust host and never the tracked fixture', async ({ page }) => {
+  const before = await filesOf(TRACKED_FIXTURE);
+  await page.goto('/');
+  await selectCanvas(page, 'Collection 1');
+
+  await editReachesTheRustHost(page, nodeByTitle(page, 'A').first());
 
   // `run` writes the directory it runs about a second after an Edit (ST-63).
   await page.waitForTimeout(1_500);
@@ -86,10 +100,39 @@ test.describe('a single Space directory, as `pnpm dev:roadmap` runs', () => {
     },
   });
 
-  test('opens on that Space', async ({ page }) => {
+  test('opens on that Space, whose Edits reach the Rust host', async ({ page }) => {
     await page.goto('/');
 
     await expect(page).toHaveURL(/\/spaces\//u);
-    await expect(page.locator('.react-flow__node').first()).toBeVisible();
+    await editReachesTheRustHost(page, nodeByTitle(page, 'Graph-native presentations'));
+  });
+});
+
+test.describe('a new Space, as `pnpm dev:new` runs', () => {
+  test.use({ store: { kind: 'init' } });
+
+  test('an Edit reaches the Rust host', async ({ page }) => {
+    await page.goto('/');
+
+    await editReachesTheRustHost(page, nodeByTitle(page, 'Resource 1'));
+  });
+});
+
+test.describe('a SQLite file, as `pnpm dev:sqlite` serves', () => {
+  test.use({
+    store: { kind: 'database', store: 'sqlite', migrate: true },
+    env: async ({ browserName: _browserName }, run) => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'infinity-cube-e2e-sqlite-'));
+      await runWithCleanup(
+        () => run({ SQLITE_PATH: path.join(directory, 'infinity-cube.db') }),
+        [() => rm(directory, { recursive: true, force: true })],
+      );
+    },
+  });
+
+  test('an Edit reaches the Rust host', async ({ page }) => {
+    await page.goto('/');
+
+    await editReachesTheRustHost(page, nodeByTitle(page, 'Resource 1'));
   });
 });

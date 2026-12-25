@@ -197,6 +197,20 @@ describe('a development host whose Rust host cannot start', () => {
   });
 });
 
+describe('the port of the Rust host behind a development host', () => {
+  it.each<{ readonly verb: string; readonly store: DevelopmentStore }>([
+    { verb: 'run', store: { kind: 'init' } },
+    { verb: 'serve', store: { kind: 'database', store: 'postgres', migrate: false } },
+  ])(
+    'is the one `$verb` picks and announces, so nothing can take it first',
+    async ({ verb, store }) => {
+      const { port } = await tracked(store);
+
+      expect(await answered(port)).toMatchObject({ verb, askedPort: null });
+    },
+  );
+});
+
 /** A file a stand-in `migrate` appends what it was asked to. */
 const migrationLog = async (): Promise<string> => join(await scratchDirectory(), 'migrated');
 

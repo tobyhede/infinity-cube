@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  freePort,
   readStartupMessage,
   runProcessToExit,
   startHostProcess,
@@ -153,10 +152,11 @@ const namingTheBuild = async <T>(work: Promise<T>): Promise<T> => {
 
 /**
  * Spawn `run` or `serve` and wait for the line it writes to standard output
- * (Storage ST-120). Stopping it is SIGINT, which writes any Edit not yet on
- * disk (Storage ST-63), then SIGKILL after {@link STOP_DEADLINE_MS}. A host
- * that refuses, fails to spawn or does not announce in time fails the start,
- * its process gone first.
+ * (Storage ST-120), which names the port. No port is passed: the process binds
+ * a free one itself, so no other process can take it first. Stopping it is
+ * SIGINT, which writes any Edit not yet on disk (Storage ST-63), then SIGKILL
+ * after {@link STOP_DEADLINE_MS}. A host that refuses, fails to spawn or does
+ * not announce in time fails the start, its process gone first.
  */
 const startListening = async (
   command: HostProcessCommand,
@@ -211,8 +211,8 @@ const tracking = async (
 };
 
 /**
- * Start `infinity-cube run <dir> --port <port> --no-open` over a fresh
- * temporary directory holding `aggregate`.
+ * Start `infinity-cube run <dir> --no-open` over a fresh temporary directory
+ * holding `aggregate`.
  */
 export const startDirectoryHost = async (
   aggregate: AggregateSource,
@@ -234,14 +234,11 @@ export const startDirectoryHost = async (
         }),
       );
     }
-    const port = await freePort();
-    return namingTheBuild(
-      startListening(command('run', [directory, '--port', String(port), '--no-open']), onSpawn),
-    );
+    return namingTheBuild(startListening(command('run', [directory, '--no-open']), onSpawn));
   });
 };
 
-/** Start `infinity-cube serve --store <store> --port <port>`, migrating the store first if asked. */
+/** Start `infinity-cube serve --store <store>`, migrating the store first if asked. */
 export const startDatabaseHost = async (
   store: DatabaseStore,
   options: DatabaseHostOptions,
@@ -256,9 +253,6 @@ export const startDatabaseHost = async (
         }),
       );
     }
-    const port = await freePort();
-    return namingTheBuild(
-      startListening(command('serve', ['--store', store, '--port', String(port)]), onSpawn),
-    );
+    return namingTheBuild(startListening(command('serve', ['--store', store]), onSpawn));
   });
 };

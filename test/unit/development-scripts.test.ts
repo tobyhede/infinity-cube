@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '@project/host-process';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -31,7 +32,14 @@ interface Script {
   readonly exited: Promise<number | null>;
 }
 
-const startScript = async (env?: Record<string, string>): Promise<Script> => {
+interface ScriptOptions {
+  /** Variables for the stand-in. */
+  readonly env?: Record<string, string>;
+  /** `open` for a standard input the test can end, read as a terminal's is; ended from the start by default. */
+  readonly stdin?: 'open';
+}
+
+const startScript = async ({ env, stdin }: ScriptOptions = {}): Promise<Script> => {
   const scratch = await mkdtemp(join(tmpdir(), 'development-scripts-test-'));
   cleanups.push(() => rm(scratch, { recursive: true, force: true }));
   const port = await freePort();
@@ -48,13 +56,15 @@ const startScript = async (env?: Record<string, string>): Promise<Script> => {
       'tsx',
       '--input-type=module',
       '-e',
-      `const { runScript } = await import(${JSON.stringify(module)});
+      `${stdin === 'open' ? 'process.stdin.resume();' : ''}
+       const { runScript } = await import(${JSON.stringify(module)});
        await runScript({ kind: 'init' }, ${JSON.stringify(options)});`,
     ],
     {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // Vite colours the port inside the address it prints whenever `CI` is set.
-      env: { ...process.env, NO_COLOR: '1' },
+      stdio: [stdin === 'open' ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      // Vite colours the port inside the address it prints whenever `CI` is set,
+      // and listens for standard input ending only when it is not `true`.
+      env: { ...process.env, NO_COLOR: '1', CI: '' },
     },
   );
   cleanups.push(() => {
@@ -62,10 +72,21 @@ const startScript = async (env?: Record<string, string>): Promise<Script> => {
   });
   let output = '';
   for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
+    stream?.setEncoding('utf8').on('data', (chunk: string) => (output += chunk));
   }
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
   return { child, port, output: () => output, exited };
+};
+
+/** A file the stand-in writes `stopped` to when it stops by itself on SIGINT, and not when it is killed. */
+const stopLog = async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'development-scripts-stop-'));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, 'stopped');
+  return {
+    env: { STAND_IN_STOPPED: file },
+    stopped: () => readFile(file, 'utf8').catch(() => 'killed'),
+  };
 };
 
 /** The running stand-in, once the script serves it. */
@@ -83,7 +104,8 @@ describe('a development script', () => {
   it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
     'stops on %s, repeated or not, leaving no Rust process and no directory',
     async (signal) => {
-      const script = await startScript();
+      const { env, stopped } = await stopLog();
+      const script = await startScript({ env });
       const { pid, subject } = await servedBy(script);
 
       // pnpm forwards the signal a terminal has already sent the script itself.
@@ -91,11 +113,32 @@ describe('a development script', () => {
       script.child.kill(signal);
 
       expect(await script.exited, script.output()).toBe(0);
+      expect(await stopped()).toBe('stopped');
       expect(isAlive(pid)).toBe(false);
       expect(existsSync(subject)).toBe(false);
     },
     30_000,
   );
+
+  it('goes on when its standard input ends, and still stops on a signal', async () => {
+    const { env, stopped } = await stopLog();
+    const script = await startScript({ env, stdin: 'open' });
+    const { pid, subject } = await servedBy(script);
+    if (script.child.stdin === null) throw new Error('Expected a standard input to end');
+
+    script.child.stdin.end();
+
+    // Longer than Vite takes to close and exit the process when it answers the end itself.
+    const ended = await Promise.race([script.exited, delay(2_000, 'still running')]);
+    expect(ended, script.output()).toBe('still running');
+    expect((await servedBy(script)).pid).toBe(pid);
+
+    script.child.kill('SIGTERM');
+    expect(await script.exited, script.output()).toBe(0);
+    expect(await stopped()).toBe('stopped');
+    expect(isAlive(pid)).toBe(false);
+    expect(existsSync(subject)).toBe(false);
+  }, 30_000);
 
   it('shows what the Rust host says', async () => {
     const script = await startScript();
@@ -110,7 +153,7 @@ describe('a development script', () => {
   it.each(['init', 'run'])(
     'says once what the Rust CLI says when its %s fails',
     async (verb) => {
-      const script = await startScript({ STAND_IN_REFUSE: verb });
+      const script = await startScript({ env: { STAND_IN_REFUSE: verb } });
 
       expect(await script.exited).toBe(1);
       expect(script.output()).toContain(`infinity-cube ${verb}`);

@@ -8,8 +8,9 @@ import { z } from 'zod';
  * <dir>` and `serve --store <store>` announce themselves and answer every
  * request with {@link standInAnswerSchema}, `run` having written an Edit into
  * the directory it runs. SIGINT stops it, exiting zero; a second exits one, as
- * the real one does (Storage ST-63). A request to
- * `/api/exit` ends it unasked.
+ * the real one does (Storage ST-63). A file `STAND_IN_STOPPED` names is given
+ * `stopped` as it exits zero, which one that is killed never writes. A request
+ * to `/api/exit` ends it unasked.
  */
 const STAND_IN = String.raw`
 const fs = require('node:fs');
@@ -34,7 +35,8 @@ if (verb === 'run') {
   if (!rest.includes('--no-open')) process.exit(2);
   fs.writeFileSync(path.join(rest[0], 'edited.json'), '{}');
 }
-const port = Number(rest[rest.indexOf('--port') + 1]);
+const portOption = rest.indexOf('--port');
+const askedPort = portOption === -1 ? null : Number(rest[portOption + 1]);
 const server = require('node:http').createServer((request, response) => {
   if (request.url === '/api/exit') process.exit(7);
   response.end(JSON.stringify({
@@ -43,17 +45,21 @@ const server = require('node:http').createServer((request, response) => {
     subject: verb === 'run' ? rest[0] : rest[rest.indexOf('--store') + 1],
     sqlitePath: process.env.SQLITE_PATH ?? null,
     cwd: process.cwd(),
+    askedPort,
   }));
 });
-server.listen(port, '127.0.0.1', () => {
+server.listen(askedPort ?? 0, '127.0.0.1', () => {
   console.error('the stand-in is serving');
-  console.log(JSON.stringify({ kind: 'listening', port }));
+  console.log(JSON.stringify({ kind: 'listening', port: server.address().port }));
 });
 let stopping = false;
 process.on('SIGINT', () => {
   if (stopping) process.exit(1);
   stopping = true;
-  setTimeout(() => process.exit(0), 100);
+  setTimeout(() => {
+    if (process.env.STAND_IN_STOPPED) fs.appendFileSync(process.env.STAND_IN_STOPPED, 'stopped');
+    process.exit(0);
+  }, 100);
 });
 `;
 
@@ -68,6 +74,8 @@ export const standInAnswerSchema = z.object({
   subject: z.string(),
   sqlitePath: z.string().nullable(),
   cwd: z.string(),
+  /** The port `--port` named, or `null` when the stand-in was left to pick one. */
+  askedPort: z.number().int().nullable(),
 });
 
 export type StandInAnswer = z.infer<typeof standInAnswerSchema>;

@@ -27,9 +27,9 @@ export type E2eRustHostOptions = Pick<DirectoryHostOptions, 'cli' | 'onSpawn' | 
 export type E2eRustHost = RustHost;
 
 /**
- * Start one test's `infinity-cube run <dir> --port <port> --no-open` over a
- * fresh temporary directory holding `aggregate`. A start that fails leaves no
- * process or directory behind.
+ * Start one test's `infinity-cube run <dir> --no-open` over a fresh temporary
+ * directory holding `aggregate`. A start that fails leaves no process or
+ * directory behind.
  */
 export const startE2eRustHost = (
   aggregate: E2eAggregate,
