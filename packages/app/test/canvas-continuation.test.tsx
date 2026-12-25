@@ -112,6 +112,51 @@ describe('a reveal continuation', () => {
     expect(selected).toHaveBeenCalledWith(RESOURCE);
     expect(continuation.getState().pending).toBeNull();
   });
+});
+
+describe('a focus continuation', () => {
+  /**
+   * A `focus` continuation leaves the caret with an author who has moved to
+   * another control. A control that was disabled while it held the caret is
+   * not one: a Delete disables the question's own button as it runs, and
+   * WebKit leaves `document.activeElement` on it where Chromium moves it to
+   * `body`, so without this the caret was lost when the question closed.
+   */
+  it.each([
+    ['takes the caret from a control disabled while it held it', true],
+    ['leaves the caret on a control the author can still use', false],
+  ])('%s', (_name, disabled) => {
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    const node = document.createElement('div');
+    node.className = 'react-flow__node';
+    node.dataset['id'] = RESOURCE;
+    node.tabIndex = 0;
+    canvas.append(node);
+    const control = document.createElement('button');
+    document.body.append(canvas, control);
+    control.focus();
+    control.disabled = disabled;
+    expect(document.activeElement).toBe(control);
+
+    render(
+      <ReactFlowProvider>
+        <CanvasContinuation
+          continuation={holding({
+            target: { kind: 'resource', resourceId: RESOURCE },
+            select: false,
+            then: 'focus',
+          })}
+          onSelectResource={vi.fn()}
+          onSelectEdge={vi.fn()}
+          resourceNodeId={(resourceId) => resourceId}
+        />
+      </ReactFlowProvider>,
+    );
+
+    expect(document.activeElement).toBe(disabled ? node : control);
+  });
+
   it.each(['left', 'right'])('resolves the %s Edge until that drawing disappears', (side) => {
     const graphId = uuidSchema.parse('00000000-0000-4000-8000-000000000004');
     const to = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
