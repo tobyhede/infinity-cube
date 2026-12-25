@@ -432,7 +432,8 @@
 
 .canvas-resource__outline-edge,
 .canvas-resource__outline-ring,
-.canvas-resource__outline-ring-cutout {
+.canvas-resource__outline-ring-cutout,
+.canvas-resource__outline-shadow {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
@@ -481,12 +482,24 @@
   display: inline;
 }
 
-/* The lean's offset shadow, cast by the drawn outline rather than the rect.
-   Without a layer of its own, WebKit clips the filter's offset and leaves
-   slices of the shadow along the drag path. */
-.canvas-resource[data-state='dragging'] .canvas-resource__outline {
-  filter: drop-shadow(var(--canvas-resource-shadow-dragging));
-  will-change: transform;
+/* The lean's offset shadow: the outline drawn again beneath itself in the ink.
+   It is not a `drop-shadow` filter, whose offset WebKit clips and leaves behind
+   along the drag path. The border's opacity applies to the shadow's stroke, so
+   a hidden border casts none. */
+.canvas-resource__outline-shadow {
+  display: none;
+  fill: var(--canvas-resource-ink-color);
+  stroke: var(--canvas-resource-ink-color);
+  stroke-width: var(--canvas-resource-border-paint-width);
+  stroke-opacity: var(--canvas-resource-border-opacity);
+  transform: translate(
+    var(--canvas-resource-shadow-dragging-offset),
+    var(--canvas-resource-shadow-dragging-offset)
+  );
+}
+
+.canvas-resource[data-state='dragging'] .canvas-resource__outline-shadow {
+  display: inline;
 }
 
 /* The Title lays out in the rectangle inscribed in the Shape, whose insets
