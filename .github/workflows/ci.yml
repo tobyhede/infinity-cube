@@ -507,7 +507,7 @@ jobs:
     if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' && needs.rust-cli.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Three shards, and the number is arithmetic rather than taste. The suite is
+    # Three shards per engine, and the number is arithmetic rather than taste. The suite is
     # CPU-saturated on one runner: 156 tests summing 382s of test time when this
     # was measured, and raising Playwright's workers past cores/2 made it slower
     # on *both* wall clock and total work (98s at 4 workers, 110s at 8), so more
@@ -538,7 +538,7 @@ jobs:
     #
     # `fail-fast: false` because the default cancels the surviving shards the
     # moment one fails, and a cancelled shard uploads no report — losing exactly
-    # the evidence a three-way failure exists to give you. It also keeps this
+    # the evidence a split run exists to give you. It also keeps this
     # job's aggregate result unambiguously `failure` for the `ci` gate below
     # rather than a mixture the gate would have to reason about.
     #
@@ -639,7 +639,7 @@ jobs:
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       # The shards share a cache key because their image, store path and
-      # lockfile match. Separate keys would upload the same store three times.
+      # lockfile match. Separate keys would upload the same store six times.
       # The cache service reserves the key before upload, so the other shards
       # can skip saving when the key is taken. Non-container jobs use a
       # different home directory and need their own key.
@@ -661,7 +661,7 @@ jobs:
       # one Vite host per *test* on `E2E_PORT_BASE + workerIndex` under
       # `strictPort`, in front of that test's own Rust host on a free port, and
       # sharding does not change a shard's worker count. Each shard is its own
-      # runner, so nothing is shared across the three anyway.
+      # runner, so nothing is shared across the six legs anyway.
       - run: pnpm e2e ${{ matrix.projects }} --shard=${{ matrix.shard }}/3
 
       # Each test's Rust host ran a copy of the tracked fixture (or a directory

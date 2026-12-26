@@ -42,6 +42,16 @@ function standInFullscreen() {
       pending.shift()?.(true);
     },
     refuse: () => pending.shift()?.(false),
+    /**
+     * The browser grants the oldest request and the reader leaves that
+     * fullscreen before the browser reports it: both changes arrive once the
+     * document is no longer fullscreen, as WebKit sends them.
+     */
+    grantAndLeaveBeforeReported: () => {
+      change(false);
+      change(false);
+      pending.shift()?.(true);
+    },
     /** Fullscreen ends by a route the application did not take, such as the browser's Escape. */
     leaveByBrowser: () => change(false),
     /** Fullscreen begins by a route the application did not take. */
@@ -139,6 +149,30 @@ describe('presentingFullscreen', () => {
     browser.leaveByBrowser();
 
     expect(navigation.isPresenting()).toBe(false);
+  });
+
+  it('leaves presenting when the fullscreen it requested ends before it is reported', async () => {
+    const { browser, navigation, coordinator } = connected();
+    coordinator.present();
+
+    browser.grantAndLeaveBeforeReported();
+    await settle();
+
+    expect(navigation.isPresenting()).toBe(false);
+    expect(browser.exits()).toBe(0);
+  });
+
+  it('adopts no later fullscreen once the one it requested ended before it was reported', async () => {
+    const { browser, navigation, coordinator } = connected();
+    coordinator.present();
+    browser.grantAndLeaveBeforeReported();
+    await settle();
+    navigation.openFromLink();
+
+    browser.enterByBrowser();
+    browser.leaveByBrowser();
+
+    expect(navigation.isPresenting()).toBe(true);
   });
 
   it('exits the fullscreen it entered when presenting ends another way', async () => {

@@ -1842,7 +1842,10 @@ test(
 test(
   'Space Resource context menus author the target with the Dock commands',
   { tag: '@parity:space-resource-context-menus-share-dock-actions' },
-  async ({ page }) => {
+  async ({ page, browserName }) => {
+    // An Edge drawn, every menu command run and a reload: on a CI runner
+    // Playwright's WebKit needs more than the default time for them.
+    test.slow(browserName === 'webkit', 'WebKit needs more than the default time on a CI runner');
     const resource = await openSpaceResourceOnItsMap(page);
     // A new target Space's Graph has no Edge, and Shape… is proved on the Edges
     // it redraws — so author one through the product first: a self-Edge on the

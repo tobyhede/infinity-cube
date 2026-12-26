@@ -5,10 +5,10 @@ import { z } from 'zod';
 /*
  * The desktop application draws in the system's own WebKit, so it declares the
  * oldest system whose WebKit has the native `Uint8Array` base64 and hex codecs
- * (ADRs 0071 and 0157): a macOS version in the bundle, and a WebKitGTK version
- * in the Linux packages' dependencies. The same two versions are restated in
- * UI-110 and in the platform-floor rule, for a reader who never opens the
- * bundle configuration. Nothing else makes the copies agree.
+ * and passes the suite (ADRs 0071 and 0157): a macOS version in the bundle, and
+ * a WebKitGTK version in the `.deb`'s dependencies. The same two versions are
+ * restated in UI-110 and in the platform-floor rule, for a reader who never
+ * opens the bundle configuration. Nothing else makes the copies agree.
  */
 
 const read = (path: string): string =>
@@ -40,11 +40,19 @@ describe('the desktop application’s minimum systems', () => {
   });
 
   // WebKitGTK 2.46.1 is the oldest whose JavaScriptCore answered with the
-  // codecs when it was run; 2.44.0 answered without them. Each package format
-  // names the library its own way.
-  it('declares WebKitGTK 2.46.1 in each Linux package that carries dependencies', () => {
+  // codecs when it was run; 2.44.0 answered without them.
+  it('declares WebKitGTK 2.46.1 in the `.deb`', () => {
     expect(bundle.linux.deb.depends).toEqual(['libwebkit2gtk-4.1-0 (>= 2.46.1)']);
-    expect(bundle.linux.rpm.depends).toEqual(['webkit2gtk4.1 >= 2.46.1']);
+  });
+
+  // The `.deb` writes its entries into a `Depends:` field, where `name (>= v)`
+  // is a version relation. The `.rpm` gets each entry as the name of a
+  // capability with no version, so an entry is a name and nothing more.
+  it('names each `.rpm` dependency as one capability, with no version relation', () => {
+    expect(bundle.linux.rpm.depends).toEqual(['webkit2gtk4.1']);
+    for (const dependency of bundle.linux.rpm.depends) {
+      expect(dependency).toMatch(/^[^\s<>=]+$/);
+    }
   });
 
   it.each([

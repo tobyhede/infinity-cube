@@ -35,11 +35,22 @@ function isReactFlowComplaint(text: string): boolean {
  * WebKit's report that a `ResizeObserver` callback resized something it had
  * already notified in the same frame. It is not an exception: the browser
  * delivers the notification on the next frame and loses nothing. Playwright's
- * WebKit relays it as a page error, and the resize specs meet it there from
- * time to time, when a pointer move's render lands inside the frame's
- * notifications. Chromium reported none in the same specs.
+ * WebKit relays it as a page error, so the gate below lets it through.
  */
 const DEFERRED_RESIZE_NOTICE = 'ResizeObserver loop completed with undelivered notifications.';
+
+/**
+ * WebKit's report of a load it did not finish, such as a fetch or a Blob read
+ * that a reload cancelled: `… due to access control checks.` It is not an
+ * exception. The code that asked for the load receives the rejection, and
+ * Playwright's WebKit relays the report as a page error.
+ */
+const UNFINISHED_LOAD_NOTICE_ENDING = ' due to access control checks.';
+
+/** Whether a page error is one of the reports WebKit makes of no exception. */
+function isWebKitNotice(message: string): boolean {
+  return message === DEFERRED_RESIZE_NOTICE || message.endsWith(UNFINISHED_LOAD_NOTICE_ENDING);
+}
 
 /** The gate is auto-use, so no spec has to opt in; the collected messages are
  *  exposed as the fixture value for the rare test that wants to inspect them. */
@@ -80,8 +91,7 @@ export const test = base.extend<E2eFixtures>({
         if (isReactFlowComplaint(message.text())) complaints.push(`${type}: ${message.text()}`);
       });
       page.on('pageerror', (error) => {
-        if (error.message !== DEFERRED_RESIZE_NOTICE)
-          complaints.push(`pageerror: ${error.message}`);
+        if (!isWebKitNotice(error.message)) complaints.push(`pageerror: ${error.message}`);
       });
 
       await use(complaints);

@@ -788,7 +788,8 @@ export function authoringHandle(
  * Chromium must also match `:hover` there. WebKit is not asked to: in
  * Playwright's WebKit a handle reached while a mouse button is down does not
  * match `:hover`, so the Resource a connection is aimed at keeps its rest face
- * there (issue 642 records it).
+ * there (`.scratch/rust-host/issues/05-webkit-in-ci-and-minimum-systems.md`
+ * records it).
  */
 async function expectPointerOn(page: Page, target: Locator): Promise<void> {
   const reached = await target.evaluate((element) => {

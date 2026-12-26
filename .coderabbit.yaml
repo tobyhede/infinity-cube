@@ -231,7 +231,8 @@ reviews:
 
     - path: 'packages/app/e2e/**'
       instructions: >-
-        Playwright, Chromium only, database-free, exercising the HTTP boundary.
+        Playwright, in Chromium and in WebKit, database-free, exercising the HTTP
+        boundary.
         Every test owns a fresh Vite host, `E2eMemorySpaceRepository` and
         catalog on a worker-scoped port from 5300 up — do not suggest sharing
         state between tests or reusing the developer's 5173-5175 servers.

@@ -596,6 +596,30 @@ async function copyToClipboard(page: Page, text: string): Promise<void> {
 }
 
 /**
+ * Paste `text`, already on the clipboard, into the focused element with the
+ * paste shortcut. Playwright's headless WebKit on Linux is WPE, which runs an
+ * editing shortcut only in editable content, so the canvas never receives a
+ * paste from the key there. The focused element is sent the paste event with
+ * the same text in its place. WebKitGTK, which the Linux desktop application
+ * draws in, pastes from the key.
+ */
+async function pressPaste(page: Page, text: string): Promise<void> {
+  const keyPastes =
+    page.context().browser()?.browserType().name() !== 'webkit' || process.platform !== 'linux';
+  if (keyPastes) {
+    await page.keyboard.press('ControlOrMeta+V');
+    return;
+  }
+  await page.evaluate((pasted) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', pasted);
+    (document.activeElement ?? document.body).dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, text);
+}
+
+/**
  * Paste text on the canvas the way an author does: the text on the system
  * clipboard, a click on the empty pane, and the paste shortcut.
  */
@@ -603,7 +627,7 @@ async function pasteOnCanvas(page: Page, text: string): Promise<void> {
   await copyToClipboard(page, text);
   const box = await boxOf(pane(page), 'the canvas pane');
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.75);
-  await page.keyboard.press('ControlOrMeta+V');
+  await pressPaste(page, text);
 }
 
 test('pasting an image URL on the canvas creates an Image Resource holding it, titled Resource N', async ({
@@ -1607,7 +1631,7 @@ async function pasteOver(page: Page, focused: Locator, over: Locator, text: stri
   await focused.focus();
   const box = await boxOf(over, 'the paste target');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.keyboard.press('ControlOrMeta+V');
+  await pressPaste(page, text);
 }
 
 test('drop and paste create in an edited embedded Map and an inert drop or paste is refused', async ({
@@ -1663,7 +1687,7 @@ test('drop and paste create in an edited embedded Map and an inert drop or paste
   await child.focus();
   const box = await boxOf(child, 'the embedded Resource');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.keyboard.press('ControlOrMeta+V');
+  await pressPaste(page, FIGURE_URL);
   await expect(createdTitle).toBeFocused();
   await createdTitle.press('Escape');
   await expect.poll(async () => (await storedImages(page, targetId)).length).toBe(2);

@@ -327,6 +327,9 @@ test('? shows the sheet from inside Full View, and Escape closes only the sheet'
   await page.keyboard.press('Shift+?');
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(sheet.getByRole('region', { name: 'In Full View' })).toBeVisible();
+  // Escape is the sheet's once the sheet holds the caret; until then the key
+  // is pressed in Full View, which keeps it.
+  await expect(sheet.locator(':focus')).toHaveCount(1);
 
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);

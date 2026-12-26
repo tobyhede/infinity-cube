@@ -120,7 +120,7 @@ describe('a focus continuation', () => {
    * another control. A control that was disabled while it held the caret is
    * not one: a Delete disables the question's own button as it runs, and
    * WebKit leaves `document.activeElement` on it where Chromium moves it to
-   * `body`, so without this the caret was lost when the question closed.
+   * `body`, so the continuation takes the caret from it.
    */
   it.each([
     ['takes the caret from a control disabled while it held it', true],

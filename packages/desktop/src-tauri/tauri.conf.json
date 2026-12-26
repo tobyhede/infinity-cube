@@ -34,7 +34,7 @@
         "depends": ["libwebkit2gtk-4.1-0 (>= 2.46.1)"]
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1 >= 2.46.1"]
+        "depends": ["webkit2gtk4.1"]
       }
     }
   },

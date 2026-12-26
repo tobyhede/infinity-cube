@@ -8,6 +8,10 @@
  * by comparing against them. Renaming one alone would quietly serve the tracked
  * fixture to the new-space spec — a green run asserting the wrong catalog.
  *
+ * The `e2e` matrix in `.github/workflows/ci.yml` names every project too, these
+ * two among them, as copies a workflow cannot import.
+ * `test/unit/ci-e2e-engines.test.ts` holds those copies to the config.
+ *
  * Their siblings, the tracked-fixture projects, are deliberately *not* here.
  * These constants exist because a name is compared; those are only ever selected,
  * by `playwright.config.ts` declaring it and the `e2e:fixture` script asking

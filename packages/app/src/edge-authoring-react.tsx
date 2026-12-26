@@ -262,6 +262,19 @@ export function useEdgeAuthoring({
     latest.current = { projectedNodes, authoring, mayOfferAlso, edges, resourceNodeId, drawing };
   });
 
+  // A connection drag crosses text, and WebKitGTK starts a selection from it.
+  // A later press on a handle inside that selection would begin a native drag
+  // of the selection, and the pointer moves of the connection would not arrive.
+  useEffect(() => {
+    const refuseSelection = (event: Event) => {
+      if (connecting.current) event.preventDefault();
+    };
+    document.addEventListener('selectstart', refuseSelection, true);
+    return () => {
+      document.removeEventListener('selectstart', refuseSelection, true);
+    };
+  }, []);
+
   useEffect(() => {
     const updateModifier = (event: KeyboardEvent) => {
       const modifier = edgeKeyModifier(connecting.current, event.key, event.type);
