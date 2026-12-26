@@ -287,10 +287,14 @@ test('history restores a canonical Resource through the default Map, not the con
   // load still in flight when the page goes, and reports the cancelled request
   // as a page error.
   await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
+  await page.waitForLoadState('networkidle');
   await page.goto(canonical);
+  await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
+  await page.waitForLoadState('networkidle');
   await page.goBack();
   await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
 
+  await page.waitForLoadState('networkidle');
   await page.goForward();
   await expect(page).toHaveURL(canonical);
   await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
