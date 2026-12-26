@@ -102,16 +102,7 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
       next();
       return;
     }
-    let hasPassedOn = false;
-    const fail = (error: Error): void => {
-      if (hasPassedOn || response.destroyed) return;
-      if (response.headersSent) {
-        response.destroy(error);
-        return;
-      }
-      hasPassedOn = true;
-      next(error);
-    };
+    let hasAnswered = false;
     const outgoing = httpRequest(
       {
         host: '127.0.0.1',
@@ -122,9 +113,9 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
         setHost: false,
       },
       (upstream) => {
+        hasAnswered = true;
         if (!owned && upstream.statusCode === 200) {
           upstream.resume();
-          hasPassedOn = true;
           next();
           return;
         }
@@ -134,12 +125,16 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
     response.once('close', () => {
       if (!response.writableFinished) outgoing.destroy();
     });
-    // `pipeline` answers once the request has been sent, so a connection lost
-    // after that and before the answer is reported only by `outgoing` itself.
-    outgoing.on('error', fail);
-    pipeline(request, outgoing, (error) => {
-      if (error) fail(error);
+    // Every failure before the answer is an `error` on `outgoing`, including a
+    // connection lost once the request has been sent, which `pipeline` does not
+    // report; `a Rust host that drops a request before answering it` in
+    // `test/unit/vite-rust-host-proxy.test.ts` holds that. After the answer an
+    // error here is ignored: `writeUpstream` ends the response, or Vite does
+    // for a product address passed on to it.
+    outgoing.on('error', (error) => {
+      if (!hasAnswered && !response.destroyed) next(error);
     });
+    pipeline(request, outgoing, () => undefined);
   };
 };
 
