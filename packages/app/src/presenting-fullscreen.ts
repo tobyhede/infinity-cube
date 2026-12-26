@@ -52,12 +52,22 @@ export function presentingFullscreen(
 ): PresentingFullscreen {
   let requested = false;
   let entered = false;
+  let exitPending = false;
+  const exitFullscreen = () => {
+    if (!fullscreen.active()) return;
+    exitPending = true;
+    fullscreen.exit();
+  };
   const onFullscreenChange = () => {
+    if (exitPending) {
+      exitPending = false;
+      return;
+    }
     if (fullscreen.active()) {
       if (!requested) return;
       requested = false;
       if (traversal.presenting()) entered = true;
-      else fullscreen.exit();
+      else exitFullscreen();
       return;
     }
     // A change that finds fullscreen off while a request stands is the
@@ -71,7 +81,7 @@ export function presentingFullscreen(
   const onTraversalChange = () => {
     if (traversal.presenting() || !entered) return;
     entered = false;
-    fullscreen.exit();
+    exitFullscreen();
   };
   const enterFullscreen = (): void => {
     if (!traversal.presenting() || fullscreen.active()) return;

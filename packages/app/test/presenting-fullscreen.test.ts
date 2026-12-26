@@ -7,7 +7,7 @@ import {
 } from '../src/presenting-fullscreen';
 
 /** A stand-in browser whose fullscreen the test grants, refuses and leaves. */
-function standInFullscreen() {
+function standInFullscreen(delayExitEvent = false) {
   let active = false;
   const listeners = new Set<() => void>();
   const pending: ((entered: boolean) => void)[] = [];
@@ -24,7 +24,8 @@ function standInFullscreen() {
     },
     exit: () => {
       exits += 1;
-      if (active) change(false);
+      if (delayExitEvent) active = false;
+      else if (active) change(false);
     },
     active: () => active,
     subscribe: (listener) => {
@@ -85,8 +86,8 @@ const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function connected() {
-  const browser = standInFullscreen();
+function connected(delayExitEvent = false) {
+  const browser = standInFullscreen(delayExitEvent);
   const navigation = standInTraversal();
   const coordinator = presentingFullscreen(browser.fullscreen, navigation.traversal);
   const disconnect = coordinator.connect();
@@ -185,6 +186,22 @@ describe('presentingFullscreen', () => {
 
     expect(browser.isActive()).toBe(false);
     expect(browser.exits()).toBe(1);
+  });
+
+  it('ignores the previous presentation’s delayed fullscreen exit', () => {
+    const { browser, navigation, coordinator } = connected(true);
+    coordinator.present();
+    browser.grant();
+    navigation.traversal.exitPresenting();
+
+    coordinator.present();
+    expect(browser.requests()).toBe(2);
+    browser.leaveByBrowser();
+    expect(navigation.isPresenting()).toBe(true);
+
+    browser.grant();
+    browser.leaveByBrowser();
+    expect(navigation.isPresenting()).toBe(false);
   });
 
   it('does not end a presentation opened from a link on an unrelated fullscreen change', () => {

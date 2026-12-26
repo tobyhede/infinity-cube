@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   useReactFlow,
+  useStoreApi,
   type Edge,
   type EdgeMouseHandler,
   type EdgeTypes,
@@ -235,6 +236,7 @@ export function useEdgeAuthoring({
 }: EdgeAuthoringInput): EdgeAuthoringSurface {
   const state = useSyncExternalStore(authoring.subscribe, authoring.getState);
   const { screenToFlowPosition, getEdges } = useReactFlow();
+  const flowStore = useStoreApi();
   const connecting = useRef(false);
   const [modifierHeld, setModifierHeld] = useState(false);
   // Where the pointer is, not the point it is at: React bails out of an
@@ -263,16 +265,34 @@ export function useEdgeAuthoring({
     latest.current = { projectedNodes, authoring, mayOfferAlso, edges, resourceNodeId, drawing };
   });
 
+  const endConnectionDrag = useCallback(() => {
+    connecting.current = false;
+    latest.current.authoring.endPointerDrag();
+    setModifierHeld(false);
+    setPointerOver('off-canvas');
+  }, []);
+
   // Whether a selection is refused is `refuseSelectionWhileConnecting`'s to say.
   useEffect(() => {
     const refuseSelection = (event: Event) => {
       refuseSelectionWhileConnecting(connecting.current, event);
     };
+    const cancel = () => {
+      if (!connecting.current) return;
+      endConnectionDrag();
+      flowStore.getState().cancelConnection();
+    };
+    document.addEventListener('touchcancel', cancel, true);
+    document.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('blur', cancel);
     document.addEventListener('selectstart', refuseSelection, true);
     return () => {
+      document.removeEventListener('touchcancel', cancel, true);
+      document.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('blur', cancel);
       document.removeEventListener('selectstart', refuseSelection, true);
     };
-  }, []);
+  }, [endConnectionDrag, flowStore]);
 
   useEffect(() => {
     const updateModifier = (event: KeyboardEvent) => {
@@ -332,6 +352,7 @@ export function useEdgeAuthoring({
   }, []);
 
   const handleConnect = useCallback<OnConnect>((connection) => {
+    if (!connecting.current) return;
     const drawing = latest.current.drawing;
     const action = edgeGestureAction(
       drawing.resourceOf(connection.source),
@@ -343,6 +364,7 @@ export function useEdgeAuthoring({
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
+      if (!connecting.current) return;
       const { drawing: reading } = latest.current;
       const release = edgeReleasePointer(connection.fromNode?.id ?? null, event);
       if (release !== null) {
@@ -377,12 +399,9 @@ export function useEdgeAuthoring({
       // not happen inside `onConnectEnd` at all — the gesture posts, and
       // `CanvasContinuation` spends on a later render, after React has
       // committed the release.
-      latest.current.authoring.endPointerDrag();
-      setModifierHeld(false);
-      setPointerOver('off-canvas');
-      connecting.current = false;
+      endConnectionDrag();
     },
-    [screenToFlowPosition, acceptsEmptyDrop],
+    [screenToFlowPosition, acceptsEmptyDrop, endConnectionDrag],
   );
 
   const handleMouseMove = useCallback(
