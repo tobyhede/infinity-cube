@@ -548,6 +548,7 @@ test(
     const editingRevision = await persistedRevision(page);
     await committedSource.press(`${PRIMARY_MODIFIER}+Enter`);
     await persistedAt(page, editingRevision + 1);
+    await expect(resourceA).toContainText('two spaces and code');
     await page.reload();
     const persisted = nodeByTitle(page, 'A').first();
     await expect(persisted).toContainText('two spaces and code');
@@ -3840,8 +3841,7 @@ test(
     await expect(toolbar).toBeVisible();
 
     // Across onto the toolbar on the line's middle: still there.
-    const box = await boxOf(toolbar, 'the Edge toolbar');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await toolbar.hover();
     await page.waitForTimeout(400);
     await expect(toolbar).toBeVisible();
 
@@ -4480,10 +4480,10 @@ test('a Mermaid draft and a refused Markdown Save survive independent Map author
   await editorPaneSave(page, 'Sequence').click();
   await expect(mermaid).toHaveCount(0);
   await persistedAt(page, beforeSequence + 1);
+  const drawnNodes = diagram.locator('svg[aria-roledescription] .node');
+  await expect(drawnNodes).toHaveCount(2, { timeout: 20000 });
   await page.reload();
-  await expect(diagram.locator('svg[aria-roledescription] .node')).toHaveCount(2, {
-    timeout: 20000,
-  });
+  await expect(drawnNodes).toHaveCount(2, { timeout: 20000 });
   await openResource(a, 'A');
   await expect(a).toContainText('Kept through authoring');
   await expect(
