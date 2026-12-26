@@ -764,8 +764,9 @@ export function createSpaceSessionRegistry(
       for (;;) {
         await waitUntilRetirable(spaceId);
         const managed = spaces.session(spaceId);
-        // Read before the turn: the wait returns at once for a Space with no
-        // session, so waiting again for one would never yield to the turn.
+        // Check for a missing session before `turns.held`: `waitUntilRetirable`
+        // returns at once with no session, so looping on a held turn would spin
+        // without yielding.
         if (managed === undefined) return false;
         if (turns.held || !managed.isIdle() || managed.hasQueuedWork()) continue;
         return managed.session.getState().persistence.kind === 'settled';

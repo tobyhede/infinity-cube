@@ -2568,6 +2568,37 @@ describe('Space Resource coordination paths', () => {
     expect(answered).toBe(true);
   });
 
+  it('barrier: persistence is not reported unsettled when the Space starts its own commit as the wait ends', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const releaseCommit = control.deferNextCommit();
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [{ snapshot: metaSnapshot, revision: 3n, exportedRevision: null }],
+        control,
+      ),
+    );
+    const meta = registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+
+    // No coordination holds a turn, so only the session being busy says the
+    // Space is still saving when the wait's continuation runs.
+    let answered: boolean | undefined;
+    const waiting = registry.waitForPersistence(META_ID).then((settled) => {
+      answered = settled;
+    });
+    meta.submit({
+      ...meta.getState().working,
+      document: { ...meta.getState().working.document, title: 'Saved as the wait ends' },
+    });
+
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+    expect(answered).toBeUndefined();
+
+    releaseCommit();
+    await waiting;
+    expect(answered).toBe(true);
+  });
+
   it('barrier: a Space whose commit failed answers that its persistence is not settled', async () => {
     const control = new MemorySpaceBackendTestControl();
     control.queueResult({ kind: 'retryable-failure', code: 'network' });
