@@ -392,7 +392,7 @@ test('a selected Open Resource offers only Edit and Close, and its body begins t
 });
 
 test(
-  'a running edit keeps Edit and an unavailable Close on the rail, and its Save in the Editor Pane',
+  'a running edit keeps Edit and Close on the rail, and its Save in the Editor Pane',
   { tag: '@parity:running-edit-returns-to-its-editor-from-the-rail' },
   async ({ page }) => {
     await open(page, markdownStory);
@@ -403,7 +403,7 @@ test(
 
     // The edit's ends are the Editor Pane's: Save in its footer, and its tab's
     // close (ADR 0193). The rail keeps Edit, which returns to the tab, and Close,
-    // unavailable, in its slot (UI-55).
+    // which leaves the edit running (UI-55).
     await expect(
       pane(page).getByRole('button', { name: 'Save Resource Strategies' }),
     ).toBeVisible();
@@ -412,9 +412,7 @@ test(
         .getByRole('button')
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
     ).toEqual(['Edit Resource Strategies', 'Close Resource Strategies']);
-    await expect(
-      resource.getByRole('button', { name: 'Close Resource Strategies' }),
-    ).toBeDisabled();
+    await expect(resource.getByRole('button', { name: 'Close Resource Strategies' })).toBeEnabled();
 
     const edit = resource.getByRole('button', { name: 'Edit Resource Strategies' });
     await expect(edit).toBeEnabled();
@@ -456,39 +454,23 @@ test('the rail is one toolbar: one tab stop, and its commands under the arrows',
   await expect(edit).toBeFocused();
 });
 
-test('an unavailable rail command keeps its place and says so', async ({ page }) => {
+test('Close and Open beside a running edit keep its draft, and draw the saved text', async ({
+  page,
+}) => {
   await open(page, markdownStory);
   const resource = page.getByRole('article', { name: 'Strategies' });
-  const close = resource.getByRole('button', { name: 'Close Resource Strategies' });
-  const ink = (locator: typeof close) =>
-    locator.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { opacity: style.opacity, background: style.backgroundColor, cursor: style.cursor };
-    });
-  await resource.hover();
-  const available = await ink(close);
   await page.getByRole('button', { name: 'Edit Resource Strategies' }).click();
   await expect(editorSource(page)).toBeFocused();
+  await editorSource(page).pressSequentially('Still a draft. ');
 
-  // Unavailable through `aria-disabled`, so it is still there to reach. The
-  // native property would draw the control and take it off the keyboard, making
-  // ADR 0064's "keeps its slot" a promise to the eye only.
-  await expect(close).toHaveAttribute('aria-disabled', 'true');
+  await resource.getByRole('button', { name: 'Close Resource Strategies' }).click();
+  await expect(resource.getByRole('img', { name: 'Markdown Resource' })).toBeVisible();
+  await expect(editorSource(page)).toContainText('Still a draft.');
 
-  // **And it says so, which is the half an attribute assertion cannot make.**
-  // `disabled:` utilities never match a toolbar item, so without its own rule an
-  // unavailable command draws at full ink and still takes the hover fill.
-  const unavailable = await ink(close);
-  expect(Number(unavailable.opacity)).toBeLessThan(Number(available.opacity));
-  expect(unavailable.cursor).toBe('not-allowed');
-  await close.hover();
-  expect((await ink(close)).background).toBe(unavailable.background);
-
-  // Reachable is not runnable: the Resource must not collapse while the draft
-  // is held.
-  await close.focus();
-  await close.press('Enter');
-  await expect(editorSource(page)).toBeVisible();
+  await resource.getByRole('button', { name: 'Open Resource Strategies' }).click();
+  await expect(resource.getByRole('heading', { name: 'Placement is authored' })).toBeVisible();
+  await expect(resource).not.toContainText('Still a draft.');
+  await expect(editorSource(page)).toContainText('Still a draft.');
 });
 
 /**

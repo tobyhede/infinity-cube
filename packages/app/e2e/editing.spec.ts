@@ -448,7 +448,12 @@ test(
     await source.fill('A draft kept while focus is away');
 
     await expect(edit).toBeEnabled();
-    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeDisabled();
+    // Close and Open run beside the edit and keep its draft (ADR 0203).
+    await rail.getByRole('button', { name: 'Close Resource A' }).click();
+    await rail.getByRole('button', { name: 'Open Resource A' }).click();
+    await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeEnabled();
+    await expect(resourceA).toContainText('entry point');
+    await expect(source).toContainText('A draft kept while focus is away');
     await edit.focus();
     await expect(source).not.toBeFocused();
     await edit.press('Enter');
@@ -828,7 +833,7 @@ test('Edit on a Closed Resource saves its text and leaves it Closed, and a reloa
   await expect(source).toBeVisible();
   await expect(
     (await controls(resource)).getByRole('button', { name: 'Open Resource A' }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await source.fill('# Edited from Closed\n\nSaved without Opening');
   await editorPaneSave(page, 'A').click();
   await expect(source).toHaveCount(0);
@@ -875,8 +880,7 @@ for (const open of [true, false]) {
     const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
     const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
     const persistence = page.getByTestId('persistence-status');
-    // The Open and Close control stays in place and unavailable while editing
-    // (ADR 0178), and is available again once the edit ends.
+    // The Open and Close control stays in place and available throughout (ADR 0203).
     const openOrClose = async () =>
       (await controls(resource)).getByRole('button', {
         name: `${open ? 'Close' : 'Open'} Resource Note`,
@@ -888,7 +892,7 @@ for (const open of [true, false]) {
     await (await controls(resource)).getByRole('button', { name: 'Edit Resource Note' }).click();
     await expect(source).toBeFocused();
     await expect(editorPane(page, 'Note')).toBeVisible();
-    await expect(await openOrClose()).toBeDisabled();
+    await expect(await openOrClose()).toBeEnabled();
     await expect.poll(rect).toEqual(SIZE);
     await expect(drawnOpen).toHaveCount(open ? 1 : 0);
 
@@ -1057,7 +1061,7 @@ for (const { kind, label, media, text, saved } of EDITED_SOURCES) {
     // The Resource's toolbar stays drawn while its source is edited.
     await expect(
       (await controls(resource)).getByRole('button', { name: `Close Resource ${EDITED.title}` }),
-    ).toBeDisabled();
+    ).toBeEnabled();
 
     await textbox.fill(saved);
     await editorPaneSave(page, EDITED.title).click();

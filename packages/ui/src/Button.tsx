@@ -26,9 +26,9 @@ import { cn } from './lib/utils';
  * property (`components/toolbar.tsx`) — which `:disabled` does not match, so
  * `disabled:opacity-50` alone would reach no command on the Command Dock or on a
  * Resource's rail. An unavailable command would then draw at full ink and take
- * the hover fill, reading as operable while doing nothing: Close during a
- * Markdown edit is exactly that control (ADR 0064 keeps its slot and makes it
- * unavailable). The quieting is the same opacity the property gets, in the base
+ * the hover fill, reading as operable while doing nothing: a Space
+ * Resource's Close while a source edit is open in the Map it draws is exactly
+ * that control (ADR 0203 keeps it in place and unavailable). The quieting is the same opacity the property gets, in the base
  * recipe below; what belongs here is withdrawing the *feedback*, so an
  * unavailable control does not light up under a pointer that cannot use it.
  */

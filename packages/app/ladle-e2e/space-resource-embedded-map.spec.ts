@@ -771,3 +771,50 @@ test('the Command Dock stays reachable as a stacked source editor resizes', asyn
     }
   }
 });
+
+/**
+ * Closing the Space Resource would unmount the drawing that holds the draft, so
+ * its Close waits for the edit (ADR 0203).
+ */
+test('an unavailable rail command keeps its place and says so', async ({ page }) => {
+  await open(page);
+  const containing = spaceResource(page);
+  await beginPortalEdit(page, containing);
+  const close = (await resourceToolbar(page, containing)).getByRole('button', {
+    name: /^Close Resource/,
+  });
+  const ink = () =>
+    close.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { opacity: style.opacity, background: style.backgroundColor, cursor: style.cursor };
+    });
+  const available = await ink();
+  const embedded = embeddedNodes(page).filter({
+    has: page.getByRole('heading', { name: 'Intake', exact: true }),
+  });
+  await selectResource(embedded);
+  await (
+    await resourceToolbar(page, embedded)
+  )
+    .getByRole('button', { name: 'Edit Resource Intake' })
+    .click();
+  const pane = editorPane(page, 'Intake');
+  await expect(pane).toBeVisible();
+
+  // Unavailable through `aria-disabled`, so it is still there to reach: the
+  // native property would take it off the keyboard.
+  await expect(close).toHaveAttribute('aria-disabled', 'true');
+  // `disabled:` utilities never match a toolbar item, so without its own rule an
+  // unavailable command draws at full ink and still takes the hover fill.
+  const unavailable = await ink();
+  expect(Number(unavailable.opacity)).toBeLessThan(Number(available.opacity));
+  expect(unavailable.cursor).toBe('not-allowed');
+  await close.hover();
+  expect((await ink()).background).toBe(unavailable.background);
+
+  // Reachable is not runnable.
+  await close.focus();
+  await close.press('Enter');
+  await expect(embeddedNodes(page)).toHaveCount(2);
+  await expect(pane).toBeVisible();
+});

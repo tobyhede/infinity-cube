@@ -2,7 +2,7 @@ import { isStoredAsset, lineFeedText, type Answer, type AssetRef } from '../doma
 import type { Claim, ClaimOptions } from './index';
 import type { ResumeSourceEdit } from './host';
 import { BUSY_REFUSAL, refusalOf } from './refusal';
-import { openWhere, opensAfterSave, settledEdit, type SavingEdit } from './source-save';
+import { settledEdit, type SavingEdit } from './source-save';
 
 /**
  * A source-edited view's edit lifecycle, outside React: the draft, the text it
@@ -65,8 +65,6 @@ export interface SourceEditSaving {
   readonly mediaType: string;
   /** What is said where a Save failed rather than being refused. */
   readonly unsaved: string;
-  /** Whether a Save leaves the Resource Open (ADR 0191). */
-  readonly opensOnSave: boolean;
 }
 
 /** What an edit reaches beyond its own state. */
@@ -75,8 +73,10 @@ export interface SourceEditSurface<C, M> {
   readonly offered: SourceEditOffer<C, M>;
   /** Know the text stored at `url`, so it is not read again. */
   readonly remember: (url: AssetRef, text: string) => void;
-  /** Say a refusal, or clear what was said. */
+  /** Say a refusal of the edit, or clear what was said. */
   readonly say: (refusal: string | null) => void;
+  /** Say a refusal of Open or Close, or clear what was said: the canvas's, not the edit's (ADR 0203). */
+  readonly sayOpen: (refusal: string | null) => void;
 }
 
 export interface SourceEdit<C, M> {
@@ -85,7 +85,7 @@ export interface SourceEdit<C, M> {
   /** The running edit, or `null`; the same value until it changes. */
   readonly state: () => SourceEditState | null;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Commit the Resource Open or Closed, saying a refusal. */
+  /** Commit the Resource Open or Closed, saying a refusal and leaving a running edit as it is. */
   readonly setOpen: (opens: boolean) => void;
   /** Begin an edit of `source`, where the surface offers authoring and none runs. */
   readonly begin: (source: string) => void;
@@ -120,8 +120,8 @@ export function createSourceEdit<
   C extends { readonly url: AssetRef },
   M extends { readonly open: boolean },
 >(
-  { mediaType, unsaved, opensOnSave }: SourceEditSaving,
-  { offered, remember, say }: SourceEditSurface<C, M>,
+  { mediaType, unsaved }: SourceEditSaving,
+  { offered, remember, say, sayOpen }: SourceEditSurface<C, M>,
 ): SourceEdit<C, M> {
   let offer = offered;
   let running: Running | null = null;
@@ -138,18 +138,18 @@ export function createSourceEdit<
     for (const listener of [...listeners]) listener();
   };
 
-  // Commit Open or Closed, answering its refusal, or none. A commit that
-  // fails outright leaves the Resource as it was.
-  const commitOpen = (opens: boolean): Promise<string | null> =>
-    offer.commitMap?.({ ...offer.map, open: opens }).then(refusalOf, () => null) ??
-    Promise.resolve(null);
-
   const setOpen = (opens: boolean): void => {
-    if (offer.commitMap === undefined) return;
-    say(null);
-    void commitOpen(opens).then((refused) => {
-      if (refused !== null) say(refused);
-    });
+    const { commitMap, map: mapContent } = offer;
+    if (commitMap === undefined) return;
+    sayOpen(null);
+    // A running edit's refusal, as of its Save, is still the edit's to clear.
+    if (running === null) say(null);
+    // A commit that fails outright leaves the Resource as it was.
+    void commitMap({ ...mapContent, open: opens })
+      .then(refusalOf, () => null)
+      .then((refused) => {
+        if (refused !== null) sayOpen(refused);
+      });
   };
 
   const begin = (source: string): void => {
@@ -171,14 +171,10 @@ export function createSourceEdit<
 
   const save = (): void => {
     if (running?.claim === undefined || running.saving) return;
-    const { commitContent, store, commitMap } = offer;
+    const { commitContent, store } = offer;
     if (commitContent === undefined || store === undefined) return;
     const saved = running.draft;
     const next = lineFeedText(saved);
-    // A Save also commits Open where the plugin asks for it and the
-    // Resource is Closed on a surface that offers the commit (ADR 0191).
-    const opens = opensOnSave && commitMap !== undefined && !offer.map.open;
-    const commitOpened = (): Promise<string | null> => commitOpen(true);
     // The editor stays live while a Save runs: text typed meanwhile is a new
     // draft, which a Save that lands leaves up rather than discarding.
     const settle = (refused: string | null): void => {
@@ -186,12 +182,8 @@ export function createSourceEdit<
       set(settledEdit(running, refused, saved, next));
     };
     if (next === running.base) {
-      // Nothing to store, so the edit ends before Open is committed, leaving
-      // nothing to type into while it is answered; a refused Open is said as
-      // a refusal from the rail would be.
-      if (!opens) say(null);
+      say(null);
       set(null);
-      if (opens) void commitOpened().then(say);
       return;
     }
     set({ ...running, saving: true });
@@ -202,16 +194,7 @@ export function createSourceEdit<
         return commitContent({ ...offer.content, url: answer });
       })
       .then(
-        async (answer) => {
-          const refused = refusalOf(answer);
-          const opensNow = opensAfterSave(opens, refused, running?.draft, saved);
-          // The text is saved whatever the Open answers, so the edit settles
-          // first, leaving nothing to type into while Open is answered, and a
-          // refused Open is said as a refusal from the rail would be.
-          settle(refused);
-          const openRefused = await openWhere(opensNow, commitOpened);
-          say(refused ?? openRefused);
-        },
+        (answer) => settle(refusalOf(answer)),
         // A store or commit that fails outright, as a network failure, a
         // server error or a timeout does, keeps the draft and Save, to retry.
         () => settle(unsaved),

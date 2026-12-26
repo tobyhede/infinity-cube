@@ -24,15 +24,13 @@ const settled = async (): Promise<void> => {
 };
 
 /** A running edit over a surface that records what it was asked, every capability offered. */
-function surface(
-  over: Partial<SourceEditOffer<Content, MapContent>> = {},
-  words: { readonly opensOnSave?: boolean } = {},
-) {
+function surface(over: Partial<SourceEditOffer<Content, MapContent>> = {}) {
   const taken: (ClaimOptions | undefined)[] = [];
   const stored: Blob[] = [];
   const committed: Content[] = [];
   const mapped: MapContent[] = [];
   const said: (string | null)[] = [];
+  const saidOpen: (string | null)[] = [];
   const remembered: [string, string][] = [];
   let released = 0;
   const claim: Claim = {
@@ -62,11 +60,12 @@ function surface(
     ...over,
   };
   const edit = createSourceEdit<Content, MapContent>(
-    { mediaType: 'text/x-note', unsaved: UNSAVED, opensOnSave: words.opensOnSave ?? false },
+    { mediaType: 'text/x-note', unsaved: UNSAVED },
     {
       offered: ports,
       remember: (url, text) => remembered.push([url, text]),
       say: (refusal) => said.push(refusal),
+      sayOpen: (refusal) => saidOpen.push(refusal),
     },
   );
   let changes = 0;
@@ -80,6 +79,7 @@ function surface(
     committed,
     mapped,
     said,
+    saidOpen,
     remembered,
     released: () => released,
     changes: () => changes,
@@ -249,7 +249,7 @@ describe('saving a source edit', () => {
     expect(remembered).toEqual([[SAVED_REF, 'New\ntext']]);
     expect(edit.state()).toBeNull();
     expect(released()).toBe(1);
-    expect(said).toEqual([null, null, null]);
+    expect(said).toEqual([null, null]);
   });
 
   it('stores nothing and ends for a draft that is its base text', () => {
@@ -348,81 +348,62 @@ describe('saving a source edit', () => {
   });
 });
 
-describe('a Save that opens (ADR 0191)', () => {
-  const closedMap = { open: false, tint: 'warm' };
+describe('Open and Close beside a running edit (ADR 0203)', () => {
+  it('commits over the latest Map content, leaving the edit and its Claim as they are', async () => {
+    const { edit, mapped, released, hand } = surface();
+    edit.begin('Old');
+    edit.type('New');
+    const before = edit.state();
+    edit.setOpen(false);
+    hand({ map: { open: false, tint: 'cool' } });
+    edit.setOpen(true);
+    await settled();
+    expect(mapped).toEqual([
+      { open: false, tint: 'warm' },
+      { open: true, tint: 'cool' },
+    ]);
+    expect(edit.state()).toBe(before);
+    expect(released()).toBe(0);
+  });
 
-  it('commits Open over the latest Map content once the text is committed and the edit has ended', async () => {
-    const { edit, mapped, committed } = surface({ map: closedMap }, { opensOnSave: true });
+  it('keeps a refused Save said, and says its own refusal apart from the edit’s', async () => {
+    const { edit, said, saidOpen } = surface({
+      commitContent: () => Promise.resolve({ refused: 'Read-only.' }),
+      commitMap: () => Promise.resolve({ refused: 'No room.' }),
+    });
     edit.begin('Old');
     edit.type('New');
     edit.save();
     await settled();
-    expect(committed).toHaveLength(1);
-    expect(mapped).toEqual([{ open: true, tint: 'warm' }]);
-    expect(edit.state()).toBeNull();
+    edit.setOpen(false);
+    await settled();
+    expect(said.at(-1)).toBe('Read-only.');
+    expect(saidOpen.at(-1)).toBe('No room.');
   });
 
-  it('commits no Open where it is already Open, or the surface offers no Map commit', async () => {
-    const open = surface({}, { opensOnSave: true });
-    open.edit.begin('Old');
-    open.edit.type('New');
-    open.edit.save();
-    await settled();
-    expect(open.mapped).toEqual([]);
-    const unoffered = surface({ map: closedMap, commitMap: undefined }, { opensOnSave: true });
-    unoffered.edit.begin('Old');
-    unoffered.edit.type('New');
-    unoffered.edit.save();
-    await settled();
-    expect(unoffered.edit.state()).toBeNull();
-  });
-
-  it('ends an unchanged edit, then commits Open and says its refusal', async () => {
-    const { edit, said, stored } = surface(
-      { map: closedMap, commitMap: () => Promise.resolve({ refused: 'No room.' }) },
-      { opensOnSave: true },
-    );
-    edit.begin('Old');
-    edit.save();
-    expect(edit.state()).toBeNull();
-    await settled();
-    expect(stored).toEqual([]);
-    expect(said.at(-1)).toBe('No room.');
-  });
-
-  it('says nothing where committing Open fails outright', async () => {
-    const { edit, said } = surface(
-      { map: closedMap, commitMap: () => Promise.reject(new Error('offline')) },
-      { opensOnSave: true },
-    );
-    edit.begin('Old');
-    edit.type('New');
-    edit.save();
-    await settled();
-    expect(edit.state()).toBeNull();
-    expect(said.at(-1)).toBeNull();
-  });
-
-  it('commits no Open where the text was refused, or more was typed while the Save ran', async () => {
-    const refused = surface(
-      { map: closedMap, commitContent: () => Promise.resolve({ refused: 'Read-only.' }) },
-      { opensOnSave: true },
-    );
-    refused.edit.begin('Old');
-    refused.edit.type('New');
-    refused.edit.save();
-    await settled();
-    expect(refused.mapped).toEqual([]);
-    expect(refused.said.at(-1)).toBe('Read-only.');
-
+  it('runs while a Save does, and the Save still lands', async () => {
     const storing = Promise.withResolvers<AssetRef>();
-    const typed = surface({ map: closedMap, store: () => storing.promise }, { opensOnSave: true });
-    typed.edit.begin('Old');
-    typed.edit.type('New');
-    typed.edit.save();
-    typed.edit.type('Newer');
+    const { edit, mapped, committed } = surface({ store: () => storing.promise });
+    edit.begin('Old');
+    edit.type('New');
+    edit.save();
+    edit.setOpen(false);
     storing.resolve(SAVED_REF);
     await settled();
-    expect(typed.mapped).toEqual([]);
+    expect(mapped).toEqual([{ open: false, tint: 'warm' }]);
+    expect(committed).toEqual([{ url: SAVED_REF, note: 'kept' }]);
+    expect(edit.state()).toBeNull();
+  });
+
+  it('is not committed by a Save, whether or not the text changed', async () => {
+    const { edit, mapped } = surface({ map: { open: false, tint: 'warm' } });
+    edit.begin('Old');
+    edit.save();
+    edit.begin('Old');
+    edit.type('New');
+    edit.save();
+    await settled();
+    expect(edit.state()).toBeNull();
+    expect(mapped).toEqual([]);
   });
 });

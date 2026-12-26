@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-05
 Refines: 0149, 0158, 0178
+Refined by: 0203
 
 In user testing, a Mermaid Resource did not show its diagram when an author most expected to see it ([issue #680](https://github.com/tobyhede/infinity-cube/issues/680), [issue #685](https://github.com/tobyhede/infinity-cube/issues/685)):
 

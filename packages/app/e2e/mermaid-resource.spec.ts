@@ -21,16 +21,16 @@ import { SEEDED_MAP_ID, seedPositionedMap } from './seed';
 
 /**
  * Save the source being edited in `resource` on Mod-Enter, which leaves it
- * Open to draw it, as a new one already is (ADR 0191).
+ * Open or Closed as it was (ADR 0203): Open unless `closed`, as a new one is.
  */
-async function save(resource: Locator, title: string): Promise<void> {
+async function save(resource: Locator, title: string, closed = false): Promise<void> {
   const page = resource.page();
   const source = page.getByRole('textbox', { name: `Mermaid source of ${title}` });
   await source.press(`${PRIMARY_MODIFIER}+Enter`);
   await expect(source).toHaveCount(0);
   await expect(
     (await resourceControls(page, resource)).getByRole('button', {
-      name: `Close Resource ${title}`,
+      name: `${closed ? 'Open' : 'Close'} Resource ${title}`,
     }),
   ).toBeVisible();
 }
@@ -235,7 +235,8 @@ test('an edit draws a Mermaid Resource at its size, with its source in the Edito
     ].join('\n'),
   );
   expect(await rect()).toEqual(size);
-  await save(sized, 'Sized');
+  // Save changes no Map content, so the Resource is still Closed.
+  await save(sized, 'Sized', true);
   await edit();
   await expect.poll(rect).toEqual(size);
 

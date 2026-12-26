@@ -276,14 +276,12 @@ export function pluginSurfaceOperations(
     (canvasWithdrawn && holdsNested(host.claims)) ||
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
-    // Independent Open and Close preserve the draft (ADR 0199).
+    // Open and Close preserve every draft, this Resource's parked one
+    // included (ADR 0199, ADR 0203); `commitMap` is withheld above where not.
     return host.gate.editingSource()
       ? {
           ...drawn,
-          commitMap:
-            canvasWithdrawn || host.gate.protectedBy([resourceId]) !== undefined
-              ? undefined
-              : commitMap,
+          commitMap: canvasWithdrawn ? undefined : commitMap,
           mapUnavailable: canvasWithdrawn ? undefined : mapUnavailable,
           claimSourceEdit: (drawing) => editClaim(drawing, true),
           selectEdit,

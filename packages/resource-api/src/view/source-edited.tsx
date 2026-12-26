@@ -107,12 +107,6 @@ export interface SourceDrawAt {
 interface SourceEditedWords {
   /** The media type a Save stores the draft as. */
   readonly mediaType: string;
-  /**
-   * Whether a Save leaves the Resource Open, committing Open after the text is
-   * committed where it was Closed (ADR 0191). Absent, a Save leaves it as it
-   * was before the edit, as Cancel and `Escape` do (ADR 0178).
-   */
-  readonly opensOnSave?: boolean | undefined;
   readonly names: {
     /** What the text is called, as `Markdown source`: the editor is `<source> of <Title>`. */
     readonly source: string;
@@ -404,7 +398,7 @@ function sourceEditedView<
   M extends { readonly open: boolean },
   D,
 >({ kindName, words, drawer, Drawn }: ViewParts<D>): ComponentType<PluginViewProps<C, M>> {
-  const { mediaType, names, Glyph, opensOnSave = false } = words;
+  const { mediaType, names, Glyph } = words;
   const unsaved = `${names.unsaved} ${DRAFT_KEPT}`;
 
   function SourceEditedView({ surface }: PluginViewProps<C, M>) {
@@ -423,6 +417,7 @@ function sourceEditedView<
     const store = surface.assets.store;
     const takeClaim = surface.claim;
     const [refusal, setRefusal] = useState<string | null>(null);
+    const [openRefusal, setOpenRefusal] = useState<string | null>(null);
     const offered: SourceEditOffer<C, M> = {
       content: currentContent,
       map: mapValue,
@@ -434,8 +429,8 @@ function sourceEditedView<
     };
     const [edit] = useState(() =>
       createSourceEdit<C, M>(
-        { mediaType, unsaved, opensOnSave },
-        { offered, remember: known.remember, say: setRefusal },
+        { mediaType, unsaved },
+        { offered, remember: known.remember, say: setRefusal, sayOpen: setOpenRefusal },
       ),
     );
     // Equal host values must not republish rail commands. See the test
@@ -480,10 +475,11 @@ function sourceEditedView<
       }
     }, [readable, edit, resourceId, url]);
     const runs = editing !== null;
-    const beginEdit = useCallback(
-      () => beginOrResumeSourceEdit(resumeEdit, runs, beginNewEdit, setRefusal),
-      [resumeEdit, runs, beginNewEdit],
-    );
+    const beginEdit = useCallback(() => {
+      // What Edit says replaces an earlier refused Open or Close.
+      setOpenRefusal(null);
+      beginOrResumeSourceEdit(resumeEdit, runs, beginNewEdit, setRefusal);
+    }, [resumeEdit, runs, beginNewEdit]);
 
     // Registered for as long as the edit runs, saying whether it holds the Claim: the test
     // “registers its edit while it runs, holding the Claim, and withdraws it when the edit ends”.
@@ -519,19 +515,17 @@ function sourceEditedView<
               },
             ]
           : [];
-      if (runs) {
-        // Save and Cancel go to the host's editor outlet, which draws them
-        // with the editor (ADR 0193); the current Open or Close control keeps
-        // its place, unavailable.
-        return mapCommit === undefined
-          ? offerEdit
-          : [...offerEdit, { ...openClose(!open), run: () => undefined, disabled: true }];
-      }
+      // Save and Cancel go to the host's editor outlet, which draws them with
+      // the editor (ADR 0193). Open and Close stay the canvas's, an edit
+      // running or none (ADR 0203).
       if (mapCommit === undefined) return offerEdit;
       return [...offerEdit, { ...openClose(!open), run: () => edit.setOpen(!open) }];
     }, [runs, resumeEdit, name, edit, mapCommit, mayEdit, mayEditClosed, beginEdit, open]);
 
     const drawnOpen = open;
+    // The host draws a running edit's refusal with its editor; a refused Open
+    // or Close is always the Resource's own (ADR 0203).
+    const canvasRefusal = openRefusal ?? (runs ? null : refusal);
     const maySave = contentCommit !== undefined && store !== undefined && holdsClaim;
 
     return (
@@ -618,9 +612,9 @@ function sourceEditedView<
             refusal={refusal}
           />
         )}
-        {editing === null && refusal !== null && (
+        {canvasRefusal !== null && (
           <p role="alert" style={{ margin: 0, padding: `0 ${INSET}px`, fontSize: 12 }}>
-            {refusal}
+            {canvasRefusal}
           </p>
         )}
         <Rail commands={commands} />
