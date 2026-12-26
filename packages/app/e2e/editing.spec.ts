@@ -59,6 +59,7 @@ import {
   resourceToolbar,
   selectResource,
   viewportTransform,
+  waitForInitialFit,
 } from './graph';
 import { seedPositionedMap, storeText } from './seed';
 import {
@@ -289,7 +290,7 @@ test('a click selects a Resource, and no pointer gesture on its body opens it', 
   await page.goto('/');
   const resource = nodeByTitle(page, 'A').first();
   await expect(resource).toBeVisible();
-  await settled(page);
+  await waitForInitialFit(page);
   const transform = await viewportTransform(page);
 
   await resource.click();

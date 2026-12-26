@@ -664,6 +664,19 @@ export async function settled(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/** Wait for a fixture whose opening Map needs a non-identity fit. */
+export async function waitForInitialFit(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.locator('.react-flow__viewport').evaluate((element) => {
+        const transform = getComputedStyle(element).transform;
+        return transform !== 'none' && !new DOMMatrixReadOnly(transform).isIdentity;
+      }),
+    )
+    .toBe(true);
+  await settled(page);
+}
+
 /**
  * Press a canvas zoom control and wait for the camera to come to rest.
  *
