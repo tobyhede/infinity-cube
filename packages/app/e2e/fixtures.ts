@@ -82,7 +82,7 @@ export const test = base.extend<E2eFixtures>({
     }
   },
   reactFlowComplaints: [
-    async ({ page }, use) => {
+    async ({ page, browserName }, use) => {
       const complaints: string[] = [];
 
       page.on('console', (message) => {
@@ -91,7 +91,8 @@ export const test = base.extend<E2eFixtures>({
         if (isReactFlowComplaint(message.text())) complaints.push(`${type}: ${message.text()}`);
       });
       page.on('pageerror', (error) => {
-        if (!isWebKitNotice(error.message)) complaints.push(`pageerror: ${error.message}`);
+        if (browserName === 'webkit' && isWebKitNotice(error.message)) return;
+        complaints.push(`pageerror: ${error.message}`);
       });
 
       await use(complaints);
