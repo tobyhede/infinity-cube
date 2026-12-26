@@ -635,6 +635,7 @@ test('a refused pointer Save keeps the draft and typing focus in the Editor Pane
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   const pane = editorPane(page, 'A');
   const source = pane.getByRole('textbox');
+  await expect(source).toContainText('entry point');
   await source.fill('Keep this draft');
   await source.press('End');
   await page.route(
@@ -3833,6 +3834,7 @@ test(
   { tag: '@parity:edge-toolbar-reveals-on-hover' },
   async ({ page }) => {
     await openLong(page);
+    await waitForInitialFit(page);
     const edge = edgeNamed(page, 'Edge from B to C in Long');
     const toolbar = edgeToolbar(page, 'B → C');
 
