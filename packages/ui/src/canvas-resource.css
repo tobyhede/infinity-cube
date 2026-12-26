@@ -432,7 +432,8 @@
 
 .canvas-resource__outline-edge,
 .canvas-resource__outline-ring,
-.canvas-resource__outline-ring-cutout {
+.canvas-resource__outline-ring-cutout,
+.canvas-resource__outline-shadow {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
@@ -481,9 +482,26 @@
   display: inline;
 }
 
-/* The lean's offset shadow, cast by the drawn outline rather than the rect. */
-.canvas-resource[data-state='dragging'] .canvas-resource__outline {
-  filter: drop-shadow(var(--canvas-resource-shadow-dragging));
+/* The lean's offset shadow: the outline drawn again beneath itself in the ink.
+   Its stroke is solid under a dotted or dashed border. The border's opacity
+   applies to that stroke alone, so a hidden border still casts the filled
+   silhouette. Do not draw it with a `drop-shadow` filter: WebKit leaves the
+   filter's offset behind along the drag path (issue #688). CI does not run
+   WebKit (issue #642), so no test shows that trail. */
+.canvas-resource__outline-shadow {
+  display: none;
+  fill: var(--canvas-resource-ink-color);
+  stroke: var(--canvas-resource-ink-color);
+  stroke-width: var(--canvas-resource-border-paint-width);
+  stroke-opacity: var(--canvas-resource-border-opacity);
+  transform: translate(
+    var(--canvas-resource-shadow-dragging-offset),
+    var(--canvas-resource-shadow-dragging-offset)
+  );
+}
+
+.canvas-resource[data-state='dragging'] .canvas-resource__outline-shadow {
+  display: inline;
 }
 
 /* The Title lays out in the rectangle inscribed in the Shape, whose insets

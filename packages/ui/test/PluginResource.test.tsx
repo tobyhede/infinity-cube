@@ -119,7 +119,7 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     ['pill', 'rect'],
     ['ellipse', 'rect'],
     ['diamond', 'polygon'],
-  ] as const)('strokes the border and ring on a declared %s', (resourceShape, element) => {
+  ] as const)('draws the shadow, ring and border on a declared %s', (resourceShape, element) => {
     render(
       <PluginResource
         {...props(resourceShape)}
@@ -134,6 +134,11 @@ describe('the Map host a plugin draws inside (ADR 0142)', () => {
     const edge = drawn?.querySelector('.canvas-resource__outline-edge');
     expect(edge?.tagName).toBe(element);
     expect(ring?.tagName).toBe(element);
+    const shadow = drawn?.querySelector('.canvas-resource__outline-shadow');
+    expect(shadow?.tagName).toBe(element);
+    // Beneath the ring and the edge, whose paint covers it.
+    expect(shadow?.nextElementSibling).toBe(ring);
+    expect(ring?.nextElementSibling).toBe(edge);
     expect(drawn?.getAttribute('viewBox')).toBe('0 0 480 300');
   });
 

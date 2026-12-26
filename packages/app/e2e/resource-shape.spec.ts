@@ -384,6 +384,28 @@ test(
   },
 );
 
+test('a dragged Shape draws its offset shadow as geometry, and only while dragged', async ({
+  page,
+}) => {
+  const ur = await createUr(page);
+  const shadow = ur.locator('.canvas-resource__outline-shadow');
+
+  for (const [name, resourceShape] of DRAWN_RESOURCE_SHAPES) {
+    await chooseResourceShape(page, ur, name, resourceShape);
+    await page.keyboard.press('Escape');
+    await expect(shadow).toHaveCSS('display', 'none');
+    await dragBy(page, ur, 40, -30, async () => {
+      await expect(face(ur)).toHaveAttribute('data-state', 'dragging');
+      await expect(shadow).toHaveCSS('display', 'inline');
+      await expect(shadow).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 7, 7)');
+      // A filter's offset leaves a trail in WebKit (issue #688). CI does not run
+      // WebKit (issue #642), so this holds the filter's absence, not the trail's.
+      await expect(ur.locator('.canvas-resource__outline')).toHaveCSS('filter', 'none');
+    });
+    await expect(shadow).toHaveCSS('display', 'none');
+  }
+});
+
 test(
   'a selected Shape frames its rect with the resize control on its corner, and resizing it Closed keeps it Closed',
   { tag: '@parity:selected-shape-frames-its-rect-for-resize' },
