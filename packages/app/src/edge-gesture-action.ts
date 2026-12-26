@@ -70,6 +70,11 @@ export function refuseSelectionWhileConnecting(
   if (connecting) selectStart.preventDefault();
 }
 
+/** Dispatch a drag event only while the gesture still owns it. */
+export function runDuringEdgeDrag(connecting: boolean, handle: () => void): void {
+  if (connecting) handle();
+}
+
 export function edgeDraftConnection(
   draft: EdgeDraft | null,
   to: ResourceId,

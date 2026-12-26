@@ -40,6 +40,7 @@ import {
   edgeDraftConnection,
   edgeKeyModifier,
   refuseSelectionWhileConnecting,
+  runDuringEdgeDrag,
   edgePointerModifier,
   edgeReleaseDrop,
   edgeReleasePointer,
@@ -278,9 +279,10 @@ export function useEdgeAuthoring({
       refuseSelectionWhileConnecting(connecting.current, event);
     };
     const cancel = () => {
-      if (!connecting.current) return;
-      endConnectionDrag();
-      flowStore.getState().cancelConnection();
+      runDuringEdgeDrag(connecting.current, () => {
+        endConnectionDrag();
+        flowStore.getState().cancelConnection();
+      });
     };
     document.addEventListener('touchcancel', cancel, true);
     document.addEventListener('pointercancel', cancel, true);
@@ -352,54 +354,56 @@ export function useEdgeAuthoring({
   }, []);
 
   const handleConnect = useCallback<OnConnect>((connection) => {
-    if (!connecting.current) return;
-    const drawing = latest.current.drawing;
-    const action = edgeGestureAction(
-      drawing.resourceOf(connection.source),
-      drawing.resourceOf(connection.target),
-    );
-    if (action === null) return;
-    latest.current.authoring.connect(action.from, action.to, latest.current.projectedNodes);
+    runDuringEdgeDrag(connecting.current, () => {
+      const drawing = latest.current.drawing;
+      const action = edgeGestureAction(
+        drawing.resourceOf(connection.source),
+        drawing.resourceOf(connection.target),
+      );
+      if (action === null) return;
+      latest.current.authoring.connect(action.from, action.to, latest.current.projectedNodes);
+    });
   }, []);
 
   const handleConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
-      if (!connecting.current) return;
-      const { drawing: reading } = latest.current;
-      const release = edgeReleasePointer(connection.fromNode?.id ?? null, event);
-      if (release !== null) {
-        const point = screenToFlowPosition(release.point);
-        const drop = edgeReleaseDrop(
-          release,
-          {
-            point: reading.toMap(point),
-            connectionTarget: connection.toNode !== null,
-            // Resolved at release rather than from the element where the event started.
-            element: reading.dropTargetOf(
-              document.elementFromPoint(release.point.x, release.point.y),
-              point,
-            ),
-          },
-          acceptsEmptyDrop,
-        );
-        if (drop !== null) {
-          const from = reading.resourceOf(drop.sourceId);
-          if (from !== undefined) {
-            latest.current.authoring.createConnectedResource(
-              from,
-              drop.position,
-              latest.current.projectedNodes,
-            );
+      runDuringEdgeDrag(connecting.current, () => {
+        const { drawing: reading } = latest.current;
+        const release = edgeReleasePointer(connection.fromNode?.id ?? null, event);
+        if (release !== null) {
+          const point = screenToFlowPosition(release.point);
+          const drop = edgeReleaseDrop(
+            release,
+            {
+              point: reading.toMap(point),
+              connectionTarget: connection.toNode !== null,
+              // Resolved at release rather than from the element where the event started.
+              element: reading.dropTargetOf(
+                document.elementFromPoint(release.point.x, release.point.y),
+                point,
+              ),
+            },
+            acceptsEmptyDrop,
+          );
+          if (drop !== null) {
+            const from = reading.resourceOf(drop.sourceId);
+            if (from !== undefined) {
+              latest.current.authoring.createConnectedResource(
+                from,
+                drop.position,
+                latest.current.projectedNodes,
+              );
+            }
           }
         }
-      }
-      // The Resource a completed connection reached is published as a continuation
-      // rather than selected here: selecting during the release would be undone
-      // by the selection changes the release itself produces. The spend does
-      // not happen inside `onConnectEnd` at all — the gesture posts, and
-      // `CanvasContinuation` spends on a later render, after React has
-      // committed the release.
-      endConnectionDrag();
+        // The Resource a completed connection reached is published as a continuation
+        // rather than selected here: selecting during the release would be undone
+        // by the selection changes the release itself produces. The spend does
+        // not happen inside `onConnectEnd` at all — the gesture posts, and
+        // `CanvasContinuation` spends on a later render, after React has
+        // committed the release.
+        endConnectionDrag();
+      });
     },
     [screenToFlowPosition, acceptsEmptyDrop, endConnectionDrag],
   );
