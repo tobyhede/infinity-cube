@@ -10,6 +10,7 @@ overrides:
 
 patchedDependencies:
   '@ladle/react@5.1.1': patches/@ladle__react@5.1.1.patch
+  '@xyflow/react@12.11.2': patches/@xyflow__react@12.11.2.patch
 
 allowBuilds:
   # Check that the native SWC binding loads and allow the WebAssembly fallback.

@@ -31,11 +31,16 @@ export function CanvasMapEmbed({ request }: { readonly request: MapEmbedRequest 
       reportFooter((resourceBox.bottom - box.bottom) / scale - FOOTER_BORDER);
     };
     report();
-    const observer = new ResizeObserver(report);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(report);
+    });
     observer.observe(element);
     observer.observe(resource);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       reportFooter(null);
     };
   }, [reportFooter]);

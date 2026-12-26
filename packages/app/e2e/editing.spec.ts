@@ -59,6 +59,7 @@ import {
   resourceToolbar,
   selectResource,
   viewportTransform,
+  waitForInitialFit,
 } from './graph';
 import { seedPositionedMap, storeText } from './seed';
 import {
@@ -289,7 +290,7 @@ test('a click selects a Resource, and no pointer gesture on its body opens it', 
   await page.goto('/');
   const resource = nodeByTitle(page, 'A').first();
   await expect(resource).toBeVisible();
-  await settled(page);
+  await waitForInitialFit(page);
   const transform = await viewportTransform(page);
 
   await resource.click();
@@ -319,6 +320,7 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await editorPaneSave(page, 'A').click();
   await persistedAt(page, openedRevision + 1);
 
+  await expect(resource).toContainText('Authored from the graph');
   await page.reload();
   const reopened = nodeByTitle(page, 'A').first();
   await expect(reopened).toContainText('Authored from the graph');
@@ -546,6 +548,7 @@ test(
     const editingRevision = await persistedRevision(page);
     await committedSource.press(`${PRIMARY_MODIFIER}+Enter`);
     await persistedAt(page, editingRevision + 1);
+    await expect(resourceA).toContainText('two spaces and code');
     await page.reload();
     const persisted = nodeByTitle(page, 'A').first();
     await expect(persisted).toContainText('two spaces and code');
@@ -632,6 +635,7 @@ test('a refused pointer Save keeps the draft and typing focus in the Editor Pane
   await (await controls(resource)).getByRole('button', { name: 'Edit Resource A' }).click();
   const pane = editorPane(page, 'A');
   const source = pane.getByRole('textbox');
+  await expect(source).toContainText('entry point');
   await source.fill('Keep this draft');
   await source.press('End');
   await page.route(
@@ -1835,6 +1839,12 @@ test(
  */
 test.describe('resizing by touch', () => {
   test.use({ hasTouch: true });
+  // Not checked in WebKit (ADR 0157): Playwright sends a touch drag only
+  // through the Chrome DevTools Protocol, as `beginTouchGesture` explains.
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'A touch drag is sent through the Chrome DevTools Protocol, which only Chromium has.',
+  );
 
   /** A touch gesture already under way: one finger, moved and then ended. */
   interface TouchGesture {
@@ -3824,6 +3834,7 @@ test(
   { tag: '@parity:edge-toolbar-reveals-on-hover' },
   async ({ page }) => {
     await openLong(page);
+    await waitForInitialFit(page);
     const edge = edgeNamed(page, 'Edge from B to C in Long');
     const toolbar = edgeToolbar(page, 'B → C');
 
@@ -3832,8 +3843,7 @@ test(
     await expect(toolbar).toBeVisible();
 
     // Across onto the toolbar on the line's middle: still there.
-    const box = await boxOf(toolbar, 'the Edge toolbar');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await toolbar.hover();
     await page.waitForTimeout(400);
     await expect(toolbar).toBeVisible();
 
@@ -4472,10 +4482,10 @@ test('a Mermaid draft and a refused Markdown Save survive independent Map author
   await editorPaneSave(page, 'Sequence').click();
   await expect(mermaid).toHaveCount(0);
   await persistedAt(page, beforeSequence + 1);
+  const drawnNodes = diagram.locator('svg[aria-roledescription] .node');
+  await expect(drawnNodes).toHaveCount(2, { timeout: 20000 });
   await page.reload();
-  await expect(diagram.locator('svg[aria-roledescription] .node')).toHaveCount(2, {
-    timeout: 20000,
-  });
+  await expect(drawnNodes).toHaveCount(2, { timeout: 20000 });
   await openResource(a, 'A');
   await expect(a).toContainText('Kept through authoring');
   await expect(

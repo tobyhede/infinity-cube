@@ -300,6 +300,13 @@ if [ "$desktop" = 1 ]; then
 	[ -n "$dmg" ] || fail "tauri build made no InfinityCube_${version}_*.dmg in $bundle/dmg"
 	shown="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
 	[ "$shown" = "$version" ] || fail "the application names version $shown, not $version"
+	# The oldest macOS whose own WebKit can run the application (UI-110). The
+	# configuration declares it, and the bundle's property list is what macOS
+	# reads before it opens the application.
+	minimum="$(sed -n 's/^ *"minimumSystemVersion": "\(.*\)",*$/\1/p' packages/desktop/src-tauri/tauri.conf.json)"
+	[ -n "$minimum" ] || fail "packages/desktop/src-tauri/tauri.conf.json declares no minimumSystemVersion"
+	declared="$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+	[ "$declared" = "$minimum" ] || fail "the application declares macOS $declared as its minimum, not $minimum"
 
 	if [ "$target" = "$native" ]; then
 		step "Installing the desktop application and opening a Space"

@@ -10,7 +10,7 @@ import {
 import { runWithCleanup } from '../run-with-cleanup';
 import { TRACKED_FIXTURE } from '../rust-host';
 import { expect, test as base, type Locator, type Page } from './fixtures';
-import { dragBy, nodeByTitle, positionOf, selectCanvas, settled } from './graph';
+import { dragBy, nodeByTitle, positionOf, selectCanvas, settled, waitForInitialFit } from './graph';
 import { E2E_PORT_BASE } from './projects';
 
 /**
@@ -60,9 +60,13 @@ const filesOf = async (directory: string): Promise<ReadonlyMap<string, string>> 
 };
 
 /** Move `resource` on the open Map, and show that the Rust host stored the move. */
-const editReachesTheRustHost = async (page: Page, resource: Locator): Promise<void> => {
+const editReachesTheRustHost = async (
+  page: Page,
+  resource: Locator,
+  waitForCamera = settled,
+): Promise<void> => {
   await expect(resource).toBeVisible();
-  await settled(page);
+  await waitForCamera(page);
 
   const revision = page.getByTestId('persistence-status');
   const opened = Number(await revision.getAttribute('data-revision'));
@@ -74,7 +78,7 @@ const editReachesTheRustHost = async (page: Page, resource: Locator): Promise<vo
   // The browser holds nothing across a reload: what it shows is what the Rust host stored.
   await page.reload();
   await expect(resource).toBeVisible();
-  await settled(page);
+  await waitForCamera(page);
   expect(await positionOf(resource)).toEqual(moved);
   await expect(revision).toHaveAttribute('data-revision', edited);
 };
@@ -104,7 +108,11 @@ test.describe('a single Space directory, as `pnpm dev:roadmap` runs', () => {
     await page.goto('/');
 
     await expect(page).toHaveURL(/\/spaces\//u);
-    await editReachesTheRustHost(page, nodeByTitle(page, 'Graph-native presentations'));
+    await editReachesTheRustHost(
+      page,
+      nodeByTitle(page, 'Graph-native presentations'),
+      waitForInitialFit,
+    );
   });
 });
 

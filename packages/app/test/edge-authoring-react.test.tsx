@@ -1394,6 +1394,60 @@ describe('the React Flow properties', () => {
     ]);
   });
 
+  // A connection drag crosses text. WebKitGTK starts a selection from it, and
+  // a later press on a handle inside that selection begins a native drag of the
+  // selection in place of the next connection.
+  it('lets no text selection begin while a connection is drawn', () => {
+    const composed = compose();
+    const { result } = renderHook(
+      () =>
+        useEdgeAuthoring({
+          authoring: composed.edgeAuthoring,
+          edges: EDGES,
+          projectedNodes: null,
+          selection: { kind: 'none' },
+          activeGraphId: GRAPH_ID,
+          graphs: composed.currentSpace().graphs,
+          placedResources: composed.currentSpace().resources,
+          newResourceTitle: 'Resource 4',
+          enabled: true,
+          onSelectEdge: NO_OP,
+        }),
+      { wrapper: ({ children }) => <ReactFlowProvider>{children}</ReactFlowProvider> },
+    );
+    const selectionBegins = (): boolean => {
+      const selectStart = new Event('selectstart', { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(selectStart);
+      return !selectStart.defaultPrevented;
+    };
+    expect(selectionBegins()).toBe(true);
+
+    act(() => {
+      result.current.reactFlowProps.onConnectStart(new MouseEvent('mousedown'), {
+        nodeId: null,
+        handleId: null,
+        handleType: 'source',
+      });
+    });
+    expect(selectionBegins()).toBe(false);
+
+    act(() => {
+      result.current.reactFlowProps.onConnectEnd(new MouseEvent('mouseup'), {
+        isValid: null,
+        from: null,
+        fromHandle: null,
+        fromPosition: null,
+        fromNode: null,
+        to: null,
+        toHandle: null,
+        toPosition: null,
+        toNode: null,
+        pointer: null,
+      });
+    });
+    expect(selectionBegins()).toBe(true);
+  });
+
   it('keeps the Edge commands while authoring is withdrawn and the draft changes', () => {
     const composed = compose();
     const { result } = renderHook(

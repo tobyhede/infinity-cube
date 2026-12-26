@@ -1,15 +1,19 @@
 /**
- * The Playwright project whose Rust host runs a directory `infinity-cube init`
+ * The Playwright projects whose Rust host runs a directory `infinity-cube init`
  * wrote, the one-resource new Space (ADR 0018), in place of a copy of the
- * tracked fixture.
+ * tracked fixture: one in Chromium and one in WebKit (ADR 0157).
  *
- * Shared because two files have to agree on it: `playwright.config.ts` declares
- * the project, and `vite-server.ts` (`e2eAggregateOf`) chooses `init` by
- * comparing against it. Renaming one alone would quietly serve the tracked
+ * Shared because two files have to agree on them: `playwright.config.ts`
+ * declares the projects, and `vite-server.ts` (`e2eAggregateOf`) chooses `init`
+ * by comparing against them. Renaming one alone would quietly serve the tracked
  * fixture to the new-space spec — a green run asserting the wrong catalog.
  *
- * Its sibling, the tracked-fixture project, is deliberately *not* here. This
- * constant exists because a name is compared; that one is only ever selected,
+ * The `e2e` matrix in `.github/workflows/ci.yml` names every project too, these
+ * two among them, as copies a workflow cannot import.
+ * `test/unit/ci-e2e-engines.test.ts` holds those copies to the config.
+ *
+ * Their siblings, the tracked-fixture projects, are deliberately *not* here.
+ * These constants exist because a name is compared; those are only ever selected,
  * by `playwright.config.ts` declaring it and the `e2e:fixture` script asking
  * for it. An npm script cannot read a TypeScript constant, so exporting one
  * would leave the script's copy of the literal exactly as unlinked as it is now
@@ -19,6 +23,11 @@
  * name, so nothing can silently serve the wrong catalog from it.
  */
 export const NEW_SPACE_PROJECT = 'new-space';
+export const WEBKIT_NEW_SPACE_PROJECT = 'new-space-webkit';
+
+/** Whether a project's hosts run a directory `init` wrote. */
+export const isNewSpaceProject = (projectName: string): boolean =>
+  projectName === NEW_SPACE_PROJECT || projectName === WEBKIT_NEW_SPACE_PROJECT;
 
 /**
  * The default suite's first Vite host port. Each worker takes

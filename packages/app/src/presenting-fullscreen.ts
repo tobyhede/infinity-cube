@@ -43,6 +43,8 @@ export interface PresentingFullscreen {
  * fullscreen, or already left — is not touched by fullscreen another script
  * or the reader turns on and off.
  * A request granted after presenting has already ended is exited at once.
+ * A requested fullscreen that is left before the browser reports it ends
+ * presenting as one that was entered does.
  */
 export function presentingFullscreen(
   fullscreen: Fullscreen,
@@ -58,8 +60,12 @@ export function presentingFullscreen(
       else fullscreen.exit();
       return;
     }
-    if (!entered) return;
+    // A change that finds fullscreen off while a request stands is the
+    // requested fullscreen, left before the browser reported it: WebKit
+    // reports entering only once the document is no longer fullscreen.
+    if (!entered && !requested) return;
     entered = false;
+    requested = false;
     if (traversal.presenting()) traversal.exitPresenting();
   };
   const onTraversalChange = () => {

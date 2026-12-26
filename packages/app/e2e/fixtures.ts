@@ -69,7 +69,9 @@ export const test = base.extend<E2eFixtures>({
         if (type !== 'warning' && type !== 'error') return;
         if (isReactFlowComplaint(message.text())) complaints.push(`${type}: ${message.text()}`);
       });
-      page.on('pageerror', (error) => complaints.push(`pageerror: ${error.message}`));
+      page.on('pageerror', (error) => {
+        complaints.push(`pageerror: ${error.message}`);
+      });
 
       await use(complaints);
 

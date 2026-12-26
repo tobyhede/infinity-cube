@@ -56,6 +56,20 @@ export function edgeKeyModifier(connecting: boolean, key: string, type: string):
   return connecting && key === 'Alt' ? type === 'keydown' : null;
 }
 
+/**
+ * Refuse a text selection that begins while a connection is drawn.
+ *
+ * A connection drag crosses text, and WebKitGTK starts a selection from it. A
+ * later press on a handle inside that selection would begin a native drag of
+ * the selection, and the pointer moves of the connection would not arrive.
+ */
+export function refuseSelectionWhileConnecting(
+  connecting: boolean,
+  selectStart: Pick<Event, 'preventDefault'>,
+): void {
+  if (connecting) selectStart.preventDefault();
+}
+
 export function edgeDraftConnection(
   draft: EdgeDraft | null,
   to: ResourceId,

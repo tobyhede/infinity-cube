@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
 import { rustHostViteConfig } from '../browser-vite-config';
 import { runWithCleanup } from '../run-with-cleanup';
-import { E2E_PORT_BASE, NEW_SPACE_PROJECT, workerScopedViteCacheDir } from './projects';
+import { E2E_PORT_BASE, isNewSpaceProject, workerScopedViteCacheDir } from './projects';
 import { startE2eRustHost, TRACKED_FIXTURE, type E2eAggregate } from './rust-host';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -55,7 +55,7 @@ export function keepIdleSocketsOpen(server: Pick<ViteDevServer, 'httpServer'>): 
  * writes, and every other project a copy of the tracked fixture.
  */
 export const e2eAggregateOf = (projectName: string): E2eAggregate =>
-  projectName === NEW_SPACE_PROJECT ? { kind: 'init' } : { kind: 'copy', from: TRACKED_FIXTURE };
+  isNewSpaceProject(projectName) ? { kind: 'init' } : { kind: 'copy', from: TRACKED_FIXTURE };
 
 /**
  * Run `body` against one test's hosts: its own `infinity-cube` process over a

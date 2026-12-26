@@ -38,6 +38,7 @@ import type { ElementDropTarget, EdgeAuthoring, EdgeCaretTarget } from './edge-a
 import {
   edgeDraftConnection,
   edgeKeyModifier,
+  refuseSelectionWhileConnecting,
   edgePointerModifier,
   edgeReleaseDrop,
   edgeReleasePointer,
@@ -261,6 +262,17 @@ export function useEdgeAuthoring({
   useEffect(() => {
     latest.current = { projectedNodes, authoring, mayOfferAlso, edges, resourceNodeId, drawing };
   });
+
+  // Whether a selection is refused is `refuseSelectionWhileConnecting`'s to say.
+  useEffect(() => {
+    const refuseSelection = (event: Event) => {
+      refuseSelectionWhileConnecting(connecting.current, event);
+    };
+    document.addEventListener('selectstart', refuseSelection, true);
+    return () => {
+      document.removeEventListener('selectstart', refuseSelection, true);
+    };
+  }, []);
 
   useEffect(() => {
     const updateModifier = (event: KeyboardEvent) => {

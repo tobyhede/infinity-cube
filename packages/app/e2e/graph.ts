@@ -640,6 +640,9 @@ export async function allPositions(page: Page): Promise<Record<string, { x: numb
   );
 }
 
+export const isWebKit = (page: Page): boolean =>
+  page.context().browser()?.browserType().name() === 'webkit';
+
 export const viewportTransform = (page: Page) =>
   page.evaluate(
     () => document.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? '',
@@ -662,6 +665,19 @@ export async function settled(page: Page): Promise<void> {
       return before !== '' && (await viewportTransform(page)) === before;
     })
     .toBe(true);
+}
+
+/** Wait for a fixture whose opening Map needs a non-identity fit. */
+export async function waitForInitialFit(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.locator('.react-flow__viewport').evaluate((element) => {
+        const transform = getComputedStyle(element).transform;
+        return transform !== 'none' && !new DOMMatrixReadOnly(transform).isIdentity;
+      }),
+    )
+    .toBe(true);
+  await settled(page);
 }
 
 /**
@@ -781,6 +797,29 @@ export function authoringHandle(
 }
 
 /**
+ * Require that the pointer, parked on the centre of `target`, reaches it:
+ * the element is what a hit test at that point answers, so its pointer events
+ * are on and nothing covers it.
+ *
+ * Chromium must also match `:hover` there. WebKit is not asked to: in
+ * Playwright's WebKit a handle reached while a mouse button is down does not
+ * match `:hover`, so the Resource a connection is aimed at keeps its rest face
+ * there (`.scratch/rust-host/issues/05-webkit-in-ci-and-minimum-systems.md`
+ * records it).
+ */
+async function expectPointerOn(page: Page, target: Locator): Promise<void> {
+  const reached = await target.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return { hit: hit !== null && element.contains(hit), hover: element.matches(':hover') };
+  });
+  expect(reached.hit).toBe(true);
+  if (!isWebKit(page)) {
+    expect(reached.hover).toBe(true);
+  }
+}
+
+/**
  * Draw a connection from one authoring handle to another.
  *
  * The two waits in the middle are load-bearing, not politeness. Target handles
@@ -820,7 +859,7 @@ export async function connectHandles(
   const drop = await boxOf(targetHandle, 'the target handle');
   await page.mouse.move(drop.x + drop.width / 2, drop.y + drop.height / 2, { steps: 8 });
   await expect(targetHandle).toHaveCSS('opacity', '1');
-  expect(await targetHandle.evaluate((element) => element.matches(':hover'))).toBe(true);
+  await expectPointerOn(page, targetHandle);
 
   await whileConnecting?.();
 

@@ -773,6 +773,12 @@ test('a revealed Edge toolbar leaves nearby handles reachable and withdraws duri
 
 test.describe('drawing an Edge by touch while its toolbar is revealed', () => {
   test.use({ hasTouch: true });
+  // Not checked in WebKit (ADR 0157): Playwright's own touchscreen taps and
+  // nothing else, and the drag below goes through the Chrome DevTools Protocol.
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'A touch drag is sent through the Chrome DevTools Protocol, which only Chromium has.',
+  );
 
   async function touchConnection(page: Page, source: Locator, check: () => Promise<void>) {
     const box = await boxOf(source, 'the source handle');

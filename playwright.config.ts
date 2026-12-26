@@ -2,7 +2,7 @@
 // every repository module this config imports.
 import './scripts/check-pinned-node';
 import { defineConfig, devices } from '@playwright/test';
-import { NEW_SPACE_PROJECT } from './packages/app/e2e/projects';
+import { NEW_SPACE_PROJECT, WEBKIT_NEW_SPACE_PROJECT } from './packages/app/e2e/projects';
 
 /** Every test fixture starts its own ephemeral Vite host and HTTP repository. */
 
@@ -47,6 +47,21 @@ export default defineConfig({
     {
       name: NEW_SPACE_PROJECT,
       use: { ...devices['Desktop Chrome'] },
+      testMatch: NEW_SPACE_SPEC,
+    },
+    // WebKit is a supported engine (ADR 0157): the macOS and Linux desktop
+    // applications draw in it. Each WebKit project selects what its Chromium
+    // sibling selects, which `test/unit/e2e-projects.test.ts` holds. This is
+    // Playwright's current WebKit build, not a system one, so it shows what
+    // fails in WebKit and not which old system still works.
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testIgnore: [NEW_SPACE_SPEC, MOUNT_SPEC],
+    },
+    {
+      name: WEBKIT_NEW_SPACE_PROJECT,
+      use: { ...devices['Desktop Safari'] },
       testMatch: NEW_SPACE_SPEC,
     },
   ],

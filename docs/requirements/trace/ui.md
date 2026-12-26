@@ -447,7 +447,7 @@ The snapshot marker moved from `9e9b094` to `a0f5066` and to accepted ADRs throu
 
 | Source | Disposition |
 |---|---|
-| 0157 WebKit is a supported engine; CI runs the end-to-end suite in a WebKit project; the desktop application declares a minimum macOS and WebKitGTK version | → UI-110 (**not built**). Its platform-floor wording sent → PROC (`docs/agents/build-tooling.md`) |
+| 0157 WebKit is a supported engine; CI runs the end-to-end suite in a WebKit project; the desktop application declares a minimum macOS and WebKitGTK version | → UI-110 (**not built**). See [the later WebKit status](#webkit-in-ci-26-december-2026). Its platform-floor wording sent → PROC (`docs/agents/build-tooling.md`) |
 | 0158 a Mermaid Resource offers and runs Edit, Open and Close exactly as a Markdown Resource does | → UI-53 |
 | 0159 | reviewed, no rule here: intake refusals for a repeated Resource id and order-independent answers; restated in SR-6, SR-30, MG-86 and ST-117 |
 | 0160 | reviewed, no rule here: JSON text holding a lone surrogate is refused at Import and at a commit; restated in Storage (ST-22, ST-77, ST-118, ST-119) |
@@ -512,3 +512,13 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | [#757](https://github.com/tobyhede/infinity-cube/issues/757#issuecomment-7721576969) | → UI-85. One answer covers the whole selection. The notice explains that refusal leaves the Map unchanged (MG-19, ED-15). |
 | [#785](https://github.com/tobyhede/infinity-cube/issues/785) (19 December 2026) | → UI-85. Where focus goes when nothing is asked, which no ADR decides. |
 | [#786](https://github.com/tobyhede/infinity-cube/pull/786) (19 December 2026) | → UI-85. Where focus goes when the answer to a question is refused, which no ADR decides. |
+
+## WebKit in CI (26 December 2026)
+
+| Source | Disposition |
+|---|---|
+| [#642](https://github.com/tobyhede/infinity-cube/issues/642): the end-to-end suite runs in a WebKit project beside Chromium, on every pull request, inside the `CI passed` gate | → UI-110 (**built** for the WebKit project) |
+| #642: which tests stay in Chromium, which no ADR decides | → UI-110. The five that drive the browser through the Chrome DevTools Protocol: two touch resizes, two touch connections and the crashed presenting window. |
+| #642: whether the Ladle story suite also runs in WebKit, which ADR 0157 leaves to this change | → UI-110. It does not: nothing ships a story, and the application suite is what runs in WebKit. The Mount proof and the database restart proofs stay in Chromium for the same reason. |
+| #642: the minimum macOS and WebKitGTK, which ADR 0157 leaves to testing | → UI-110: macOS 15.2 and WebKitGTK 2.46.1 (**built** for the declaration in the bundle and the `.deb`; the `.rpm`'s minimum and the suite on those systems **not built**). The platform-floor rule in `docs/agents/build-tooling.md` restates them. |
+| #642: the distributions the Linux bundle targets, which no ADR decides | → UI-110: Debian 12 and 13, Ubuntu 22.04 and 24.04, for the `.deb`. None chosen for the `.rpm`. |

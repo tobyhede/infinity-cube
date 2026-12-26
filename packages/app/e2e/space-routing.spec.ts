@@ -283,10 +283,18 @@ test('history restores a canonical Resource through the default Map, not the con
   const contextual = `/spaces/${encodeCompactUuid(FIXTURE_ID)}/maps/${encodeCompactUuid(FIRST_MAP_ID)}/resources/${encodeCompactUuid(RESOURCE_A_ID)}`;
   const canonical = `/spaces/${encodeCompactUuid(FIXTURE_ID)}/resources/${encodeCompactUuid(RESOURCE_A_ID)}`;
   await page.goto(contextual);
+  // The contextual page finishes loading before it is left. WebKit cancels a
+  // load still in flight when the page goes, and reports the cancelled request
+  // as a page error.
+  await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
+  await page.waitForLoadState('networkidle');
   await page.goto(canonical);
+  await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
+  await page.waitForLoadState('networkidle');
   await page.goBack();
   await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');
 
+  await page.waitForLoadState('networkidle');
   await page.goForward();
   await expect(page).toHaveURL(canonical);
   await expect(page.getByTestId('selected-canvas')).toContainText('Collection 1');

@@ -26,7 +26,16 @@
       "icons/icon.ico"
     ],
     "macOS": {
+      "minimumSystemVersion": "15.2",
       "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0 (>= 2.46.1)"]
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1"]
+      }
     }
   },
   "plugins": {
