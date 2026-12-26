@@ -7,6 +7,7 @@ import {
   edgePointerModifier,
   edgeReleaseDrop,
   edgeReleasePointer,
+  refuseSelectionWhileConnecting,
 } from '../src/edge-gesture-action';
 import type { EdgeReleaseDrawing } from '../src/edge-gesture-action';
 import { RESOURCE_SIZE } from '../src/resource';
@@ -74,5 +75,16 @@ describe('Edge gesture action', () => {
     expect(edgeKeyModifier(true, 'Alt', 'keyup')).toBe(false);
     expect(edgeKeyModifier(true, 'Shift', 'keydown')).toBeNull();
     expect(edgeKeyModifier(false, 'Alt', 'keydown')).toBeNull();
+  });
+
+  it('refuses a text selection only while a connection is drawn', () => {
+    const begins = (connecting: boolean): boolean => {
+      const selectStart = new Event('selectstart', { cancelable: true });
+      refuseSelectionWhileConnecting(connecting, selectStart);
+      return !selectStart.defaultPrevented;
+    };
+
+    expect(begins(true)).toBe(false);
+    expect(begins(false)).toBe(true);
   });
 });

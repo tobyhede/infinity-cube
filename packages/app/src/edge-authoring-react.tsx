@@ -38,6 +38,7 @@ import type { ElementDropTarget, EdgeAuthoring, EdgeCaretTarget } from './edge-a
 import {
   edgeDraftConnection,
   edgeKeyModifier,
+  refuseSelectionWhileConnecting,
   edgePointerModifier,
   edgeReleaseDrop,
   edgeReleasePointer,
@@ -262,12 +263,10 @@ export function useEdgeAuthoring({
     latest.current = { projectedNodes, authoring, mayOfferAlso, edges, resourceNodeId, drawing };
   });
 
-  // A connection drag crosses text, and WebKitGTK starts a selection from it.
-  // A later press on a handle inside that selection would begin a native drag
-  // of the selection, and the pointer moves of the connection would not arrive.
+  // Whether a selection is refused is `refuseSelectionWhileConnecting`'s to say.
   useEffect(() => {
     const refuseSelection = (event: Event) => {
-      if (connecting.current) event.preventDefault();
+      refuseSelectionWhileConnecting(connecting.current, event);
     };
     document.addEventListener('selectstart', refuseSelection, true);
     return () => {
