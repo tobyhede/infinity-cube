@@ -1,10 +1,10 @@
-//! The HTTP conformance cases held against the Rust application over the
-//! SQLite repository: the wire cases written once in `crates/http-conformance`,
+//! The HTTP conformance cases held against the Rust application over the SQLite
+//! repository: the wire cases written once in `crates/http-conformance`,
 //! generated here by its `cases!`, each on a fresh migrated file seeded with
 //! the tracked fixture through the lifecycle doors; and the store-condition
-//! cases (`store-condition-cases.ts`), each over a file in that condition. A
-//! test porting a case carries `// Case: <its name>`, which
-//! `test/unit/http-conformance-rust-ports.test.ts` holds to the case lists.
+//! cases, each over a file in that condition. A test porting a case carries `//
+//! Case: <its name>`, which `test/unit/http-conformance-rust-ports.test.ts`
+//! holds to the case lists.
 
 #![allow(
     clippy::unwrap_used,
@@ -162,7 +162,6 @@ async fn broken() -> Over {
 mod given_a_store_that_cannot_serve {
     use super::*;
 
-    // Case: answers / with 503 persistence-unavailable while no Meta Space is established
     #[tokio::test]
     async fn answers_the_root_503_while_no_meta_space_is_established() {
         let over = uninitialized().await;
@@ -186,7 +185,6 @@ mod given_a_store_that_cannot_serve {
         );
     }
 
-    // Case: answers 503 persistence-unavailable for every read and write of an unreachable store
     #[tokio::test]
     async fn answers_503_for_every_read_and_write_of_an_unreachable_store() {
         let (over, _holder) = unavailable().await;
@@ -215,7 +213,6 @@ mod given_a_store_that_cannot_serve {
         );
     }
 
-    // Case: answers 500 internal-error for broken stored state
     #[tokio::test]
     async fn answers_500_for_broken_stored_state() {
         let over = broken().await;
@@ -240,7 +237,6 @@ mod given_a_product_address_over_a_store_that_cannot_serve {
         }
     }
 
-    // Case: answers a product address over a %s store with %s
     #[tokio::test]
     async fn answers_an_unreachable_store_503() {
         let (over, _holder) = unavailable().await;
@@ -253,7 +249,6 @@ mod given_a_product_address_over_a_store_that_cannot_serve {
         .await;
     }
 
-    // Case: answers a product address over a %s store with %s
     #[tokio::test]
     async fn answers_broken_stored_state_500() {
         let over = broken().await;

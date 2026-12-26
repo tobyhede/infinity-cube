@@ -1,17 +1,17 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { runProcessArguments } from '../../src/cli/run-launcher';
 
 // SAFETY: `JSON.parse` returns `any`; this repo's own root `package.json` is
 // what's being read, so it is trusted to hold the `scripts` map this file
@@ -80,22 +80,30 @@ const namedRootScripts = (skill: string): readonly string[] =>
 
 const INFINITY_CUBE_SKILLS = ['infinity-cube-getting-started', 'infinity-cube-authoring'] as const;
 
-// The skills, the docs and the tests run `cube`; `infinity-cube` is the same
-// command under the product's name, so the two must not drift apart.
-describe('the cube and infinity-cube scripts', () => {
-  it('are one command', () => {
-    expect(rootPackage.scripts?.['cube']).toMatch(/^exec node /);
-    expect(rootPackage.scripts?.['infinity-cube']).toBe(rootPackage.scripts?.['cube']);
-  });
-});
+/** The verbs the `infinity-cube` binary answers, as its own usage line lists them. */
+const cliVerbs = (): readonly string[] => {
+  const usage = /Usage: infinity-cube <([a-z|]+)>/.exec(
+    readFileSync(new URL('../../crates/cli/src/arguments.rs', import.meta.url), 'utf8'),
+  )?.[1];
+  if (usage === undefined) throw new Error("Could not read the CLI's usage line");
+  return usage.split('|');
+};
 
+// Both skills are installed outside this repository too (Claude.ai, a content
+// repository, Codex), so they run the binary and need no clone.
 describe('commands in the InfinityCube getting-started and authoring skills', () => {
-  it.each(INFINITY_CUBE_SKILLS)('%s names only root scripts the repository can run', (name) => {
-    const named = namedRootScripts(readSkill(name));
-    const availableScripts = new Set(Object.keys(rootPackage.scripts ?? {}));
+  it.each(INFINITY_CUBE_SKILLS)('%s names only verbs the binary answers', (name) => {
+    const verbs = [...readSkill(name).matchAll(/`infinity-cube ([a-z]+)/g)].map(
+      (match) => match[1] ?? '',
+    );
 
-    expect(named).toContain('cube');
-    expect(named.filter((script) => !availableScripts.has(script))).toEqual([]);
+    expect(verbs).toContain('run');
+    expect(verbs).toContain('init');
+    expect(verbs.filter((verb) => !cliVerbs().includes(verb))).toEqual([]);
+  });
+
+  it.each(INFINITY_CUBE_SKILLS)('%s runs no script of the repository', (name) => {
+    expect(readSkill(name)).not.toMatch(/\bpnpm\b/);
   });
 });
 
@@ -109,10 +117,9 @@ describe('commands in the infinity-cube-desktop skill', () => {
   });
 });
 
-// `infinity-cube-authoring` is installed outside this repository too (Claude.ai,
-// a content repository, Codex), where a repository-relative link leads nowhere.
-describe('links in the infinity-cube-authoring skill', () => {
-  const directory = new URL('../../.agents/skills/infinity-cube-authoring/', import.meta.url);
+// Outside this repository a repository-relative link leads nowhere.
+describe.each(INFINITY_CUBE_SKILLS)('links in the %s skill', (name) => {
+  const directory = new URL(`../../.agents/skills/${name}/`, import.meta.url);
   const targets = skillInstructionFiles(directory).flatMap((file) =>
     [...readFileSync(file, 'utf8').matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1] ?? ''),
   );
@@ -125,97 +132,78 @@ describe('links in the infinity-cube-authoring skill', () => {
   });
 });
 
-// The documented check, run as written by `sh` against a live process whose
-// arguments are the run's. `<dir>` is spelled through `$INFINITY_CUBE_DIR`, so the
-// shell's own command line never holds the directory and cannot match itself.
+// The documented check, run as written by `sh` against a live process holding
+// the directory's lock file open, as a run does from start to exit (Storage
+// ST-124).
 describe('the infinity-cube-authoring check that nothing is serving the directory', () => {
-  const documented = /`([^`]*run-process\.ts[^`]*)`/.exec(
+  const documented = /`(if \[ ! -d "<dir>" \][^`]*)`/.exec(
     readSkill('infinity-cube-authoring'),
   )?.[1];
   const parent = mkdtempSync(join(tmpdir(), 'infinity-cube-check-'));
-  const decoys: ChildProcess[] = [];
+  const holders: ChildProcess[] = [];
 
   afterAll(() => {
-    for (const decoy of decoys) decoy.kill('SIGKILL');
+    for (const holder of holders) holder.kill('SIGKILL');
     rmSync(parent, { recursive: true, force: true });
   });
 
-  // `runInfinityCube` resolves `<dir>` before the launcher sees it; the process holds the resolved path.
-  const startRunOn = (directory: string): ChildProcess => {
+  /** A process holding `directory`'s lock file open, once it does. */
+  const startRunOn = async (directory: string): Promise<ChildProcess> => {
     mkdirSync(directory, { recursive: true });
-    const decoy = spawn(
+    const holder = spawn(
       process.execPath,
       [
         '-e',
-        'setInterval(() => {}, 1000)',
-        ...runProcessArguments({
-          verb: 'run',
-          directory: resolve(directory),
-          port: undefined,
-          open: false,
-        }),
+        "require('node:fs').openSync(process.argv[1], 'a'); console.log('held'); setInterval(() => {}, 1000);",
+        join(directory, '.infinity-cube.lock'),
       ],
-      { stdio: 'ignore' },
+      { stdio: ['ignore', 'pipe', 'inherit'] },
     );
-    decoys.push(decoy);
-    return decoy;
+    holders.push(holder);
+    await once(holder.stdout, 'data');
+    return holder;
   };
 
-  const check = (spelling: string): string => {
+  const check = (spelling: string): readonly string[] => {
     if (documented === undefined) throw new Error('infinity-cube-authoring names no check command');
     return spawnSync('sh', ['-c', documented.replaceAll('<dir>', '${INFINITY_CUBE_DIR}')], {
       env: { ...process.env, INFINITY_CUBE_DIR: spelling },
       encoding: 'utf8',
-    }).stdout;
+    })
+      .stdout.split('\n')
+      .filter((line) => line !== '');
   };
 
-  it.each(['c++-intro', 'notes (draft)', 'what?', 'drafts[1]'])(
+  it.each(['rust-async', 'c++-intro', 'notes (draft)', 'what?', 'drafts[1]'])(
     'sees the run on a directory named %s',
-    (name) => {
+    async (name) => {
       const directory = join(parent, name);
-      const decoy = startRunOn(directory);
-      expect(check(directory)).toContain(String(decoy.pid));
+      const run = await startRunOn(directory);
+      expect(check(directory)).toEqual([String(run.pid)]);
+      expect(check(`${directory}/`)).toEqual([String(run.pid)]);
     },
   );
 
-  it('sees the run when the directory is written with a trailing slash', () => {
-    const directory = join(parent, 'rust-async');
-    const decoy = startRunOn(directory);
-    expect(check(`${directory}/`)).toContain(String(decoy.pid));
-  });
-
-  it('does not see a run on a sibling directory sharing its prefix', () => {
+  it('prints nothing for a directory no run holds, whether or not one has', () => {
     const directory = join(parent, 'go-async');
     mkdirSync(directory);
-    const sibling = startRunOn(`${directory}-2`);
-    expect(check(directory)).not.toContain(String(sibling.pid));
+    expect(check(directory)).toEqual([]);
+    writeFileSync(join(directory, '.infinity-cube.lock'), '');
+    expect(check(directory)).toEqual([]);
   });
 
-  it('does not report nothing serving a directory it cannot enter', () => {
-    expect(check(join(parent, 'mistyped'))).not.toBe('');
+  it('does not report nothing serving a directory it cannot find', () => {
+    expect(check(join(parent, 'mistyped'))).not.toEqual([]);
   });
 
-  // A symlink gives a directory two spellings. The run holds the one `runInfinityCube`
-  // resolved: the physical `INIT_CWD` pnpm records for a relative `<dir>`, or
-  // the path as typed for an absolute one. The person may name either.
-  const spellingsOf = (name: string) => {
-    const physical = join(realpathSync(parent), name);
-    const linked = join(parent, `${name}-link`);
-    mkdirSync(physical, { recursive: true });
+  it('sees the run whichever spelling of a symlinked directory each names', async () => {
+    const physical = join(parent, 'physical');
+    const linked = join(parent, 'linked');
+    mkdirSync(physical);
     symlinkSync(physical, linked);
-    return { physical, linked };
-  };
-
-  it('sees a run holding the physical path when the directory is named through a symlink', () => {
-    const { physical, linked } = spellingsOf('space-relative');
-    const decoy = startRunOn(physical);
-    expect(check(linked)).toContain(String(decoy.pid));
-  });
-
-  it('sees a run started through a symlink when the directory is named by its physical path', () => {
-    const { physical, linked } = spellingsOf('space-absolute');
-    const decoy = startRunOn(linked);
-    expect(check(physical)).toContain(String(decoy.pid));
+    const run = await startRunOn(linked);
+    expect(check(physical)).toEqual([String(run.pid)]);
+    expect(check(linked)).toEqual([String(run.pid)]);
   });
 });
 

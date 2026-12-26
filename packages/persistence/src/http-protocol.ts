@@ -244,10 +244,10 @@ export class SnapshotDecodeError extends Error {
  *
  * `describeSchemaFailure` in `packages/aggregate/src/identify-space.ts` summarises an import
  * failure in this same format — first three failing paths, then a count of the
- * rest — restated rather than shared, because one server-side caller does not
+ * rest — restated rather than shared, because one caller does not
  * earn a string-formatting export from a browser-safe package. That format is
  * the whole of what the two owe each other, so neither moves alone: one failure
- * should not read one way at the CLI and another on the wire.
+ * should not read one way in a mount and another on the wire.
  * `test/unit/import-decoding.test.ts` holds them to it.
  *
  * That test also pins the two assumptions this formula makes. The fold to

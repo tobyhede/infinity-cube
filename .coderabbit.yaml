@@ -57,16 +57,12 @@ reviews:
     ignore_title_keywords: ['WIP', 'DO NOT MERGE']
 
   # These drive a sparse checkout, so an exclusion also removes the file from
-  # the context CodeRabbit can read. Exclude generated contracts and fixture
+  # the context CodeRabbit can read. Exclude fixture
   # data; fixture builders and tests remain in scope. Keep AGENTS.md,
   # CONTEXT.md, docs/ and .scratch/ available as review criteria.
   path_filters:
     - '!packages/app/fixture/**'
     - '!packages/app/example/**'
-    - '!src/prisma/contract.json'
-    - '!src/prisma/contract.d.ts'
-    - '!src/sqlite/contract.json'
-    - '!src/sqlite/contract.d.ts'
 
   path_instructions:
     # Repo-wide: which vocabulary is live, and which accepted ADR the code has
@@ -163,8 +159,8 @@ reviews:
         Fetch-native and portable: no Node built-ins, no Vite, no PostgreSQL, no
         app imports. Never call `context.notFound()` inside the handler
         `app.notFound()` installed — Hono re-enters it until the stack blows.
-        Never rethrow from `onError` — Hono re-invokes the handler, `app.fetch()`
-        rejects, and Node 24 kills the host process. Do not suggest Hono's
+        Never rethrow from `onError` — Hono re-invokes the handler and
+        `app.fetch()` rejects. Do not suggest Hono's
         `bodyLimit`: it trusts `Content-Length` and abandons a locked reader
         without draining, killing keep-alive; `requireBoundedCommitBody` counts
         arriving bytes and drains up to `MAX_DRAINED_BODY_BYTES` instead. Do not
@@ -245,32 +241,12 @@ reviews:
         job generates and masks its own password so forked pull requests need no
         repository secret; do not propose a secret in its place.
 
-    - path: '{src/prisma/**,src/sqlite/**}'
+    - path: 'crates/host/src/sql/**'
       instructions: >-
-        Hand-written, not generated — `path_filters` above already excludes
-        every generated contract (`contract.json`/`contract.d.ts` per
-        database) from context entirely, so nothing reaches this review as a
-        Prisma Next artifact, which is why this glob names the two
-        directories rather than enumerating their files: a hand-written file
-        added later under `src/prisma/**` or `src/sqlite/**` still gets this
-        instruction, because `path_filters`, not this list, is what keeps a
-        generated one out. What is left under `src/prisma/**` and
-        `src/sqlite/**` is the Prisma Next schema (`contract.prisma`), which
-        the TypeScript runtime queries through and `infinity-cube migrate`
-        does not read (the schema history is `migrations-sql/`, ADR 0174),
-        and the small per-database `SqlStore`
-        ADR 0095 describes — table access, transaction handling, stored
-        document decode, duplicate-key detection, and (SQLite) the per-handle
-        serialise queue (`db.ts`, `sql-store.ts`, `src/sqlite/serialise.ts`).
-        All of it is ordinary source; review it.
-        One pinned workaround stays deliberate and documented in
-        `docs/agents/build-tooling.md` ("Database contracts"): every `@prisma-next/*`
-        package a generated `contract.d.ts` imports types from is an exact
-        `0.16.0` root devDependency, only so generated types resolve under
-        pnpm's strict layout — do not propose removing one. A Revision is
-        canonical decimal TEXT on both databases behind the shared codec in
-        `packages/persistence/src/revision-codec.ts` (ADR 0095); never convert
-        a revision through `Number`.
+        The PostgreSQL and SQLite stores. A Revision is canonical decimal TEXT
+        in both databases (ADR 0095), read and written by `codec.rs`; never
+        convert one through a float. The schema history is `migrations-sql/`
+        (ADR 0174).
 
     - path: 'docs/adr/**'
       instructions: >-
@@ -424,10 +400,6 @@ reviews:
     # the file that matters.
     yamllint:
       enabled: false
-    # `contract.prisma` is emitted by `prisma-next contract emit`; lint findings
-    # on it are unactionable.
-    prismaLint:
-      enabled: false
     # `compose.yaml` is a local development PostgreSQL service, not deployed
     # infrastructure. Re-enable when real deployment manifests land.
     checkov:
@@ -475,8 +447,8 @@ chat:
 
 knowledge_base:
   opt_out: false
-  # Useful here: it can check whether the pinned React Flow 12.11.2, Hono and
-  # Prisma Next 0.16.0 workarounds still hold upstream.
+  # Useful here: it can check whether the pinned React Flow 12.11.2 and Hono
+  # workarounds still hold upstream.
   web_search:
     enabled: true
   code_guidelines:
@@ -495,7 +467,7 @@ knowledge_base:
       - files: 'docs/requirements/editing.md'
         applyTo: 'packages/app/src/space-authoring.ts,packages/persistence/**,packages/graph/**'
       - files: 'docs/requirements/storage.md'
-        applyTo: 'packages/persistence/**,packages/aggregate/**,packages/http/**,migrations-sql/**,src/**'
+        applyTo: 'packages/persistence/**,packages/aggregate/**,packages/http/**,migrations-sql/**,crates/host/**,crates/cli/**'
       - files: 'docs/requirements/space-and-resources.md'
         applyTo: 'packages/core/**,packages/graph/**,packages/resource-api/**,packages/plugin*/**'
       - files: 'docs/requirements/maps-and-graphs.md'

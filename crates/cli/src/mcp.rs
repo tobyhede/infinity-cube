@@ -1,14 +1,13 @@
 //! `mcp <dir>`: a local MCP server over standard input and output whose
 //! tools list, read, write and delete the directory's files and check it as
-//! `check` does (Storage ST-111, ST-112), with the tool names, input schemas
-//! and answers of `pnpm cube mcp` (`src/mcp/aggregate-mcp-server.ts`), so a
-//! client configured for one works with the other. The conformance session
-//! (`conformance/mcp/README.md`) holds the two to the same answers.
+//! `check` does (Storage ST-111, ST-112). The conformance session
+//! (`conformance/mcp/README.md`) holds the tool names, input schemas and
+//! answers.
 //!
 //! Each line of standard input is one JSON-RPC message, and each request is
 //! answered with one line on standard output, which carries nothing else.
 //! A line that is not a message is said on standard error and answered with
-//! nothing, as the TypeScript server's transport does.
+//! nothing.
 
 mod files;
 mod protocol;
@@ -25,7 +24,7 @@ pub(crate) use protocol::Server;
 /// The absolute path `given` names, with each `.` and `..` resolved
 /// lexically, as Node's `path.resolve` resolves them, so the directory a
 /// refusal or `check` names, and each path resolved against it, are the ones
-/// the TypeScript server gives. Collecting the components also drops a
+/// the conformance session records. Collecting the components also drops a
 /// trailing slash, which would make `symlink_metadata` read what a link names
 /// instead of the link.
 fn served_directory(given: &Path) -> io::Result<PathBuf> {
@@ -90,9 +89,8 @@ pub(crate) fn mcp(given: &Path) -> anyhow::Result<ExitCode> {
             Ok(0) | Err(_) => break,
             Ok(_) => {}
         }
-        // Bytes that are not UTF-8 are decoded with replacement characters,
-        // as the TypeScript transport decodes them, rather than ending the
-        // session.
+        // Bytes that are not UTF-8 are decoded with replacement characters
+        // rather than ending the session.
         let line = String::from_utf8_lossy(&bytes);
         let line = line.strip_suffix('\n').unwrap_or(&line);
         let line = line.strip_suffix('\r').unwrap_or(line);

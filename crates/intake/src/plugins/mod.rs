@@ -130,7 +130,7 @@ pub fn is_plugin_kind(kind: &str) -> bool {
 
 /// The keys of the content of the listed plugin that draws `kind`, in its
 /// schema's order, or `None` when no listed plugin draws it: what a writer
-/// orders a Resource's content by (`canonicalResource`).
+/// orders a Resource's content by.
 #[must_use]
 pub fn plugin_content_keys(kind: &str) -> Option<&'static [ContentKey]> {
     listed(kind).map(|plugin| plugin.content_keys())

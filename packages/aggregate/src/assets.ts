@@ -1,6 +1,5 @@
 import {
   admitAsset,
-  extensionForMediaType,
   isAssetHash,
   mediaTypeForExtension,
   type AssetHash,
@@ -42,15 +41,6 @@ export const assetFileExtension = (name: string): string => {
   const dot = name.indexOf('.');
   return dot === -1 ? '' : name.slice(dot + 1);
 };
-
-/**
- * The file name Export gives an asset it has no file to keep the name of: its
- * hash, which is also the last segment of its URL, and the extension the host
- * table gives its media type. The same bytes always have the same name, so
- * they are written once and never churn.
- */
-export const assetFileName = ({ hash, mediaType }: StoredAsset): string =>
-  `${hash}.${extensionForMediaType(mediaType)}`;
 
 /**
  * Admit one asset file's bytes, typed by its extension through the host table,

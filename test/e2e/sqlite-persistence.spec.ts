@@ -40,7 +40,7 @@ const startHost = (): Promise<StartedRestartProofHost> => startCommandHost(host,
 
 test('a SQLite-backed edit survives a fresh host', async ({ browser }) => {
   // The file `SQLITE_PATH` names, as the job (or a developer's own export)
-  // provides it — already migrated, by `test:integration:sqlite` in CI or by
+  // provides it — already migrated, by `mise run migrate sqlite` in CI or by
   // `infinity-cube migrate --store sqlite` locally. The proof reaches it only
   // through the Rust CLI (`test/support/restart-proof-cli.ts`), which refuses
   // an unset, blank or missing path (`crates/cli/tests/import_export.rs` ›

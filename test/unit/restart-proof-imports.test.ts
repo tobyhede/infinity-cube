@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 /**
  * Walks runtime imports and re-exports from each browser suite's source
- * (Storage ST-132). Type-only imports, Playwright configs and the Ladle
+ * (Storage ST-132) and from the development scripts (ST-133). Type-only imports, Playwright configs and the Ladle
  * story server are outside this walk.
  */
 
@@ -27,26 +27,11 @@ const POSTGRES_PROOF = 'test/e2e/postgres-persistence.spec.ts';
 const BROWSER_SUITE_DIRECTORIES = ['test/e2e', 'packages/app/e2e', 'packages/app/ladle-e2e'];
 
 /**
- * The one load by path the walk lets pass: {@link PATH_LOAD}, once, in this
- * module. The Vite plugin that
- * hosts a TypeScript HTTP application loads its preview module by a path it
- * is handed, and the `pnpm e2e` suites reach that plugin's module through the
- * shared Vite config module, though their own config never builds the plugin
- * (`test/unit/e2e-vite-server.test.ts`, "hosts no TypeScript HTTP application,
- * passing server requests to the Rust host instead").
+ * What no browser suite loads: `@project/aggregate`, which holds the
+ * TypeScript intake's directory reader and `MemorySpaceRepository`, so every
+ * suite drives the Rust host and none answers itself (ADR 0202).
  */
-const PATH_LOADING_PLUGIN = 'packages/app/vite-space-http-plugin.ts';
-
-/** The plugin's load by path, as its source writes it. */
-const PATH_LOAD = 'import(pathToFileURL(modulePath).href)';
-
-/**
- * What no browser suite loads: the TypeScript server under `src/`, which
- * holds the hosts and the store, repository, Export and ORM code, and
- * `@project/aggregate`, which holds `MemorySpaceRepository` and
- * `createSpaceHost`.
- */
-const SUITE_FORBIDDEN_MODULES = ['src/', 'packages/aggregate/'];
+const SUITE_FORBIDDEN_MODULES = ['packages/aggregate/'];
 
 /**
  * What a restart proof must not load: what no suite loads, and
@@ -54,8 +39,11 @@ const SUITE_FORBIDDEN_MODULES = ['src/', 'packages/aggregate/'];
  */
 const PROOF_FORBIDDEN_MODULES = [...SUITE_FORBIDDEN_MODULES, 'packages/persistence/'];
 
-/** The ORM's packages, and Node's own SQLite driver. */
-const FORBIDDEN_PACKAGES = [/^@prisma-next\//u, /^node:sqlite$/u];
+/** Every development script, whatever its store (Storage ST-133). */
+const DEVELOPMENT_SCRIPTS_ENTRY = 'scripts/dev.ts';
+
+/** Node's own SQLite driver: a store is read and written by the Rust CLI alone. */
+const FORBIDDEN_PACKAGES = [/^node:sqlite$/u];
 
 /** The names that load a module by a route the walk does not follow. */
 const UNFOLLOWED_LOADERS = new Set(['require', 'createRequire', 'getBuiltinModule']);
@@ -63,16 +51,14 @@ const UNFOLLOWED_LOADERS = new Set(['require', 'createRequire', 'getBuiltinModul
 /**
  * Every module specifier the source `text` of `file` loads at run time: a
  * static or dynamic import or re-export. A dynamic import whose argument is not
- * a string literal, or a template literal with no substitution, throws unless
- * it is the first {@link PATH_LOAD} in {@link PATH_LOADING_PLUGIN}, so a module
- * the walk cannot name is skipped nowhere else. So does any use of a name in
+ * a string literal, or a template literal with no substitution, throws, so a
+ * module the walk cannot name is never skipped. So does any use of a name in
  * {@link UNFOLLOWED_LOADERS}, however it is used: no module the proof loads
  * needs one, and banning the name leaves no alias to trace.
  */
 const specifiersIn = (file: string, text: string): readonly string[] => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const specifiers: string[] = [];
-  let pathLoads = 0;
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && UNFOLLOWED_LOADERS.has(node.text)) {
       throw new Error(
@@ -96,11 +82,7 @@ const specifiersIn = (file: string, text: string): readonly string[] => {
       const [argument] = node.arguments;
       if (argument !== undefined && ts.isStringLiteralLike(argument)) {
         specifiers.push(argument.text);
-      } else if (
-        file !== PATH_LOADING_PLUGIN ||
-        node.getText(source) !== PATH_LOAD ||
-        ++pathLoads > 1
-      ) {
+      } else {
         throw new Error(
           `${file} loads a module it does not name literally: ${node.getText(source)}`,
         );
@@ -205,7 +187,7 @@ describe('the module walk', () => {
 
   it.each([
     ['a `require` call', "const a = require('required');"],
-    ['an alias of `require`', "const load = require;\nload('../../src/sqlite/db');"],
+    ['an alias of `require`', "const load = require;\nload('../../packages/core/src/index');"],
     ['`process.getBuiltinModule`', "process.getBuiltinModule('node:sqlite');"],
     ['a renamed `getBuiltinModule`', 'const { getBuiltinModule: load } = process;'],
     ['an import of `createRequire`', "import { createRequire as make } from 'node:module';"],
@@ -221,24 +203,6 @@ describe('the module walk', () => {
     ['a subpath the package does not export', '@project/core/not-exported'],
   ])('fails on an `@project/` specifier naming %s', (_name, specifier) => {
     expect(() => repositorySource('test/e2e/module.ts', specifier)).toThrow(specifier);
-  });
-
-  it('lets pass only the one load by path of the plugin the suites never build', () => {
-    expect(specifiersIn(PATH_LOADING_PLUGIN, `import 'named';\nawait ${PATH_LOAD};`)).toEqual([
-      'named',
-    ]);
-    expect(() => specifiersIn(PATH_LOADING_PLUGIN, 'await import(path);')).toThrow(
-      /vite-space-http-plugin\.ts loads a module it does not name literally: import\(path\)$/u,
-    );
-    expect(() =>
-      specifiersIn(PATH_LOADING_PLUGIN, `await ${PATH_LOAD};\nawait ${PATH_LOAD};`),
-    ).toThrow(/vite-space-http-plugin\.ts loads a module it does not name literally: /u);
-    // Still reached by a `pnpm e2e` suite, and still loading by path: when
-    // either stops being so, the exception has no reason left.
-    expect(loadedFrom('packages/app/e2e/editing.spec.ts').modules).toContain(PATH_LOADING_PLUGIN);
-    expect(() =>
-      specifiersIn('module.ts', readFileSync(join(repoRoot, PATH_LOADING_PLUGIN), 'utf8')),
-    ).toThrow(`module.ts loads a module it does not name literally: ${PATH_LOAD}`);
   });
 
   it('names a package outside the repository as a package', () => {
@@ -265,7 +229,7 @@ describe.each([
   ['SQLite', SQLITE_PROOF],
   ['PostgreSQL', POSTGRES_PROOF],
 ])('the %s restart proof', (_name, proof) => {
-  it('loads no TypeScript store, repository, Export or ORM code', () => {
+  it('loads no TypeScript store or reader', () => {
     const loaded = loadedFrom(proof);
 
     expect(forbiddenLoads(loaded, PROOF_FORBIDDEN_MODULES)).toEqual([]);
@@ -289,7 +253,16 @@ describe('the browser suites', () => {
     expect(suites).toContain('packages/app/ladle-e2e/stage.spec.ts');
   });
 
-  it.each(suites)('%s loads no TypeScript server, aggregate package or ORM code', (suite) => {
+  it.each(suites)('%s loads no TypeScript store or reader', (suite) => {
     expect(forbiddenLoads(loadedFrom(suite), SUITE_FORBIDDEN_MODULES)).toEqual([]);
+  });
+});
+
+describe('the development scripts', () => {
+  it('load no TypeScript store or reader', () => {
+    const loaded = loadedFrom(DEVELOPMENT_SCRIPTS_ENTRY);
+
+    expect(forbiddenLoads(loaded, SUITE_FORBIDDEN_MODULES)).toEqual([]);
+    expect(loaded.modules).toContain('packages/app/rust-host.ts');
   });
 });

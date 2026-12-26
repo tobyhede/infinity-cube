@@ -1,7 +1,6 @@
 //! The init conformance case (`conformance/init/README.md`) run through the
 //! host: `init_directory` with ids counted up from one writes exactly
-//! `expected/`, which `test/unit/init-conformance.test.ts` holds the
-//! TypeScript `initAggregate` to as well.
+//! `expected/`.
 
 #![allow(
     clippy::unwrap_used,

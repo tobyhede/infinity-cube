@@ -400,7 +400,7 @@ pub mod given_a_commit {
     }
 
     /// ADR 0160: a lone surrogate escape is refused as malformed JSON and
-    /// nothing is stored, as the Node host refuses it.
+    /// nothing is stored.
     // Case: answers 400 invalid-request for a lone surrogate escape, as for malformed JSON
     pub async fn answers_400_for_a_lone_surrogate_as_for_malformed_json<A: Adapter>(subject: &A) {
         let loaded = load(subject, META).await;
@@ -702,7 +702,7 @@ pub mod given_a_change_from_another_site {
         assert_eq!(
             json_of(response)["detail"],
             DETAIL,
-            "the same detail as the Node host"
+            "the detail the Fetch application gives"
         );
     }
 

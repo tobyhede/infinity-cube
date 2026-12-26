@@ -5,7 +5,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { pipeline } from 'node:stream';
-import type { Connect, Plugin } from 'vite';
+import type { Connect, Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { isApplicationPathname, isProductPathname, pathnameOf } from './host-paths';
 
 /** A Connect middleware, as Vite's `server.middlewares.use` takes one. */
@@ -40,6 +40,9 @@ const endToEnd = (headers: IncomingMessage['headers']): OutgoingHttpHeaders => {
   return kept;
 };
 
+/** A `Host` naming this machine's loopback interface, on any port. */
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/iu;
+
 /** The authority an `Origin` names (`<scheme>://<authority>`), or `undefined` for `null` and the like. */
 const originAuthority = (origin: string): string | undefined => URL.parse(origin)?.host;
 
@@ -49,7 +52,8 @@ const originAuthority = (origin: string): string | undefined => URL.parse(origin
  * another authority than its `Host` (Storage ST-123). So `Host` names the
  * Rust host, and an `Origin` that named the Vite host, the page's own origin,
  * names the Rust host too; any other `Origin` passes unchanged and is still
- * refused there.
+ * refused there. {@link rustHostMiddleware} has already refused a request whose
+ * own `Host` is not a loopback one, which this would otherwise hide.
  */
 const forwardedHeaders = (request: IncomingMessage, rustHost: string): OutgoingHttpHeaders => {
   const headers = endToEnd(request.headers);
@@ -84,6 +88,12 @@ const writeUpstream = (response: ServerResponse, upstream: IncomingMessage): voi
  * application page, and that one is left to Vite, which serves the
  * application from source.
  *
+ * Such a request is refused 421 unless its `Host` is a loopback one: a page
+ * reached through DNS rebinding names its own host, and neither later check
+ * would see that. Vite's runs after a plugin's middleware
+ * (`test/unit/development-host.test.ts` › "refuses a Host that is not a
+ * loopback one before Vite checks it"), and the Rust host is sent its own name.
+ *
  * A Rust host that cannot be reached, or that drops the request before
  * answering it, is handed to `next` as an error, so the request fails rather
  * than hanging. A request the browser abandons is abandoned at the Rust host
@@ -102,16 +112,12 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
       next();
       return;
     }
-    let hasPassedOn = false;
-    const fail = (error: Error): void => {
-      if (hasPassedOn || response.destroyed) return;
-      if (response.headersSent) {
-        response.destroy(error);
-        return;
-      }
-      hasPassedOn = true;
-      next(error);
-    };
+    if (!LOOPBACK_HOST.test(request.headers.host ?? '')) {
+      response.writeHead(421, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+      response.end('This server answers only requests for a loopback address.');
+      return;
+    }
+    let hasAnswered = false;
     const outgoing = httpRequest(
       {
         host: '127.0.0.1',
@@ -122,9 +128,9 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
         setHost: false,
       },
       (upstream) => {
+        hasAnswered = true;
         if (!owned && upstream.statusCode === 200) {
           upstream.resume();
-          hasPassedOn = true;
           next();
           return;
         }
@@ -134,22 +140,27 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
     response.once('close', () => {
       if (!response.writableFinished) outgoing.destroy();
     });
-    // `pipeline` answers once the request has been sent, so a connection lost
-    // after that and before the answer is reported only by `outgoing` itself.
-    outgoing.on('error', fail);
-    pipeline(request, outgoing, (error) => {
-      if (error) fail(error);
+    // Every failure before the answer is an `error` on `outgoing`, including a
+    // connection lost once the request has been sent, which `pipeline` does not
+    // report; `a Rust host that drops a request before answering it` in
+    // `test/unit/vite-rust-host-proxy.test.ts` holds that. After the answer an
+    // error here is ignored: `writeUpstream` ends the response, or Vite does
+    // for a product address passed on to it.
+    outgoing.on('error', (error) => {
+      if (!hasAnswered && !response.destroyed) next(error);
     });
+    pipeline(request, outgoing, () => undefined);
   };
 };
 
 /**
- * Put {@link rustHostMiddleware} ahead of Vite's own middleware in the
- * development server.
+ * Put {@link rustHostMiddleware} ahead of Vite's own middleware, in the
+ * development server and in the preview server the drag benchmark's production
+ * mode runs.
  */
-export const rustHostProxyPlugin = (port: number): Plugin => ({
-  name: 'rust-host-proxy',
-  configureServer(server) {
+export const rustHostProxyPlugin = (port: number): Plugin => {
+  const proxy = (server: ViteDevServer | PreviewServer): void => {
     server.middlewares.use(rustHostMiddleware(port));
-  },
-});
+  };
+  return { name: 'rust-host-proxy', configureServer: proxy, configurePreviewServer: proxy };
+};

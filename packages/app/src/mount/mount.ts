@@ -1,29 +1,32 @@
 import {
   AggregateDirectoryError,
-  createSpaceHost,
   describeAggregateRefusal,
   MemorySpaceRepository,
   readAggregateFrom,
   type AggregateReadRefusal,
   type AggregateSource,
-  type SpaceHostApplication,
 } from '@project/aggregate';
 import { assetHashOfPath, type UUID } from '@project/core';
-import { httpAssetClient, HttpSpaceBackend } from '@project/http';
+import {
+  createSpaceHttpApp,
+  httpAssetClient,
+  HttpSpaceBackend,
+  type SpaceHttpApp,
+} from '@project/http';
 import { isAssetHash, servedMediaType, type AssetClient } from '@project/persistence';
 import type { ImageDisplay } from '@project/ui';
 
 /**
- * Mounting (ADR 0130): an Aggregate directory's files, read by the reader the
- * CLI uses and established in a store inside the page, which then answers the
+ * Mounting (ADR 0130): an Aggregate directory's files, read by the
+ * TypeScript intake and established in a store inside the page, which then answers the
  * application's own HTTP API to it.
  *
  * This is the one composition in which the browser parses an aggregate and
  * reaches the aggregate lifecycle, both of which `docs/requirements/storage.md`
- * otherwise keeps on the server (ST-1, ST-86). Nothing behind the backend it returns learns
+ * otherwise keeps on the Rust host (ST-1, ST-86). Nothing behind the backend it returns learns
  * it is in a page: the backend is the ordinary `HttpSpaceBackend`, and every
- * request it sends is answered by the Space host's own HTTP application over
- * an ordinary memory repository.
+ * request it sends is answered by the Fetch application over a memory
+ * repository.
  *
  * Every Edit is committed to that repository and lives as long as the page
  * (ADR 0131): nothing is kept in browser storage and nothing is written back
@@ -32,7 +35,7 @@ import type { ImageDisplay } from '@project/ui';
 
 /** What to mount: an Aggregate directory's source, and what the mount is composed with. */
 export interface AggregateMount {
-  /** Where the directory is read from, named in diagnostics as the CLI names the path it was given. */
+  /** Where the directory is read from, named in diagnostics. */
   readonly source: AggregateSource;
   /** The identity source for anything the directory leaves out (ADR 0109). */
   readonly newId: () => UUID;
@@ -56,8 +59,8 @@ export interface MountedAggregate {
 }
 
 /**
- * Why the files did not mount, in the two outcomes `pnpm cube run` reports,
- * worded by `describeAggregateReadRefusal` as the CLI words them.
+ * Why the files did not mount, in the two outcomes
+ * `infinity-cube run` reports, worded by `describeAggregateReadRefusal`.
  */
 export type MountRefusal = AggregateReadRefusal;
 
@@ -91,18 +94,18 @@ const untilAborted = async <T>(answer: Promise<T>, signal: AbortSignal): Promise
 };
 
 /**
- * The Space host's HTTP application, answering in the page.
+ * The Fetch application, answering in the page.
  *
  * The caller's signal ends its wait rather than travelling on the request:
- * nothing in the host reads a request's signal, and a signal from another
+ * nothing in the application reads a request's signal, and a signal from another
  * realm than `Request` is refused outright (jsdom's, under Node's `Request`).
  */
 const inPageFetch =
-  (host: SpaceHostApplication): typeof globalThis.fetch =>
+  (app: SpaceHttpApp): typeof globalThis.fetch =>
   async (input, init) => {
     const { signal, ...sent } = init ?? {};
     const request = new Request(input, sent);
-    const answer = Promise.resolve(host.fetch(request));
+    const answer = Promise.resolve(app.fetch(request));
     return await (signal == null ? answer : untilAborted(answer, signal));
   };
 
@@ -174,8 +177,8 @@ export const mountAggregate = async ({
     throw new Error(`A fresh in-page store answered ${initialized.kind} to its first aggregate.`);
   }
 
-  const host = createSpaceHost(repository, newId);
-  const backend = new HttpSpaceBackend(IN_PAGE_ORIGIN, { fetch: inPageFetch(host) });
+  const app = createSpaceHttpApp(repository, { newId });
+  const backend = new HttpSpaceBackend(IN_PAGE_ORIGIN, { fetch: inPageFetch(app) });
   const displayImage = objectUrlDisplay(repository, createObjectUrl);
   return {
     ok: true,

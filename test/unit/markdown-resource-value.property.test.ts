@@ -10,8 +10,8 @@ import {
 import { lineFeedText } from '@project/resource-api/domain';
 import { isAssetHash } from '@project/persistence';
 import { parseResourceFiles, serializeResource } from '@project/graph';
-import { HttpSpaceBackend } from '@project/http';
-import { createSpaceHost, MemorySpaceRepository } from '@project/aggregate';
+import { createSpaceHttpApp, HttpSpaceBackend } from '@project/http';
+import { MemorySpaceRepository } from '@project/aggregate';
 import { textAssetRef } from '../support/aggregate-directory';
 import { admitted } from '../support/stored-assets';
 
@@ -67,9 +67,9 @@ describe('a Markdown Resource', () => {
         const fromFile = decoded.resources.map((each) => each.resource);
         expect(fromFile).toEqual([resource]);
 
-        // The store, holding the Resource its file decodes to. The SQL stores
-        // hold the same through the repository contract
-        // (`test/support/repository-contract.ts`).
+        // The store, holding the Resource its file decodes to. The Rust
+        // host's stores hold the same through the repository contract
+        // (`test/unit/repository-contract-rust-ports.test.ts`).
         const repository = new MemorySpaceRepository(
           [{ snapshot: snapshotOf(fromFile), revision: 0n, exportedRevision: null }],
           SPACE_ID,
@@ -86,10 +86,10 @@ describe('a Markdown Resource', () => {
           storedText === undefined ? undefined : new TextDecoder().decode(storedText.bytes),
         ).toBe(text);
 
-        // The wire, through the Fetch application every host serves.
-        const host = createSpaceHost(repository, newUuid);
+        // The wire, through the Fetch application.
+        const app = createSpaceHttpApp(repository, { newId: newUuid });
         const backend = new HttpSpaceBackend('http://infinity-cube.test', {
-          fetch: (input, init) => Promise.resolve(host.fetch(new Request(input, init))),
+          fetch: (input, init) => Promise.resolve(app.fetch(new Request(input, init))),
         });
         const served = await backend.loadSpace(SPACE_ID);
         expect(served?.snapshot.resources.map(resourceOf)).toEqual([resource]);

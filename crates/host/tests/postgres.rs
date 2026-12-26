@@ -120,8 +120,7 @@ fn pausing(store: &PostgresSpaceRepository, at: fn(&Step) -> bool) -> (Arc<Notif
 }
 
 /// The contract's harness: a fresh migrated database per case, reopened as
-/// a fresh host through a new pool, as the TypeScript harness reopens
-/// through a new client (`test/integration/postgres-space-repository.test.ts`).
+/// a fresh host through a new pool.
 struct Postgres {
     database: Fresh,
     store: Arc<PostgresSpaceRepository>,
@@ -250,7 +249,6 @@ repository_cases!(
 mod given_rows_it_writes {
     use super::*;
 
-    // Case: writes and reads a typed space document with its resource
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn writes_and_reads_a_typed_space_document_with_its_resource() {
@@ -294,8 +292,6 @@ mod given_rows_it_writes {
         reopened.close().await;
     }
 
-    // Case: advances updatedAt when a space is updated
-    // Case: advances %s.updatedAt when a record is updated (Space)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn advances_a_spaces_updated_at_when_it_is_updated() {
@@ -337,7 +333,6 @@ mod given_rows_it_writes {
         store.close().await;
     }
 
-    // Case: advances %s.updatedAt when a record is updated (Resource)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn advances_a_resources_updated_at_and_keeps_its_created_at_when_it_is_updated() {
@@ -658,8 +653,8 @@ mod given_where_its_tables_are {
     use super::*;
 
     // A role granted nothing on the tables still sees that they exist, so
-    // its read is refused by the server (`42501`), unclassified as the
-    // TypeScript store leaves it, not answered as a database missing tables.
+    // its read is refused by the server (`42501`), unclassified,
+    // not answered as a database missing tables.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn leaves_a_role_granted_nothing_on_the_tables_unclassified_naming_42501() {
@@ -717,10 +712,10 @@ mod given_where_its_tables_are {
 }
 
 /// `jsonb` stores an object's keys sorted by length, then by bytes, so the
-/// content a Resource or a placement holds comes back in that order rather
-/// than the order committed. The contract compares content whatever its key
-/// order (`repository_contract::InKeyOrder`), as TypeScript's `toEqual`
-/// does; this pins the order PostgreSQL answers and what Export writes of it.
+/// content a Resource or a placement holds comes back in that order rather than
+/// the order committed. The contract compares content whatever its key order
+/// (`repository_contract::InKeyOrder`); this pins the order PostgreSQL answers
+/// and what Export writes of it.
 mod given_content_jsonb_reorders {
     use super::*;
     use repository_contract::content::holding_a_missing_plugin;
@@ -1204,7 +1199,7 @@ mod given_a_row_changed_outside_the_decision {
     // then moves the owner's Resource row to the other Space, as a writer
     // outside the decision could leave it, before the Resource rows are read
     // again. As SQLite's `refuses_an_update_writing_a_resource_another_space_owns`
-    // (`crates/host/tests/sqlite.rs`) and TypeScript's `#upsertResources`.
+    // (`crates/host/tests/sqlite.rs`).
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn refuses_an_update_writing_a_resource_another_space_owns() {

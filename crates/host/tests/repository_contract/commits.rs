@@ -676,7 +676,7 @@ pub async fn refuses_two_maps_owning_one_graph_identity<H: Harness>(harness: &mu
     match &result {
         InitializeResult::AggregateRefused(refusals) => {
             // The one refusal is the repeated Graph's, of the Space at its
-            // position 0. The TypeScript case asserts the position alone.
+            // position 0.
             let stage = refusals.space_stage().expect("the Space stage refuses");
             let graph = intake::GraphId::parse(GRAPH_ID).unwrap();
             assert!(
@@ -803,7 +803,6 @@ pub async fn records_an_exported_revision_and_carries_it_across_commits<H: Harne
     Ok(())
 }
 
-// Case: refuses to mark an exported revision above the storage ceiling
 pub async fn refuses_to_mark_an_exported_revision_above_the_ceiling<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -827,7 +826,6 @@ pub async fn refuses_to_mark_an_exported_revision_above_the_ceiling<H: Harness>(
     Ok(())
 }
 
-// Case: stores and commits a revision above Number.MAX_SAFE_INTEGER as canonical decimal text
 pub async fn stores_and_commits_a_revision_above_the_largest_safe_integer<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -859,7 +857,6 @@ pub async fn stores_and_commits_a_revision_above_the_largest_safe_integer<H: Har
     Ok(())
 }
 
-// Case: writes only the Resource a topology-preserving commit changed
 pub async fn writes_only_the_resource_a_topology_preserving_commit_changed<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -915,7 +912,6 @@ pub async fn writes_only_the_resource_a_topology_preserving_commit_changed<H: Ha
     Ok(())
 }
 
-// Case: writes only the new and changed Resources on the complete-aggregate path
 pub async fn writes_only_the_new_and_changed_resources_on_the_aggregate_path<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -957,7 +953,6 @@ pub async fn writes_only_the_new_and_changed_resources_on_the_aggregate_path<H: 
     Ok(())
 }
 
-// Case: writes no Resource for a commit at a stale revision
 pub async fn writes_no_resource_for_a_commit_at_a_stale_revision<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -1284,7 +1279,6 @@ async fn commit_over_recreation<H: Harness>(harness: &mut H, next: &SpaceSnapsho
     Ok(())
 }
 
-// Case: stores a * commit's whole snapshot over Resource rows recreated before its row lock (topology-preserving)
 pub async fn stores_a_topology_preserving_commits_whole_snapshot_over_recreated_resource_rows<
     H: Harness,
 >(
@@ -1297,7 +1291,6 @@ pub async fn stores_a_topology_preserving_commits_whole_snapshot_over_recreated_
     commit_over_recreation(harness, &next).await
 }
 
-// Case: stores a * commit's whole snapshot over Resource rows recreated before its row lock (complete-aggregate)
 pub async fn stores_a_complete_aggregate_commits_whole_snapshot_over_recreated_resource_rows<
     H: Harness,
 >(

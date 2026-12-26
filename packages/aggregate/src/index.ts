@@ -28,16 +28,9 @@ export {
   type IntakeRefusal,
   type IntakeRefusalKind,
 } from './intake-refusal';
-export {
-  assetFileExtension,
-  assetFileHash,
-  assetFileName,
-  assetPathHash,
-  ASSETS_DIRECTORY_NAME,
-} from './assets';
+export { assetFileExtension, assetFileHash, assetPathHash, ASSETS_DIRECTORY_NAME } from './assets';
 export { MemorySpaceRepository } from './memory-space-repository';
 export { compareOrdinal } from '@project/graph';
-export { createSpaceHost, type SpaceHostApplication } from './space-host';
 export { AggregateDirectoryError, parseSingleSpace, refuseSpaceDocument } from './space-directory';
 export type {
   AggregateInput,

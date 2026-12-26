@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { spaceFileSchema, uuidSchema } from '@project/core';
 import { MAX_COMMIT_BODY_BYTES } from '@project/http';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { typescriptExportOracle } from './export-oracle';
+import { initializedSpaceFile, withSpaceRenamed } from './expected-files';
 import {
   fileTreeDifferences,
   fixtureCopy,
@@ -13,7 +13,7 @@ import {
   standInBuild,
   type FileTree,
 } from './fixture';
-import { send, type ConformanceHost } from './host';
+import { send } from './host';
 import {
   startHost,
   takesStandInBuild,
@@ -34,9 +34,9 @@ import {
 
 /**
  * The HTTP conformance suite against a host process: the cases every host is
- * held to (`wire-cases.ts`), then what only a process shows — the `Host` check
- * and the launch lock, a refusal, and the directory a host leaves behind on
- * quiet and on stop, byte for byte as the TypeScript Export writes it.
+ * held to (`wire-cases.ts`), then what only a process shows — the `Host`
+ * check, a refusal, and the directory a host leaves behind on quiet and on
+ * stop, byte for byte.
  *
  * `command` is the only thing that names the host, so the same suite runs
  * against any host that keeps the contract in `README.md`.
@@ -62,10 +62,7 @@ const PAST_THE_QUIET_PERIOD_MS = 2_500;
 
 const OTHER_SPACE = uuidSchema.parse('00000000-0000-4000-8000-000000000080');
 
-/** The name of a `name=value` cookie, or of a `Set-Cookie` value. */
-const cookieName = (cookie: string): string => cookie.split(';')[0]?.split('=')[0]?.trim() ?? '';
-
-/** ST-114: the lock's refusals are plain text that is never cached. */
+/** ST-120: the `Host` check's refusal is plain text that is never cached. */
 const expectPlainRefusal = (response: Response): void => {
   expect(response.headers.get('content-type')).toMatch(/^text\/plain(;|$)/);
   expect(response.headers.get('cache-control')).toBe('no-store');
@@ -125,8 +122,7 @@ const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 /**
  * A tree with every id the base did not hold spelled as its order of first
- * appearance, so two writes that minted different ids for the same Map compare
- * byte for byte everywhere else.
+ * appearance, so the ids a host minted compare with `initializedSpaceFile`'s.
  */
 const withMintedIdsNumbered = (tree: FileTree, base: FileTree): FileTree => {
   const known = new Set(
@@ -140,14 +136,14 @@ const withMintedIdsNumbered = (tree: FileTree, base: FileTree): FileTree => {
         if (!minted.includes(id)) minted.push(id);
         return `minted-${String(minted.indexOf(id))}`;
       });
-      return [name, Buffer.from(text)];
+      // A file holding none keeps its bytes, which need not be text.
+      return [name, minted.length === 0 ? bytes : Buffer.from(text)];
     }),
   );
 };
 
 export const describeHostProcessConformance = (options: HostProcessConformanceOptions): void => {
   const { command } = options;
-  const oracle = typescriptExportOracle;
   /** A way to kill each host a case started, registered as soon as it is spawned. */
   const caseKills: (() => void)[] = [];
   /** The same for the hosts that outlive a case: the wire group's. */
@@ -174,21 +170,6 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
       );
     }
     return started.host;
-  };
-
-  /**
-   * The host's launch secret, or `undefined` for a host that keeps no lock. A
-   * host whose command declares the lock and announces no secret fails here
-   * rather than skipping every cookie case.
-   */
-  const lockSecret = (host: RunningHost): string | undefined => {
-    if (command.keepsLock) {
-      expect(
-        host.secret,
-        `${command.name} keeps the launch lock but announced no secret`,
-      ).toBeDefined();
-    }
-    return host.secret;
   };
 
   const stopBySignal = async (host: RunningHost): Promise<void> => {
@@ -222,8 +203,8 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
       for (const kill of caseKills.splice(0)) kill();
     });
 
-    // The `Host` check and the launch lock (ADR 0155): `src/desktop/desktop-handler.ts`.
-    describe('the lock', () => {
+    // `crates/cli/src/listener.rs`, which answers it ahead of the application.
+    describe('the `Host` check', () => {
       it(
         'answers 421 to a request naming any Host but its own',
         async () => {
@@ -248,80 +229,6 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
         },
         PROCESS_TIMEOUT_MS,
       );
-
-      it(
-        'answers 403 to a request without the session cookie, and to a wrong launch secret',
-        async (context) => {
-          const host = await start(await fixtureCopy());
-          if (lockSecret(host) === undefined) {
-            context.skip();
-            return;
-          }
-          const bare = { host: host.hostHeader };
-          for (const target of ['/', '/api/spaces', spaceAddress(META), '/somewhere']) {
-            const response = await host.sendRaw({ method: 'GET', target, headers: bare });
-            expect(response.status, target).toBe(403);
-            expectPlainRefusal(response);
-          }
-          // The cookie the host itself set, holding another value.
-          const name = cookieName(host.sessionCookie ?? '');
-          const wrongCookie = await host.sendRaw({
-            method: 'GET',
-            target: '/api/spaces',
-            headers: { ...bare, cookie: `${name}=wrong` },
-          });
-          expect(wrongCookie.status).toBe(403);
-          expectPlainRefusal(wrongCookie);
-          const wrongSecret = await host.sendRaw({
-            method: 'GET',
-            target: '/?launch=wrong',
-            headers: bare,
-          });
-          expect(wrongSecret.status).toBe(403);
-          expectPlainRefusal(wrongSecret);
-          expect(wrongSecret.headers.getSetCookie()).toEqual([]);
-        },
-        PROCESS_TIMEOUT_MS,
-      );
-
-      it(
-        'trades the launch secret for an HttpOnly, SameSite=Strict session cookie by a redirect',
-        async (context) => {
-          const host = await start(await fixtureCopy());
-          const secret = lockSecret(host);
-          if (secret === undefined) {
-            context.skip();
-            return;
-          }
-          const response = await host.sendRaw({
-            method: 'GET',
-            target: `/?launch=${encodeURIComponent(secret)}`,
-            headers: { host: host.hostHeader },
-          });
-          expect(response.status).toBe(302);
-          expect(response.headers.get('location')).toBe('/');
-          const [cookie] = response.headers.getSetCookie();
-          const attributes = (cookie ?? '').split(';').map((part) => part.trim().toLowerCase());
-          expect(attributes).toEqual(
-            expect.arrayContaining(['httponly', 'samesite=strict', 'path=/']),
-          );
-          // ST-114: a webview scopes a cookie by host, not port, so its name carries the port.
-          expect(cookieName(cookie ?? '')).toContain(String(host.port));
-          const presented = await host.sendRaw({
-            method: 'GET',
-            target: '/api/spaces',
-            headers: { host: host.hostHeader, cookie: (cookie ?? '').split(';')[0] ?? '' },
-          });
-          expect(presented.status).toBe(200);
-          const elsewhere = await host.sendRaw({
-            method: 'GET',
-            target: `/?launch=${encodeURIComponent(secret)}`,
-            headers: { host: 'attacker.example' },
-          });
-          expect(elsewhere.status).toBe(421);
-        },
-        PROCESS_TIMEOUT_MS,
-      );
     });
 
     describe('refusal', () => {
@@ -332,7 +239,7 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
           // `startHost` answers `listening` for a host that announced it was listening.
           expect(started.kind).toBe('refused');
           if (started.kind !== 'refused') return;
-          // ST-113: the refusal is announced as one line, then the host exits non-zero.
+          // ST-120: the refusal is announced as one line, then the host exits non-zero.
           expect(started.message ?? '', started.stderr).not.toBe('');
           expect(started.exitCode).not.toBe(0);
           expect(started.exitCode).not.toBeNull();
@@ -346,21 +253,18 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
     // `Request -> Response` function cannot show: a client there sends no
     // chunked encoding.
     describe('a chunked body', () => {
-      /** A commit sent chunked, declaring no length, with the `Host` and any cookie the host requires. */
-      const postChunked = (host: RunningHost, body: Uint8Array): Promise<Response> => {
-        const headers = {
-          host: host.hostHeader,
-          'content-type': 'application/json',
-          'transfer-encoding': 'chunked',
-        };
-        const { sessionCookie } = host;
-        return host.sendRaw({
+      /** A commit sent chunked, declaring no length, with the host's own `Host`. */
+      const postChunked = (host: RunningHost, body: Uint8Array): Promise<Response> =>
+        host.sendRaw({
           method: 'POST',
           target: '/api/spaces',
-          headers: sessionCookie === undefined ? headers : { ...headers, cookie: sessionCookie },
+          headers: {
+            host: host.hostHeader,
+            'content-type': 'application/json',
+            'transfer-encoding': 'chunked',
+          },
           body,
         });
-      };
 
       it(
         'commits a chunked body that declares no length',
@@ -393,21 +297,18 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
       );
     });
 
-    // Export on quiet and on stop: `src/run/run.ts`, `src/cli/run-process.ts`
-    // and `src/desktop/desktop-process.ts`, held byte for byte to the
-    // TypeScript Export (`export-oracle.ts`).
+    // Export on quiet and on stop (`crates/host/src/run.rs`), held byte for byte
+    // to the files stated in `expected-files.ts`.
     describe('Export', () => {
-      const rename = (title: string) => (host: ConformanceHost) => renameSpace(host, META, title);
-
       it(
         'writes an edit once edits have been quiet, and keeps it on SIGINT',
         async () => {
           const directory = await fixtureCopy();
           const before = await readFileTree(directory);
-          const expected = await oracle(directory, rename('Written on quiet'));
+          const expected = withSpaceRenamed(before, META, 'Written on quiet');
           const host = await start(directory);
           const sentAt = Date.now();
-          await rename('Written on quiet')(host);
+          await renameSpace(host, META, 'Written on quiet');
           // The write waits for the quiet period (about a second, ADR 0117):
           // nothing is written as the commit is answered, nor a moment after.
           await expectUnwrittenInsideTheQuietPeriod(directory, before, sentAt);
@@ -424,24 +325,14 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
         'writes an edit not yet written when stopped by SIGINT, and exits zero',
         async () => {
           const directory = await fixtureCopy();
-          const expected = await oracle(directory, rename('Written on stop'));
+          const expected = withSpaceRenamed(
+            await readFileTree(directory),
+            META,
+            'Written on stop',
+          );
           const host = await start(directory);
-          await rename('Written on stop')(host);
+          await renameSpace(host, META, 'Written on stop');
           await stopBySignal(host);
-          expectSameFiles(await readFileTree(directory), expected);
-        },
-        PROCESS_TIMEOUT_MS,
-      );
-
-      it.skipIf(!command.stopsOnStdinClose)(
-        'writes an edit not yet written when its standard input closes, and exits zero',
-        async () => {
-          const directory = await fixtureCopy();
-          const expected = await oracle(directory, rename('Written on close'));
-          const host = await start(directory);
-          await rename('Written on close')(host);
-          host.closeStdin();
-          expect(await host.exited, host.stderr()).toBe(0);
           expectSameFiles(await readFileTree(directory), expected);
         },
         PROCESS_TIMEOUT_MS,
@@ -489,24 +380,15 @@ export const describeHostProcessConformance = (options: HostProcessConformanceOp
         async () => {
           const directory = await withMaplessMeta(await fixtureCopy());
           const before = await readFileTree(directory);
-          const edit = async (host: ConformanceHost): Promise<void> => {
-            await loadSpace(host, META);
-            await renameSpace(host, OTHER_SPACE, 'Edited after opening');
-          };
-          const expected = await oracle(directory, edit);
           const host = await start(directory);
-          await edit(host);
+          await loadSpace(host, META);
+          await renameSpace(host, OTHER_SPACE, 'Edited after opening');
           await stopBySignal(host);
-          const written = await readFileTree(directory);
-          const meta = spaceFileSchema.parse(
-            JSON.parse(written.get(join(META, 'space.json'))?.toString('utf8') ?? 'null'),
-          );
-          expect(meta.maps?.map(({ title }) => title)).toEqual(['Map 1']);
-          expect(meta.defaultMap).toBe(meta.maps?.[0]?.id);
-          expectSameFiles(
-            withMintedIdsNumbered(written, before),
-            withMintedIdsNumbered(expected, before),
-          );
+          const expected = new Map([
+            ...withSpaceRenamed(before, OTHER_SPACE, 'Edited after opening'),
+            [join(META, 'space.json'), initializedSpaceFile(META, 'Map fixture')] as const,
+          ]);
+          expectSameFiles(withMintedIdsNumbered(await readFileTree(directory), before), expected);
         },
         PROCESS_TIMEOUT_MS,
       );

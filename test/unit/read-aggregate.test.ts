@@ -12,15 +12,11 @@ import {
 } from '@project/aggregate';
 import { uuidSchema, type UUID } from '@project/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  directorySource,
-  readAggregate,
-  scannedAggregateFiles,
-} from '../../src/aggregate-directory';
 import { readGitHubLocation } from '../../packages/app/src/mount/github-source';
 import { COMMIT, fakeGitHub, OWNER, REPO } from '../../packages/app/test/fake-github';
 import { markdownResourceFiles, resourceFiles } from '../support/aggregate-directory';
 import { captureError } from '../support/capture-error';
+import { directorySource, readAggregate } from '../support/directory-source';
 import { admitted, pngBytes } from '../support/stored-assets';
 
 /** A well-formed hash, which Importing owns a file in `assets/` named by. */
@@ -39,6 +35,10 @@ const countingIds = (): (() => UUID) => {
     return uuidSchema.parse(`00000000-0000-4000-8000-${next.toString().padStart(12, '0')}`);
   };
 };
+
+/** The files the reader's scan of a directory on disk finds, in the order it reads them. */
+const scannedAggregateFiles = async (directory: string): Promise<readonly string[]> =>
+  (await scanAggregateFrom(directorySource(directory))).files;
 
 const temporaryDirectories: string[] = [];
 
@@ -117,7 +117,7 @@ const githubSourceOver = async (root: string): Promise<AggregateSource> => {
 
 /**
  * The three sources an aggregate is read from here: the disk, a map of its
- * files' bytes, the way Export reads back what it is about to write, and
+ * files' bytes, and
  * GitHub, the way a mount reads it (ADR 0133). Every case below runs through
  * all three, so they cannot come to disagree.
  */
@@ -1109,7 +1109,7 @@ describe('a symbolic link, on disk', () => {
     return thrown.diagnostics;
   };
 
-  it("refuses a Space whose space.json is a link, naming it, and Export's scan refuses it too", async () => {
+  it('refuses a Space whose space.json is a link, naming it, and the scan refuses it too', async () => {
     const root = await makeTemporaryDirectory();
     await writeAggregateFile(root, META_SPACE_ID);
     await linkTo(

@@ -221,13 +221,13 @@ fn refused(refusals: Vec<Refusal>, candidate: &BTreeMap<SpaceId, Candidate<'_>>)
 /// checking the complete candidate aggregate it would produce, ascending by
 /// Space id with created Spaces among the stored ones.
 ///
-/// The order of the answers is the TypeScript decision's: a request the
-/// store will not judge; then each stale change as a conflict; then a store
-/// with no Meta Space; then a deletion another Space the change set leaves
-/// alone still references, as a conflict the caller resolves by reloading;
-/// then intake's refusals, less an unreferenced Space the stored aggregate
-/// already refused and, while a Resource of a missing kind remains, one it
-/// already held (ADR 0142).
+/// The order of the answers is that of the TypeScript decision Mounting's store
+/// makes: a request the store will not judge; then each stale change as a
+/// conflict; then a store with no Meta Space; then a deletion another Space the
+/// change set leaves alone still references, as a conflict the caller resolves
+/// by reloading; then intake's refusals, less an unreferenced Space the stored
+/// aggregate already refused and, while a Resource of a missing kind remains,
+/// one it already held (ADR 0142).
 ///
 /// `stored` is read, not copied: only what the answer carries is, a
 /// conflict's current Space or each Space a Write creates or updates.
@@ -411,9 +411,7 @@ pub fn decide_commit<'a>(
     }
 }
 
-/// What a store does with a commit it has read one stored Space for
-/// (`decideTopologyPreservingUpdate` in
-/// `src/persistence/sql-space-repository.ts`).
+/// What a store does with a commit it has read one stored Space for.
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub(crate) enum SingleSpaceDecision {
@@ -494,7 +492,7 @@ fn preserves_snapshot_boundary(current: &SpaceSnapshot, next: &SpaceSnapshot) ->
 ///
 /// It answers only what [`decide_commit`] answers over the whole stored
 /// aggregate when the other stored Spaces can be read; when one cannot, the
-/// update is still decided here, as the TypeScript repository decides it.
+/// update is still decided here.
 pub(crate) fn decide_single_space(
     request: &SpaceCommit,
     meta_space_id: Option<SpaceId>,

@@ -39,11 +39,6 @@
       "count": 1
     }
   },
-  "packages/app/vite-space-http-plugin.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "packages/graph/src/placement.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -87,16 +82,6 @@
   "test/unit/playwright-flake-policy.test.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
-    }
-  },
-  "test/unit/vite-hono-host.test.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "test/unit/vite-space-http-plugin.test.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 4
     }
   },
   "vitest.setup.ts": {

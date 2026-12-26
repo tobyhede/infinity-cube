@@ -22,17 +22,14 @@ import type {
  * the absence of the other, and a failure that is neither stays neither
  * ({@link classifyStoredFailure}).
  *
- * It lives here, beside `loadAggregate`, rather than on the server-only
- * superset. `loadAggregate` is `StoredSpaceRepository`'s, so the failure it
- * raises is the shared seam's too — declared once for both consumers, the way
- * the seam itself is. On the superset, `@project/http` could not name the
+ * It lives here, beside `loadAggregate`, rather than on the wider
+ * `SpaceRepository`. `loadAggregate` is `StoredSpaceRepository`'s, so the failure it
+ * raises is the shared seam's too — and there `@project/http` can name the
  * identity of the error its own repository handed it.
  *
- * Every implementation of the seam raises it — the one SQL repository
- * (`SqlSpaceRepository`) and its memory double,
- * `MemorySpaceRepository`, alike — or a memory-backed test proves nothing
- * about the database. `MemorySpaceBackend` is not on this seam: it doubles the
- * browser-side `SpaceBackend`, whose HTTP implementation never raises this.
+ * `MemorySpaceRepository` raises it as the Rust host's stores raise theirs.
+ * `MemorySpaceBackend` is not on this seam: it doubles the browser-side
+ * `SpaceBackend`, whose HTTP implementation never raises this.
  */
 export class AggregateInvariantError extends Error {}
 
@@ -45,30 +42,21 @@ export class AggregateInvariantError extends Error {}
  * that moved the Meta identity while the repository was locking it. Temporary by nature, so a reader answers
  * "try again later" and start-up keeps trying.
  *
- * A repository raises it, carrying the driver's own failure on `.cause` where
- * there is one, rather than every reader asking a predicate over the driver's
- * error shapes: `@project/http` is browser-safe and cannot name a driver,
- * and what counts as unreachable is a fact about each database, which its
- * store answers
- * (`SqlStore.isUnavailable`, `src/persistence/sql-store.ts`) and
- * `SqlSpaceRepository` asks. It is decided by what a failure carries, never by
- * where it was raised, and by structured fields rather than message prose —
- * save the one compatibility check `src/sqlite/sql-store.ts` documents for its
- * pinned runtime's closed-client error.
+ * A repository raises it, carrying the store's own failure on `.cause` where
+ * there is one, rather than every reader asking a predicate over a store's
+ * error shapes: `@project/http` is browser-safe and cannot name a driver.
  */
 export class PersistenceUnavailableError extends Error {}
 
 /**
  * Whether the cause chain holds an instance of `type`.
  *
- * The chain rather than the error itself, because the driver does not always
- * rethrow what the transaction callback threw: when the rollback after a
- * callback error itself fails, `@prisma-next/sql-runtime` destroys the
- * connection and throws `RUNTIME.TRANSACTION_ROLLBACK_FAILED`, carrying the
- * original only on `.cause`, and a failed COMMIT is wrapped the same way. A bare
- * `instanceof` reads either as whatever the wrapper happens to be.
+ * The chain rather than the error itself, because a store may wrap what
+ * failed, a rollback that failed in its turn for one, and carry the original
+ * only on `.cause`. A bare `instanceof` reads whatever the wrapper happens to
+ * be.
  *
- * The walk is bounded by a seen set. A chain is data a driver built, and a
+ * The walk is bounded by a seen set. A chain is data a store built, and a
  * cycle in one would otherwise hang whichever reader classifies the error.
  */
 const causeChainHolds = (
@@ -127,7 +115,7 @@ export const classifyStoredFailure = (cause: unknown): StoredFailure => {
  * failure that is neither is 500 `internal-error` too, under its own detail:
  * 503 would tell the client to wait out something nothing says will pass. The
  * detail is fixed prose, so whatever a driver put in its message is not served.
- * The Fetch application and the product host both answer by it.
+ * The Rust host answers with the same words.
  */
 export const storedFailureProblem = (failure: StoredFailure) => {
   switch (failure) {

@@ -627,7 +627,7 @@ pub fn read_aggregate(
     })
 }
 
-/// Import an Aggregate directory's files as `cube check` and a run do: read
+/// Import an Aggregate directory's files as `check` and a run do: read
 /// them ([`read_aggregate`]), then run the aggregate intake over what they
 /// hold ([`load_aggregate`]).
 ///

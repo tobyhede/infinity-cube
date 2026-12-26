@@ -39,7 +39,7 @@ import {
  * every commit outcome, the product addresses, body limits, transport policy
  * headers and the single-page fallback. They run as well against a
  * `Request -> Response` function as against a host process, so a scheme
- * handler is held to them without a listener.
+ * handler is held to their Rust ports without a listener.
  *
  * One host serves every case in the group, on a fresh copy of the fixture.
  * A case that commits reads the revision it commits against first, and the
@@ -55,7 +55,7 @@ export interface OpenedHost {
 export interface WireConformanceOptions {
   /** A name for the host in test titles. */
   readonly name: string;
-  /** Opens the host on a fresh copy of the fixture, past any lock it keeps. */
+  /** Opens the host on a fresh copy of the fixture. */
   readonly open: () => Promise<OpenedHost>;
   /** How long `open` may take; a host process takes longer than the default hook timeout. */
   readonly openTimeoutMs?: number;
@@ -149,8 +149,8 @@ export const describeWireConformance = (options: WireConformanceOptions): void =
       await opened?.close();
     });
 
-    // Routes and answers: `packages/http/src/index.ts`, over the memory store
-    // (`packages/aggregate/src/memory-space-repository.ts`).
+    // Routes and answers, which the page's own application gives too
+    // (`packages/http/src/index.ts`).
     describe('the Space API', () => {
       it('lists every Space of the directory with its title', async () => {
         const response = await send(host(), '/api/spaces');
@@ -638,8 +638,8 @@ export const describeWireConformance = (options: WireConformanceOptions): void =
       });
     });
 
-    // Product addresses: `resolveProductRequest` (`packages/aggregate/src/space-host.ts`)
-    // over `productAddress` (`packages/http/src/product-destination.ts`).
+    // Product addresses, whose paths `productDestinationPath` writes for the
+    // browser (`packages/http/src/product-destination.ts`).
     describe('product addresses', () => {
       it.each(['GET', 'HEAD'])('redirects %s / to the Meta Space with 302', async (method) => {
         const response = await send(host(), '/', { method });
@@ -686,8 +686,7 @@ export const describeWireConformance = (options: WireConformanceOptions): void =
       });
     });
 
-    // The shell and the built files around it: `src/desktop/desktop-handler.ts`
-    // and `src/desktop/static-files.ts`.
+    // The shell and the built files around it (Storage ST-115).
     describe('the application shell', () => {
       const expectShell = async (response: Response): Promise<string> => {
         expect(response.status).toBe(200);
@@ -766,8 +765,8 @@ export const describeWireConformance = (options: WireConformanceOptions): void =
       );
 
       // A built file's path is decoded and resolved, then confined to the
-      // build (`src/desktop/static-files.ts`), so an escaped climb that stays
-      // inside it names the file it resolves to.
+      // build, so an escaped climb that stays inside it names the file it
+      // resolves to.
       it.skipIf(options.builtApplication !== 'stand-in')(
         'serves the built file an escaped climb under /assets/ resolves to',
         async () => {

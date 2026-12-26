@@ -1,5 +1,4 @@
-//! A store-backed host's start-up (Storage ST-10,
-//! `src/startup/database-startup.ts`): the store's one Meta identity,
+//! A store-backed host's start-up (Storage ST-10): the store's one Meta identity,
 //! established from Default Content only when the store holds none.
 //!
 //! An initialized store is never reseeded. A store that is not answering is

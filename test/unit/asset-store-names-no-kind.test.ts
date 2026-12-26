@@ -4,19 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { maskTsComments } from '../support/structural-scan';
 
 /**
- * ADR 0142: the host stores and Exports every asset without naming a kind. A
+ * ADR 0142: an asset is read, stored and served without naming a kind. A
  * reference is found by walking `content` for whole string values, so a
  * Resource whose plugin is missing has its assets carried as readily as any
- * other. This reads the server-side modules that store, Import and Export
- * assets and fails one that names a kind, by its module or by its id.
+ * other. This reads the TypeScript modules that read, store and
+ * serve assets and fails one that names a kind, by its module or by its id.
  */
-const SERVER_SIDE = [
-  'src/aggregate-directory',
-  'src/export',
-  'src/import',
-  'src/persistence',
-  'src/prisma/sql-store.ts',
-  'src/sqlite/sql-store.ts',
+const ASSET_MODULES = [
   'packages/aggregate/src/aggregate-file.ts',
   'packages/aggregate/src/assets.ts',
   'packages/aggregate/src/memory-space-repository.ts',
@@ -51,11 +45,8 @@ describe('the asset store names no kind', () => {
     expect(NAMES_A_KIND.test('const spaces = loadSpace(snapshot);')).toBe(false);
   });
 
-  it.each(SERVER_SIDE.flatMap(sourcesUnder))(
-    '%s stores and Exports without naming a kind',
-    (file) => {
-      const source = maskTsComments(readFileSync(file, 'utf8'));
-      expect(source.split('\n').filter((line) => NAMES_A_KIND.test(line))).toEqual([]);
-    },
-  );
+  it.each(ASSET_MODULES.flatMap(sourcesUnder))('%s names no kind', (file) => {
+    const source = maskTsComments(readFileSync(file, 'utf8'));
+    expect(source.split('\n').filter((line) => NAMES_A_KIND.test(line))).toEqual([]);
+  });
 });

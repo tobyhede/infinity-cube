@@ -1,19 +1,15 @@
 //! Concurrent operations on one SQLite repository in one process
-//! (rust-sqlite-test-coverage 13): the races
-//! `test/integration/sqlite-space-repository.test.ts`,
-//! `test/integration/sqlite-contention.test.ts` and
-//! `test/support/fast-path-races.ts` hold for TypeScript, beyond the
-//! same-Space race `tests/sqlite.rs`' `given_contention` holds.
+//! (rust-sqlite-test-coverage 13): the races beyond the same-Space race
+//! `tests/sqlite.rs`' `given_contention` holds.
 //!
 //! The repository runs one operation at a time, in the order they reach it,
 //! each in one transaction that reads and writes (ST-127). So two operations
 //! started together, the first polled first, end as the two run one after
 //! the other in that order, and neither waits on SQLite: every repository
 //! here sets a busy timeout of zero, so an operation that met another's
-//! lock on the file would fail unreachable rather than wait. Where the
-//! TypeScript races pause one side inside its transaction and see the other
-//! still waiting, the Rust ones hold the outcome of that order; Rust has no
-//! seam inside an operation to pause at.
+//! lock on the file would fail unreachable rather than wait. A race
+//! holds the outcome of one order rather than the wait itself, since there is
+//! no seam inside an operation to pause at.
 
 #![allow(
     clippy::unwrap_used,
@@ -107,7 +103,6 @@ fn meta_linking(
     space_holding(SPACE_ID, title, resources)
 }
 
-// Case: serialises overlapping in-process commits at different Spaces well under the busy timeout
 /// Commits to Meta and to each Space it links, all started together: each
 /// commits at its Space's next revision, never waiting on SQLite, and a
 /// fresh host reads every one back.
@@ -230,25 +225,21 @@ async fn serves_reads_overlapping_a_commit(multi_space: bool, reads_first: bool)
     assert_eq!(list_read, Ok(listed));
 }
 
-// Case: serves loadSpace and listSpaces overlapping a * commit (*) well under the busy timeout
 #[tokio::test]
 async fn serves_reads_started_before_a_multi_space_commit() {
     serves_reads_overlapping_a_commit(true, true).await;
 }
 
-// Case: serves loadSpace and listSpaces overlapping a * commit (*) well under the busy timeout
 #[tokio::test]
 async fn serves_reads_started_after_a_multi_space_commit() {
     serves_reads_overlapping_a_commit(true, false).await;
 }
 
-// Case: serves loadSpace and listSpaces overlapping a * commit (*) well under the busy timeout
 #[tokio::test]
 async fn serves_reads_started_before_a_single_space_commit() {
     serves_reads_overlapping_a_commit(false, true).await;
 }
 
-// Case: serves loadSpace and listSpaces overlapping a * commit (*) well under the busy timeout
 #[tokio::test]
 async fn serves_reads_started_after_a_single_space_commit() {
     serves_reads_overlapping_a_commit(false, false).await;
@@ -269,7 +260,6 @@ fn meta_and_child() -> (intake::SpaceSnapshot, intake::SpaceSnapshot) {
 
 const CONTESTED_RESOURCE_ID: &str = "c0000000-0000-4000-8000-000000000017";
 
-// Case: refuses the loser of a Resource identity race and writes nothing of it
 /// Two commits adding one Resource id, one to Meta and one to the Space it
 /// links: the first commits, the second is refused, and the file holds one
 /// row for the Resource, Meta's.
@@ -336,7 +326,6 @@ const NEW_SPACE_ID: &str = "c0000000-0000-4000-8000-000000000004";
 const LINK_A_RESOURCE_ID: &str = "c0000000-0000-4000-8000-000000000018";
 const LINK_B_RESOURCE_ID: &str = "c0000000-0000-4000-8000-000000000019";
 
-// Case: conflicts the loser of a same-id create race on both the new Space and Meta, and writes nothing of it
 /// Two commits each creating one new Space id and linking it from Meta at
 /// the revision both read: the first commits, and the second answers what
 /// `decide_commit` answers it run after the first, a conflict on both the
@@ -406,7 +395,6 @@ fn replacement() -> (intake::SpaceSnapshot, AggregateInput) {
     (replacement, input)
 }
 
-// Case: settles a replacement racing a commit in arrival order, commit first
 #[tokio::test]
 async fn settles_a_commit_then_a_replacement_in_arrival_order() {
     let file = Migrated::new().await;
@@ -434,7 +422,6 @@ async fn settles_a_commit_then_a_replacement_in_arrival_order() {
     );
 }
 
-// Case: settles a replacement racing a commit in arrival order, replacement first
 #[tokio::test]
 async fn settles_a_replacement_then_a_commit_in_arrival_order() {
     let file = Migrated::new().await;
@@ -462,9 +449,9 @@ async fn settles_a_replacement_then_a_commit_in_arrival_order() {
     );
 }
 
-/// The fast-path races' Spaces (`test/support/fast-path-races.ts`): Meta
-/// linking A and B, A placing two Resources with an Edge in the Graph Meta
-/// selects and a second Graph, and B one Resource.
+/// The fast-path races' Spaces: Meta linking A and B, A placing two Resources
+/// with an Edge in the Graph Meta selects and a second Graph, and B one
+/// Resource.
 mod fast_path {
     use super::*;
 
@@ -666,7 +653,6 @@ async fn hands_a_graph_deletion_on_to_the_complete_aggregate_decision() {
     );
 }
 
-// Case: serialises a Map-internal Edit that read first before a Graph deletion that reads after
 #[tokio::test]
 async fn serialises_a_map_internal_edit_before_a_graph_deletion_that_arrives_after() {
     let (file, store) = fast_path::seeded().await;
@@ -694,7 +680,6 @@ async fn serialises_a_map_internal_edit_before_a_graph_deletion_that_arrives_aft
     );
 }
 
-// Case: serialises a Graph deletion that read first before a Map-internal Edit that reads after
 #[tokio::test]
 async fn serialises_a_graph_deletion_before_a_map_internal_edit_that_arrives_after() {
     let (file, store) = fast_path::seeded().await;
@@ -731,7 +716,6 @@ async fn serialises_a_graph_deletion_before_a_map_internal_edit_that_arrives_aft
     );
 }
 
-// Case: keeps a replacement that recreates a Space at revision 0 from landing between a fast-path read and its write
 /// An Edit to A arriving first, then a replacement recreating A at revision
 /// 0: the Edit lands at A's next revision, then the replacement recreates A
 /// over it. This holds the outcome of that arrival order only; the Rust
@@ -772,7 +756,6 @@ async fn settles_an_edit_then_a_replacement_recreating_its_space_in_arrival_orde
     );
 }
 
-// Case: keeps a Space deletion from passing at a revision a written but uncommitted fast path has moved
 #[tokio::test]
 async fn keeps_a_space_deletion_from_passing_at_a_revision_an_edit_moved() {
     let (file, store) = fast_path::seeded().await;
@@ -806,10 +789,8 @@ async fn keeps_a_space_deletion_from_passing_at_a_revision_an_edit_moved() {
     );
 }
 
-// Case: lets Map-internal Edits to different Spaces commit side by side where the store runs commits concurrently
 /// The Rust repository runs no two commits at once, so B's Edit commits
-/// after A's, which is the TypeScript case's branch for a store that
-/// queues every operation.
+/// after A's.
 #[tokio::test]
 async fn commits_map_internal_edits_to_different_spaces_one_after_the_other() {
     let (file, store) = fast_path::seeded().await;

@@ -31,7 +31,6 @@ describe('importing a Resource plugin', () => {
     'packages/ui/src/PluginResource.tsx',
     'packages/app/src/compose-app.ts',
     'packages/persistence/src/space-resource-planning.ts',
-    'src/cli/run-process.ts',
   ])('is refused in %s', async (file) => {
     expect(await refuses(PLUGIN_IMPORT, file)).toBe(true);
   });
@@ -46,7 +45,7 @@ describe('importing a Resource plugin', () => {
 
   it('is in no tracked source outside the plugin packages and the list', () => {
     const importing = trackedFiles()
-      .filter((file) => /^(?:packages\/[^/]+\/src|src)\/.*\.tsx?$/u.test(file))
+      .filter((file) => /^packages\/[^/]+\/src\/.*\.tsx?$/u.test(file))
       .filter((file) => !/^packages\/plugin(?:s|-[^/]+)\//u.test(file))
       .filter((file) => /from\s+'@project\/plugin-/u.test(readFileSync(file, 'utf8')));
     expect(importing).toEqual([]);

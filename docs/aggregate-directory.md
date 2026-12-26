@@ -1,6 +1,6 @@
 # The Aggregate directory
 
-An **Aggregate directory** is the on-disk form of everything InfinityCube holds: every Space, rooted at the Meta Space, plus the assets its Resources use: a Markdown Resource's text and the pictures its Image Resources show. `pnpm cube init <dir>` creates one, `pnpm cube run <dir>` runs one ([Storage: Running](requirements/storage.md#running)), `pnpm cube check <dir>` reads one as a run would without serving or writing it, `pnpm cube mcp <dir>` serves a local MCP server that edits one's files, and `pnpm cube import` and `pnpm cube export` Import one into a database and Export one back out ([Storage: CLI](requirements/storage.md#cli)). Exporting writes the same format whichever store it reads from.
+An **Aggregate directory** is the on-disk form of everything InfinityCube holds: every Space, rooted at the Meta Space, plus the assets its Resources use: a Markdown Resource's text and the pictures its Image Resources show. `infinity-cube init <dir>` creates one, `infinity-cube run <dir>` runs one ([Storage: Running](requirements/storage.md#running)), `infinity-cube check <dir>` reads one as a run would without serving or writing it, `infinity-cube mcp <dir>` serves a local MCP server that edits one's files, and `infinity-cube import` and `infinity-cube export` Import one into a database and Export one back out ([Storage: CLI](requirements/storage.md#cli)). Exporting writes the same format whichever store it reads from.
 
 The directory is plain files meant for git: JSON in a fixed key order, one JSON Resource file per Resource, and assets (a Markdown Resource's text, a picture) named by their content. Exporting the same content twice writes the same bytes, so a diff shows only what changed.
 
@@ -151,10 +151,10 @@ The bytes of every stored asset the aggregate's Resources reference ([Storage: F
   cp picture.png "my-space/assets/$hash.png"   # then use  url: /assets/<hash>  in the Resource
   ```
 
-  A Markdown Resource's text is added the same way, as `assets/<hash>.md`; through `pnpm cube mcp`, its `write_asset` tool names the bytes and answers the URL.
+  A Markdown Resource's text is added the same way, as `assets/<hash>.md`; through `infinity-cube mcp`, its `write_asset` tool names the bytes and answers the URL.
 
 - Importing reads every file directly in `assets/` named by a hash, alone or followed by a dot and any extension, and admits it whatever its type, up to 10 MiB. A file over that, one **not named for its own content**, or two files named by the same hash refuse the whole directory. A file whose name is not a hash is not read, and is left alone.
-- An asset reference is a whole string value of exactly `/assets/<hash>`, anywhere in a Resource's `content` or a Map entry's `content`. A reference whose file is not in `assets/` is allowed: the reference stays, a picture draws as one that will not load, and a Markdown Resource draws a note in place of its text and offers no Edit. `pnpm cube check` accepts such a directory and names each such reference and the file it needs.
+- An asset reference is a whole string value of exactly `/assets/<hash>`, anywhere in a Resource's `content` or a Map entry's `content`. A reference whose file is not in `assets/` is allowed: the reference stays, a picture draws as one that will not load, and a Markdown Resource draws a note in place of its text and offers no Edit. `infinity-cube check` accepts such a directory and names each such reference and the file it needs.
 - The asset of zero bytes always exists, so no file is needed for it.
 - An `https:` or `http:` URL stays a URL. InfinityCube does not download it, and nothing is written to `assets/` for it.
 - Exporting owns the hash-named files in `assets/`: an asset no Resource references any more is removed, and an `assets/` left empty is removed. A file of a referenced asset whose bytes the store does not hold is kept. Other files, dotfiles, subdirectories and links inside `assets/` are left alone.
@@ -193,23 +193,23 @@ The directory itself, and each Space directory in it, is never renamed or recrea
 
 Two layers:
 
-- **Shape.** Zod schemas in `@project/core` check `aggregate.json`, each `space.json` and each Resource file. The same shapes are published as JSON Schema in [`docs/schema/`](schema/README.md).
-- **References.** `@project/graph` checks that every Edge, placement, `activeGraph`, `defaultMap` and Reference Resource `target` resolves inside its Space, that there are no duplicate Ids or duplicate Edges, and then the aggregate rules above across Spaces.
+- **Shape.** The schemas check `aggregate.json`, each `space.json` and each Resource file. The same shapes are published as JSON Schema in [`docs/schema/`](schema/README.md).
+- **References.** Intake checks that every Edge, placement, `activeGraph`, `defaultMap` and Reference Resource `target` resolves inside its Space, that there are no duplicate Ids or duplicate Edges, and then the aggregate rules above across Spaces.
 
-`pnpm cube check`, `pnpm cube run` and `pnpm cube import` print what they refuse and exit non-zero; `check` Imports the directory as `run` does, so it refuses what `run` refuses, and writes nothing; it does not try the writes a run makes after an edit. A file that cannot be read is named by its path; a broken reference is named by its Space and the Ids involved. Reading comes before the reference checks, so fixing the first round of problems can reveal a second.
+`infinity-cube check`, `infinity-cube run` and `infinity-cube import` print what they refuse and exit non-zero; `check` Imports the directory as `run` does, so it refuses what `run` refuses, and writes nothing; it does not try the writes a run makes after an edit. A file that cannot be read is named by its path; a broken reference is named by its Space and the Ids involved. Reading comes before the reference checks, so fixing the first round of problems can reveal a second.
 
 ## Editing over MCP
 
-`pnpm cube mcp <dir>` serves a local [MCP](https://modelcontextprotocol.io) server over standard input and output, for a client that calls MCP tools but has no shell or filesystem of its own. Its tools are `list_files`, `read_file`, `write_file` and `delete_file` over the files of `<dir>`; `write_asset`, which writes text or base64 bytes as `assets/<hash>.<extension>` (`md` unless another is named) and answers the `/assets/<hash>` a Resource names it by, so a client adds a Markdown Resource with tools alone — `md` text is written with `\n` line endings, as the Markdown plugin saves it, and bytes a file of another extension already holds are refused, naming that file; and `check`, which answers what `pnpm cube check` prints. A path is relative to `<dir>`; one that leaves it, names a dot-entry such as `.git`, or passes through a symbolic link is refused, and `list_files` follows no link either. A refused `check` and a refused path answer as tool errors. `read_file` and `write_file` carry a file as UTF-8 text unless `encoding` is `base64`, which carries a binary file such as a picture under `assets/` byte for byte; reading a file that is not UTF-8 as text is refused, naming `base64`. `write_file` replaces a file by renaming a written temporary file over it. A missing `<dir>` is refused, naming `pnpm cube init`; an empty one is served, so a client can write a new aggregate into it, and `check` there says to write `aggregate.json` and the Meta Space's directory rather than naming a command the client cannot run. Each refusal also carries its kind, such as `outside` or `symbolic-link`, and the path it is about as structured content, and `check` carries its outcome and each refusal's kind and location as `infinity-cube check --json` writes them. The Rust CLI's `infinity-cube mcp <dir>` serves the same tools with the same answers, so the configuration below can run `infinity-cube` with `["mcp", "/path/to/space"]` in place of the clone ([`conformance/mcp/`](../conformance/mcp/README.md) holds the two alike).
+`infinity-cube mcp <dir>` serves a local [MCP](https://modelcontextprotocol.io) server over standard input and output, for a client that calls MCP tools but has no shell or filesystem of its own. Its tools are `list_files`, `read_file`, `write_file` and `delete_file` over the files of `<dir>`; `write_asset`, which writes text or base64 bytes as `assets/<hash>.<extension>` (`md` unless another is named) and answers the `/assets/<hash>` a Resource names it by, so a client adds a Markdown Resource with tools alone — `md` text is written with `\n` line endings, as the Markdown plugin saves it, and bytes a file of another extension already holds are refused, naming that file; and `check`, which answers what `infinity-cube check` prints. A path is relative to `<dir>`; one that leaves it, names a dot-entry such as `.git`, or passes through a symbolic link is refused, and `list_files` follows no link either. A refused `check` and a refused path answer as tool errors. `read_file` and `write_file` carry a file as UTF-8 text unless `encoding` is `base64`, which carries a binary file such as a picture under `assets/` byte for byte; reading a file that is not UTF-8 as text is refused, naming `base64`. `write_file` replaces a file by renaming a written temporary file over it. A missing `<dir>` is refused, naming `infinity-cube init`; an empty one is served, so a client can write a new aggregate into it, and `check` there says to write `aggregate.json` and the Meta Space's directory rather than naming a command the client cannot run. Each refusal also carries its kind, such as `outside` or `symbolic-link`, and the path it is about as structured content, and `check` carries its outcome and each refusal's kind and location as `infinity-cube check --json` writes them. [`conformance/mcp/`](../conformance/mcp/README.md) holds the answers.
 
-Standard output carries the protocol alone, so start it with pnpm's `--silent`, which drops the line pnpm prints before running a script, from the InfinityCube clone and with an absolute `<dir>`. A client whose configuration names a command but no working directory can start it through a shell:
+Standard output carries the protocol alone. Name the directory by its absolute path, since a client may start the command anywhere:
 
 ```json
 {
   "mcpServers": {
     "infinity-cube": {
-      "command": "sh",
-      "args": ["-c", "cd /path/to/infinity-cube && exec pnpm --silent cube mcp /path/to/space"]
+      "command": "infinity-cube",
+      "args": ["mcp", "/path/to/space"]
     }
   }
 }
@@ -231,7 +231,7 @@ Every addressable entity has a durable product URL built from its UUID. Product 
 | `/spaces/:spaceId/maps/:mapId/graphs/:graphId` | Graph in an explicit Map |
 | `/spaces/:spaceId/maps/:mapId/graphs/:graphId/present/:resourceId` | Presenting at its Active Resource |
 
-These are navigation addresses, not persistence resources: resolving one never edits a Map, Active Graph or Resource. The browser and the Node host share one destination contract, so a malformed address receives `400`, an unresolved entity `404`, and a direct request returns the same application destination client-side navigation opens ([Navigation](requirements/navigation.md)).
+These are navigation addresses, not persistence resources: resolving one never edits a Map, Active Graph or Resource. The browser and the host share one destination contract, so a malformed address receives `400`, an unresolved entity `404`, and a direct request returns the same application destination client-side navigation opens ([Navigation](requirements/navigation.md)).
 
 The JSON API is smaller and keeps UUIDs in canonical spelling:
 

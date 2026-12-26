@@ -1,4 +1,4 @@
-//! A request's path as the Node host reads it: its dot segments collapsed as
+//! A request's path as the host reads it: its dot segments collapsed as
 //! a WHATWG URL parser collapses them, and the percent-decoding Hono applies
 //! to the API's paths and parameters (`getPath` and `HonoRequest#param`,
 //! `hono/dist/utils/url.js`), with `decodeURI` and `decodeURIComponent`'s

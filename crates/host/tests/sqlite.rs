@@ -1,6 +1,6 @@
 //! The SQLite store (Storage ST-3, ST-126 to ST-128): one SQL repository over
-//! `sqlx`, held to the memory store's answers, the TypeScript host's path
-//! rules, the file settings, and its answers under contention.
+//! `sqlx`, held to the memory store's answers, the path rules, the file
+//! settings, and its answers under contention.
 
 #![allow(
     clippy::unwrap_used,
@@ -215,7 +215,6 @@ mod given_a_migrated_file {
     // ST-128: the rollback journal in `delete` mode, set even over a file
     // another writer left in WAL mode, and `synchronous=FULL` on the
     // repository's own connections.
-    // Case: writes the file in rollback-journal delete mode with synchronous FULL
     #[tokio::test]
     async fn writes_in_rollback_journal_delete_mode_with_synchronous_full() {
         let file = Migrated::new().await;
@@ -523,8 +522,8 @@ mod given_the_memory_store_and_a_sqlite_file {
     }
 }
 
-/// The rows this repository writes are rows of the shape the TypeScript host
-/// reads (ST-125): the space document and each Resource document as JSON
+/// The rows this repository writes are rows of the stored shape
+/// (ST-125): the space document and each Resource document as JSON
 /// text, the revision as decimal text.
 mod given_rows_the_typescript_host_reads {
     use super::*;
@@ -561,10 +560,8 @@ mod given_rows_the_typescript_host_reads {
     }
 }
 
-/// An Edit to one Space (ST-3, `#commitTopologyPreservingUpdate` and
-/// `#writeUpdate` in `src/persistence/sql-space-repository.ts`): decided
-/// against that Space alone when it moves no snapshot boundary, and writing
-/// only the Resource rows it changes.
+/// An Edit to one Space (ST-3): decided against that Space alone when it moves
+/// no snapshot boundary, and writing only the Resource rows it changes.
 mod given_an_edit_to_one_space {
     use super::*;
 
@@ -737,7 +734,6 @@ mod given_an_edit_to_one_space {
 mod given_contention {
     use super::*;
 
-    // Case: answers the loser of a same-Space race as a conflict and writes nothing of it
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn answers_overlapping_edits_to_one_space_as_one_commit_and_conflicts() {
         let file = Migrated::new().await;
@@ -816,7 +812,6 @@ mod given_contention {
         );
     }
 
-    // Case: waits out a second process that lets go inside the busy timeout, then commits
     #[tokio::test]
     async fn waits_out_a_lock_let_go_inside_the_busy_timeout() {
         let file = Migrated::new().await;
@@ -1545,10 +1540,8 @@ mod given_a_row_changed_outside_the_decision {
         );
     }
 
-    // As TypeScript's `#upsertResources` refuses one in
-    // `test/support/repository-contract.ts` › "writes a moved Resource
-    // through the ownership check, which refuses it before its Space
-    // releases it".
+    // An ownership check on the write itself refuses a Resource before its
+    // Space releases it.
     #[tokio::test]
     async fn refuses_an_update_writing_a_resource_another_space_owns() {
         let file = Migrated::new().await;

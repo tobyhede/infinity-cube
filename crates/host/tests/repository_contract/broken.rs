@@ -53,17 +53,14 @@ async fn replaces_broken_state<H: Harness>(harness: &mut H, state: BrokenState) 
     Ok(())
 }
 
-// Case: replaces * stored state through the destructive lifecycle door (invalid-space-document)
 pub async fn replaces_an_invalid_space_document<H: Harness>(harness: &mut H) -> Ran {
     replaces_broken_state(harness, BrokenState::InvalidSpaceDocument).await
 }
 
-// Case: replaces * stored state through the destructive lifecycle door (invalid-aggregate)
 pub async fn replaces_an_invalid_aggregate<H: Harness>(harness: &mut H) -> Ran {
     replaces_broken_state(harness, BrokenState::InvalidAggregate).await
 }
 
-// Case: names a broken stored document broken stored state on the single-Space fast path, and leaves loadSpace's answer narrower
 /// `load_space` answers the invariant failure too, where the TypeScript
 /// `loadSpace` keeps a narrower answer (ADR 0176).
 pub async fn names_a_broken_document_broken_on_the_fast_path_and_load_space<H: Harness>(
@@ -140,7 +137,6 @@ pub async fn lists_a_space_without_a_title_by_its_id<H: Harness>(harness: &mut H
     Ok(())
 }
 
-// Case: truncates stored Spaces without a Meta identity only when none was expected
 pub async fn truncates_spaces_without_a_meta_identity_only_when_none_was_expected<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -180,7 +176,6 @@ pub async fn truncates_spaces_without_a_meta_identity_only_when_none_was_expecte
     Ok(())
 }
 
-// Case: raises an identifiable invariant failure for a stored Space whose revision is not canonical
 pub async fn fails_a_stored_revision_that_is_not_canonical<H: Harness>(harness: &mut H) -> Ran {
     seed(
         harness.store().as_ref(),
@@ -193,7 +188,6 @@ pub async fn fails_a_stored_revision_that_is_not_canonical<H: Harness>(harness: 
     Ok(())
 }
 
-// Case: refuses a topology-preserving update when stored Spaces have no Meta identity
 pub async fn refuses_an_update_when_stored_spaces_have_no_meta_identity<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -217,7 +211,6 @@ pub async fn refuses_an_update_when_stored_spaces_have_no_meta_identity<H: Harne
     Ok(())
 }
 
-// Case: refuses to store a revision above the 2^63-1 ceiling
 /// An update adds one to the revision, so a Space stored at the ceiling
 /// cannot be updated: the commit fails as broken stored state (Storage ST-6,
 /// ST-7) and the Space stands as it was.
@@ -291,7 +284,6 @@ pub async fn deletes_a_space_at_the_ceiling<H: Harness>(harness: &mut H) -> Ran 
     Ok(())
 }
 
-// Case: raises an identifiable invariant failure for a stored Space whose revision exceeds the 2^63-1 ceiling
 pub async fn fails_a_stored_revision_above_the_ceiling<H: Harness>(harness: &mut H) -> Ran {
     seed(
         harness.store().as_ref(),
@@ -306,7 +298,6 @@ pub async fn fails_a_stored_revision_above_the_ceiling<H: Harness>(harness: &mut
     Ok(())
 }
 
-// Case: raises an identifiable invariant failure for a commit whose fast-path candidate has a non-canonical stored revision
 pub async fn fails_a_fast_path_commit_over_a_revision_that_is_not_canonical<H: Harness>(
     harness: &mut H,
 ) -> Ran {

@@ -11,7 +11,12 @@ import {
   type StoredSpaceRepository,
 } from '@project/persistence';
 import { describe, expect, it, vi } from 'vitest';
-import { createSpaceHttpApp, MAX_COMMIT_BODY_BYTES, MAX_DRAINED_BODY_BYTES } from '@project/http';
+import {
+  createSpaceHttpApp,
+  CROSS_SITE_CHANGE_DETAIL,
+  MAX_COMMIT_BODY_BYTES,
+  MAX_DRAINED_BODY_BYTES,
+} from '@project/http';
 import { HTTPException } from 'hono/http-exception';
 
 /** A request that initializes no Space mints nothing, so any mint is a failure here. */
@@ -254,7 +259,7 @@ describe('commit wire policy', () => {
   // The drain is what lets a keep-alive connection survive its own 413, and it
   // buys that only by reading the body to its end. An honest overshoot well
   // inside the allowance is therefore pulled in full rather than abandoned once
-  // the cap is passed; `vite-hono-host.test.ts` pins the connection it saves.
+  // the cap is passed.
   it('drains an oversized body that ends within the drain allowance', async () => {
     const chunk = 64 * 1024;
     const chunks = (MAX_COMMIT_BODY_BYTES * 4) / chunk;
@@ -511,11 +516,10 @@ describe('Space HTTP reads', () => {
   });
 
   // Broken stored state and an unreachable database are told apart by type
-  // (`isAggregateInvariant`, which walks the cause chain), the way
-  // `packages/aggregate/src/space-host.ts` does for `GET /`: an invariant
-  // failure is a permanent defect no retry cures (500), answered from a single
-  // read. The second case is carried only on `cause`, because the driver does
-  // not always rethrow what a transaction callback threw.
+  // (`isAggregateInvariant`, which walks the cause chain): an invariant failure
+  // is a permanent defect no retry cures (500), answered from a single read.
+  // The second case is carried only on `cause`, because a store may wrap what
+  // failed.
   it.each([
     { failure: 'a direct invariant failure', error: new AggregateInvariantError('broken') },
     {
@@ -795,9 +799,8 @@ describe('Space HTTP aggregate commit', () => {
     expect(logError).toHaveBeenCalledWith('Failed to commit spaces', failure);
   });
 
-  // `SqlSpaceRepository#commit` (`src/persistence/sql-space-repository.ts`)
-  // wraps a stored revision it cannot read back as broken stored state,
-  // exactly as its aggregate read's own decode step does — so an
+  // Judging a commit reads every stored Space, and broken stored state met
+  // there is raised exactly as the aggregate read raises it — so an
   // `AggregateInvariantError` can reach this route, not only
   // `GET /api/aggregate`. Told apart from an unreachable database by type
   // (`isAggregateInvariant`), the same rule that route applies: a
@@ -1190,6 +1193,76 @@ describe('Space HTTP method and path policy', () => {
 // emitting its own `charset` would not match, and every JSON response would
 // silently carry a different header than the commit path pinned above — so the
 // invariant is asserted across the whole status range rather than one path.
+// The rule `conformance/http/wire-cases.ts` holds the Rust host to, on this
+// application (ADR 0161, Storage ST-123).
+describe('Space HTTP cross-site changes', () => {
+  const HOST = '127.0.0.1:4173';
+  const OWN_ORIGIN = `http://${HOST}`;
+
+  /** The statuses of an asset and a commit sent with `headers`, and what reached the repository. */
+  const change = async (headers: Readonly<Record<string, string>>) => {
+    const storeAsset = vi.fn(() => Promise.resolve('stored' as const));
+    const store = repository();
+    const commit = vi.fn((request: SpaceCommit) => store.commit(request));
+    const app = createSpaceHttpApp(repository({ storeAsset, commit }), { newId: mintsNothing });
+    const asset = await app.request('/assets', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'text/plain' },
+      body: 'text',
+    });
+    const space = await app.request('/api/spaces', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(encodeCommitRequest(updateCommit())),
+    });
+    return { asset, space, storeAsset, commit };
+  };
+
+  it.each([
+    ['another site', { 'Sec-Fetch-Site': 'cross-site', Origin: OWN_ORIGIN, Host: HOST }],
+    ['another subdomain', { 'Sec-Fetch-Site': 'same-site', Origin: OWN_ORIGIN, Host: HOST }],
+    ['a foreign Origin', { Origin: 'http://attacker.example', Host: HOST }],
+    ['another port', { Origin: 'http://127.0.0.1:5173', Host: HOST }],
+    ['a null Origin', { Origin: 'null', Host: HOST }],
+    [
+      'a foreign Origin said to be same-origin',
+      { 'Sec-Fetch-Site': 'same-origin', Origin: 'http://attacker.example', Host: HOST },
+    ],
+  ])('refuses a change from %s, asking the repository nothing', async (_, headers) => {
+    const { asset, space, storeAsset, commit } = await change(headers);
+
+    await expectProblem(asset, 'forbidden', CROSS_SITE_CHANGE_DETAIL);
+    await expectProblem(space, 'forbidden', CROSS_SITE_CHANGE_DETAIL);
+    expect(storeAsset).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'its own page',
+      { 'Sec-Fetch-Site': 'same-origin', Origin: 'http://LOCALHOST:4173', Host: 'localhost:4173' },
+    ],
+    ['the address bar', { 'Sec-Fetch-Site': 'none' }],
+    ['its own Origin alone', { Origin: OWN_ORIGIN, Host: HOST }],
+    ['an Origin with no Host to judge it by', { Origin: 'http://attacker.example' }],
+  ])('serves a change from %s', async (_, headers) => {
+    const { asset, space } = await change(headers);
+
+    expect([asset.status, space.status]).toEqual([201, 200]);
+  });
+
+  it('serves a read whatever site a browser says sent it', async () => {
+    const response = await createSpaceHttpApp(repository(), { newId: mintsNothing }).request(
+      '/api/spaces',
+      {
+        headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'http://attacker.example', Host: HOST },
+      },
+    );
+
+    expect(response.status).toBe(200);
+  });
+});
+
 describe('Space HTTP response media', () => {
   const JSON_MEDIA = 'application/json; charset=utf-8';
   const PROBLEM_MEDIA = 'application/problem+json';

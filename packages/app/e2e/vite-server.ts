@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
-import { rustHostViteConfig } from '../database-vite-config';
+import { rustHostViteConfig } from '../browser-vite-config';
+import { runWithCleanup } from '../run-with-cleanup';
 import { E2E_PORT_BASE, isNewSpaceProject, workerScopedViteCacheDir } from './projects';
-import { runWithCleanup } from './run-with-cleanup';
 import { startE2eRustHost, TRACKED_FIXTURE, type E2eAggregate } from './rust-host';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -11,7 +11,7 @@ const appRoot = fileURLToPath(new URL('..', import.meta.url));
  * One test's Vite host configuration, in front of its own Rust host listening
  * on `rustPort`, with mutable optimizer state scoped to its worker. Vite
  * serves the application from source and passes every server request to the
- * Rust host; no TypeScript server code loads.
+ * Rust host.
  */
 export function e2eViteConfig(rustPort: number, workerIndex: number): InlineConfig {
   return {

@@ -1,6 +1,6 @@
 # Intake conformance corpus
 
-Aggregate directories and commits, each with the answer intake must give it. ADR 0156 has each runtime keep one intake of its own, the TypeScript one (`loadSpace` and the Zod schemas) and the Rust one, and holds the two to each other with this corpus. For a refusal they must agree on **the kind of error and where it is**, never on the wording of its message. For an accepted directory they must also agree on the bytes Export writes, so the first Edit after the Rust host takes over does not rewrite every file of an Aggregate.
+Aggregate directories and commits, each with the answer intake must give it. ADR 0156 has each runtime keep one intake of its own, the TypeScript one (`loadSpace` and the Zod schemas) and the Rust one, and holds the two to each other with this corpus. For a refusal they must agree on **the kind of error and where it is**, never on the wording of its message. Only the Rust host writes a directory (ADR 0202), so it alone is held to the bytes Export writes; the TypeScript intake reads one for Mounting.
 
 This README is the whole format. A runner needs no TypeScript to read it.
 
@@ -77,9 +77,9 @@ A Resource is located in one of two ways. A fault in its file itself, found befo
 ## Running a directory case
 
 1. Copy `aggregate/` to a fresh directory of its own. Never run a case in place.
-2. Import it as `cube check` does: read the files, run intake over each Space, then run intake over the whole aggregate. The cases carry every id, so the runner's id generator must refuse to mint one: reaching it means the runtime minted where the reference implementation did not.
+2. Import it as `infinity-cube check` does: read the files, run intake over each Space, then run intake over the whole aggregate. The cases carry every id, so the runner's id generator must refuse to mint one: reaching it means the runtime minted where none is needed.
 3. The answer is `accepted`, or `refused` with the refusals intake gave. Compare it with `expect`. Refusals are compared as a multiset: order does not matter, and how many times each one appears does.
-4. For an accepted case, Import a second fresh copy into a fresh memory store and Export the store in place onto that copy, as a run writes an Aggregate back. Compare the whole tree with `export/` if the case has one, and with `aggregate/` if it does not. That second form means "Export writes this directory back unchanged". The trees must hold the same paths, relative to their roots with `/` between segments, and each file the same bytes. Directories are compared only through the files in them.
+4. The Rust runner alone: for an accepted case, Import a second fresh copy into a fresh memory store and Export the store in place onto that copy, as a run writes an Aggregate back. Compare the whole tree with `export/` if the case has one, and with `aggregate/` if it does not. That second form means "Export writes this directory back unchanged". The trees must hold the same paths, relative to their roots with `/` between segments, and each file the same bytes. Directories are compared only through the files in them.
 
 An asset a Resource names whose bytes `assets/` does not carry is not a refusal (`accepted-image`).
 
@@ -88,7 +88,7 @@ An asset a Resource names whose bytes `assets/` does not carry is not a refusal 
 1. Copy the base case's `aggregate/` to a fresh directory and Import it into a fresh memory store, as step 2 above. Every Space Import stores is at revision `0`, so an `update` or `delete` change expects revision `"0"`.
 2. Decode `commit.json` as the HTTP application decodes a `POST /api/spaces` body, and decide it as the store decides a commit: against the complete candidate aggregate, the stored Spaces with each change applied, judged ascending by Space id.
 3. The answer is `accepted` if the commit lands, or `refused` with the refusals. A snapshot the decoder refuses gives `invalid-shape` refusals, located in the Space directory of the change's `spaceId` by the rules above (`resource-content-refused`). These are the runner's answer, not one a host sends: the HTTP application answers that body with an `invalid-request` problem that carries no kind or location, and the corpus holds the decoder to where each fault is. Compare the answer with `expect`, as for a directory case.
-4. For an accepted case, Export the store in place onto the directory from step 1, and compare the whole tree with `next/`.
+4. For an accepted case, the Rust runner Exports the store in place onto the directory from step 1, and compares the whole tree with `next/`. The TypeScript runner reads `next/` and compares the aggregate it holds with the store's.
 
 A conflict, or a commit refused before it is judged (no changes, one Space named twice), is not an intake answer, and no case expects one. The HTTP conformance suite holds those.
 
@@ -160,4 +160,4 @@ One for each listed plugin (`accepted-ur`, `accepted-markdown`, `accepted-image`
 
 ## Adding a case
 
-Write the case's files by hand and its expected answer from the rules above, never by copying what an implementation answers. Export bytes are the exception: `export/` and `next/` are what the TypeScript Export writes, recorded by running it, because the Rust Export is held to them. A plugin's content rules change in both runtimes in the same change, with cases for both (ADR 0156).
+Write the case's files by hand and its expected answer from the rules above, never by copying what an implementation answers. Export bytes are the exception: record `export/` and `next/` by running Export, `infinity-cube import` and then `infinity-cube export` on a migrated SQLite file, and read the diff against the format before committing it. The bytes the TypeScript Export wrote before it was retired stay as they are. A plugin's content rules change in both runtimes in the same change, with cases for both (ADR 0156).

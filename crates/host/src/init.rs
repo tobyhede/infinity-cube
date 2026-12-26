@@ -1,15 +1,15 @@
-//! `init`: a new aggregate written to a missing or empty directory, as
-//! `initAggregate` in `src/run/run.ts` writes it (Storage ST-11, ST-70).
+//! `init`: a new aggregate written to a missing or empty directory
+//! (Storage ST-11, ST-70).
 //!
 //! The new aggregate is the new Space of `packages/graph/src/new-space.ts`:
 //! `Resource 1`, an empty Markdown Resource, alone in `Map 1` with one empty
-//! `Graph 1`, in a Space titled as the caller asks that is the Meta Space:
-//! `New space` from `init`, the name a presenter gives from the desktop
-//! application's New Space (Storage ST-131). It is
-//! built as an aggregate's files, read through intake into a memory store and
-//! written by Export, so the bytes on disk are Export's. The ids are minted
-//! in the TypeScript generator's order: the Space, the Resource, the Map and
-//! the Graph. `conformance/init/` holds both runtimes to the same files.
+//! `Graph 1`, in a Space titled as the caller asks that is the Meta Space: `New
+//! space` from `init`, the name a presenter gives from the desktop
+//! application's New Space (Storage ST-131). It is built as an aggregate's
+//! files, read through intake into a memory store and written by Export, so the
+//! bytes on disk are Export's. The ids are minted in that generator's order:
+//! the Space, the Resource, the Map and the Graph. `conformance/init/` holds
+//! the files.
 
 use std::io;
 use std::path::Path;

@@ -28,7 +28,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 
 /* `readInIdOrder` and its ordering rule are `@project/persistence`'s, shared
  * with `MemorySpaceBackend` so the two in-memory stores cannot drift apart from
- * each other or from the SQL adapters. `listSpaces` below still sorts by collation,
+ * each other or from the Rust host's stores. `listSpaces` below still sorts by collation,
  * and its order stays outside the contract for the reason stated there. */
 
 const loadedAggregate = (metaSpaceId: UUID, spaces: Iterable<LoadedSpace>): LoadedAggregate => ({
@@ -37,10 +37,11 @@ const loadedAggregate = (metaSpaceId: UUID, spaces: Iterable<LoadedSpace>): Load
 });
 
 /**
- * The in-process `SpaceRepository`: the whole aggregate held in memory for the
- * life of the process, deciding commits and the aggregate lifecycle by the same
- * rules as `SqlSpaceRepository`, and held to the same shared contract
- * (`test/unit/memory-space-repository.test.ts`).
+ * The in-page `SpaceRepository` a mount establishes: the whole aggregate held
+ * in memory for the life of the page (ADR 0131), deciding commits and the
+ * aggregate lifecycle by the same rules as the Rust host's stores, and held to
+ * the same shared contract (`test/unit/memory-space-repository.test.ts`,
+ * `test/unit/repository-contract-rust-ports.test.ts`).
  */
 export class MemorySpaceRepository implements SpaceRepository {
   readonly #spaces = new Map<UUID, LoadedSpace>();
@@ -57,36 +58,14 @@ export class MemorySpaceRepository implements SpaceRepository {
    * seeded the other way round, the same two Spaces leave the one Meta does not
    * reach unreferenced, and `loadAggregate` refuses what it accepted before.
    *
-   * The overloads are what make the omission unwriteable rather than merely
-   * discouraged; `withoutMetaIdentity` below is the one deliberate way to reach
-   * the broken state, and it is named.
+   * The overloads make the omission unwriteable, and both lifecycle doors write
+   * the Meta identity with the Spaces, so no Meta identity means no Spaces.
    */
   constructor();
   constructor(spaces: readonly LoadedSpace[], metaSpaceId: UUID);
   constructor(spaces: readonly LoadedSpace[] = [], metaSpaceId?: UUID) {
     for (const space of spaces) this.#spaces.set(space.snapshot.id, clone(space));
     this.#metaSpaceId = metaSpaceId;
-  }
-
-  /**
-   * Stored Spaces that no Meta identity names — the contradictory state
-   * `loadAggregate` refuses and `establishMetaSpace` deliberately does not
-   * catch.
-   *
-   * A named constructor rather than a third meaning for the `metaSpaceId`
-   * argument, and it exists because **no sequence of seam calls reaches this
-   * state on the SQL repository**, so the shared contract cannot set it up.
-   * `SqlSpaceRepository` writes the singleton Meta row inside the same
-   * transaction that writes the Spaces (`#replaceAllSpaces`), and every other
-   * path that would store a Space without one — `commit` — is refused with
-   * `invalid-commit` first. The state is what an out-of-band deletion of the
-   * singleton row, or a half-migrated database, leaves behind; the SQL
-   * repository refuses it, and this is what lets the memory one be asked.
-   */
-  static withoutMetaIdentity(spaces: readonly LoadedSpace[]): MemorySpaceRepository {
-    const repository = new MemorySpaceRepository();
-    for (const space of spaces) repository.#spaces.set(space.snapshot.id, clone(space));
-    return repository;
   }
 
   listSpaces(): Promise<readonly SpaceSummary[]> {
@@ -103,12 +82,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   }
 
   loadAggregate(): Promise<AggregateLoadResult> {
-    if (this.#metaSpaceId === undefined) {
-      if (this.#spaces.size === 0) return Promise.resolve({ kind: 'uninitialized' });
-      return Promise.reject(
-        new AggregateInvariantError('Stored Spaces exist without a Meta Space'),
-      );
-    }
+    if (this.#metaSpaceId === undefined) return Promise.resolve({ kind: 'uninitialized' });
     const aggregate = loadedAggregate(this.#metaSpaceId, this.#spaces.values());
     const intake = loadSpaceAggregate({
       metaSpaceId: aggregate.metaSpaceId,
@@ -124,12 +98,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   initializeAggregate(input: AggregateInput): Promise<InitializeAggregateResult> {
     const intake = loadSpaceAggregate({ metaSpaceId: input.metaSpaceId, snapshots: input.spaces });
     if (!intake.ok) return Promise.resolve({ kind: 'aggregate-refused', errors: intake.errors });
-    if (this.#metaSpaceId !== undefined || this.#spaces.size > 0) {
-      if (this.#metaSpaceId === undefined) {
-        return Promise.reject(
-          new AggregateInvariantError('Stored Spaces exist without a Meta Space'),
-        );
-      }
+    if (this.#metaSpaceId !== undefined) {
       const existing = loadedAggregate(this.#metaSpaceId, this.#spaces.values());
       return Promise.resolve(classifyInitializedAggregate(input, existing));
     }
@@ -153,7 +122,7 @@ export class MemorySpaceRepository implements SpaceRepository {
   ): Promise<ReplaceAggregateResult> {
     const intake = loadSpaceAggregate({ metaSpaceId: input.metaSpaceId, snapshots: input.spaces });
     if (!intake.ok) return Promise.resolve({ kind: 'aggregate-refused', errors: intake.errors });
-    if (this.#metaSpaceId === undefined && this.#spaces.size === 0) {
+    if (this.#metaSpaceId === undefined) {
       return Promise.resolve({ kind: 'uninitialized' });
     }
     if (this.#metaSpaceId !== expectedMetaSpaceId) {

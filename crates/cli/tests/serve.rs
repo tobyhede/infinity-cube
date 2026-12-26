@@ -145,7 +145,6 @@ fn refusal(mut started: Started) -> String {
 mod given_a_sqlite_path_it_cannot_serve {
     use super::*;
 
-    // Case: refuses to compose when SQLITE_PATH is %s
     #[test]
     fn refuses_an_unset_or_blank_sqlite_path() {
         for value in [None, Some(OsStr::new("")), Some(OsStr::new(" \t "))] {
@@ -157,7 +156,6 @@ mod given_a_sqlite_path_it_cannot_serve {
         }
     }
 
-    // Case: refuses to compose when SQLITE_PATH is relative
     #[test]
     fn refuses_a_relative_sqlite_path() {
         assert_eq!(
@@ -275,7 +273,6 @@ mod given_a_sqlite_path_it_cannot_serve {
 mod given_a_migrated_file_holding_nothing {
     use super::*;
 
-    // Case: leaves an already-initialized file alone and still serves it after reopen
     #[test]
     fn serves_the_space_start_up_initialized_after_a_restart_without_reseeding() {
         let migrated = Migrated::new();
@@ -342,7 +339,6 @@ mod given_a_file_seeded_with_the_fixture {
         );
     }
 
-    // Case: persists a POST Edit through GET and reopen, and answers a stale revision as 409
     #[test]
     fn keeps_an_edit_across_a_restart() {
         let case = corpus().join("commit/accepted-update");
@@ -674,7 +670,6 @@ mod given_a_file_whose_meta_document_is_not_json {
         )
     }
 
-    // Case: answers internal-error for a non-JSON stored Meta document
     #[test]
     fn answers_internal_error_at_its_root_and_says_start_up_failed() {
         let migrated = broken();

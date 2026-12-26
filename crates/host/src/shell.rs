@@ -1,6 +1,7 @@
 //! The application shell around the API: the built application's page and
 //! files, handed in by the caller so the host assumes nothing about where
-//! they live (`src/desktop/static-files.ts`, `packages/app/mount-headers.ts`).
+//! they live, under the page headers `packages/app/mount-headers.ts` gives
+//! Mounting too.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -174,13 +175,12 @@ pub(crate) fn built_media_type(path: &str) -> &'static str {
     }
 }
 
-/// The build-relative path a pathname names: decoded as
-/// `decodeURIComponent` decodes it, its dot segments resolved, and `None`
-/// for one that resolves to the build itself or outside it, or that holds a
-/// backslash or a NUL (`builtFiles`, `src/desktop/static-files.ts`).
 /// The page's file in a build.
 const PAGE_FILE: &str = "index.html";
 
+/// The build-relative path a pathname names: decoded as `decodeURIComponent`
+/// decodes it, its dot segments resolved, and `None` for one that resolves to
+/// the build itself or outside it, or that holds a backslash or a NUL.
 fn built_path(pathname: &str) -> Option<String> {
     let decoded = decode_component(pathname)?;
     let mut segments: Vec<&str> = Vec::new();

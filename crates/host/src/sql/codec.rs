@@ -1,7 +1,5 @@
-//! A stored Space as rows of the shape the TypeScript SQL repository writes
-//! and reads (`src/persistence/sql-space-repository.ts`): the space document
-//! and each Resource document as JSON text, and revisions as canonical
-//! decimal text (`encodeStoredRevision`).
+//! A stored Space as rows: the space document and each Resource document as
+//! JSON text, and revisions as canonical decimal text.
 
 use std::collections::HashMap;
 

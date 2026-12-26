@@ -10,7 +10,6 @@
     "packages/app/e2e",
     "packages/app/ladle-e2e",
     "conformance",
-    "src",
     "test/integration",
     "test/e2e",
     "test/unit",

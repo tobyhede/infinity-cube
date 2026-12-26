@@ -1,8 +1,8 @@
-//! A store-backed host's start-up (Storage ST-10, `src/startup/database-startup.ts`):
-//! an uninitialized store initialized once from Default Content and never
-//! reseeded, an unreachable one retried with a bounded back-off, and stored
-//! state that cannot be read stopping the retry once a second attempt
-//! confirms it (ST-7), with nothing repaired.
+//! A store-backed host's start-up (Storage ST-10): an uninitialized store
+//! initialized once from Default Content and never reseeded, an unreachable one
+//! retried with a bounded back-off, and stored state that cannot be read
+//! stopping the retry once a second attempt confirms it (ST-7), with nothing
+//! repaired.
 
 #![allow(
     clippy::unwrap_used,
@@ -374,12 +374,11 @@ mod given_stored_state_that_cannot_be_read {
     }
 }
 
-/// Failures no wait cures (ST-10, `test/unit/database-startup.test.ts`):
-/// unclassified failures and invariant failures alike, counted together, two
-/// retries running stopping the retry and an outage between them resetting
-/// the count. The first attempt, made as the host composes, is not one of
-/// the retries, so each script below opens with an outage and its retries
-/// follow.
+/// Failures no wait cures (ST-10): unclassified failures and invariant failures
+/// alike, counted together, two retries running stopping the retry and an
+/// outage between them resetting the count. The first attempt, made as the host
+/// composes, is not one of the retries, so each script below opens with an
+/// outage and its retries follow.
 mod given_failures_no_wait_cures {
     use super::*;
 
@@ -478,10 +477,10 @@ mod given_failures_no_wait_cures {
         );
     }
 
-    // `test/unit/database-startup.test.ts` › "counts invariant failures
-    // consecutively, so an outage between them resets": the retries here are
-    // broken, unavailable, broken, then success. A start-up that kept the
-    // count across the outage would stop at the second broken retry.
+    // Invariant failures are counted consecutively, so an outage between them
+    // resets the count: the retries here are broken, unavailable, broken, then
+    // success. A start-up that kept the count across the outage would stop at
+    // the second broken retry.
     #[tokio::test]
     async fn counts_failures_consecutively_so_an_outage_between_them_resets() {
         for (what, second) in [("invariant", broken()), ("unclassified", unclassified())] {

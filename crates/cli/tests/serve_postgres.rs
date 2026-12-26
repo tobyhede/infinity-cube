@@ -14,10 +14,7 @@
 //! setup, standing in for `infinity-cube migrate --store postgres`; `serve` migrates nothing.
 //!
 //! `// Case:` marks an HTTP conformance case, which
-//! `test/unit/http-conformance-rust-ports.test.ts` holds to the case lists;
-//! `// TypeScript case:` marks a case of the TypeScript database host's own
-//! tests, which `test/unit/repository-contract-rust-ports.test.ts` holds to
-//! its PostgreSQL adapter.
+//! `test/unit/http-conformance-rust-ports.test.ts` holds to the case lists.
 
 #![cfg(unix)]
 #![allow(
@@ -103,8 +100,6 @@ fn free_port() -> u16 {
 mod given_a_database_url_it_cannot_serve {
     use super::*;
 
-    // TypeScript case: omits a database connection when DATABASE_URL is blank
-    // TypeScript case: constructs the runtime client without a blank DATABASE_URL binding
     #[test]
     fn refuses_an_unset_or_blank_database_url_before_taking_a_port() {
         // The port it would take is held, so a serve that bound first would
@@ -145,7 +140,6 @@ mod given_a_database_url_it_cannot_serve {
 mod given_a_database_that_does_not_answer {
     use super::*;
 
-    // TypeScript case: composes an application when the repository cannot be reached
     #[test]
     fn announces_and_answers_503_from_a_trimmed_database_url_in_the_nearest_env() {
         let directory = tempfile::tempdir().unwrap();
@@ -279,7 +273,6 @@ impl Database {
 mod given_a_migrated_database_holding_nothing {
     use super::*;
 
-    // TypeScript case: establishes Default Content and serves the collection and Meta Space (PostgreSQL)
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn initializes_it_from_default_content_and_serves_it() {
@@ -307,20 +300,18 @@ mod given_a_migrated_database_holding_nothing {
     }
 
     // The database does not answer when `serve` starts; start-up retries it
-    // after its first wait and initializes it once it does. It asserts what
-    // the TypeScript case asserts, a 503 before and a listing of one Space,
-    // "New space", after, except the case's one report of the transient
-    // failure: the outage here is real, so how many attempts fail before the
-    // database answers depends on timing, and this test does not read
-    // `serve`'s standard error. Two tests hold the report instead: that start-up
-    // reports each failed attempt to an unreachable store,
+    // after its first wait and initializes it once it does. It asserts a 503
+    // before and a listing of one Space, "New space", after, and not the report
+    // of the transient failure: the outage here is real, so how many attempts
+    // fail before the database answers depends on timing, and this test does
+    // not read `serve`'s standard error. Two tests hold the report instead:
+    // that start-up reports each failed attempt to an unreachable store,
     // `crates/host/tests/startup.rs` › `given_an_unreachable_store` ›
     // `backs_off_up_to_a_bound_it_then_holds`; and that `serve` writes each
-    // report to standard error, counting "Failed to establish the Meta Space
-    // at startup" for an unmigrated database rather than an unreachable one,
+    // report to standard error, counting "Failed to establish the Meta Space at
+    // startup" for an unmigrated database rather than an unreachable one,
     // `given_an_unmigrated_database` ›
     // `gives_up_after_two_confirmed_invariant_failures_and_keeps_serving`.
-    // TypeScript case: recovers through the shared retry after a transient startup failure (PostgreSQL)
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn announces_before_the_database_answers_and_initializes_it_once_it_does() {
@@ -569,7 +560,6 @@ mod given_an_unmigrated_database {
 
     // A missing table is an invariant failure (ADR 0177): start-up stops once
     // a second retry confirms it, says so, and `serve` keeps serving.
-    // TypeScript case: gives up through the shared retry after two confirmed invariant failures (PostgreSQL)
     #[test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     fn gives_up_after_two_confirmed_invariant_failures_and_keeps_serving() {

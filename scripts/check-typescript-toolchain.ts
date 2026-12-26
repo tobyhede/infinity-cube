@@ -3,7 +3,7 @@
  *
  * ADR 0061 splits the toolchain in two: the `tsc` binary is TypeScript 7 and is
  * authoritative, while the package name `typescript` deliberately resolves to the
- * TypeScript 6 compatibility API that `typescript-eslint` and `prisma-next` consume.
+ * TypeScript 6 compatibility API that `typescript-eslint` consumes.
  * That arrangement reads as a mistake, so a lockfile change, a dependency bump or a
  * tidy-up can quietly reverse it — and the failure mode is silent, because
  * everything still typechecks, just with the wrong compiler.

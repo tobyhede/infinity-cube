@@ -34,8 +34,7 @@ const sha256 = (source: string): string =>
 
 /**
  * The page's Content Security Policy, given the inline scripts it carries and
- * the origins beyond its own it fetches from. Mounting passes the GitHub hosts;
- * the desktop host (`src/desktop/static-files.ts`) passes none.
+ * the origins beyond its own it fetches from. Mounting passes the GitHub hosts.
  */
 export const contentSecurityPolicy = (
   inlineScripts: readonly string[],
@@ -84,9 +83,8 @@ export const inlineScriptSources = (html: string): string[] =>
 
 /**
  * The media type of each kind of file a build holds, by extension, for a host
- * that serves the build itself rather than through Cloudflare: the desktop
- * host (`src/desktop/static-files.ts`) and the mount end-to-end run's static
- * server (`e2e/static-server.ts`).
+ * that serves the build itself rather than through Cloudflare: the mount
+ * end-to-end run's static server (`e2e/static-server.ts`).
  */
 const MEDIA_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],

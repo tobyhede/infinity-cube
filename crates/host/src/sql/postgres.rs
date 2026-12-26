@@ -1,13 +1,12 @@
-//! PostgreSQL's store of statements (`src/prisma/sql-store.ts`), over the
-//! schema `migrations-sql/postgres/` produces (Storage ST-125), as ADR 0177
-//! decides it: the TypeScript aggregate lock's key and modes, `READ
-//! COMMITTED` for every locking transaction and `REPEATABLE READ READ ONLY`
-//! for every unlocked read, no lock or statement timeout, a pool of ten with
-//! a two-second acquire timeout, failures classified by the TypeScript
-//! SQLSTATE allowlist, and `sslmode` read with the meaning ADR 0177 gives it.
-//! An unlocked write (`mark_exported`, `store_asset`) runs `READ COMMITTED`
-//! too, so one waiting on another writer's row writes it once that writer
-//! commits rather than failing (`PostgresStore::begin`). Nothing here
+//! PostgreSQL's store of statements, over the schema `migrations-sql/postgres/`
+//! produces (Storage ST-125), as ADR 0177 decides it: one aggregate lock's key
+//! and modes, `READ COMMITTED` for every locking transaction and `REPEATABLE
+//! READ READ ONLY` for every unlocked read, no lock or statement timeout, a
+//! pool of ten with a two-second acquire timeout, failures classified by its
+//! SQLSTATE allowlist, and `sslmode` read with the meaning ADR 0177
+//! gives it. An unlocked write (`mark_exported`, `store_asset`) runs `READ
+//! COMMITTED` too, so one waiting on another writer's row writes it once that
+//! writer commits rather than failing (`PostgresStore::begin`). Nothing here
 //! migrates.
 
 use std::str::FromStr as _;
@@ -22,16 +21,15 @@ use super::{Access, IdStorage, LockMode, RevisionRow, SqlSpaceRepository, SqlSto
 use crate::assets::StoredAsset;
 use crate::repository::RepositoryError;
 
-/// The aggregate lock's key: InfinityCube's namespace and its singleton, the
-/// TypeScript store's pair (`src/prisma/sql-store.ts`, held by
-/// `is_the_key_the_typescript_store_names_in_each_mode` in
-/// `tests/postgres_concurrency.rs`), so a TypeScript and a Rust host on one
-/// database exclude each other.
+/// The aggregate lock's key: InfinityCube's namespace and its singleton. Every
+/// host of one database must name the same pair, whatever its version, or two
+/// of them would not exclude each other; `tests/postgres_concurrency.rs`
+/// holds it.
 pub const AGGREGATE_LOCK_KEY: (i32, i32) = (1_213_812_818, 1);
 
-/// SQLSTATEs that may clear on asking again: the TypeScript allowlist
-/// (`UNAVAILABLE_SQLSTATES` in `src/prisma/sql-store.ts`), exactly, held by
-/// `names_the_set_the_typescript_store_names`.
+/// SQLSTATEs that may clear on asking again (ADR 0177), each held by a
+/// `recognises_sqlstate_*` test, and the set by
+/// `asks_again_for_the_listed_sqlstates_and_no_other`.
 const UNREACHABLE_STATES: [&str; 12] = [
     "08000", "08001", "08003", "08004", "08006", "40001", "40P01", "53300", "55P03", "57P01",
     "57P02", "57P03",
@@ -289,7 +287,7 @@ fn environment_mode(pgsslmode: Option<&str>) -> PgSslMode {
 }
 
 /// What a PostgreSQL failure means to a caller (ADR 0177): Unreachable for
-/// the TypeScript SQLSTATE allowlist, a socket failure and a pool that timed
+/// [`UNREACHABLE_STATES`], a socket failure and a pool that timed
 /// out or closed; an Invariant failure for a missing table; Unclassified for
 /// everything else.
 #[must_use]

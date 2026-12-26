@@ -1,11 +1,9 @@
-//! The SQLite file a host serves (Storage ST-126): `SQLITE_PATH`, read as
-//! `configuredSqlitePath` in `src/sqlite/db.ts` reads it for a host, with the
-//! same refusals in the same words.
+//! The SQLite file a host serves (Storage ST-126): `SQLITE_PATH`, and why
+//! a value names no file.
 
 use std::path::{Component, Path, PathBuf};
 
-/// Why `SQLITE_PATH` names no file a host can serve, each in the words the
-/// TypeScript host uses.
+/// Why `SQLITE_PATH` names no file a host can serve.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SqlitePathError {

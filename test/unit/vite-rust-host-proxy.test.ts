@@ -199,6 +199,36 @@ describe('passing requests to the Rust host', () => {
     expect(upstream.received[0]?.headers.origin).toBe('http://attacker.example');
   });
 
+  it.each(['localhost', 'LOCALHOST:5173', '127.0.0.1', '127.0.0.1:5173', '[::1]:5173'])(
+    'passes a request naming the loopback host %s',
+    async (host) => {
+      const upstream = await startUpstream(() => ({ status: 200, body: 'rust' }));
+      const vite = await startViteStandIn(upstream.port);
+
+      expect(await send(vite, 'GET', '/api/spaces', { host })).toMatchObject({ body: 'rust' });
+    },
+  );
+
+  it.each([
+    ['POST', '/api/spaces', 'rebound.example:5173'],
+    ['GET', '/spaces/AAAAAAAAQACAAAAAAAAAQA', 'rebound.example:5173'],
+    ['GET', `/assets/${EMPTY_ASSET_HASH}`, 'rebound.example'],
+    ['GET', '/api/spaces', 'localhost.rebound.example'],
+    ['GET', '/api/spaces', '127.0.0.1.rebound.example:5173'],
+    ['GET', '/api/spaces', 'localhost:5173@rebound.example'],
+  ])(
+    'refuses %s %s naming the host "%s", as a page reached through DNS rebinding does',
+    async (method, path, host) => {
+      const upstream = await startUpstream(() => ({ status: 200, body: 'rust' }));
+      const vite = await startViteStandIn(upstream.port);
+
+      const answer = await send(vite, method, path, { host, origin: `http://${host}` });
+
+      expect(answer.status).toBe(421);
+      expect(upstream.received).toEqual([]);
+    },
+  );
+
   it.each([
     '/index.html',
     '/src/main.tsx',
@@ -276,13 +306,24 @@ describe('a Rust host that drops a request before answering it', () => {
     const passedOn: unknown[] = [];
     const vite = await startViteStandIn(port, passedOn);
 
-    const outcome = await Promise.race([
-      send(vite, method, '/api/spaces', {}, body),
-      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 2_000)),
-    ]);
+    const answer = await send(vite, method, '/api/spaces', {}, body);
 
-    expect(outcome).toMatchObject({ status: 502, body: 'failed' });
+    expect(answer).toMatchObject({ status: 502, body: 'failed' });
     expect(passedOn).toEqual([expect.objectContaining({ code: 'ECONNRESET' })]);
+  });
+});
+
+describe('a Rust host that ends before it answers', () => {
+  it('hands the failure to Vite rather than hanging the request', async () => {
+    const port = await listen(
+      createServer((request) => {
+        // Past the end of the request, so nothing is left to send when it goes.
+        request.resume().once('end', () => setImmediate(() => request.socket.destroy()));
+      }),
+    );
+    const vite = await startViteStandIn(port);
+
+    expect(await send(vite, 'GET', '/api/spaces')).toMatchObject({ status: 502, body: 'failed' });
   });
 });
 
@@ -309,32 +350,22 @@ describe('a Rust host that stops part-way through an answer', () => {
 
 describe('a request the browser abandons', () => {
   it('abandons the request to the Rust host too, and reports no failure to Vite', async () => {
-    let upstreamClosed: () => void = () => undefined;
-    const closed = new Promise<void>((resolve) => {
-      upstreamClosed = resolve;
-    });
-    let reached: () => void = () => undefined;
-    const reachedUpstream = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
+    const upstreamClosed = Promise.withResolvers<undefined>();
+    const reachedUpstream = Promise.withResolvers<undefined>();
     const port = await listen(
       createServer((request) => {
-        request.on('data', () => reached());
-        request.socket.once('close', () => upstreamClosed());
+        request.on('data', () => reachedUpstream.resolve(undefined));
+        request.socket.once('close', () => upstreamClosed.resolve(undefined));
       }),
     );
     const passedOn: unknown[] = [];
     const middleware = rustHostMiddleware(port);
-    let viteSideClosed: () => void = () => undefined;
-    const closedAtVite = new Promise<void>((resolve) => {
-      viteSideClosed = resolve;
-    });
+    const requestClosed = Promise.withResolvers<undefined>();
+    const responseClosed = Promise.withResolvers<undefined>();
     const vite = await listen(
       createServer((request, response) => {
-        void Promise.all([
-          new Promise<void>((resolve) => request.once('close', () => resolve())),
-          new Promise<void>((resolve) => response.once('close', () => resolve())),
-        ]).then(() => viteSideClosed());
+        request.once('close', () => requestClosed.resolve(undefined));
+        response.once('close', () => responseClosed.resolve(undefined));
         middleware(request, response, (error) => passedOn.push(error));
       }),
     );
@@ -349,10 +380,10 @@ describe('a request the browser abandons', () => {
     });
     outgoing.on('error', () => undefined);
     outgoing.write('part of a body');
-    await reachedUpstream;
+    await reachedUpstream.promise;
     outgoing.destroy();
 
-    await Promise.all([closed, closedAtVite]);
+    await Promise.all([upstreamClosed.promise, requestClosed.promise, responseClosed.promise]);
     // Both sides have ended, so the abort has been reported to the proxy; the
     // delay is only a margin for callbacks already queued.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -362,19 +393,13 @@ describe('a request the browser abandons', () => {
 
 describe('a request the browser abandons once its body has ended', () => {
   it('abandons the request to the Rust host too, before it answers', async () => {
-    let upstreamClosed: () => void = () => undefined;
-    const closed = new Promise<void>((resolve) => {
-      upstreamClosed = resolve;
-    });
-    let reached: () => void = () => undefined;
-    const reachedUpstream = new Promise<void>((resolve) => {
-      reached = resolve;
-    });
+    const upstreamClosed = Promise.withResolvers<undefined>();
+    const reachedUpstream = Promise.withResolvers<undefined>();
     const port = await listen(
       createServer((request) => {
         request.resume();
-        request.socket.once('close', () => upstreamClosed());
-        reached();
+        request.socket.once('close', () => upstreamClosed.resolve(undefined));
+        reachedUpstream.resolve(undefined);
       }),
     );
     const vite = await startViteStandIn(port);
@@ -388,41 +413,65 @@ describe('a request the browser abandons once its body has ended', () => {
     });
     outgoing.on('error', () => undefined);
     outgoing.end();
-    await reachedUpstream;
+    await reachedUpstream.promise;
     outgoing.destroy();
 
-    await closed;
+    await upstreamClosed.promise;
+  });
+
+  it('reports no failure to Vite, which would show it in the page', async () => {
+    let reached: () => void = () => undefined;
+    const reachedUpstream = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const upstreamPort = await listen(
+      createServer((request) => {
+        request.resume().once('end', () => reached());
+      }),
+    );
+    const middleware = rustHostMiddleware(upstreamPort);
+    const reported: unknown[] = [];
+    let closed: () => void = () => undefined;
+    const responseClosed = new Promise<void>((resolve) => {
+      closed = resolve;
+    });
+    const vite = await listen(
+      createServer((request, response) => {
+        response.once('close', () => setTimeout(closed, 100));
+        middleware(request, response, (error) => reported.push(error));
+      }),
+    );
+
+    const outgoing = httpRequest({ host: '127.0.0.1', port: vite, path: '/api/x', agent: false });
+    outgoing.on('error', () => undefined);
+    outgoing.end();
+    await reachedUpstream;
+    outgoing.destroy();
+    await responseClosed;
+
+    expect(reported).toEqual([]);
   });
 
   it('survives the Rust host answering after the browser has gone', async () => {
     let answerUpstream: () => void = () => undefined;
-    let upstreamAnswered: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => {
-      upstreamAnswered = resolve;
-    });
-    let reachedUpstream: () => void = () => undefined;
-    const reached = new Promise<void>((resolve) => {
-      reachedUpstream = resolve;
-    });
+    const upstreamAnswered = Promise.withResolvers<undefined>();
+    const reachedUpstream = Promise.withResolvers<undefined>();
     const port = await listen(
       createServer((request, response) => {
         request.resume();
         answerUpstream = () => {
           response.writeHead(200, { 'content-type': 'application/json' });
-          response.end('{}', () => upstreamAnswered());
-          response.once('close', () => upstreamAnswered());
+          response.end('{}', () => upstreamAnswered.resolve(undefined));
+          response.once('close', () => upstreamAnswered.resolve(undefined));
         };
-        reachedUpstream();
+        reachedUpstream.resolve(undefined);
       }),
     );
-    let browserGone: () => void = () => undefined;
-    const gone = new Promise<void>((resolve) => {
-      browserGone = resolve;
-    });
+    const browserGone = Promise.withResolvers<undefined>();
     const middleware = rustHostMiddleware(port);
     const vite = await listen(
       createServer((request, response) => {
-        response.once('close', () => browserGone());
+        response.once('close', () => browserGone.resolve(undefined));
         middleware(request, response, () => response.end('vite'));
       }),
     );
@@ -436,12 +485,12 @@ describe('a request the browser abandons once its body has ended', () => {
     });
     outgoing.on('error', () => undefined);
     outgoing.end();
-    await reached;
+    await reachedUpstream.promise;
     outgoing.destroy();
-    await gone;
+    await browserGone.promise;
     answerUpstream();
 
-    await answered;
+    await upstreamAnswered.promise;
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 });

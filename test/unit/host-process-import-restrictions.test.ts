@@ -20,7 +20,6 @@ const lintHostProcessImport = async (filePath: string): Promise<readonly string[
 
 describe('@project/host-process import restrictions', () => {
   it.each([
-    'src/cli/arguments.ts',
     'packages/app/src/main.tsx',
     'packages/core/src/index.ts',
     'packages/plugins/src/domain.ts',

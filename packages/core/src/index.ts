@@ -13,7 +13,6 @@ export * from './plugin-module';
 export { declaredOutline } from './plugin-modules';
 export {
   PLUGIN_KINDS,
-  canonicalResource,
   contentTarget,
   KIND_ID_FORM,
   isKindId,
@@ -28,7 +27,6 @@ export {
   resourceOutline,
   lifetimeSpaceReferences,
   mayBeTarget,
-  showsTarget,
   UNRESOLVED_CONTENT,
   isResolvedContent,
   newEmptyResourceDocument,

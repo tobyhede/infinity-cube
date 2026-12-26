@@ -1,6 +1,6 @@
-//! A run's writer under tokio's paused time: Export once Edits have been
-//! quiet, never without an Edit, never for a read, again after a failure, and
-//! on stop (`src/run/run.ts`, Storage ST-65). A test porting a case of
+//! A run's writer under tokio's paused time: Export once Edits have been quiet,
+//! never without an Edit, never for a read, again after a failure, and on stop
+//! (Storage ST-65). A test porting a case of
 //! `conformance/http/process-cases.ts` carries `// Case: <its name>`, which
 //! `test/unit/http-conformance-rust-ports.test.ts` holds to the case list.
 

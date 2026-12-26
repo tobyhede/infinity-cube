@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-12-09
 Refines: 0160
+Refined by: 0202
 Related: 0134, 0155, 0156, 0162
 
 `pnpm cube mcp <dir>` serves an Aggregate directory's files to an MCP client over standard input and output (Storage ST-111, ST-112). ADR 0155 moves the server side to Rust, so the Rust CLI gains `infinity-cube mcp <dir>`, and for a time both runtimes serve the same directory to the same clients. No ADR said what the two owe each other, what a client may depend on in an answer, or what either does with a `<dir>` that is a symbolic link. ADR 0141 describes a different MCP server, one inside a run, and is proposed.

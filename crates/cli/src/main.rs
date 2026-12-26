@@ -1,5 +1,5 @@
 //! `infinity-cube`: run or check an Aggregate directory with the Rust host
-//! (ADR 0155), as `pnpm cube run` and `pnpm cube check` do.
+//! (ADR 0155), the one InfinityCube command (ADR 0202).
 //!
 //! - `init <dir>` writes a new aggregate to a missing or empty directory.
 //! - `run <dir> [--port <port>] [--no-open] [--built <dir>]` serves the
@@ -11,8 +11,7 @@
 //!   discarded and exits zero for an accepted one; `--json` writes the answer
 //!   as one object shaped as the intake corpus's `expect`.
 //! - `mcp <dir>` serves a local MCP server over standard input and output
-//!   whose tools edit and check the directory's files, as `pnpm cube mcp`
-//!   does; standard output carries only the protocol.
+//!   whose tools edit and check the directory's files; standard output carries only the protocol.
 //! - `serve --store sqlite [--port <port>] [--built <dir>]` serves the
 //!   migrated SQLite file `SQLITE_PATH` names on `127.0.0.1`, announcing
 //!   itself as `run` does; it Imports, Exports and migrates nothing.
@@ -26,7 +25,7 @@
 //!   the directory into that database, initializing an empty one or, with
 //!   `--dangerous-replace`, replacing what it holds; `export <dir> --store
 //!   <sqlite|postgres>` writes the database's aggregate to the directory in
-//!   place, as `pnpm cube import` and `pnpm cube export` do.
+//!   place.
 //!
 //! - `version` names the version and the commit the binary was built from.
 //!

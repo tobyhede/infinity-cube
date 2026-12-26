@@ -1,9 +1,8 @@
-//! A loopback server standing in for PostgreSQL, as
-//! `test/support/refusing-postgres-server.ts` does in TypeScript: it answers
-//! the startup message with a FATAL `ErrorResponse`, hangs up with a FIN or
-//! an RST, or resets its first connection and passes every later one to a
-//! real server. The real driver and pool meet it, so a case observes what
-//! `sqlx` raises rather than a value built by hand.
+//! A loopback server standing in for PostgreSQL: it answers the startup message
+//! with a FATAL `ErrorResponse`, hangs up with a FIN or an RST, or resets its
+//! first connection and passes every later one to a real server. The real
+//! driver and pool meet it, so a case observes what `sqlx` raises rather than a
+//! value built by hand.
 
 use std::net::SocketAddr;
 use std::sync::Arc;

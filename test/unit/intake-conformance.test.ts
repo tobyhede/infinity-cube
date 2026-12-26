@@ -1,29 +1,32 @@
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { existsSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { SpaceSnapshot, UUID } from '@project/core';
 import {
+  AggregateDirectoryError,
   INTAKE_REFUSAL_KINDS,
   locateAggregateRefusal,
   MemorySpaceRepository,
   type IntakeRefusal,
 } from '@project/aggregate';
 import { decodeCommitRequest, SnapshotDecodeError, type SpaceCommit } from '@project/persistence';
-import { exportAggregate } from '../../src/export/export-aggregate';
-import { importAggregate } from '../../src/import/import-aggregate';
-import { checkAggregate } from '../../src/run/run';
+import { readAggregate } from '../support/directory-source';
 
 /*
- * The intake conformance corpus (ADR 0156), run against the TypeScript intake.
- * `conformance/intake/README.md` is the format and the rules; this runner reads
- * the corpus as that README says any runner must, and answers each case
- * through the doors the product uses: a directory case through the Import
- * `cube check` uses, then Import and Export as a run writes; a commit case
- * through the commit decoder and the memory store's commit, which the HTTP
+ * The intake conformance corpus (ADR 0156), run against the TypeScript intake,
+ * which Mounting keeps. `conformance/intake/README.md` is the format and the
+ * rules; this runner reads the corpus as that README says any runner must, and
+ * answers each case through the doors a mount uses: a directory case through
+ * the directory reader and the memory store's initialization; a commit case
+ * through the commit decoder and the memory store's commit, which the Fetch
  * application calls.
+ *
+ * Only the Rust host writes a directory (ADR 0202), so an `export/` or `next/`
+ * is compared here as the aggregate it holds. The Rust runner,
+ * `crates/intake/tests/`, holds the bytes.
  */
 
 const CORPUS = fileURLToPath(new URL('../../conformance/intake', import.meta.url));
@@ -90,92 +93,60 @@ const comparable = (answer: Answer | Expected) =>
     ? { outcome: 'accepted' }
     : { outcome: 'refused', refusals: answer.refusals.map(refusalKey).sort() };
 
-const temporaryRoots: string[] = [];
+type ImportAnswer =
+  | { readonly outcome: 'accepted'; readonly repository: MemorySpaceRepository }
+  | Extract<Answer, { readonly outcome: 'refused' }>;
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
-  );
-});
-
-/** A copy of `source` in a directory of its own, for an Import or Export to work on. */
-const copyOf = async (source: string): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), 'infinity-cube-intake-'));
-  temporaryRoots.push(root);
-  const directory = join(root, 'aggregate');
-  await cp(source, directory, { recursive: true });
-  return directory;
-};
-
-/** Every file under `directory` by its path relative to it, `/` between segments, with its bytes. */
-const treeOf = async (directory: string): Promise<ReadonlyMap<string, string>> => {
-  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort();
-  return new Map(
-    await Promise.all(
-      files.map(
-        async (path) =>
-          [
-            relative(directory, path).split(sep).join('/'),
-            (await readFile(path)).toString('base64'),
-          ] as const,
-      ),
-    ),
-  );
-};
-
-/** What a directory holds once it has been Imported and Exported in place. */
-const exported = async (source: string): Promise<ReadonlyMap<string, string>> => {
-  const directory = await copyOf(source);
-  const repository = await imported(directory);
-  const result = await exportAggregate(repository, directory);
-  expect(result.kind).toBe('exported');
-  return treeOf(directory);
+/** Read `directory` into a fresh memory store, or answer the refusals intake gave. */
+const importInto = async (directory: string): Promise<ImportAnswer> => {
+  const repository = new MemorySpaceRepository();
+  let contents;
+  try {
+    contents = await readAggregate(directory, mintsNothing);
+  } catch (error) {
+    if (!(error instanceof AggregateDirectoryError)) throw error;
+    return { outcome: 'refused', refusals: error.refusals };
+  }
+  const { metaSpaceId, spaces, assets } = contents;
+  for (const asset of assets) await repository.storeAsset(asset);
+  const result = await repository.initializeAggregate({ metaSpaceId, spaces });
+  switch (result.kind) {
+    case 'initialized':
+      return { outcome: 'accepted', repository };
+    case 'aggregate-refused':
+      return { outcome: 'refused', refusals: locateAggregateRefusal(result.errors, spaces) };
+    case 'existing':
+    case 'already-initialized':
+      throw new Error(`A fresh store answered ${result.kind} to ${directory}`);
+  }
 };
 
 /** A fresh memory store holding the aggregate `directory` holds. */
 const imported = async (directory: string): Promise<MemorySpaceRepository> => {
-  const repository = new MemorySpaceRepository();
-  const result = await importAggregate(directory, repository, {
-    replace: false,
-    newId: mintsNothing,
-  });
-  expect(result.kind).toBe('imported');
-  return repository;
+  const answer = await importInto(directory);
+  if (answer.outcome === 'refused') throw new Error(`${directory} was refused`);
+  return answer.repository;
 };
 
-/** The expected Export: `expected` when the case records one, else the case's own files. */
-const expectedTree = async (expected: string, otherwise: string) => {
-  try {
-    return await treeOf(expected);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return treeOf(otherwise);
-    }
-    throw error;
-  }
+/** The aggregate a store holds, without the revisions its commits moved. */
+const storedAggregate = async (repository: MemorySpaceRepository) => {
+  const loaded = await repository.loadAggregate();
+  if (loaded.kind !== 'loaded') throw new Error('The store holds no aggregate');
+  const { metaSpaceId, spaces } = loaded.aggregate;
+  return { metaSpaceId, spaces: spaces.map(({ snapshot }) => snapshot) };
 };
 
 describe('the intake conformance corpus, directory cases', () => {
   it.each(directoryCases)('%s', async (name) => {
     const path = join(CORPUS, 'directory', name);
     const testCase = await readCase(path, directoryCaseSchema);
-    const aggregate = join(path, 'aggregate');
-
-    const checked = await checkAggregate(await copyOf(aggregate), mintsNothing);
-    if (checked.kind === 'empty') throw new Error(`${name} holds no aggregate`);
-    const answer: Answer =
-      checked.kind === 'valid'
-        ? { outcome: 'accepted' }
-        : { outcome: 'refused', refusals: checked.refusals };
+    const answer = await importInto(join(path, 'aggregate'));
     expect(comparable(answer)).toEqual(comparable(testCase.expect));
 
-    if (testCase.expect.outcome === 'accepted') {
-      expect(await exported(aggregate)).toEqual(
-        await expectedTree(join(path, 'export'), aggregate),
+    const canonical = join(path, 'export');
+    if (answer.outcome === 'accepted' && existsSync(canonical)) {
+      expect(await storedAggregate(answer.repository)).toEqual(
+        await storedAggregate(await imported(canonical)),
       );
     }
   });
@@ -203,10 +174,8 @@ describe('the intake conformance corpus, commit cases', () => {
     const path = join(CORPUS, 'commit', name);
     const testCase = await readCase(path, commitCaseSchema);
     expect(directoryCases).toContain(testCase.base);
-    const directory = await copyOf(join(CORPUS, 'directory', testCase.base, 'aggregate'));
-    const repository = await imported(directory);
-    const loaded = await repository.loadAggregate();
-    if (loaded.kind !== 'loaded') throw new Error(`${testCase.base} did not load`);
+    const repository = await imported(join(CORPUS, 'directory', testCase.base, 'aggregate'));
+    const { spaces } = await storedAggregate(repository);
     const body = await readFile(join(path, 'commit.json'), 'utf8');
 
     let commit: SpaceCommit;
@@ -239,19 +208,14 @@ describe('the intake conformance corpus, commit cases', () => {
         ? { outcome: 'accepted' }
         : {
             outcome: 'refused',
-            refusals: locateAggregateRefusal(
-              result.errors,
-              candidateSpaces(
-                loaded.aggregate.spaces.map(({ snapshot }) => snapshot),
-                commit,
-              ),
-            ),
+            refusals: locateAggregateRefusal(result.errors, candidateSpaces(spaces, commit)),
           };
     expect(comparable(answer)).toEqual(comparable(testCase.expect));
 
     if (result.kind === 'committed') {
-      expect((await exportAggregate(repository, directory)).kind).toBe('exported');
-      expect(await treeOf(directory)).toEqual(await treeOf(join(path, 'next')));
+      expect(await storedAggregate(repository)).toEqual(
+        await storedAggregate(await imported(join(path, 'next'))),
+      );
     }
   });
 });

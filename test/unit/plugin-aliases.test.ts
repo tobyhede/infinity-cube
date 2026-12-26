@@ -4,11 +4,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { z } from 'zod';
 import vitestConfig from '../../vitest.config';
-import {
-  type WorkspaceAlias,
-  workspaceAliases,
-  workspacePackages,
-} from '../../packages/app/workspace-aliases';
+import { type WorkspaceAlias, workspaceAliases } from '../../packages/app/workspace-aliases';
 import {
   PLUGIN_DOMAIN_SPECIFIER,
   PLUGIN_HALF_FILES,
@@ -114,20 +110,14 @@ describe('resolving a plugin through the aliases', () => {
     }
   });
 
-  it.each(pluginPackages())('resolves the domain half of %s through the server builds', (name) => {
-    expect(resolveAlias(workspaceAliases(), `@project/${name}/domain`)).toBe(
-      join(PACKAGES_DIRECTORY, name, PLUGIN_HALF_FILES.domain),
-    );
-  });
-
-  it.each(pluginPackages())('inlines the domain half of %s in the HTTP server build', (name) => {
-    const specifier = `@project/${name}/domain`;
-    expect(
-      workspacePackages.some((entry) =>
-        entry instanceof RegExp ? entry.test(specifier) : entry === specifier,
-      ),
-    ).toBe(true);
-  });
+  it.each(pluginPackages())(
+    'resolves the domain half of %s through the application builds',
+    (name) => {
+      expect(resolveAlias(workspaceAliases(), `@project/${name}/domain`)).toBe(
+        join(PACKAGES_DIRECTORY, name, PLUGIN_HALF_FILES.domain),
+      );
+    },
+  );
 
   it('keeps the plugin list ahead of the plugin pattern', () => {
     expect(resolveAlias(vitestAliases, '@project/plugins/domain')).toBe(
@@ -138,7 +128,7 @@ describe('resolving a plugin through the aliases', () => {
     );
   });
 
-  it('leaves a plugin’s view half out of the server builds', () => {
+  it('leaves a plugin’s view half out of the application builds', () => {
     expect(resolveAlias(workspaceAliases(), '@project/plugin-ur/view')).toBeUndefined();
   });
 });
@@ -215,10 +205,9 @@ describe('the alias lists', () => {
     ]);
   });
 
-  it('name no individual plugin in Vitest or the server builds', () => {
+  it('name no individual plugin in Vitest or the application builds', () => {
     const finds = [...vitestAliases, ...workspaceAliases()].map(({ find }) => find);
     expect(finds.filter((find) => namesAPlugin(find))).toEqual([]);
-    expect(workspacePackages.filter((entry) => namesAPlugin(entry))).toEqual([]);
   });
 });
 
