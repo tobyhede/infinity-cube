@@ -2539,6 +2539,76 @@ describe('Space Resource coordination paths', () => {
     expect(meta.getState().persistence.kind).toBe('settled');
   });
 
+  it('barrier: persistence is not reported settled across a coordination that starts as the wait ends', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const releaseCommit = control.deferNextCommit();
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [{ snapshot: metaSnapshot, revision: 3n, exportedRevision: null }],
+        control,
+      ),
+    );
+    registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+
+    // Meta is idle, so the wait has nothing to wait for. The coordination claims
+    // its turn before the wait's continuation gets to read the settled state.
+    let answered: boolean | undefined;
+    const waiting = registry.waitForPersistence(META_ID).then((settled) => {
+      answered = settled;
+    });
+    const creating = registry.spaceResources(createIds()).create(createInput);
+
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+    expect(answered).toBeUndefined();
+
+    releaseCommit();
+    await creating;
+    await waiting;
+    expect(answered).toBe(true);
+  });
+
+  it('barrier: a Space whose commit failed answers that its persistence is not settled', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    control.queueResult({ kind: 'retryable-failure', code: 'network' });
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [{ snapshot: metaSnapshot, revision: 3n, exportedRevision: null }],
+        control,
+      ),
+    );
+    const meta = registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+    meta.submit({
+      ...meta.getState().working,
+      document: { ...meta.getState().working.document, title: 'Refused by the network' },
+    });
+
+    await expect(registry.waitForPersistence(META_ID)).resolves.toBe(false);
+    expect(meta.getState().persistence.kind).toBe('failed');
+  });
+
+  it('barrier: an unopened Space answers unsettled at once while a coordination holds its turn', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const releaseCommit = control.deferNextCommit();
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [{ snapshot: metaSnapshot, revision: 3n, exportedRevision: null }],
+        control,
+      ),
+    );
+    registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+    const creating = registry.spaceResources(createIds()).create(createInput);
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+
+    await expect(registry.waitForPersistence(TARGET_RESOURCE_ID)).resolves.toBe(false);
+
+    releaseCommit();
+    await creating;
+    await registry.waitUntilRetirable(META_ID);
+  });
+
   it('barrier: an unopened Space is retirable and released at once', async () => {
     const registry = createSpaceSessionRegistry(
       new MemorySpaceBackend(META_ID, [

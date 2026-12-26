@@ -119,6 +119,18 @@ export interface SpaceSessionRegistry {
    */
   readonly waitUntilRetirable: (spaceId: UUID) => Promise<void>;
   /**
+   * Wait until this Space owes the backend nothing, then answer whether its
+   * work is stored. A failed, conflicted, refused or rejected Space answers
+   * `false`, and so does one with no live session.
+   *
+   * The check and the read are one synchronous step for the reason
+   * {@link release} gives: a coordination can take its turn in the microtask
+   * after {@link waitUntilRetirable} resolves, and `persistence.kind` alone
+   * reads `settled` while that turn still holds the Space's work. Losing that
+   * race waits again.
+   */
+  readonly waitForPersistence: (spaceId: UUID) => Promise<boolean>;
+  /**
    * Retire one idle live session after its owner has completed safe closing,
    * answering whether it was retired.
    *
@@ -748,6 +760,17 @@ export function createSpaceSessionRegistry(
   return {
     open: (loaded) => spaces.open(loaded),
     waitUntilRetirable,
+    waitForPersistence: async (spaceId) => {
+      for (;;) {
+        await waitUntilRetirable(spaceId);
+        const managed = spaces.session(spaceId);
+        // Read before the turn: the wait returns at once for a Space with no
+        // session, so waiting again for one would never yield to the turn.
+        if (managed === undefined) return false;
+        if (turns.held || !managed.isIdle() || managed.hasQueuedWork()) continue;
+        return managed.session.getState().persistence.kind === 'settled';
+      }
+    },
     release: (spaceId) => {
       if (spaces.session(spaceId) === undefined) return true;
       if (turns.held) return false;
