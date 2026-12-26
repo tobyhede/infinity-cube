@@ -7,8 +7,6 @@
   // Update both when a new generated/vendor path needs excluding.
   "ignorePatterns": [
     "**/dist/**",
-    "**/dist-http/**",
-    "**/dist-desktop-sidecar/**",
     "**/dist-mount/**",
     "target/**",
     "packages/desktop/src-tauri/gen/**",
@@ -25,8 +23,6 @@
     "**/.claude/**",
     "**/.agents/**",
     "**/.worktrees/**",
-    "**/src/prisma/contract.d.ts",
-    "**/src/sqlite/contract.d.ts",
     "tools/oxlint/anti-slop/**",
     "tools/typing-fixtures/**"
   ],
@@ -72,46 +68,6 @@
   // and 03-migrate-bounded-rules.md — see .scratch/anti-slop/spec.md for which
   // rule each override waits on before it goes live repo-wide.
   "overrides": [
-    {
-      // ADR 0095's `SqlStore` contract (`src/persistence/sql-store.ts`) and its
-      // two per-database implementations. `SqlStore.readDocument`/
-      // `isDuplicateKey`/`isUnavailable` are declared over `unknown` on
-      // purpose: each database answers a different representation for "the
-      // stored document", "the error a losing insert raised" and "the error an
-      // unreachable database raised" — `unknown` in and a schema-parsed value
-      // or a `boolean` out is the honest contract for a boundary the interface
-      // exists to abstract over, not a narrowing skipped. The two
-      // implementations below carry the concrete boundary code this contract
-      // describes: `isDuplicateKey`'s and `isUnavailable`'s caught-error
-      // classification is the
-      // `error: unknown`/`cause`-shaped case a caught driver error is —
-      // structurally the same as the rule's own exempted `cause` parameter,
-      // where `typeof` discriminates an already-closed union rather than
-      // narrowing untyped external input — and SQLite's `readDocument` is
-      // `storedJson` moved here unchanged: the same root-read-vs-nested-
-      // `include`-read TEXT/decoded-object split `sql-store.ts`'s own doc
-      // comments explain (`test/integration/sqlite-space-repository.test.ts`
-      // initialize/load).
-      "files": [
-        "src/persistence/sql-store.ts",
-        "src/prisma/sql-store.ts",
-        "src/sqlite/sql-store.ts"
-      ],
-      "rules": {
-        "anti-slop/no-unknown-parameters": "off",
-        "anti-slop/no-unknown-returns": "off",
-        "anti-slop/no-runtime-typeof": "off"
-      }
-    },
-    {
-      // `SqlSpaceRepository`'s private `parseSnapshot`: `loadSpaceSnapshot`'s
-      // one intake (ADR 0010) is the parser this `input: unknown` parameter
-      // exists to reach, not a narrowing that was skipped.
-      "files": ["src/persistence/sql-space-repository.ts"],
-      "rules": {
-        "anti-slop/no-unknown-parameters": "off"
-      }
-    },
     {
       // The HTTP wire-protocol codec: every decode*/exactRecord function here
       // IS the I/O boundary parser the rule asks callers to run before calling
@@ -235,23 +191,6 @@
       }
     },
     {
-      // This file's whole job is loading a dynamically `import()`-ed module and
-      // validating its shape before treating it as `SpaceHttpRuntime` —
-      // `FetchApplication.fetch`'s `env`, `SpaceHttpRuntime.createApp`'s
-      // `options`, `asRuntime`'s `loaded` parameter and its `typeof` checks,
-      // and `runtimeOptions` are all that validation boundary or what a dynamic
-      // import genuinely resolves to before anyone has looked at it — same
-      // boundary-parser category as `schema.ts`'s preprocessors above. `Next`'s
-      // `error?: unknown` mirrors Node/Connect middleware's own `next(err?)`
-      // contract, a second, unrelated external contract in the same file.
-      "files": ["packages/app/vite-space-http-plugin.ts"],
-      "rules": {
-        "anti-slop/no-runtime-typeof": "off",
-        "anti-slop/no-unknown-returns": "off",
-        "anti-slop/no-unknown-parameters": "off"
-      }
-    },
-    {
       // `@project/graph`'s one intake (`loadSpace`/`loadSpaceSnapshot`, ADR
       // 0010): `unsupportedDocumentVersion`, `retiredSpaceGraphs` and
       // `loadSpaceSnapshot` itself take and read a raw `unknown` document's
@@ -309,11 +248,6 @@
       "files": [
         "vitest.setup.ts",
         "packages/react-flow-adapter/test/GraphHud.test.tsx",
-        "test/unit/raw-http-request.test.ts",
-        "test/unit/vite-hono-host.test.ts",
-        "test/integration/run-command.test.ts",
-        "test/unit/vite-space-http-plugin.test.ts",
-        "test/support/refusing-postgres-server.ts",
         "test/support/unowned-react-updates.ts"
       ],
       "rules": {
@@ -325,10 +259,7 @@
       // (`expect(typeof x).toBe('number')`) rather than to narrow or branch on
       // anything — there is nothing to parse ahead of an assertion that the
       // assertion itself is checking.
-      "files": [
-        "packages/react-flow-adapter/test/projection.test.ts",
-        "test/unit/http-server-build-config.test.ts"
-      ],
+      "files": ["packages/react-flow-adapter/test/projection.test.ts"],
       "rules": {
         "anti-slop/no-runtime-typeof": "off"
       }
@@ -401,16 +332,7 @@
       // a name to dodge a linter is worse than a scoped exception.
       // `failure-message.ts` is that narrowing itself, extracted so the five
       // copies of it became one; `command-outcomes.ts` is the one place a
-      // chrome command's throw is caught, reported and described. The CLI has
-      // its own copy of the narrowing, `src/cli/describe-error.ts`, and three
-      // files whose reporters receive the caught value and pass it there:
-      // `database-command.ts`'s `reportImportFileError`; `run-lifecycle.ts`,
-      // the stop shared by `cube run` and the desktop sidecar, whose
-      // `stopAndWrite` reports a server that would not close and whose
-      // `exitUncleanStop` reports a stop that threw; and `run-process.ts`'s
-      // `.catch` callbacks for a run that could not start and a server that
-      // could not listen, which name the directory and port only it holds.
-      // The desktop sidecar catches with `try`/`catch` and needs no entry.
+      // chrome command's throw is caught, reported and described.
       // Two are
       // genuine external contracts, not our own seam: `SpaceApp.tsx`'s
       // `getDerivedStateFromError` overrides React's own lifecycle method
@@ -432,12 +354,7 @@
         "packages/app/test/render-adapter.test.ts",
         "packages/app/test/space-authoring.test.ts",
         "packages/http/src/index.ts",
-        "packages/persistence/src/session.ts",
-        "src/cli/describe-error.ts",
-        "src/cli/database-command.ts",
-        "src/cli/run-lifecycle.ts",
-        "src/cli/run-process.ts",
-        "src/aggregate-directory/space-directory.ts"
+        "packages/persistence/src/session.ts"
       ],
       "rules": {
         "anti-slop/no-unknown-parameters": "off"
@@ -457,17 +374,6 @@
         "packages/react-flow-adapter/test/projection.test.ts",
         "test/unit/import-decoding.test.ts"
       ],
-      "rules": {
-        "anti-slop/no-unknown-parameters": "off"
-      }
-    },
-    {
-      // `Middleware`'s `next(error?: unknown)` mirrors Node/Connect
-      // middleware's own `next(err?)` contract exactly. `vite-space-http-
-      // plugin.test.ts`'s `record`'s `reason: unknown` mirrors Node's own
-      // `process.on('unhandledRejection', (reason, promise) => ...)` event
-      // signature, another external contract this repo doesn't declare.
-      "files": ["test/unit/vite-hono-host.test.ts", "test/unit/vite-space-http-plugin.test.ts"],
       "rules": {
         "anti-slop/no-unknown-parameters": "off"
       }

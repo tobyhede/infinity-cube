@@ -21,8 +21,8 @@ export type ReplaceAggregateResult =
   | { kind: 'aggregate-refused'; errors: readonly SpaceAggregateError[] };
 
 /**
- * The server-side seam: everything the HTTP application consumes, plus the
- * members only the CLI reaches for.
+ * The whole repository seam: everything the Fetch application consumes, plus
+ * the aggregate lifecycle a mount and the tests reach for.
  *
  * Extension, not a second declaration. `listSpaces`, `loadSpace`,
  * `loadAggregate` and `commit` are `StoredSpaceRepository`'s, so a change to any of them

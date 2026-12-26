@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { withDeadline, type SpawnHook } from '@project/host-process';
 import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
 import { z } from 'zod';
-import { rustHostViteConfig } from './database-vite-config';
+import { rustHostViteConfig } from './browser-vite-config';
 import { runWithCleanup } from './run-with-cleanup';
 import {
   startDatabaseHost,
@@ -18,8 +18,7 @@ import {
 /**
  * The hosts behind each `pnpm dev*` script (Storage ST-133): Vite, serving the
  * browser application from source with hot reload, in front of an
- * `infinity-cube` process of its own that answers every server request. No
- * TypeScript server code loads.
+ * `infinity-cube` process of its own that answers every server request.
  */
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url));

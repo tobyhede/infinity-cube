@@ -1,10 +1,9 @@
 //! What the SQLite store names each broken stored state and each failure, by
 //! the glossary's terms (Storage ST-7, ST-126): an **invariant failure**
-//! (`BrokenStoredState`, 500 `internal-error`), **unreachable**
-//! (`Unavailable`, 503 `persistence-unavailable`) or an **unclassified
-//! failure** (`Unclassified`, 500 `internal-error`), each read from the
-//! repository and from the HTTP application over it; and the cases of
-//! `test/integration/sqlite-space-repository.test.ts` outside the contract
+//! (`BrokenStoredState`, 500 `internal-error`), **unreachable** (`Unavailable`,
+//! 503 `persistence-unavailable`) or an **unclassified failure**
+//! (`Unclassified`, 500 `internal-error`), each read from the repository and
+//! from the HTTP application over it; and the SQLite cases outside the contract
 //! (rust-sqlite-test-coverage 05).
 
 #![allow(
@@ -241,7 +240,6 @@ mod given_each_failure {
         store.close().await;
     }
 
-    // Case: names every operation on a closed database unavailable
     #[tokio::test]
     async fn names_every_operation_on_a_closed_store_unreachable() {
         let file = seeded().await;
@@ -298,7 +296,6 @@ mod given_each_failure {
         );
     }
 
-    // Case: answers a closed database as retryable 503 persistence-unavailable, not 409
     /// Each read and a commit at the revision read, over a store closed
     /// underneath the application, answer 503 `persistence-unavailable` as
     /// problem JSON, never the 409 a stale revision earns. The browser answers
@@ -378,7 +375,6 @@ mod given_each_failure {
         .await;
     }
 
-    // Case: leaves a statement failure that is a defect unclassified
     /// A constraint a write breaks is a defect, not an outage: here a trigger
     /// standing in for one the repository does not know of.
     #[tokio::test]
@@ -422,12 +418,10 @@ mod given_each_failure {
     }
 }
 
-/// The cases of `test/integration/sqlite-space-repository.test.ts` that are
-/// not the contract's and not contention's.
+/// The SQLite repository's cases that are not the contract's and not contention's.
 mod given_one_file {
     use super::*;
 
-    // Case: serves two overlapping aggregate reads through one client without waiting on each other
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn serves_two_overlapping_aggregate_reads() {
         let file = seeded().await;
@@ -438,7 +432,6 @@ mod given_one_file {
         store.close().await;
     }
 
-    // Case: settles two overlapping first initializations through one client as initialized and existing
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn settles_two_overlapping_first_initializations() {
         let file = Migrated::new().await;
@@ -461,7 +454,6 @@ mod given_one_file {
         store.close().await;
     }
 
-    // Case: serialises overlapping operations across two repositories over one file handle
     /// Two repositories over one file, each with its own connection, as two
     /// hosts would hold it: each one's operation overlapping the other's
     /// lands, inside the busy timeout.
@@ -524,7 +516,6 @@ mod given_one_file {
         store.close().await;
     }
 
-    // Case: truncates a stored Space whose document is not JSON
     #[tokio::test]
     async fn truncates_a_stored_space_whose_document_is_not_json() {
         truncates(&format!(
@@ -534,7 +525,6 @@ mod given_one_file {
         .await;
     }
 
-    // Case: truncates a stored Space whose Resource document is not JSON
     #[tokio::test]
     async fn truncates_a_stored_space_whose_resource_document_is_not_json() {
         truncates(&format!(
@@ -545,7 +535,6 @@ mod given_one_file {
         .await;
     }
 
-    // Case: refuses a Meta identity naming a Space the file does not store
     #[tokio::test]
     async fn refuses_a_meta_identity_naming_a_space_the_file_does_not_store() {
         let file = Migrated::new().await;
@@ -596,7 +585,6 @@ mod given_one_file {
         }
     }
 
-    // Case: keeps start-up trying through contention
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn keeps_start_up_trying_through_contention() {
         let file = Migrated::new().await;

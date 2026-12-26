@@ -1,7 +1,7 @@
 //! The InfinityCube host: serves an Aggregate directory.
 //!
-//! The Rust half of ADR 0155: the same HTTP contract the TypeScript host
-//! serves, unchanged on the wire, over a store behind one trait.
+//! ADR 0155: the HTTP contract (`conformance/http/README.md`) over a store
+//! behind one trait.
 //!
 //! - [`SpaceRepository`] is the storage seam, and [`MemorySpaceRepository`]
 //!   the store a run serves from. Its commits are decided by the pure
@@ -11,7 +11,7 @@
 //!   start-up a store-backed host runs.
 //! - [`import_directory`] and [`export_aggregate`] read and write an
 //!   Aggregate directory through the small [`Filesystem`] seam; Export works
-//!   in place and writes the bytes the TypeScript Export writes.
+//!   in place and writes the bytes the intake corpus records.
 //! - [`Application`] answers one `http::Request` at a time with an
 //!   `http::Response` of bytes, with no listener: the Space API, the asset
 //!   store, product addresses and the [`Shell`] of built files the caller

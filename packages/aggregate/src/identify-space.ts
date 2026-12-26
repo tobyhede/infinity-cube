@@ -29,16 +29,16 @@ interface SchemaIssue {
 
 /**
  * Zod serializes its entire issue array into `Error.message`, and the caller
- * below reports that to the CLI's stderr — a JSON document nested inside a
+ * below reports that to whoever mounted the directory — a JSON document inside a
  * field a human reads as a sentence.
  *
  * The same answer `decodeSnapshot` gives in `@project/persistence`'s wire codec
  * (`packages/persistence/src/http-protocol.ts`): the first three failing paths
  * and their reasons, then a count of the rest. Restated here rather than
  * shared, because sharing it means exporting a string-formatting helper from a
- * browser-safe package for one server-side caller. What the two owe each other
+ * browser-safe package for one caller. What the two owe each other
  * is the behaviour — prose, not Zod — and that format is the whole of the debt,
- * so neither moves alone: one failure should not read one way at the CLI and
+ * so neither moves alone: one failure should not read one way in a mount and
  * another on the wire. `import-decoding.test.ts` holds them to it.
  *
  * The fold to lower case is checked rather than incidental. Zod capitalises a

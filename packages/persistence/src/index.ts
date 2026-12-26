@@ -1,7 +1,7 @@
 export * from './backend';
 /* The rules a commit is judged by, decided once for every implementation.
  * The rest of the module is private to it. */
-export { commitRequestRefusal, committedRevision, decideCommit } from './commit-decision';
+export { commitRequestRefusal, decideCommit } from './commit-decision';
 /* The wire contract's two ends live in different processes. These are the
  * codecs the portable HTTP package reads the wire through. */
 export {
@@ -46,20 +46,10 @@ export type {
   ProblemDetails,
   ProblemError,
 } from './http-protocol';
-/* The one shared codec for a stored Revision column: canonical
- * non-negative decimal TEXT on both databases, bound to the same 2^63−1
- * ceiling `http-protocol.ts`'s wire decode also enforces.
- * `src/persistence/sql-space-repository.ts` reads and writes revisions
- * through this, so no store owns a format or ceiling check of its own.
- * `CANONICAL_DECIMAL` belongs here too because `HttpSpaceBackend` validates a
- * revision header against it before decoding. */
-export {
-  CANONICAL_DECIMAL,
-  REVISION_CEILING,
-  RevisionCodecError,
-  decodeStoredRevision,
-  encodeStoredRevision,
-} from './revision-codec';
+/* What a Revision may be on the wire: canonical non-negative decimal text, no
+ * greater than the 2^63−1 ceiling. `CANONICAL_DECIMAL` is exported because
+ * `HttpSpaceBackend` validates a `Retry-After` header against it. */
+export { CANONICAL_DECIMAL, REVISION_CEILING } from './revision-codec';
 /* The one asset store the host keeps beside Spaces and outside the aggregate
  * (ADR 0142, ADR 0106): the admission rule the storing route and the directory
  * reader share, the extension table, and the store every repository implements. */
@@ -70,7 +60,6 @@ export {
   assetHashOf,
   assetPath,
   EMPTY_ASSET,
-  extensionForMediaType,
   isAssetHash,
   MAX_ASSET_BYTES,
   mediaTypeForExtension,

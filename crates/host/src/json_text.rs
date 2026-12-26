@@ -2,7 +2,7 @@
 //! and indented by two spaces for a file, with every number written as
 //! `Number.prototype.toString` writes it.
 //!
-//! Export's bytes are held to the TypeScript Export's byte for byte, so the
+//! Export's bytes are held to the intake corpus's byte for byte, so the
 //! number spelling (`1e+21`, `1e-7`, `-0` as `0`), the string escapes and the
 //! layout of an empty object or array are JavaScript's, not `serde_json`'s.
 

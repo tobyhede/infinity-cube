@@ -1,12 +1,12 @@
 import {
   HOST_COMMAND_VARIABLE,
   hostCommandFromEnvironment,
-} from '../../conformance/http/node-host';
+} from '../../conformance/http/host-command';
 import { describeHostProcessConformance } from '../../conformance/http/process-cases';
 
 /**
  * The HTTP conformance suite (`conformance/http/README.md`) against a host
- * process: the production Node host by default, or the host command
+ * process: the Rust CLI by default, or the host command
  * `INFINITY_CUBE_HTTP_CONFORMANCE_HOST` names.
  */
 describeHostProcessConformance({

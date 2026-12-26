@@ -12,12 +12,6 @@ export interface HostProcessCommand {
   /** Variables set over this process's own environment, which the child otherwise inherits. */
   readonly env?: Readonly<Record<string, string>> | undefined;
   /**
-   * `pipe` for a host stopped by closing its standard input, as the desktop
-   * sidecar is (`test/integration/desktop-sidecar.test.ts`); `ignore` by
-   * default.
-   */
-  readonly stdin?: 'pipe' | 'ignore';
-  /**
    * Start the process as the leader of a process group of its own, so a
    * terminal's Ctrl-C reaches it only through its owner: the Rust CLI exits at
    * once on a second signal (Storage ST-63).
@@ -55,8 +49,6 @@ export interface HostProcess {
   /** SIGKILL, unless the process has already exited, answering once it has. */
   readonly killAndWait: () => Promise<void>;
   readonly signal: (signal: NodeJS.Signals) => void;
-  /** Close the process's standard input; throws for one started with it ignored. */
-  readonly closeStdin: () => void;
   /**
    * SIGINT, then SIGKILL once `graceMs` pass without an exit. Answers once the
    * process is gone, and fails when it had to be killed or exited non-zero.
@@ -127,7 +119,7 @@ const watch = (
   const child = spawn(command.program, command.args, {
     cwd: command.cwd,
     env: command.env === undefined ? process.env : { ...process.env, ...command.env },
-    stdio: [command.stdin ?? 'ignore', stdout, 'pipe'],
+    stdio: ['ignore', stdout, 'pipe'],
     detached: command.detached ?? false,
   });
   const kill = (): void => {
@@ -293,12 +285,6 @@ export const startHostProcess = async <M extends StartupMessage>(
       kill,
       killAndWait: watched.killAndWait,
       signal: (name) => child.kill(name),
-      closeStdin: () => {
-        if (child.stdin === null) {
-          throw new Error(`${command.name} was started with no standard input to close`);
-        }
-        child.stdin.end();
-      },
       stop,
     },
   };

@@ -1,7 +1,6 @@
 //! `import <dir> --store <sqlite|postgres> [--dangerous-replace]` and
 //! `export <dir> --store <sqlite|postgres>`: fill a database from an
-//! Aggregate directory, or write its aggregate back out, as `cube import`
-//! and `cube export` do (`src/cli/database-command.ts`), with the host's
+//! Aggregate directory, or write its aggregate back out, with the host's
 //! `import_into` and `export_aggregate`.
 //!
 //! Import initializes an empty store and leaves an initialized one as it is,

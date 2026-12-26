@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite';
-import { postgresViteConfig } from './database-vite-config';
+import { browserViteConfig } from './browser-vite-config';
 
-export default defineConfig(postgresViteConfig());
+export default defineConfig(browserViteConfig());

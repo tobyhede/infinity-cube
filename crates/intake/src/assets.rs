@@ -179,7 +179,7 @@ mod tests {
         use super::*;
 
         #[test]
-        fn names_zero_bytes_as_the_typescript_host_does() {
+        fn names_zero_bytes_by_the_hash_of_nothing() {
             assert_eq!(
                 asset_hash_of(b""),
                 "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU",

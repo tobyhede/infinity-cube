@@ -3,13 +3,12 @@
 //! hangs up, through the real driver and pool, and what start-up and the
 //! HTTP application make of each.
 //!
-//! Each connect-time case runs twice. `sqlx`'s pool tries a refused
-//! connection, `53300` and `57P03` again until its acquire timeout and then
-//! answers only `PoolTimedOut`, so through the repository the case asserts
-//! the answer TypeScript's does, within the acquire timeout and a margin.
-//! Over one direct connection to the same server it hands the driver's own
-//! error to `classify`, so the code itself is observed. Every other connect
-//! failure surfaces at once.
+//! Each connect-time case runs twice. `sqlx`'s pool tries a refused connection,
+//! `53300` and `57P03` again until its acquire timeout and then answers only
+//! `PoolTimedOut`, so through the repository the case asserts the answer within
+//! the acquire timeout and a margin. Over one direct connection to the same
+//! server it hands the driver's own error to `classify`, so the code itself is
+//! observed. Every other connect failure surfaces at once.
 //!
 //! The stand-in cases need no database. The rest need the server
 //! `INFINITY_CUBE_POSTGRES_TEST_URL` names, logging in by password, and are
@@ -177,7 +176,6 @@ mod given_a_server_that_refuses_connections {
 
     // The pool answers only `PoolTimedOut`, so the driver's own error is
     // observed over a direct connection instead.
-    // Case: names the aggregate read unavailable, keeping the driver error on cause
     #[tokio::test]
     async fn names_the_aggregate_read_unavailable() {
         let store = open(&url(REFUSING));
@@ -195,7 +193,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names a commit unavailable
     #[tokio::test]
     async fn names_a_commit_unavailable() {
         let store = open(&url(REFUSING));
@@ -210,7 +207,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names establishment unavailable
     #[tokio::test]
     async fn names_establishment_unavailable() {
         let store = open(&url(REFUSING));
@@ -223,7 +219,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names %s unavailable, keeping the refusal on the cause chain (listSpaces)
     #[tokio::test]
     async fn names_list_spaces_unavailable() {
         let store = open(&url(REFUSING));
@@ -232,7 +227,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names %s unavailable, keeping the refusal on the cause chain (loadSpace)
     #[tokio::test]
     async fn names_load_space_unavailable() {
         let store = open(&url(REFUSING));
@@ -241,7 +235,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names %s unavailable, keeping the refusal on the cause chain (loadMetaSpaceId)
     #[tokio::test]
     async fn names_load_meta_space_id_unavailable() {
         let store = open(&url(REFUSING));
@@ -250,7 +243,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: names %s unavailable, keeping the refusal on the cause chain (markExported)
     #[tokio::test]
     async fn names_mark_exported_unavailable() {
         let store = open(&url(REFUSING));
@@ -262,7 +254,6 @@ mod given_a_server_that_refuses_connections {
 
     // `sqlx` keeps no cause chain; a commit whose server refuses it is
     // classified by the failure itself.
-    // Case: walks the cause chain to %s (a refused socket)
     #[tokio::test]
     async fn names_a_commit_unavailable_when_its_socket_is_refused() {
         let store = open(&url(REFUSING));
@@ -277,7 +268,6 @@ mod given_a_server_that_refuses_connections {
         store.close().await;
     }
 
-    // Case: answers a refused connection on a direct read 503 persistence-unavailable
     #[tokio::test]
     async fn answers_a_refused_connection_on_a_direct_read_503_persistence_unavailable() {
         let application = application(open(&url(REFUSING)));
@@ -392,7 +382,6 @@ mod given_a_server_that_refuses_this_client {
         );
     }
 
-    // Case: leaves SQLSTATE %s unclassified inside and outside a transaction (28P01)
     #[tokio::test]
     async fn leaves_a_wrong_password_unclassified_inside_and_outside_a_transaction() {
         leaves_unclassified(WRONG_PASSWORD).await;
@@ -422,55 +411,46 @@ mod given_a_server_that_refuses_this_client {
         );
     }
 
-    // Case: leaves SQLSTATE %s unclassified inside and outside a transaction (28000)
     #[tokio::test]
     async fn leaves_no_hba_entry_unclassified_inside_and_outside_a_transaction() {
         leaves_unclassified(NO_HBA_ENTRY).await;
     }
 
-    // Case: leaves SQLSTATE %s unclassified inside and outside a transaction (3D000)
     #[tokio::test]
     async fn leaves_a_missing_database_unclassified_inside_and_outside_a_transaction() {
         leaves_unclassified(MISSING_DATABASE).await;
     }
 
-    // Case: names SQLSTATE %s unavailable inside and outside a transaction (53300)
     #[tokio::test]
     async fn names_too_many_clients_unavailable_inside_and_outside_a_transaction() {
         names_unreachable(TOO_MANY_CLIENTS).await;
     }
 
-    // Case: names SQLSTATE %s unavailable inside and outside a transaction (57P03)
     #[tokio::test]
     async fn names_a_server_starting_up_unavailable_inside_and_outside_a_transaction() {
         names_unreachable(STARTING_UP).await;
     }
 
-    // Case: recognises SQLSTATE %s raised while connecting (53300)
     #[tokio::test]
     async fn recognises_too_many_clients_raised_while_connecting() {
         directly(&refusing(TOO_MANY_CLIENTS).await, "53300", true).await;
     }
 
-    // Case: recognises SQLSTATE %s raised while connecting (57P03)
     #[tokio::test]
     async fn recognises_a_server_starting_up_raised_while_connecting() {
         directly(&refusing(STARTING_UP).await, "57P03", true).await;
     }
 
-    // Case: leaves SQLSTATE %s raised while connecting unclassified (28P01)
     #[tokio::test]
     async fn leaves_a_wrong_password_raised_while_connecting_unclassified() {
         directly(&refusing(WRONG_PASSWORD).await, "28P01", false).await;
     }
 
-    // Case: leaves SQLSTATE %s raised while connecting unclassified (28000)
     #[tokio::test]
     async fn leaves_no_hba_entry_raised_while_connecting_unclassified() {
         directly(&refusing(NO_HBA_ENTRY).await, "28000", false).await;
     }
 
-    // Case: leaves SQLSTATE %s raised while connecting unclassified (3D000)
     #[tokio::test]
     async fn leaves_a_missing_database_raised_while_connecting_unclassified() {
         directly(&refusing(MISSING_DATABASE).await, "3D000", false).await;
@@ -478,7 +458,6 @@ mod given_a_server_that_refuses_this_client {
 
     // `sqlx` keeps no cause chain; a commit meeting a server not yet
     // accepting connections is classified by the failure itself.
-    // Case: walks the cause chain to %s (a server not accepting connections yet)
     #[tokio::test]
     async fn names_a_commit_unavailable_when_the_server_is_starting_up() {
         let server = refusing(STARTING_UP).await;
@@ -494,7 +473,6 @@ mod given_a_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: answers a wrong password on a direct read 500 internal-error
     #[tokio::test]
     async fn answers_a_wrong_password_on_a_direct_read_500_internal_error() {
         let server = refusing(WRONG_PASSWORD).await;
@@ -572,7 +550,6 @@ fn unclassified_naming(failure: &EstablishError, code: &str) -> bool {
 mod given_start_up_over_a_server_that_refuses_this_client {
     use super::*;
 
-    // Case: gives up on a wrong password once a second attempt confirms it
     #[tokio::test]
     async fn gives_up_on_a_wrong_password_once_a_second_attempt_confirms_it() {
         let server = StandIn::start(Behaviour::Refuse(
@@ -605,7 +582,6 @@ mod given_start_up_over_a_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: keeps waiting out too many connections past the confirming limit
     #[tokio::test]
     async fn keeps_waiting_out_too_many_connections_past_the_confirming_limit() {
         let server = StandIn::start(Behaviour::Refuse(
@@ -659,12 +635,10 @@ fn missing_database() -> DatabaseUrl {
     DatabaseUrl::parse(Some(url.as_str())).unwrap()
 }
 
-/// Ports of `postgres-misconfiguration.test.ts`, against a real server that
-/// refuses this client for real.
+/// A real server that refuses this client for real.
 mod given_a_real_server_that_refuses_this_client {
     use super::*;
 
-    // Case: leaves the transactional aggregate read unclassified with the raw handshake refusal (28P01)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn leaves_the_aggregate_read_unclassified_given_a_wrong_password() {
@@ -675,7 +649,6 @@ mod given_a_real_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: leaves the transactional aggregate read unclassified with the raw handshake refusal (3D000)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn leaves_the_aggregate_read_unclassified_given_a_database_that_does_not_exist() {
@@ -685,7 +658,6 @@ mod given_a_real_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: leaves a direct read unclassified with the normalised refusal (28P01)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn leaves_a_direct_read_unclassified_given_a_wrong_password() {
@@ -696,7 +668,6 @@ mod given_a_real_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: leaves a direct read unclassified with the normalised refusal (3D000)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn leaves_a_direct_read_unclassified_given_a_database_that_does_not_exist() {
@@ -706,7 +677,6 @@ mod given_a_real_server_that_refuses_this_client {
         store.close().await;
     }
 
-    // Case: gives up once a second attempt confirms the refusal
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn gives_up_once_a_second_attempt_confirms_the_refusal() {
@@ -727,8 +697,7 @@ mod given_a_real_server_that_refuses_this_client {
     }
 
     // An unmigrated database is an invariant failure, which start-up stops
-    // at once a second retry confirms it (ADR 0177, where TypeScript answers
-    // it unclassified).
+    // at once a second retry confirms it (ADR 0177).
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn stops_start_up_over_an_unmigrated_database_once_a_second_retry_confirms_it() {
@@ -811,7 +780,6 @@ fn pause_once(
 mod given_a_real_server {
     use super::*;
 
-    // Case: reaches the database on the next read rather than repeating the first failure
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn reaches_the_database_on_the_next_read_rather_than_repeating_the_first_failure() {
@@ -886,7 +854,6 @@ mod given_a_real_server {
 
     // A failure `COMMIT` raises is classified by its SQLSTATE, as one on a
     // statement is.
-    // Case: walks the cause chain to %s (a serialization failure)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn names_a_serialization_failure_at_commit_unavailable() {
@@ -900,7 +867,6 @@ mod given_a_real_server {
     }
 
     // The connection a commit holds, ended by the server mid-transaction.
-    // Case: walks the cause chain to %s (a connection failure)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn names_a_commit_whose_connection_the_server_ended_unavailable() {

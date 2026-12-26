@@ -146,8 +146,6 @@ export interface PluginModule {
   readonly spaceReferences: (content: JsonValue) => readonly UUID[];
   /** How this kind's content shows a view of another Space, when it shows one. */
   readonly selection: SpaceSelection<JsonValue> | undefined;
-  /** The content as Export writes it, so a file's bytes do not depend on how it was built. */
-  readonly canonicalContent: (content: JsonValue) => JsonValue;
   /** What an author may do with this kind's own content and how it lays out (ADR 0114). */
   readonly facts: ContentFacts;
   /** The content a new Resource of this kind starts with, where it may be created empty. */

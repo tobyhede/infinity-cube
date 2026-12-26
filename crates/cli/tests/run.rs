@@ -101,7 +101,7 @@ mod given_a_directory_it_can_run {
     }
 
     #[test]
-    fn answers_head_with_no_body_and_no_content_length_as_the_node_host_does() {
+    fn answers_head_with_no_body_and_no_content_length() {
         let (_temporary, directory) = fixture();
         let run = start(&["run", directory.to_str().unwrap(), "--no-open"]);
         let port = run.port();
@@ -165,7 +165,7 @@ mod given_a_directory_it_can_run {
         assert_eq!(
             read_tree(&directory),
             read_tree(&case.join("next")),
-            "the directory holds the edit, as the TypeScript Export writes it"
+            "the directory holds the edit, as Export writes it"
         );
     }
 
@@ -321,7 +321,7 @@ mod given_a_directory_it_cannot_run {
     use super::*;
 
     #[test]
-    fn announces_a_missing_one_refused_naming_pnpm_cube_init_and_exits_one() {
+    fn announces_a_missing_one_refused_naming_init_and_exits_one() {
         let temporary = tempfile::tempdir().unwrap();
         let missing = temporary.path().join("missing");
         let mut run = start(&["run", missing.to_str().unwrap(), "--no-open"]);
@@ -443,94 +443,6 @@ mod given_a_directory_another_run_holds {
 
         let beside = start(&["run", other.to_str().unwrap(), "--no-open"]);
         let _listening = beside.port();
-    }
-}
-
-/// The TypeScript host's lock, taken by Node through
-/// `src/run/directory-lock.ts` itself, which Node 26 runs as TypeScript. It
-/// prints `locked` and holds the lock until its standard input closes, or
-/// `held` when another run holds it, and exits.
-const NODE_LOCK: &str = r"
-const [module, directory] = process.argv.slice(1);
-const { lockDirectory } = await import(module);
-const lock = lockDirectory(directory);
-if (lock === 'held') {
-  process.stdout.write('held\n');
-  process.exit(0);
-}
-process.stdout.write('locked\n');
-process.stdin.on('end', () => {
-  lock.release();
-  process.exit(0);
-});
-process.stdin.resume();
-";
-
-/// Node taking the TypeScript host's lock on `directory`, and its first line.
-fn node_lock(directory: &std::path::Path) -> (std::process::Child, String) {
-    use std::io::BufRead as _;
-    let module = common::repository().join("src/run/directory-lock.ts");
-    let mut child = std::process::Command::new("node")
-        .args(["--input-type=module", "--eval", NODE_LOCK])
-        .arg(module.canonicalize().unwrap())
-        .arg(directory)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("node, as the repository's mise.toml pins it, is on PATH");
-    let mut line = String::new();
-    std::io::BufReader::new(child.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    (child, line.trim_end().to_owned())
-}
-
-mod given_a_directory_a_node_run_holds {
-    use super::*;
-
-    #[test]
-    fn announces_the_run_refused_and_runs_it_once_node_lets_go() {
-        let (_temporary, directory) = fixture();
-        let (mut node, said) = node_lock(&directory);
-        assert_eq!(said, "locked", "Node holds the lock");
-
-        let mut refused = start(&["run", directory.to_str().unwrap(), "--no-open"]);
-        assert_eq!(
-            refused.announcement,
-            locked(&directory),
-            "refused, naming it"
-        );
-        assert_eq!(refused.exited().code(), Some(1), "exits one");
-
-        drop(node.stdin.take());
-        assert!(node.wait().unwrap().success(), "Node let go");
-        let after = start(&["run", directory.to_str().unwrap(), "--no-open"]);
-        let _listening = after.port();
-    }
-}
-
-mod given_a_directory_this_binary_runs {
-    use super::*;
-
-    #[test]
-    fn refuses_node_the_lock_until_the_run_has_stopped() {
-        let (_temporary, directory) = fixture();
-        let mut run = start(&["run", directory.to_str().unwrap(), "--no-open"]);
-        let _port = run.port();
-
-        let (mut refused, said) = node_lock(&directory);
-        assert_eq!(said, "held", "the run holds the lock");
-        assert!(refused.wait().unwrap().success());
-
-        run.signal("INT");
-        assert_eq!(run.exited().code(), Some(0), "stopped");
-        let (mut node, said) = node_lock(&directory);
-        assert_eq!(
-            said, "locked",
-            "Node takes the lock once the run has stopped"
-        );
-        drop(node.stdin.take());
-        assert!(node.wait().unwrap().success());
     }
 }
 

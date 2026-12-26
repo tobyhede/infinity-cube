@@ -10,12 +10,7 @@ import {
   type SpaceView as ApiSpaceView,
 } from '@project/resource-api/domain';
 import { DEFAULT_PLUGIN, PLUGINS } from '@project/plugins/domain';
-import {
-  canonicalJsonObject,
-  jsonValueSchema,
-  type JsonObject,
-  type JsonValue,
-} from './json-value';
+import { jsonValueSchema, type JsonValue } from './json-value';
 import type { ContentFacts, ContentUnresolved, ContentVia } from './resource-content';
 import type { UUID } from './types';
 import { uuidSchema } from './uuid';
@@ -243,11 +238,6 @@ export function moduleOf<C, M>(plugin: ResourcePlugin<C, M>): PluginModule {
     // A plugin that declares its selection has the core check it (ADR 0079).
     selection:
       plugin.selection === undefined ? undefined : selectionOf(schema, plugin.selection, asJson),
-    // The content in its schema's key order, or as given when the schema refuses it.
-    canonicalContent: (content) => {
-      const parsed = contentSchema.safeParse(content);
-      return parsed.success ? parsed.data : content;
-    },
     newContent: plugin.newContent === undefined ? undefined : asJson(plugin.newContent),
     mapContent: mapContentOf(plugin, plugin.mapContent),
   };
@@ -369,10 +359,6 @@ export const contentTarget = (resource: KindedResource): UUID | undefined =>
 /** Whether a Resource of this kind may be another's Target (ADR 0113). */
 export const mayBeTarget = (kind: string): boolean => kindFlags(kind).mayBeTarget;
 
-/** Whether a Resource of this kind shows another's content, as a Reference does (ADR 0070). */
-export const showsTarget = (resource: KindedResource): boolean =>
-  contentTarget(resource) !== undefined;
-
 /** The Spaces this Resource's content references, from which the core enforces cycles and lifetime. */
 export const spaceReferences = (resource: KindedResource): readonly UUID[] =>
   moduleFor(resource.kind).spaceReferences(resource.content);
@@ -444,25 +430,6 @@ export const contentFacts = (content: ResourceContent): ContentFacts =>
   isResolvedContent(content)
     ? (listedModule(content.kind)?.facts ?? UNRESOLVED_CONTENT_FACTS)
     : UNRESOLVED_CONTENT_FACTS;
-
-/** Whether a JSON value is an object, as unread content is. */
-const isJsonObject = (value: JsonValue): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * A Resource with its content as Export writes it, so a file's bytes do not
- * depend on how it was built or which store answered it. A Resource with no
- * plugin has its content's keys sorted at every depth, the one canonical form
- * of a value nothing here reads (`canonicalJsonValue`).
- */
-export const canonicalResource = <R extends KindedResource>(resource: R): R => {
-  const listed = listedModule(resource.kind);
-  if (listed !== undefined)
-    return { ...resource, content: listed.canonicalContent(resource.content) };
-  return isJsonObject(resource.content)
-    ? { ...resource, content: canonicalJsonObject(resource.content) }
-    : resource;
-};
 
 /** Whether a Resource of this kind may be created empty. */
 export const startsEmpty = (kind: string): boolean => listedModule(kind)?.newContent !== undefined;

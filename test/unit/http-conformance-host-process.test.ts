@@ -1,18 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
-import fc from 'fast-check';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { removeTemporaryDirectories, temporaryDirectory } from '../../conformance/http/fixture';
-import { freePort } from '@project/host-process';
-import {
-  readJsonAnnouncement,
-  sendOnWire,
-  startHost,
-  STORE_BACKED_LAUNCH,
-} from '../../conformance/http/host-process';
-import { hostCommandFromEnvironment } from '../../conformance/http/node-host';
-import { sidecarAnnouncementSchema } from '../../src/desktop/announcement';
+import { hostCommandFromEnvironment } from '../../conformance/http/host-command';
+import { sendOnWire, startHost, STORE_BACKED_LAUNCH } from '../../conformance/http/host-process';
+import { RUST_CLI } from '../../packages/app/rust-host';
 
 /**
  * The conformance suite's own driver (`conformance/http/host-process.ts`),
@@ -40,8 +33,6 @@ const nodeHost = (script: string) => ({
     `require('node:fs').writeFileSync(require('node:path').join(process.argv[1], 'pid'), String(process.pid));${script}`,
     '{directory}',
   ],
-  stopsOnStdinClose: false,
-  keepsLock: false,
 });
 
 const pidIn = async (directory: string): Promise<number> =>
@@ -73,8 +64,6 @@ describe('starting a host', () => {
         {
           name: 'missing',
           argv: ['/nonexistent/host-binary'],
-          stopsOnStdinClose: false,
-          keepsLock: false,
         },
         { directory: await temporaryDirectory(), built: '' },
         { announceDeadlineMs: 20_000 },
@@ -91,44 +80,12 @@ describe('starting a host', () => {
           {
             name: 'store host',
             argv: ['host', argument],
-            stopsOnStdinClose: false,
-            keepsLock: false,
           },
           STORE_BACKED_LAUNCH,
         ),
       ).rejects.toThrow(`store host runs no directory or build, but its command names ${argument}`);
     },
   );
-
-  it('kills a host whose launch secret cannot be presented', async () => {
-    const directory = await temporaryDirectory();
-    const closed = await freePort();
-    await expect(
-      startHost(
-        nodeHost(
-          `console.log(JSON.stringify({ kind: 'listening', port: ${String(closed)}, secret: 's' })); setInterval(() => undefined, 1000);`,
-        ),
-        { directory, built: '' },
-      ),
-    ).rejects.toThrow();
-    const pid = await pidIn(directory);
-    await expect.poll(() => isAlive(pid)).toBe(false);
-  });
-
-  it('fails a host that never answers its own launch secret once the deadline passes, and kills it', async () => {
-    const directory = await temporaryDirectory();
-    await expect(
-      startHost(
-        nodeHost(
-          `const server = require('node:net').createServer(() => undefined).listen(0, '127.0.0.1', () => console.log(JSON.stringify({ kind: 'listening', port: server.address().port, secret: 's' })));`,
-        ),
-        { directory, built: '' },
-        { announceDeadlineMs: 1_000 },
-      ),
-    ).rejects.toThrow(/stand-in host did not answer its launch secret within 1000ms/);
-    const pid = await pidIn(directory);
-    await expect.poll(() => isAlive(pid)).toBe(false);
-  }, 10_000);
 
   it('reads the whole of a refusal larger than a pipe holds, written just before the host exits', async () => {
     // Node may report the exit before standard output has been read to its end
@@ -212,64 +169,47 @@ describe('sending on the wire', () => {
 });
 
 describe('naming the host command', () => {
-  it('reads a command that does not say whether it keeps the launch lock as one that does not', () => {
-    const command = hostCommandFromEnvironment(
-      JSON.stringify({ name: 'Rust CLI', argv: ['infinity-cube'], stopsOnStdinClose: false }),
-    );
-    expect(command.keepsLock).toBe(false);
-  });
-
-  it('reads the variables a command sets in its environment', () => {
-    const command = hostCommandFromEnvironment(
-      JSON.stringify({
+  it.each([undefined, ''])(
+    'runs the Rust CLI on the directory, serving the stand-in build, when the variable is %j',
+    (variable) => {
+      expect(hostCommandFromEnvironment(variable)).toEqual({
         name: 'Rust CLI',
-        argv: ['infinity-cube'],
-        stopsOnStdinClose: false,
-        env: { RUST_LOG: 'debug' },
-      }),
-    );
-    expect(command.env).toEqual({ RUST_LOG: 'debug' });
+        argv: [
+          RUST_CLI,
+          'run',
+          '{directory}',
+          '--port',
+          '{port}',
+          '--no-open',
+          '--built',
+          '{built}',
+        ],
+      });
+    },
+  );
+
+  it('reads the command, its working directory and its environment', () => {
+    const command = {
+      name: 'another build',
+      argv: ['infinity-cube', 'run', '{directory}'],
+      cwd: '/repository',
+      env: { RUST_LOG: 'debug' },
+    };
+    expect(hostCommandFromEnvironment(JSON.stringify(command))).toEqual(command);
   });
 
-  it('holds the production Node host to the launch lock', () => {
-    expect(hostCommandFromEnvironment(undefined).keepsLock).toBe(true);
-  });
-
-  it('refuses a command naming a key it does not read', () => {
-    expect(() =>
-      hostCommandFromEnvironment(
-        JSON.stringify({
-          name: 'Rust CLI',
-          argv: ['infinity-cube'],
-          stopsOnStdinClose: false,
-          keepLock: true,
-        }),
-      ),
-    ).toThrow(/keepLock/);
-  });
+  it.each(['keepsLock', 'stopsOnStdinClose'])(
+    'refuses a command naming %s, a protocol no host keeps',
+    (key) => {
+      expect(() =>
+        hostCommandFromEnvironment(JSON.stringify({ name: 'host', argv: ['host'], [key]: true })),
+      ).toThrow(key);
+    },
+  );
 
   it('names the variable when its value is not JSON', () => {
     expect(() => hostCommandFromEnvironment('{ name: ')).toThrow(
       /INFINITY_CUBE_HTTP_CONFORMANCE_HOST is not valid JSON/,
-    );
-  });
-});
-
-describe('reading the announcement', () => {
-  it('reads every line the desktop sidecar announces as the sidecar wrote it', () => {
-    const announcement = fc.oneof(
-      fc.record({
-        kind: fc.constant('listening'),
-        port: fc.integer({ min: 1, max: 65_535 }),
-        secret: fc.string({ minLength: 1 }),
-      }),
-      fc.record({ kind: fc.constant('refused'), message: fc.string() }),
-    );
-    fc.assert(
-      fc.property(announcement, (written) => {
-        const sidecar = sidecarAnnouncementSchema.parse(written);
-        expect(readJsonAnnouncement(JSON.stringify(sidecar))).toEqual(sidecar);
-      }),
     );
   });
 });

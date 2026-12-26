@@ -1,12 +1,11 @@
-//! The PostgreSQL store beside other writers (ADR 0177): ports of the
-//! TypeScript PostgreSQL repository's concurrency and schema cases, its
-//! initialization races and its lock key, each on a database of its own.
+//! The PostgreSQL store beside other writers (ADR 0177): the repository's
+//! concurrency and schema cases, its initialization races and its lock key,
+//! each on a database of its own.
 //!
-//! A blocker is a raw transaction on a connection of its own, and an
-//! operation that has to be waiting is observed waiting in
-//! `pg_stat_activity`, never assumed after a sleep. Every test but the one
-//! reading the TypeScript source needs the server
-//! `INFINITY_CUBE_POSTGRES_TEST_URL` names.
+//! A blocker is a raw transaction on a connection of its own, and an operation
+//! that has to be waiting is observed waiting in `pg_stat_activity`, never
+//! assumed after a sleep. Every test but the one holding the lock key's value
+//! needs the server `INFINITY_CUBE_POSTGRES_TEST_URL` names.
 
 #![allow(
     clippy::unwrap_used,
@@ -160,7 +159,7 @@ fn space_link(title: &str, target: &str, map: &str, graph: &str) -> String {
     )
 }
 
-/// `snapshot` in the TypeScript file.
+/// The Space the cases store.
 fn repository_space() -> Fixture {
     Fixture {
         id: SPACE_ID,
@@ -393,7 +392,6 @@ async fn refused(database: &Fresh, statement: &str) -> (String, String) {
 mod given_its_schema {
     use super::*;
 
-    // Case: refuses a write of text that is not JSON into spaces.document
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn refuses_a_write_of_text_that_is_not_json_into_spaces_document() {
@@ -418,7 +416,6 @@ mod given_its_schema {
         );
     }
 
-    // Case: prevents direct deletion of the Meta Space while repository state names it
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn prevents_direct_deletion_of_the_meta_space_while_repository_state_names_it() {
@@ -445,47 +442,11 @@ mod given_its_schema {
 mod given_the_lock_key {
     use super::*;
 
-    /// Each `pg_advisory_xact_lock` in `source`, as its mode and key.
-    fn advisory_locks(source: &str) -> Vec<(&'static str, String)> {
-        const CALL: &str = "pg_advisory_xact_lock";
-        let mut locks = Vec::new();
-        let mut rest = source;
-        while let Some(at) = rest.find(CALL) {
-            rest = &rest[at + CALL.len()..];
-            let (mode, arguments) = match rest.strip_prefix("_shared(") {
-                Some(arguments) => ("shared", arguments),
-                None => match rest.strip_prefix('(') {
-                    Some(arguments) => ("exclusive", arguments),
-                    None => continue,
-                },
-            };
-            let Some(end) = arguments.find(')') else {
-                continue;
-            };
-            let key: Vec<&str> = arguments[..end].split(',').map(str::trim).collect();
-            if key.len() == 2 && key.iter().all(|part| part.parse::<i32>().is_ok()) {
-                locks.push((mode, key.join(",")));
-            }
-        }
-        locks
-    }
-
-    // The TypeScript store names its key as a literal in each mode's
-    // statement; Rust takes the same one, or the two runtimes' modes would
-    // not exclude each other.
+    // Hosts of different versions may share one database, and exclude each
+    // other only while every one names this pair. Changing it is a break.
     #[test]
-    fn is_the_key_the_typescript_store_names_in_each_mode() {
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/prisma/sql-store.ts");
-        let source = std::fs::read_to_string(&path).unwrap();
-        let locks = advisory_locks(&source);
-        let mut modes: Vec<&str> = locks.iter().map(|(mode, _)| *mode).collect();
-        modes.sort_unstable();
-        assert_eq!(modes, ["exclusive", "shared"], "{locks:?}");
-        let (first, second) = host::AGGREGATE_LOCK_KEY;
-        for (mode, key) in &locks {
-            assert_eq!(key, &format!("{first},{second}"), "the {mode} lock");
-        }
+    fn is_the_key_every_released_host_names() {
+        assert_eq!(host::AGGREGATE_LOCK_KEY, (1_213_812_818, 1));
     }
 
     /// The advisory lock `store`'s next operation holds when it reaches
@@ -511,7 +472,6 @@ mod given_the_lock_key {
         held
     }
 
-    // Case: is the same key in the exclusive and the shared mode
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn is_the_same_key_in_the_exclusive_and_the_shared_mode() {
@@ -629,7 +589,6 @@ mod given_another_host_holding_the_aggregate_lock {
 mod given_a_writer_outside_the_lock {
     use super::*;
 
-    // Case: classifies initialization when a concurrent winner takes a shared Resource identity
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn classifies_initialization_when_a_concurrent_winner_takes_a_shared_resource_identity() {
@@ -746,7 +705,6 @@ mod given_a_writer_outside_the_lock {
         store.close().await;
     }
 
-    // Case: commits a topology-preserving edit without waiting for the repository singleton lock
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn commits_a_topology_preserving_edit_without_waiting_for_the_repository_singleton_lock()
@@ -780,7 +738,6 @@ mod given_a_writer_outside_the_lock {
         store.close().await;
     }
 
-    // Case: refuses an unlocked single-Space write whose row moved after it read the revision
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn refuses_an_unlocked_single_space_write_whose_row_moved_after_it_read_the_revision() {
@@ -870,7 +827,6 @@ mod given_a_writer_outside_the_lock {
         store.close().await;
     }
 
-    // Case: refuses a multi-Space write whose row moved after the conflict check read it
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn refuses_a_multi_space_write_whose_row_moved_after_the_conflict_check_read_it() {
@@ -922,7 +878,6 @@ mod given_overlapping_replacements {
         proposal(SPACE_ID, "Replacement")
     }
 
-    // Case: settles two overlapping truncations of Spaces stored without Meta as results
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn settles_two_overlapping_truncations_of_spaces_stored_without_meta_as_results() {
@@ -973,7 +928,6 @@ mod given_overlapping_replacements {
         store.close().await;
     }
 
-    // Case: conflicts when an authored commit wins after replacement reads its baseline
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn conflicts_when_an_authored_commit_wins_after_replacement_reads_its_baseline() {
@@ -1013,7 +967,6 @@ mod given_overlapping_replacements {
         store.close().await;
     }
 
-    // Case: conflicts the loser when two replacements overlap on the Meta row lock
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn conflicts_the_loser_when_two_replacements_overlap_on_the_meta_row_lock() {
@@ -1102,7 +1055,6 @@ mod given_overlapping_replacements {
         blocker
     }
 
-    // Case: conflicts a replacement authorized against an identity a concurrent replacement retired
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn conflicts_a_replacement_authorized_against_an_identity_a_concurrent_replacement_retired()
@@ -1136,7 +1088,6 @@ mod given_overlapping_replacements {
         store.close().await;
     }
 
-    // Case: judges a complete-aggregate commit against an identity a concurrent replacement retired
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn judges_a_complete_aggregate_commit_against_an_identity_a_concurrent_replacement_retired()
@@ -1288,7 +1239,6 @@ mod given_overlapping_replacements {
         store.close().await;
     }
 
-    // Case: rolls back an earlier row's relock placeholder when a later row in the same replacement conflicts
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn rolls_back_an_earlier_rows_relock_when_a_later_row_in_the_same_replacement_conflicts()
@@ -1448,7 +1398,6 @@ mod given_concurrent_commits {
         second.close().await;
     }
 
-    // Case: serializes concurrent topology commits so the loser observes the complete winner
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn serializes_concurrent_topology_commits_so_the_loser_observes_the_complete_winner() {
@@ -1672,9 +1621,8 @@ mod given_an_unlocked_write_beside_another_writer {
     }
 }
 
-/// Ports of `postgres-aggregate-initialization.test.ts`: an operation
-/// stopped at a step under the exclusive aggregate lock, and another
-/// runtime's initialization or commit observed waiting for it.
+/// An operation stopped at a step under the exclusive aggregate lock, and
+/// another runtime's initialization or commit observed waiting for it.
 mod given_an_operation_before_initialization {
     use super::*;
 
@@ -1780,8 +1728,7 @@ mod given_an_operation_before_initialization {
         held
     }
 
-    // `meta-read` in the TypeScript file pauses once the Meta identity has
-    // been read.
+    // Paused once the Meta identity has been read.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn stops_at_the_meta_read_having_read_the_meta_identity() {
@@ -1791,8 +1738,7 @@ mod given_an_operation_before_initialization {
         );
     }
 
-    // `spaces-read` in the TypeScript file pauses once an initializer has
-    // read the stored Spaces, before it writes any.
+    // Paused once an initializer has read the stored Spaces, before it writes any.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn stops_at_the_spaces_read_before_writing_anything() {
@@ -1802,8 +1748,7 @@ mod given_an_operation_before_initialization {
         );
     }
 
-    // `meta-delete` in the TypeScript file pauses once the Meta identity row
-    // has been deleted, its transaction still open.
+    // Paused once the Meta identity row has been deleted, its transaction still open.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn stops_at_the_meta_delete_having_deleted_the_meta_identity() {
@@ -1813,7 +1758,6 @@ mod given_an_operation_before_initialization {
         );
     }
 
-    // Case: preserves the successful proposal when another initializer already read an empty aggregate
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn preserves_the_successful_proposal_when_another_initializer_already_read_an_empty_aggregate()
@@ -1839,7 +1783,6 @@ mod given_an_operation_before_initialization {
         overlap.close().await;
     }
 
-    // Case: does not replace a concurrent first aggregate using an absent expected Meta identity
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn does_not_replace_a_concurrent_first_aggregate_using_an_absent_expected_meta_identity()
@@ -1866,7 +1809,6 @@ mod given_an_operation_before_initialization {
         overlap.close().await;
     }
 
-    // Case: reads a consistent uninitialized aggregate while another runtime initializes it
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn reads_a_consistent_uninitialized_aggregate_while_another_runtime_initializes_it() {
@@ -1889,7 +1831,6 @@ mod given_an_operation_before_initialization {
         overlap.close().await;
     }
 
-    // Case: judges a complete-aggregate commit against the aggregate a concurrent initializer establishes
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn judges_a_complete_aggregate_commit_against_the_aggregate_a_concurrent_initializer_establishes()
@@ -1952,7 +1893,6 @@ mod given_an_operation_before_initialization {
         overlap.close().await;
     }
 
-    // Case: initializes without losing integrity after $boundary with $expected competing proposal (meta-read, already-initialized)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn initializes_without_losing_integrity_after_meta_read_with_already_initialized_competing_proposal()
@@ -1963,7 +1903,6 @@ mod given_an_operation_before_initialization {
         .await;
     }
 
-    // Case: initializes without losing integrity after $boundary with $expected competing proposal (meta-read, existing)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn initializes_without_losing_integrity_after_meta_read_with_existing_competing_proposal()
@@ -1974,7 +1913,6 @@ mod given_an_operation_before_initialization {
         .await;
     }
 
-    // Case: initializes without losing integrity after $boundary with $expected competing proposal (meta-delete, already-initialized)
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn initializes_without_losing_integrity_after_meta_delete_with_already_initialized_competing_proposal()

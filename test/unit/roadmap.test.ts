@@ -1,14 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { spaceFileSchema, spaceSnapshotSchema } from '@project/core';
+import { spaceFileSchema, type SpaceSnapshot } from '@project/core';
 import { isOfKind } from '@project/plugins/testing';
 import { loadSpaceSnapshot } from '@project/graph';
-import { readSingleSpace } from '../../src/aggregate-directory';
+import { layOutAsAggregate } from '../../packages/app/development-host';
 import {
   buildRoadmap,
   planRelease,
@@ -20,6 +28,7 @@ import {
   type FeatureRoadmap,
   type Roadmap,
 } from '../../scripts/roadmap';
+import { readAggregate } from '../support/directory-source';
 
 const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -41,6 +50,19 @@ const featureNamed = (roadmap: Roadmap, slug: string): FeatureRoadmap => {
   const feature = roadmap.features.find((candidate) => candidate.slug === slug);
   if (feature === undefined) throw new Error(`No feature ${slug} in the roadmap.`);
   return feature;
+};
+
+/** The one Space a generated directory holds, read as `pnpm dev:roadmap` runs it. */
+const readGeneratedSpace = async (generated: string): Promise<SpaceSnapshot> => {
+  const directory = join(scratch(), 'aggregate');
+  cpSync(generated, directory, { recursive: true });
+  await layOutAsAggregate(directory);
+  const { spaces } = await readAggregate(directory, () => {
+    throw new Error('A generated Space names every identity it needs');
+  });
+  const [space] = spaces;
+  if (space === undefined || spaces.length !== 1) throw new Error('Expected one generated Space.');
+  return space;
 };
 
 afterEach(() => {
@@ -652,14 +674,8 @@ describe('release scope', () => {
     if (emptied === null) throw new Error('Expected a generated Space.');
     expect(readdirSync(join(emptied, 'resources'))).toHaveLength(0);
 
-    const imported = await readSingleSpace(emptied);
-    const intake = loadSpaceSnapshot(
-      spaceSnapshotSchema.parse({
-        id: imported.id,
-        document: imported.document,
-        resources: imported.resources,
-      }),
-    );
+    const imported = await readGeneratedSpace(emptied);
+    const intake = loadSpaceSnapshot(imported);
     expect(intake.ok ? [] : intake.errors).toEqual([]);
   });
 
@@ -704,7 +720,7 @@ describe('release scope', () => {
       [],
     ]);
 
-    const imported = await readSingleSpace(destination);
+    const imported = await readGeneratedSpace(destination);
     const parallel = imported.resources.find(
       ({ document }) => document.title === 'parallel/01 — Reference Resource',
     );
@@ -716,13 +732,7 @@ describe('release scope', () => {
     // Named, not linked: a drawn asset has no directory a relative link resolves against.
     expect(text).toMatch(/- \*\*Issue:\*\* `\.scratch\/[^`]+\.md`/u);
     expect(text).not.toContain('](');
-    const intake = loadSpaceSnapshot(
-      spaceSnapshotSchema.parse({
-        id: imported.id,
-        document: imported.document,
-        resources: imported.resources,
-      }),
-    );
+    const intake = loadSpaceSnapshot(imported);
     // Named with its errors rather than asserted bare: a regression in a
     // generated Id, position or Edge endpoint fails intake, and `expected false
     // to be true` says nothing about which of the three moved.

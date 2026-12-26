@@ -62,7 +62,7 @@ export const expectJson = (response: Response): void => {
   expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
 };
 
-/** A product address's refusal, read as HTML when the request accepts it (`packages/aggregate/src/space-host.ts`). */
+/** A product address's refusal, read as HTML when the request accepts it (Storage ST-81). */
 export const expectHtmlProblem = async (response: Response, status: number): Promise<void> => {
   expect(response.status).toBe(status);
   expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');

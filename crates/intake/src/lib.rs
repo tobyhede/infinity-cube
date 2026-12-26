@@ -9,7 +9,7 @@
 //! It is pure: no IO and no async. The host lists and reads a directory into
 //! [`AggregateFiles`], bytes by path, and intake answers.
 //!
-//! - [`import_aggregate`] runs the whole of Import's intake, as `cube check`
+//! - [`import_aggregate`] runs the whole of Import's intake, as `check`
 //!   does; [`read_aggregate`] is its first half, the directory reader, and
 //!   [`load_aggregate`] its second, the aggregate intake, which a commit's
 //!   candidate aggregate goes through too.

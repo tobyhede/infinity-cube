@@ -37,9 +37,8 @@ const DEFAULT_TIMEOUT_LABEL = 'command';
  * printed.
  *
  * Exported so a test can inject a short-lived, deterministic reproduction
- * (`test/unit/infinity-cube-command.test.ts`) without spawning a real `cube` CLI.
- * `runInfinityCubeScript` below and `runRustCli` in `restart-proof-cli.ts`
- * call it.
+ * (`test/unit/infinity-cube-command.test.ts`) without spawning the
+ * real CLI. `runRustCli` in `restart-proof-cli.ts` calls it.
  *
  * `detached: true` makes the spawned process the leader of its own POSIX
  * process group rather than joining ours, so a grandchild it starts without
@@ -133,20 +132,4 @@ export const runCommand = (
       }
     }, timeoutMs);
     options.onSpawn?.(killGroup);
-  });
-
-/**
- * Run the `cube` package script as its own process, as an operator would.
- *
- * `--store` in `args` chooses the database, PostgreSQL by default. `env` is
- * added to this process's environment, which is how a SQLite case names the
- * file it owns.
- */
-export const runInfinityCubeScript = (
-  args: readonly string[],
-  env: Readonly<Record<string, string>> = {},
-): Promise<CommandResult> =>
-  runCommand('pnpm', ['--silent', 'cube', '--', ...args], {
-    env,
-    timeoutLabel: 'infinity-cube CLI command',
   });

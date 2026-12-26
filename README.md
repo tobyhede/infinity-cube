@@ -98,7 +98,7 @@ For a Linux desktop app or a local desktop build on macOS, follow the [desktop b
 
 ## Developing InfinityCube
 
-See the [development guide](docs/development.md) for local servers, databases, tests, and package boundaries. From a clone with dependencies installed, use `pnpm cube` to run commands such as `pnpm cube run my-space`.
+See the [development guide](docs/development.md) for local servers, databases, tests, and package boundaries. To run the command from a clone, build the browser application with `pnpm --filter @project/app exec vite build` and then use Cargo: `cargo run -p infinity-cube --locked -- run my-space --built packages/app/dist`.
 
 ## Working with Space files
 

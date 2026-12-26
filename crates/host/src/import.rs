@@ -1,6 +1,6 @@
-//! Import: an Aggregate directory read through intake into a fresh store
-//! (`src/import/import-aggregate.ts`, as `cube check` and a run start), or
-//! into a database through either lifecycle door, as `cube import` does.
+//! Import: an Aggregate directory read through intake into a fresh store,
+//! as `check` and a run start, or into a database through either lifecycle
+//! door, as `import` does.
 
 use std::io;
 use std::path::Path;
@@ -149,7 +149,7 @@ pub enum ImportMode {
 }
 
 /// What a database Import answered, each outcome one the operator acts on
-/// differently (`AggregateImportResult` in `src/import/import-aggregate.ts`).
+/// differently.
 ///
 /// The directory's assets are stored before either door runs (ST-49), so an
 /// outcome that writes no aggregate leaves them stored, unreferenced unless
@@ -175,8 +175,7 @@ pub enum ImportOutcome {
 }
 
 /// Import `directory` into a database's `repository` through the door `mode`
-/// names, as `cube import` does (`importAggregate` in
-/// `src/import/import-aggregate.ts`).
+/// names, as `import` does.
 ///
 /// Every file is read and checked by intake before the store is reached
 /// (ST-45), and a missing or empty directory is refused by intake as missing

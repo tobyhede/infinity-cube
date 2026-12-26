@@ -194,7 +194,7 @@ mod given_a_missing_or_empty_directory {
     use super::*;
 
     #[test]
-    fn refuses_it_naming_pnpm_cube_init() {
+    fn refuses_it_naming_init() {
         let temporary = tempfile::tempdir().unwrap();
         let empty = temporary.path().join("empty");
         fs::create_dir_all(empty.join(".git")).unwrap();

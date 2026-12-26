@@ -8,17 +8,11 @@ export interface WorkspaceAlias {
 }
 
 /**
- * The server module runner's package boundary, shared by the dev/browser config
- * and the Node artifact build so the two cannot drift apart.
+ * The workspace packages every build of the browser application reaches by
+ * source path, whichever package's module names them.
  *
- * Browser imports resolve through the app's own dependencies, but the SSR
- * runtime starts above this workspace in `src/`/`test/`, where pnpm
- * intentionally exposes no `@project` symlinks. These mappings are what let
- * either bundler reach the browser-safe workspace packages from there.
- *
- * Paths anchor on this module, not the working directory: `resolve()` would
- * anchor on cwd, which is the app package only for the one filtered script that
- * loads the build config.
+ * Paths anchor on this module, not the working directory, which is the app
+ * package only for a filtered script.
  */
 export const workspaceAliases = (): WorkspaceAlias[] => {
   const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
@@ -36,6 +30,3 @@ export const workspaceAliases = (): WorkspaceAlias[] => {
     },
   ];
 };
-
-/** The same packages, for the SSR build's `noExternal`. */
-export const workspacePackages: (string | RegExp)[] = workspaceAliases().map(({ find }) => find);

@@ -1,7 +1,6 @@
-//! The lock a run holds on its Aggregate directory (ADR 0162,
-//! `src/run/directory-lock.ts`), so a second run of the directory, in this
-//! process or another, Rust or Node, is refused rather than writing over the
-//! first.
+//! The lock a run holds on its Aggregate directory (ADR 0162), so a second run
+//! of the directory, in this process or another, is refused rather than writing
+//! over the first.
 //!
 //! The lock is SQLite's own exclusive lock on [`LOCK_FILE_NAME`], taken by an
 //! exclusive transaction that is never committed, so the file stays empty.

@@ -1,7 +1,6 @@
-//! Export: the stored aggregate written to an Aggregate directory in place
-//! (ADR 0119, `src/export/export-aggregate.ts` and
-//! `src/aggregate-directory/`), byte for byte as the TypeScript Export
-//! writes it.
+//! Export: the stored aggregate written to an Aggregate directory in place (ADR
+//! 0119), byte for byte as the intake corpus records it
+//! (`conformance/intake/README.md`).
 //!
 //! Only the files Import reads are written or removed; a file whose bytes
 //! already match is not touched; every other file is written to a temporary
@@ -342,8 +341,7 @@ fn check_reads_back(
 
 /// Each asset a Resource's content or a placement's Map content references
 /// and the store holds no bytes for, but the asset of zero bytes, in code
-/// unit order: what `cube check` names as having no file
-/// (`checkAggregate` in `src/run/run.ts`).
+/// unit order: what `check` names as having no file.
 ///
 /// # Errors
 ///

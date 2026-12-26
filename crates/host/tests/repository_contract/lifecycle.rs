@@ -77,7 +77,6 @@ fn replace_refusals(result: &ReplaceResult) -> Vec<&'static str> {
     }
 }
 
-// Case: preserves the established aggregate across a fresh repository host
 pub async fn preserves_the_established_aggregate_across_a_fresh_host<H: Harness>(
     harness: &mut H,
 ) -> Ran {
@@ -128,7 +127,6 @@ async fn working_read<R: SpaceRepository>(store: &Arc<R>, ids: Listed, space: &s
     response.into_body()
 }
 
-// Case: persists first-working-load initialization for a fresh repository host
 pub async fn persists_first_working_load_initialization_for_a_fresh_host<H: Harness>(
     harness: &mut H,
 ) -> Ran {

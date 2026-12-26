@@ -1,6 +1,5 @@
 //! `infinity-cube mcp`, run as a process: the MCP conformance session
-//! (`conformance/mcp/README.md`), whose answers `pnpm cube mcp` gave, each
-//! reduced as `test/support/mcp-session.ts` reduces them; standard output
+//! (`conformance/mcp/README.md`), each answer reduced as it says; standard output
 //! carrying nothing but protocol; and the directories the verb refuses.
 
 #![allow(
@@ -165,9 +164,9 @@ fn reduced(method: &str, response: &Value) -> Value {
     }
 }
 
-/// A fresh directory for the session, as `test/support/mcp-session.ts` makes
-/// one: `space`, holding the link `outside-link.txt` to `outside.txt` beside
-/// it, and `empty`, which holds nothing.
+/// A fresh directory for the session: `space`, holding the link
+/// `outside-link.txt` to `outside.txt` beside it, and `empty`, which holds
+/// nothing.
 fn session_directory() -> (tempfile::TempDir, std::path::PathBuf) {
     let parent = tempfile::tempdir().unwrap();
     let directory = parent.path().join("space");
@@ -268,7 +267,7 @@ mod given_the_conformance_session {
     use super::*;
 
     #[test]
-    fn answers_every_step_as_pnpm_cube_mcp_did() {
+    fn answers_every_step_as_the_session_records() {
         let session: Value = serde_json::from_slice(
             &fs::read(repository().join("conformance/mcp/session.json")).unwrap(),
         )

@@ -4,6 +4,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spaceFileSchema } from '@project/core';
 import { freePort } from '@project/host-process';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -13,7 +14,7 @@ import {
   type DevelopmentHostOptions,
   type DevelopmentStore,
 } from '../../packages/app/development-host';
-import { readAggregate, readSingleSpace } from '../../src/aggregate-directory';
+import { readAggregate } from '../support/directory-source';
 import {
   isAlive,
   STAND_IN_RUST_CLI,
@@ -292,12 +293,18 @@ describe('a single Space directory, as `pnpm roadmap:space` writes', () => {
     const mintsNothing = (): never => {
       throw new Error('The example names every identity it needs');
     };
-    const space = await readSingleSpace(example);
+    const space = spaceFileSchema.parse(
+      JSON.parse(await readFile(join(example, 'space.json'), 'utf8')),
+    );
+    const resourceFiles = await readdir(join(example, 'resources'));
     const aggregate = await readAggregate(directory, mintsNothing);
     expect(aggregate.metaSpaceId).toBe(space.id);
-    expect(aggregate.spaces.map(({ document }) => document)).toEqual([space.document]);
+    expect(aggregate.spaces.map(({ document }) => document.title)).toEqual([space.title]);
+    expect(aggregate.spaces.map(({ document }) => document.maps?.map(({ id }) => id))).toEqual([
+      space.maps?.map(({ id }) => id),
+    ]);
     expect(aggregate.spaces.map(({ resources }) => resources.length)).toEqual([
-      space.resources.length,
+      resourceFiles.length,
     ]);
     expect(aggregate.assets.length).toBeGreaterThan(0);
   });

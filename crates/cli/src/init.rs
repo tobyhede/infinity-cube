@@ -1,6 +1,5 @@
-//! `init <dir>`: write a new aggregate to a missing or empty directory, as
-//! `pnpm cube init` does (Storage ST-11, ST-70), with the host's
-//! `init_directory`.
+//! `init <dir>`: write a new aggregate to a missing or empty directory
+//! (Storage ST-11, ST-70), with the host's `init_directory`.
 
 use std::process::ExitCode;
 

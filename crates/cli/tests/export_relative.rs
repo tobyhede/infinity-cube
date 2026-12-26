@@ -1,7 +1,6 @@
 //! `infinity-cube export <dir> --store sqlite`, started as a process in a
 //! working directory of its own: it names the directory it wrote as the
-//! operator typed it, as `pnpm cube export` does (`runExport` in
-//! `src/cli/database-command.ts`, Storage ST-120), and writes a relative one
+//! operator typed it (Storage ST-120), and writes a relative one
 //! under the working directory.
 //!
 //! The file is migrated by `sqlx`'s migrator from `migrations-sql/sqlite/` as

@@ -5,7 +5,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { pipeline } from 'node:stream';
-import type { Connect, Plugin } from 'vite';
+import type { Connect, Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { isApplicationPathname, isProductPathname, pathnameOf } from './host-paths';
 
 /** A Connect middleware, as Vite's `server.middlewares.use` takes one. */
@@ -154,12 +154,13 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
 };
 
 /**
- * Put {@link rustHostMiddleware} ahead of Vite's own middleware in the
- * development server.
+ * Put {@link rustHostMiddleware} ahead of Vite's own middleware, in the
+ * development server and in the preview server the drag benchmark's production
+ * mode runs.
  */
-export const rustHostProxyPlugin = (port: number): Plugin => ({
-  name: 'rust-host-proxy',
-  configureServer(server) {
+export const rustHostProxyPlugin = (port: number): Plugin => {
+  const proxy = (server: ViteDevServer | PreviewServer): void => {
     server.middlewares.use(rustHostMiddleware(port));
-  },
-});
+  };
+  return { name: 'rust-host-proxy', configureServer: proxy, configurePreviewServer: proxy };
+};

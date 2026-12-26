@@ -37,14 +37,11 @@ description = "Run the Rust workspace's tests through nextest"
 run = "cargo nextest run --workspace --locked"
 
 [tasks."rust:conformance"]
-description = "Hold the Rust CLI, with the built browser application embedded, to the HTTP conformance suite"
+description = "Hold the Rust CLI to the HTTP conformance suite, serving the suite's stand-in build and then the browser application it embeds"
 run = '''
 INFINITY_CUBE_BUILT_APPLICATION=packages/app/dist cargo build -p infinity-cube --locked
-binary="$PWD/target/debug/infinity-cube"
-for built in no yes; do
-  extra=''
-  if [ "$built" = yes ]; then extra=',"--built","{built}"'; fi
-  INFINITY_CUBE_HTTP_CONFORMANCE_HOST="{\"name\":\"Rust CLI\",\"argv\":[\"$binary\",\"run\",\"{directory}\",\"--port\",\"{port}\",\"--no-open\"$extra],\"stopsOnStdinClose\":false}" \
-    pnpm exec vitest run --config vitest.integration.config.ts test/integration/http-conformance.test.ts
-done
+suite='pnpm exec vitest run --config vitest.integration.config.ts test/integration/http-conformance.test.ts'
+$suite
+INFINITY_CUBE_HTTP_CONFORMANCE_HOST="{\"name\":\"Rust CLI, embedded build\",\"argv\":[\"$PWD/target/debug/infinity-cube\",\"run\",\"{directory}\",\"--port\",\"{port}\",\"--no-open\"]}" \
+  $suite
 '''

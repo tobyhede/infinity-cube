@@ -587,6 +587,38 @@ mod given_a_commit_removing_the_last_resource_of_a_missing_kind {
     }
 }
 
+mod given_a_commit_removing_one_of_two_resources_of_a_missing_kind {
+    use super::*;
+
+    #[test]
+    fn keeps_holding_the_space_the_other_may_reach() {
+        let resource = |last: &str| {
+            format!(
+                r#"{{"id":"00000000-0000-4000-8000-0000000000{last}","document":{{"title":"Elsewhere","kind":"elsewhere","content":{{}}}}}}"#
+            )
+        };
+        let meta = |resources: &[String]| {
+            snapshot(&format!(
+                r#"{{"id":"{META}","document":{{"version":1,"title":"Meta"}},"resources":[{}]}}"#,
+                resources.join(",")
+            ))
+        };
+        let stored = vec![
+            stored(meta(&[resource("c1"), resource("c2")]), 0),
+            stored(plain(CHILD, "Held"), 0),
+        ];
+        let decision = decide_commit(
+            &commit(vec![update(meta(&[resource("c2")]), 0)]),
+            Some(id(META)),
+            &stored,
+        );
+        assert!(
+            matches!(decision, CommitDecision::Write { .. }),
+            "a missing kind still holds the Space: {decision:?}"
+        );
+    }
+}
+
 /// `decide_single_space` is a shortcut through `decide_commit` and never a
 /// second set of rules: over a stored aggregate that can be read, it answers
 /// as `decide_commit` answers, or hands the commit to it.

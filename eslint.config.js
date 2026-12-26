@@ -95,7 +95,7 @@ const DOMAIN_FILE_STAYS_IN_DOMAIN_PATTERN = {
     'A file of a plugin’s domain half imports only files under its own domain/, which the domain zone covers (ADR 0142).',
 };
 
-/** A view, refused to a domain half, which the server and the CLI load (ADR 0142). */
+/** A view, refused to a domain half, which the Fetch application and Node load without React (ADR 0142). */
 const DOMAIN_NAMES_NO_VIEW_PATTERN = {
   regex: '(?:^|/)view(?:/|$)',
   message: 'The domain half names no view (ADR 0142).',
@@ -200,26 +200,22 @@ const AGGREGATE_NODE_BUILTIN_PATTERN = {
 };
 
 /**
- * The mirror of ESCAPE_PATTERN, for code *outside* `packages/`. Server code and
- * root-level tests reach a workspace package by `@project/*` like everything
- * else; a relative path into its `src/` resolves a module the package never
- * exported, so its public surface stops meaning anything. `src/http` reached
- * `../../packages/persistence/src/http-protocol` and typecheck stayed green.
+ * The mirror of ESCAPE_PATTERN, for tests *outside* `packages/`. They reach a
+ * workspace package by `@project/*` like everything else; a relative path into
+ * its `src/` resolves a module the package never exported, so its public
+ * surface stops meaning anything, and typecheck stays green.
  *
- * The `packages/app` exemption is scoped to *tests*, because the reason for it
- * is a test's reason: the app is the composition layer and publishes no
- * `@project/*` entry, so a root test has no other way in. Server code has no
- * such excuse — `src/` runs the persistence runtime and must never reach into
- * the browser composition layer — so it gets the pattern without the exemption.
+ * `packages/app` is exempt: the app is the composition layer and publishes no
+ * `@project/*` entry, so a root test has no other way in.
  */
-const packageInternalsPattern = (exemptApp) => ({
+const PACKAGE_INTERNALS_PATTERN = {
   // `group` is matched with gitignore semantics (ESLint uses `ignore`, not
   // minimatch), so `**` crosses the leading `../..` and `!` negates — but
   // `{a,b}` brace expansion silently matches nothing. Don't write braces here.
-  group: exemptApp ? ['**/packages/*/src/**', '!**/packages/app/src/**'] : ['**/packages/*/src/**'],
+  group: ['**/packages/*/src/**', '!**/packages/app/src/**'],
   message:
     'Reaches past a package public surface. Import from @project/* — and export it from the package index if it is missing (AGENTS.md).',
-});
+};
 
 /**
  * Only the build's plugin list imports a Resource plugin (ADR 0142): every
@@ -258,8 +254,6 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
-      '**/dist-http/**',
-      '**/dist-desktop-sidecar/**',
       '**/dist-desktop-shell/**',
       '**/dist-mount/**',
       // The Cargo workspace's target directory.
@@ -307,10 +301,6 @@ export default tseslint.config(
       '**/.claude/**',
       '**/.agents/**',
       '**/.worktrees/**',
-      // Prisma Next owns these emitted declarations. They are consumed by
-      // typecheck but are not repository-authored lint targets.
-      '**/src/prisma/contract.d.ts',
-      '**/src/sqlite/contract.d.ts',
       // Vendored anti-slop Oxlint plugin (.scratch/anti-slop/). Third-party
       // source at a pinned commit, not repository-authored — not part of any
       // tsconfig project, and not ours to reformat or re-lint.
@@ -556,15 +546,9 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [packageInternalsPattern(false)] }],
-    },
-  },
-  {
     files: ['test/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [packageInternalsPattern(true)] }],
+      'no-restricted-imports': ['error', { patterns: [PACKAGE_INTERNALS_PATTERN] }],
     },
   },
   {
@@ -580,8 +564,8 @@ export default tseslint.config(
     },
   },
   // The Resource API is the one door a plugin may reach (ADR 0142), so it
-  // reaches none of ours, and its domain half names no view: the server and the
-  // CLI load it.
+  // reaches none of ours, and its domain half names no view: it is
+  // loaded without React.
   {
     files: ['packages/resource-api/src/**/*.{ts,tsx}'],
     rules: {
@@ -670,10 +654,6 @@ export default tseslint.config(
               group: ['vite/*', '@project/app/*'],
               message: '@project/aggregate is independent of Vite and app composition.',
             },
-            {
-              group: ['@prisma-next/*'],
-              message: '@project/aggregate depends on its repository interface, not a database.',
-            },
           ],
         },
       ],
@@ -703,17 +683,13 @@ export default tseslint.config(
               group: ['vite/*', '@project/app/*'],
               message: '@project/http is independent of Vite and app composition.',
             },
-            {
-              group: ['@prisma-next/*'],
-              message: '@project/http depends on its repository interface, not PostgreSQL.',
-            },
           ],
         },
       ],
     },
   },
   {
-    files: ['packages/*/src/**/*.{ts,tsx}', 'src/**/*.{ts,tsx}'],
+    files: ['packages/*/src/**/*.{ts,tsx}'],
     ignores: ['packages/plugins/**', 'packages/plugin-*/**'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
@@ -728,7 +704,7 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': ['error', { patterns: [HOST_PROCESS_IMPORT] }],
     },
   },
-  // The list's domain half is loaded by the server and the CLI, so it names no view.
+  // The list's domain half is loaded without React, so it names no view.
   {
     files: ['packages/plugins/src/domain.ts'],
     rules: {
@@ -757,8 +733,8 @@ export default tseslint.config(
       ],
       // These files sit at a package root and reach a sibling package by
       // relative path on purpose, which is the one legitimate escape.
-      // `http-server-build.config.ts` aliases `../core/src/index.ts` for exactly
-      // the reason the rule above exists.
+      // Vite resolves `../core/src/index.ts` for exactly the
+      // reason the rule above exists.
     },
   },
   // Config files run as plain JS — no type information to check them against.

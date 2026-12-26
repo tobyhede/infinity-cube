@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-11-18
 Refines: 0010
+Refined by: 0202
 Related: 0034, 0130, 0132, 0142, 0155
 
 ADR 0010 makes `loadSpace` the only intake: it parses the shape, validates references and builds the index, so a Space is consistent by construction, and nothing downstream takes a value that has only passed the schema (Storage ST-22). ADR 0155 moves the server side to Rust, while the browser application and Mounting stay TypeScript and keep running the TypeScript intake. A Rust host must refuse a bad directory and a bad commit just as the TypeScript host does, so the server needs an intake of its own. The maintainer decided on 16 November 2026 that Rust reimplements intake.

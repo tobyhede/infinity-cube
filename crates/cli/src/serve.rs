@@ -18,8 +18,7 @@
 //! the store is not answering or the root while it is uninitialized, and
 //! each failed attempt is said on standard error, as is start-up's success
 //! once the Meta Space is established. Start-up that stops on a
-//! failure no wait cures says so and leaves the host serving those answers,
-//! as the TypeScript database host does.
+//! failure no wait cures says so and leaves the host serving those answers.
 //!
 //! The first stop signal stops accepting and lets each open connection finish
 //! the request it is answering for at most [`listener::DRAIN_BOUND`]; every
@@ -62,8 +61,7 @@ pub(crate) fn sqlite_path(value: Option<&OsStr>) -> Result<SqlitePath, String> {
 }
 
 /// The file `SQLITE_PATH` names, by [`sqlite_path`], which must exist and be
-/// a regular file: the CLI's rules, a missing file in the TypeScript CLI's
-/// words (`src/sqlite/path.ts`).
+/// a regular file: the CLI's rules.
 pub(crate) fn sqlite_file(value: Option<&OsStr>) -> Result<SqlitePath, String> {
     let path = sqlite_path(value)?;
     match std::fs::metadata(path.as_path()) {

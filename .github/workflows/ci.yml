@@ -126,10 +126,6 @@ jobs:
     # `verify:static`, because a typecheck against the wrong compiler still
     # passes and proving which `tsc` ran has to happen before trusting what it
     # said — and what keeps `--prune-suppressions` on the `lint` this job runs.
-    #
-    # `contract:check` is not part of `verify` and rides here rather than in
-    # `coverage` because it is another static check of the tree; running it in
-    # both would pay for it twice to learn the same lesson.
     steps:
       # Every action is pinned to the commit its tag named when it was added or
       # last bumped, because a tag can be repointed at new code and a SHA
@@ -179,7 +175,6 @@ jobs:
       # `--frozen-lockfile` is what turns the committed lockfile into a gate
       # rather than documentation.
       - run: pnpm install --frozen-lockfile
-      - run: pnpm contract:check
       - run: pnpm verify:static
 
   coverage:
@@ -294,18 +289,6 @@ jobs:
       - name: Migrate PostgreSQL with the Rust binary
         run: mise run migrate postgres
 
-      # What holds the Prisma Next contract the TypeScript runtime queries
-      # through to the schema `sqlx` made (ADR 0174). `--schema-only`, because
-      # Prisma Next's marker is never written; not `--strict`, which fails on
-      # `_sqlx_migrations`, a table the contract does not declare.
-      - name: Verify the contract against the migrated schema
-        run: pnpm exec prisma-next db verify --schema-only
-
-      # Emit the contract, migrate (applying nothing now), then run every
-      # PostgreSQL integration test on the database migrated above.
-      - name: Run PostgreSQL integration suite
-        run: pnpm test:integration:postgres
-
       # The one test that proves a browser edit reaches PostgreSQL and reads
       # back from a host that did not make it. It belongs to this job rather
       # than to `e2e` because it needs a migrated database and brings no
@@ -389,9 +372,6 @@ jobs:
           echo "SQLITE_DIR=$dir" >> "$GITHUB_ENV"
           echo "SQLITE_PATH=$dir/infinity-cube.db" >> "$GITHUB_ENV"
 
-      - name: Check SQLite contract
-        run: pnpm contract:check:sqlite
-
       # As the `postgres` job: the toolchain first, since `infinity-cube
       # migrate` is the one migrator (ADR 0174), under a cache key of its own
       # that also holds the CLI the restart proof below runs.
@@ -409,14 +389,6 @@ jobs:
 
       - name: Migrate SQLite with the Rust binary
         run: mise run migrate sqlite
-
-      # `--schema-only` and not `--strict`, for the reasons the `postgres`
-      # job's step records.
-      - name: Verify the contract against the migrated schema
-        run: pnpm exec prisma-next db verify --schema-only --config prisma-next.config.sqlite.ts
-
-      - name: Run SQLite integration suite
-        run: pnpm test:integration:sqlite
 
       # No `--with-deps`, for the reason the `postgres` job's own Chromium
       # install step records: on `ubuntu-latest` it finds every shared library
@@ -875,12 +847,11 @@ jobs:
         if: always() && steps.postgres-env.outcome == 'success'
         run: pnpm postgres:down
       # The Rust CLI (`crates/cli`) held to the HTTP conformance suite
-      # (`conformance/http/README.md`), the same process cases the `postgres`
-      # job runs against the production Node host. The `rust:conformance` task
-      # builds it with the browser application built above embedded, as a
-      # release is; then runs the suite twice: carrying that build, and handed
-      # the suite's stand-in build through `--built {built}`, which adds the
-      # cases that check the built files byte for byte. The intake corpus
+      # (`conformance/http/README.md`). The `rust:conformance` task builds it
+      # with the browser application built above embedded, as a release is;
+      # then runs the suite twice: handed the suite's stand-in build through
+      # `--built {built}`, which adds the cases that check the built files byte
+      # for byte, and carrying its own build. The intake corpus
       # through `check` is a nextest test (`crates/cli/tests/check.rs`), run
       # above.
       - name: HTTP conformance suite against the Rust CLI

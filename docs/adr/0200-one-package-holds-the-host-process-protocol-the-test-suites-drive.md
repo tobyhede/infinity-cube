@@ -2,6 +2,7 @@
 
 Status: accepted
 Date: 2026-12-23
+Refined by: 0202
 Related: 0155
 
 The Rust CLI writes one JSON line on standard output when it starts (Storage ST-120): `listening` with its port, or `refused` with why. Three test drivers start a host and read that line. The HTTP conformance suite (`conformance/http/host-process.ts`) does, and the PostgreSQL and SQLite restart proofs reach it through `test/support/restart-proof-host.ts`. The browser suites' Rust hosts (`packages/app/e2e/rust-host.ts`, ST-132) do too. The browser suites kept their own copy of the schema, the reader, the free-port helper and the spawn, deadline and stop code. The lint rule against a relative import that climbs out of a package stopped `packages/app` importing from `conformance/`, which is not a package (#793, #797).

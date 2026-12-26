@@ -258,7 +258,6 @@ pub async fn keeps_stored_assets_outside_the_aggregate_the_doors_replace<H: Harn
     Ok(())
 }
 
-// Case: keeps a stored asset across a fresh repository host
 pub async fn keeps_a_stored_asset_across_a_fresh_host<H: Harness>(harness: &mut H) -> Ran {
     let stored_asset = asset(TEXT, "text/markdown");
     harness

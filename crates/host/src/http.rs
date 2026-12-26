@@ -1,8 +1,7 @@
 //! The HTTP application as one `Request -> Response` function, with no
 //! listener: the Space API (`packages/http/src/index.ts`), product resolution
-//! (`packages/aggregate/src/space-host.ts`) and the shell around them
-//! (`src/desktop/desktop-handler.ts`, less its `Host` and cookie lock, which
-//! belong to whatever carries the requests).
+//! and the shell around them, less any `Host` or origin check, which belongs
+//! to whatever carries the requests.
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -53,21 +52,20 @@ type ErrorObserver = Arc<dyn Fn(&str, &RepositoryError) + Send + Sync>;
 /// The host's HTTP application over a store: every request answered by
 /// [`Application::handle`].
 ///
-/// It is held to the TypeScript host by `crates/host/tests/wire.rs`, which
-/// runs every case of `conformance/http/wire-cases.ts` and
-/// `store-condition-cases.ts`, the cases the Node host passes, against it,
-/// with further Rust cases for what `fetch` cannot send (a request target
-/// with dot segments, two `Accept` lines). Statuses, the headers those cases
-/// read, Problem Details codes and the snapshot's key order are what that
-/// holds; a header or body no case reads is not checked.
+/// It is held to the HTTP contract by `crates/host/tests/wire.rs`, which runs
+/// every case of `conformance/http/wire-cases.ts` against it, with cases over a
+/// store that cannot serve and with further Rust cases for what `fetch` cannot
+/// send (a request target with dot segments, two `Accept` lines). Statuses, the
+/// headers those cases read, Problem Details codes and the snapshot's key order
+/// are what that holds; a header or body no case reads is not checked.
 ///
 /// Both hosts refuse a commit whose JSON escapes a lone UTF-16 surrogate
 /// (`"\ud800x"`) 400 `invalid-request` ("Malformed JSON in request body"),
 /// as they refuse text that is not JSON (ADR 0160). One difference is known
 /// and kept (Storage ST-119): a commit whose arrays and objects nest deeper
 /// than [`intake::json::MAX_DEPTH`] is refused here in the same words, where
-/// the Node host, whose `JSON.parse` is bounded only by its engine's stack,
-/// decodes it.
+/// the Fetch application Mounting serves (`packages/http`), whose
+/// `JSON.parse` is bounded only by its engine's stack, decodes it.
 pub struct Application<R, I, B> {
     repository: Arc<R>,
     ids: I,
@@ -142,7 +140,7 @@ fn stored_failure(error: &RepositoryError) -> (Problem, &'static str) {
 }
 
 /// Every value of a header, each byte read as Latin-1 and the values joined
-/// by `", "`, as `Headers#get` reads them in the Node host.
+/// by `", "`, as `Headers#get` reads them.
 fn header_text(headers: &HeaderMap, name: &HeaderName) -> Option<String> {
     let values: Vec<String> = headers
         .get_all(name)
@@ -498,8 +496,8 @@ impl<R: SpaceRepository, I: IdSource, B: BuiltFiles> Application<R, I, B> {
     }
 
     /// Call `observer` with each store failure the application answers, and
-    /// what failed (such as `Failed to list spaces`, the sentence the
-    /// TypeScript host logs), before answering it by its classification. The
+    /// what failed (such as `Failed to list spaces`, the sentence a
+    /// host logs), before answering it by its classification. The
     /// answer never carries the failure's text, so this is where a caller
     /// logs why it answered 500 or 503.
     #[must_use]
@@ -534,16 +532,13 @@ impl<R: SpaceRepository, I: IdSource, B: BuiltFiles> Application<R, I, B> {
     /// The caller hands over the request target as received, with no
     /// normalising of its own: the path's dot segments (`.`, `..` and their
     /// `%2e` spellings) are collapsed here as a WHATWG URL parser collapses
-    /// them, which is the pathname the Node host's handler is given, and the
-    /// API and asset paths are percent-decoded here as Hono decodes them
-    /// (`decodeURI` for routing, `decodeURIComponent` for a Space id or an
-    /// asset hash). A product address and a built file's path are read as
-    /// the Node host reads them. Collapsing is idempotent, so a caller that
-    /// has already normalised loses nothing.
+    /// them, and the API and asset paths are percent-decoded here as Hono
+    /// decodes them (`decodeURI` for routing, `decodeURIComponent` for a Space
+    /// id or an asset hash). Collapsing is idempotent, so a caller that has
+    /// already normalised loses nothing.
     ///
     /// HEAD is answered as GET is, with its headers and an empty body. The
-    /// response carries no `Content-Length`, and the Node host sends none for
-    /// HEAD, so a listener that adds one answers differently from it.
+    /// response carries no `Content-Length`, and none is sent for HEAD.
     pub async fn handle<T: Body>(&self, request: Request<T>) -> Response<Bytes> {
         let head = request.method() == Method::HEAD;
         let mut response = self.route(request).await;
@@ -554,7 +549,7 @@ impl<R: SpaceRepository, I: IdSource, B: BuiltFiles> Application<R, I, B> {
     }
 
     async fn route<T: Body>(&self, request: Request<T>) -> Response<Bytes> {
-        // The pathname a WHATWG URL parser gives the Node host's handler.
+        // The pathname a WHATWG URL parser gives.
         let path = collapse_dot_segments(request.uri().path()).into_owned();
         let method = request.method().clone();
         if is_application_path(&path) {

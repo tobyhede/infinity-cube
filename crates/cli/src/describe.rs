@@ -31,8 +31,7 @@ pub(crate) fn empty(directory: &Path) -> String {
     )
 }
 
-/// A directory another run holds (ADR 0162), as `src/cli/run-refusal.ts`
-/// words it.
+/// A directory another run holds (ADR 0162).
 pub(crate) fn locked(directory: &Path) -> String {
     format!(
         "{} is open in another run of InfinityCube: stop that run before starting this one.",
@@ -94,7 +93,7 @@ mod tests {
         use super::*;
 
         #[test]
-        fn names_pnpm_cube_init_for_an_empty_directory() {
+        fn names_init_for_an_empty_directory() {
             assert_eq!(
                 empty(Path::new("/tmp/my space")),
                 "/tmp/my space holds no aggregate: it is missing or empty. To create one there: infinity-cube init '/tmp/my space'",

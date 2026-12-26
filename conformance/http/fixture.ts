@@ -2,7 +2,6 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCK_FILE_NAME } from '../../src/run/directory-lock';
 
 /**
  * The directories the suite runs a host on, and how it reads one back. Every
@@ -15,6 +14,9 @@ export const FIXTURE = join(REPOSITORY_ROOT, 'packages/app/fixture');
 
 /** The fixture's Meta Space, as its `aggregate.json` names it. */
 export const META_SPACE_ID = '00000000-0000-4000-8000-000000000040';
+
+/** The lock file a run holds in its directory: `LOCK_FILE_NAME`, `crates/host/src/lock.rs`. */
+const LOCK_FILE_NAME = '.infinity-cube.lock';
 
 /** A temporary directory, removed by {@link removeTemporaryDirectories}. */
 const temporaryDirectories: string[] = [];

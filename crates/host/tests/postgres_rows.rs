@@ -1,13 +1,10 @@
 //! Rows read across runtimes on PostgreSQL (Storage ST-125): the script
-//! `conformance/rows/script.json` run by each runtime on a migrated
-//! database, its rows written as SQL and checked in, and each runtime
-//! reading the other's. This file writes and checks the Rust rows
-//! (`fixtures/rust-postgres-rows.sql`), which
-//! `test/integration/postgres-rows-across-runtimes.test.ts` replays, and
-//! replays the TypeScript rows (`fixtures/typescript-postgres-rows.sql`,
-//! written by `scripts/postgres-rows-fixture.ts`). Every test needs the
-//! server `INFINITY_CUBE_POSTGRES_TEST_URL` names, so each is ignored by
-//! default.
+//! `conformance/rows/script.json` run on a migrated database, its rows written
+//! as SQL and checked in. This file writes and checks the Rust rows
+//! (`fixtures/rust-postgres-rows.sql`), and replays the rows the
+//! TypeScript host left (`fixtures/typescript-postgres-rows.sql`). Every test
+//! needs the server `INFINITY_CUBE_POSTGRES_TEST_URL` names, so each is ignored
+//! by default.
 
 #![allow(
     clippy::unwrap_used,
@@ -45,10 +42,9 @@ const REGENERATE: &str = "INFINITY_CUBE_WRITE_ROWS=1 INFINITY_CUBE_POSTGRES_TEST
 /// What every timestamp is written as, since each run stores its own clock's.
 const TIMESTAMP: &str = "'2000-01-01 00:00:00+00'";
 
-/// The expression that writes `column`, of `data_type`, as the SQL literal
-/// that reads it back: as `test/support/postgres-rows.ts` writes it. A
-/// `jsonb` document is written as the server's own text for it, keys in the
-/// order `jsonb` keeps them.
+/// The expression that writes `column`, of `data_type`, as the SQL literal that
+/// reads it back. A `jsonb` document is written as the server's own text for
+/// it, keys in the order `jsonb` keeps them.
 fn literal(column: &str, data_type: &str) -> String {
     match (column, data_type) {
         ("created_at" | "updated_at", _) => format!("quote_literal({TIMESTAMP})"),
@@ -60,7 +56,7 @@ fn literal(column: &str, data_type: &str) -> String {
 }
 
 /// The rows of `database` as SQL that inserts them, each timestamp written
-/// as [`TIMESTAMP`]: as `test/support/postgres-rows.ts` writes them.
+/// as [`TIMESTAMP`].
 async fn dump(database: &Fresh, header: &[&str]) -> String {
     let mut connection = database.connect().await;
     let mut lines: Vec<String> = header.iter().map(|line| (*line).to_owned()).collect();
@@ -99,13 +95,11 @@ async fn dump(database: &Fresh, header: &[&str]) -> String {
     lines.join("\n")
 }
 
-/// Rows this host writes running the script, checked in for the TypeScript
-/// host to read.
+/// Rows this host writes running the script, checked in, so a change to the
+/// stored format shows as a diff.
 mod given_the_script {
     use super::*;
 
-    // TypeScript half: holds the Rust rows to the rows this host writes
-    // TypeScript half: reads the rows the Rust host wrote as the memory store runs the script
     #[tokio::test]
     #[ignore = "needs the PostgreSQL server INFINITY_CUBE_POSTGRES_TEST_URL names"]
     async fn writes_the_rows_checked_in() {
@@ -152,7 +146,6 @@ mod given_rows_the_typescript_host_wrote {
         database
     }
 
-    // TypeScript half: holds the checked-in TypeScript rows to what the script writes now
     #[tokio::test]
     #[ignore = "needs the PostgreSQL server INFINITY_CUBE_POSTGRES_TEST_URL names"]
     async fn reads_the_aggregate_and_its_assets_as_this_host_runs_the_script() {
@@ -171,13 +164,12 @@ mod given_rows_the_typescript_host_wrote {
         postgres.close().await;
     }
 
-    /// A revision past what a double holds exactly (2⁵³ + 1), as the
-    /// TypeScript host stores one: canonical decimal text, which this host
-    /// reads and writes back as decimal text, one more. Only the stored value
-    /// is checked: `revision` is a `text` column, so its type says nothing
-    /// about what this host binds, and an `int8` bound to it is stored as the
-    /// same text, so binding the revision as an integer is not told apart
-    /// here.
+    /// A revision past what a double holds exactly (2⁵³ + 1), in canonical
+    /// decimal text, which this host reads and writes back as decimal text, one
+    /// more. Only the stored value is checked: `revision` is a `text` column,
+    /// so its type says nothing about what this host binds, and an `int8` bound
+    /// to it is stored as the same text, so binding the revision as an integer
+    /// is not told apart here.
     #[tokio::test]
     #[ignore = "needs the PostgreSQL server INFINITY_CUBE_POSTGRES_TEST_URL names"]
     async fn writes_the_next_revision_as_the_decimal_text_typescript_reads() {

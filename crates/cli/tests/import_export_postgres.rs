@@ -1,6 +1,5 @@
 //! `infinity-cube import` and `infinity-cube export --store postgres`,
-//! started as a process, as `cube import` and `cube export --store postgres`
-//! answer them: the refusal of an unset or blank `DATABASE_URL`, which needs
+//! started as a process: the refusal of an unset or blank `DATABASE_URL`, which needs
 //! no server, and, on a migrated database of its own, Import initializing it,
 //! answering the same aggregate as unchanged and another as already
 //! initialized, replacing only with `--dangerous-replace`, and Export writing
