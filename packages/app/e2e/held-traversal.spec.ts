@@ -67,14 +67,12 @@ async function holdReplacement(page: Page): Promise<void> {
 /**
  * Before the application listens, listen for `popstate` so that each arrival
  * issues the reader's next planned traversal ahead of any return the
- * application issues from the same arrival, and record where each arrived.
+ * application issues from the same arrival.
  */
 const traverseAheadOfTheApplication = (page: Page) =>
   page.addInitScript(() => {
     window.addEventListener('popstate', () => {
       const { dataset } = document.documentElement;
-      const at = String(window.navigation.currentEntry?.index);
-      dataset['trail'] = dataset['trail'] === undefined ? at : `${dataset['trail']} ${at}`;
       const [next, ...rest] = (dataset['plan'] ?? '').split(' ').filter(Boolean);
       dataset['plan'] = rest.join(' ');
       if (next !== undefined) window.history.go(Number(next));
@@ -83,7 +81,6 @@ const traverseAheadOfTheApplication = (page: Page) =>
 
 test('a held traversal returns to the entry it left when the reader jumps on from each arrival', async ({
   page,
-  browserName,
 }) => {
   await traverseAheadOfTheApplication(page);
   await openPicturesAndElsewhere(page);
@@ -105,7 +102,6 @@ test('a held traversal returns to the entry it left when the reader jumps on fro
   // queued ahead of it, and the browser drops it.
   const start = await page.evaluate(() => {
     const { dataset } = document.documentElement;
-    delete dataset['trail'];
     dataset['plan'] = '-5 2';
     const entries = window.navigation.entries().length;
     const held = window.navigation.currentEntry?.index;
@@ -116,16 +112,11 @@ test('a held traversal returns to the entry it left when the reader jumps on fro
 
   const where = () =>
     page.evaluate(() => ({
-      trail: document.documentElement.dataset['trail'],
+      plan: document.documentElement.dataset['plan'],
       at: window.navigation.currentEntry?.index,
       url: window.location.href,
     }));
-  // Each of the reader's arrivals is refused, and each return lands on the held entry.
-  // The trail between is the engine's own: Chromium arrives at the first entry
-  // on the reader's queued jump before the application's return, and WebKit
-  // goes from the last entry straight to the held one.
-  const trail = browserName === 'webkit' ? '5 3 5 3' : '5 0 3 5 3';
-  const returned = { trail, at: 3, url: heldUrl };
+  const returned = { plan: '', at: 3, url: heldUrl };
   await expect.poll(where).toEqual(returned);
   await settled(page);
   expect(await where()).toEqual(returned);

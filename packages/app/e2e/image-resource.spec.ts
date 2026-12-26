@@ -14,6 +14,7 @@ import {
   expectArrowOrder,
   expectAvailable,
   expectWithheld,
+  isWebKit,
   nodeByTitle,
   openResource,
   presentControl,
@@ -604,8 +605,7 @@ async function copyToClipboard(page: Page, text: string): Promise<void> {
  * draws in, pastes from the key.
  */
 async function pressPaste(page: Page, text: string): Promise<void> {
-  const keyPastes =
-    page.context().browser()?.browserType().name() !== 'webkit' || process.platform !== 'linux';
+  const keyPastes = !isWebKit(page) || process.platform !== 'linux';
   if (keyPastes) {
     await page.keyboard.press('ControlOrMeta+V');
     return;

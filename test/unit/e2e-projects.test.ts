@@ -12,7 +12,7 @@ import { e2eAggregateOf } from '../../packages/app/e2e/vite-server';
  * is `pnpm verify`, before the rename is committed.
  *
  * Its sibling `NEW_SPACE_PROJECT` needs no such guard: that name is *compared*
- * in `fixtures.ts`, so it is already a shared constant rather than a copy.
+ * in `projects.ts`, so it is already a shared constant rather than a copy.
  * The copies of every project name in CI's `e2e` matrix are held by
  * `ci-e2e-engines.test.ts`.
  */

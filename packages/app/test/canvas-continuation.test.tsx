@@ -80,37 +80,50 @@ describe('a reveal continuation', () => {
     expect(document.activeElement).toBe(node);
     expect(continuation.getState().pending).toBeNull();
   });
-  it('reaches the requesting drawing when the same Resource is drawn twice', () => {
+  it.each(['left', 'right'])('resolves the %s Edge until that drawing disappears', (side) => {
+    const graphId = uuidSchema.parse('00000000-0000-4000-8000-000000000004');
+    const to = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
+    const edge = { from: RESOURCE, to };
     const canvas = document.createElement('div');
     canvas.className = 'react-flow';
     document.body.append(canvas);
-    const nodes = ['left', 'right'].map((occurrence) => {
-      const node = document.createElement('div');
-      node.className = 'react-flow__node';
-      node.dataset['id'] = `${occurrence}:${RESOURCE}`;
-      node.tabIndex = 0;
-      canvas.append(node);
-      return node;
+    const edges = ['left', 'right'].map((id) => {
+      const element = document.createElement('div');
+      element.className = 'react-flow__edge';
+      element.dataset['id'] = id;
+      element.tabIndex = -1;
+      canvas.append(element);
+      return {
+        id,
+        type: 'embedded',
+        source: id + RESOURCE,
+        target: id + to,
+        data: { graphId, resourceEdge: edge },
+      };
     });
-    const continuation = holding({
-      target: { kind: 'resource', resourceId: RESOURCE },
-      select: true,
+    const pending = {
+      target: { kind: 'edge', graphId, edge },
+      select: false,
       then: 'focus',
-    });
-    const selected = vi.fn();
-    render(
-      <ReactFlowProvider>
+    } as const;
+    const show = (continuation: Continuation) => (
+      <ReactFlowProvider initialEdges={edges}>
         <CanvasContinuation
           continuation={continuation}
-          onSelectResource={selected}
           onSelectEdge={vi.fn()}
-          resourceNodeId={(resourceId) => `right:${resourceId}`}
+          onSelectResource={vi.fn()}
+          resourceNodeId={(id) => side + id}
         />
-      </ReactFlowProvider>,
+      </ReactFlowProvider>
     );
-    expect(document.activeElement).toBe(nodes[1]);
-    expect(selected).toHaveBeenCalledWith(RESOURCE);
-    expect(continuation.getState().pending).toBeNull();
+    const view = render(show(holding(pending)));
+    const local = canvas.querySelector(`[data-id="${side}"]`);
+    expect(local).toHaveFocus();
+    local?.remove();
+    const waiting = holding(pending);
+    view.rerender(show(waiting));
+    expect(waiting.getState().pending).toEqual(pending);
+    expect(document.body).toHaveFocus();
   });
 });
 
@@ -157,49 +170,36 @@ describe('a focus continuation', () => {
     expect(document.activeElement).toBe(disabled ? node : control);
   });
 
-  it.each(['left', 'right'])('resolves the %s Edge until that drawing disappears', (side) => {
-    const graphId = uuidSchema.parse('00000000-0000-4000-8000-000000000004');
-    const to = uuidSchema.parse('00000000-0000-4000-8000-000000000005');
-    const edge = { from: RESOURCE, to };
+  it('reaches the requesting drawing when the same Resource is drawn twice', () => {
     const canvas = document.createElement('div');
     canvas.className = 'react-flow';
     document.body.append(canvas);
-    const edges = ['left', 'right'].map((id) => {
-      const element = document.createElement('div');
-      element.className = 'react-flow__edge';
-      element.dataset['id'] = id;
-      element.tabIndex = -1;
-      canvas.append(element);
-      return {
-        id,
-        type: 'embedded',
-        source: id + RESOURCE,
-        target: id + to,
-        data: { graphId, resourceEdge: edge },
-      };
+    const nodes = ['left', 'right'].map((occurrence) => {
+      const node = document.createElement('div');
+      node.className = 'react-flow__node';
+      node.dataset['id'] = `${occurrence}:${RESOURCE}`;
+      node.tabIndex = 0;
+      canvas.append(node);
+      return node;
     });
-    const pending = {
-      target: { kind: 'edge', graphId, edge },
-      select: false,
+    const continuation = holding({
+      target: { kind: 'resource', resourceId: RESOURCE },
+      select: true,
       then: 'focus',
-    } as const;
-    const show = (continuation: Continuation) => (
-      <ReactFlowProvider initialEdges={edges}>
+    });
+    const selected = vi.fn();
+    render(
+      <ReactFlowProvider>
         <CanvasContinuation
           continuation={continuation}
+          onSelectResource={selected}
           onSelectEdge={vi.fn()}
-          onSelectResource={vi.fn()}
-          resourceNodeId={(id) => side + id}
+          resourceNodeId={(resourceId) => `right:${resourceId}`}
         />
-      </ReactFlowProvider>
+      </ReactFlowProvider>,
     );
-    const view = render(show(holding(pending)));
-    const local = canvas.querySelector(`[data-id="${side}"]`);
-    expect(local).toHaveFocus();
-    local?.remove();
-    const waiting = holding(pending);
-    view.rerender(show(waiting));
-    expect(waiting.getState().pending).toEqual(pending);
-    expect(document.body).toHaveFocus();
+    expect(document.activeElement).toBe(nodes[1]);
+    expect(selected).toHaveBeenCalledWith(RESOURCE);
+    expect(continuation.getState().pending).toBeNull();
   });
 });

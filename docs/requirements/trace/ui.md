@@ -447,7 +447,7 @@ The snapshot marker moved from `9e9b094` to `a0f5066` and to accepted ADRs throu
 
 | Source | Disposition |
 |---|---|
-| 0157 WebKit is a supported engine; CI runs the end-to-end suite in a WebKit project; the desktop application declares a minimum macOS and WebKitGTK version | → UI-110 (**not built**). Its platform-floor wording sent → PROC (`docs/agents/build-tooling.md`) |
+| 0157 WebKit is a supported engine; CI runs the end-to-end suite in a WebKit project; the desktop application declares a minimum macOS and WebKitGTK version | → UI-110 (**not built**). See [the later WebKit status](#webkit-in-ci-26-december-2026). Its platform-floor wording sent → PROC (`docs/agents/build-tooling.md`) |
 | 0158 a Mermaid Resource offers and runs Edit, Open and Close exactly as a Markdown Resource does | → UI-53 |
 | 0159 | reviewed, no rule here: intake refusals for a repeated Resource id and order-independent answers; restated in SR-6, SR-30, MG-86 and ST-117 |
 | 0160 | reviewed, no rule here: JSON text holding a lone surrogate is refused at Import and at a commit; restated in Storage (ST-22, ST-77, ST-118, ST-119) |

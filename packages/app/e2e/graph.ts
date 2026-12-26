@@ -640,6 +640,9 @@ export async function allPositions(page: Page): Promise<Record<string, { x: numb
   );
 }
 
+export const isWebKit = (page: Page): boolean =>
+  page.context().browser()?.browserType().name() === 'webkit';
+
 export const viewportTransform = (page: Page) =>
   page.evaluate(
     () => document.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform ?? '',
@@ -811,7 +814,7 @@ async function expectPointerOn(page: Page, target: Locator): Promise<void> {
     return { hit: hit !== null && element.contains(hit), hover: element.matches(':hover') };
   });
   expect(reached.hit).toBe(true);
-  if (page.context().browser()?.browserType().name() !== 'webkit') {
+  if (!isWebKit(page)) {
     expect(reached.hover).toBe(true);
   }
 }
