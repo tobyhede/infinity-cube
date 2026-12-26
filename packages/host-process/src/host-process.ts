@@ -17,7 +17,25 @@ export interface HostProcessCommand {
    * default.
    */
   readonly stdin?: 'pipe' | 'ignore';
+  /**
+   * Start the process as the leader of a process group of its own, so a
+   * terminal's Ctrl-C reaches it only through its owner: the Rust CLI exits at
+   * once on a second signal (Storage ST-63).
+   */
+  readonly detached?: boolean | undefined;
+  /**
+   * Handed standard error as it is written. Failures then leave it out, since
+   * the caller has it already; `HostProcess.stderr` still keeps it.
+   */
+  readonly onStderr?: ((text: string) => void) | undefined;
 }
+
+/**
+ * What a failure of `command` adds of its standard error: all of it, on lines
+ * of its own, or nothing when `onStderr` was handed it as it was written.
+ */
+export const stderrForFailure = (command: HostProcessCommand, stderr: string): string =>
+  command.onStderr === undefined ? `\n${stderr}` : '';
 
 /** Handed a way to kill the process as soon as it is spawned, before it has announced or exited. */
 export type SpawnHook = (kill: () => void) => void;
@@ -110,6 +128,7 @@ const watch = (
     cwd: command.cwd,
     env: command.env === undefined ? process.env : { ...process.env, ...command.env },
     stdio: [command.stdin ?? 'ignore', stdout, 'pipe'],
+    detached: command.detached ?? false,
   });
   const kill = (): void => {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -131,6 +150,7 @@ const watch = (
       .setEncoding('utf8')
       .on('data', (chunk: string) => {
         stderr += chunk;
+        command.onStderr?.(chunk);
       })
       .once('close', resolve);
   });
@@ -150,7 +170,11 @@ const watch = (
   return { child, kill, exited, failed, stderr: () => stderr, killAndWait };
 };
 
-const withDeadline = async <T>(
+/**
+ * What `work` settles with, or a rejection with `timedOut`'s error once
+ * `deadlineMs` pass first. Nothing cancels `work`, which may still settle.
+ */
+export const withDeadline = async <T>(
   work: Promise<T>,
   deadlineMs: number,
   timedOut: () => Error,
@@ -221,7 +245,7 @@ export const startHostProcess = async <M extends StartupMessage>(
       options.startupDeadlineMs,
       () =>
         new Error(
-          `${command.name} did not announce within ${String(options.startupDeadlineMs)}ms\n${stderr()}`,
+          `${command.name} did not announce within ${String(options.startupDeadlineMs)}ms${stderrForFailure(command, stderr())}`,
         ),
     );
   } catch (error) {
@@ -247,7 +271,7 @@ export const startHostProcess = async <M extends StartupMessage>(
         graceMs,
         () =>
           new Error(
-            `${command.name} did not exit within ${String(graceMs)}ms of SIGINT, and was killed\n${stderr()}`,
+            `${command.name} did not exit within ${String(graceMs)}ms of SIGINT, and was killed${stderrForFailure(command, stderr())}`,
           ),
       );
     } catch (error) {
@@ -255,7 +279,9 @@ export const startHostProcess = async <M extends StartupMessage>(
       throw error;
     }
     if (code !== 0) {
-      throw new Error(`${command.name} exited ${String(code)} on SIGINT\n${stderr()}`);
+      throw new Error(
+        `${command.name} exited ${String(code)} on SIGINT${stderrForFailure(command, stderr())}`,
+      );
     }
   };
   return {
@@ -301,12 +327,15 @@ export const runProcessToExit = async (
       options.deadlineMs,
       () =>
         new Error(
-          `${command.name} did not exit within ${String(options.deadlineMs)}ms\n${watched.stderr()}`,
+          `${command.name} did not exit within ${String(options.deadlineMs)}ms${stderrForFailure(command, watched.stderr())}`,
         ),
     );
   } catch (error) {
     await watched.killAndWait();
     throw error;
   }
-  if (code !== 0) throw new Error(`${command.name} exited ${String(code)}\n${watched.stderr()}`);
+  if (code !== 0)
+    throw new Error(
+      `${command.name} exited ${String(code)}${stderrForFailure(command, watched.stderr())}`,
+    );
 };

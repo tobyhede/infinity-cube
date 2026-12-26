@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 /**
  * Walks runtime imports and re-exports from each browser suite's source
- * (Storage ST-132). Type-only imports, Playwright configs and the Ladle
+ * (Storage ST-132) and from the development scripts (ST-133). Type-only imports, Playwright configs and the Ladle
  * story server are outside this walk.
  */
 
@@ -53,6 +53,19 @@ const SUITE_FORBIDDEN_MODULES = ['src/', 'packages/aggregate/'];
  * `@project/persistence`, which the proofs have no use for.
  */
 const PROOF_FORBIDDEN_MODULES = [...SUITE_FORBIDDEN_MODULES, 'packages/persistence/'];
+
+/** Every development script, whatever its store (Storage ST-133). */
+const DEVELOPMENT_SCRIPTS_ENTRY = 'scripts/dev.ts';
+
+/**
+ * The two modules under `src/` the development scripts share with the
+ * TypeScript server: which file `SQLITE_PATH` names, and the error that
+ * refuses one. Neither opens a store.
+ */
+const DEVELOPMENT_SHARED_MODULES: readonly string[] = [
+  'src/sqlite/path.ts',
+  'src/database/database-target.ts',
+];
 
 /** The ORM's packages, and Node's own SQLite driver. */
 const FORBIDDEN_PACKAGES = [/^@prisma-next\//u, /^node:sqlite$/u];
@@ -291,5 +304,18 @@ describe('the browser suites', () => {
 
   it.each(suites)('%s loads no TypeScript server, aggregate package or ORM code', (suite) => {
     expect(forbiddenLoads(loadedFrom(suite), SUITE_FORBIDDEN_MODULES)).toEqual([]);
+  });
+});
+
+describe('the development scripts', () => {
+  it('load no TypeScript HTTP application, store or ORM code', () => {
+    const loaded = loadedFrom(DEVELOPMENT_SCRIPTS_ENTRY);
+
+    expect(
+      forbiddenLoads(loaded, SUITE_FORBIDDEN_MODULES).filter(
+        (module) => !DEVELOPMENT_SHARED_MODULES.includes(module),
+      ),
+    ).toEqual([]);
+    expect(loaded.modules).toContain('packages/app/rust-host.ts');
   });
 });

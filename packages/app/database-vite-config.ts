@@ -1,76 +1,29 @@
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import type { ConfigEnv, InlineConfig, UserConfig } from 'vite';
-import {
-  spaceHttpPlugin,
-  type FetchApplication,
-  type SpaceHttpModuleOptions,
-} from './vite-space-http-plugin';
+import type { InlineConfig, UserConfig } from 'vite';
+import { spaceHttpPlugin, type FetchApplication } from './vite-space-http-plugin';
 import { rustHostProxyPlugin } from './vite-rust-host-proxy';
 import { workspaceAliases } from './workspace-aliases';
 
-export interface ViteDatabaseTarget {
-  readonly developmentModule: string;
-  readonly previewModule: string;
-  readonly port: number;
-}
-
 const repositoryFile = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
-export const postgresViteTarget: ViteDatabaseTarget = {
-  developmentModule: repositoryFile('../../src/http/postgres-http-runtime.ts'),
-  previewModule: repositoryFile('./dist-http/postgres-http-runtime.js'),
-  port: 5173,
-};
-
-export const sqliteViteTarget: ViteDatabaseTarget = {
-  developmentModule: repositoryFile('../../src/http/sqlite-http-runtime.ts'),
-  previewModule: repositoryFile('../../src/http/sqlite-http-runtime.ts'),
-  port: 5177,
-};
-
-/** The memory catalog an isolated runtime imports in place of the database. */
-type MemoryCatalog =
-  | { readonly catalog: 'empty' }
-  | { readonly catalog: 'fixture'; readonly aggregate?: string }
-  | { readonly catalog: 'directory'; readonly directory: string };
-
-const hostViteConfig = (
-  target: ViteDatabaseTarget,
-  memoryCatalog: MemoryCatalog | undefined,
-): UserConfig => {
-  const spaceHttpOptions: SpaceHttpModuleOptions = {
-    developmentModule:
-      memoryCatalog === undefined
-        ? target.developmentModule
-        : repositoryFile('../../test/support/e2e-http-runtime.ts'),
-    previewModule: target.previewModule,
-  };
-  if (memoryCatalog !== undefined) {
-    spaceHttpOptions.runtimeOptions = { ...memoryCatalog, startup: true };
-  }
-  return {
-    resolve: { alias: workspaceAliases() },
-    plugins: [react(), tailwindcss(), spaceHttpPlugin(spaceHttpOptions)],
-    server: { port: target.port },
-  };
-};
-
-export const databaseViteConfig = (target: ViteDatabaseTarget, { mode }: ConfigEnv): UserConfig => {
-  const memoryCatalog: MemoryCatalog | undefined =
-    target === postgresViteTarget && mode === 'e2e-fixture'
-      ? { catalog: 'fixture' as const }
-      : target === postgresViteTarget && mode === 'e2e-empty'
-        ? { catalog: 'empty' as const }
-        : target === postgresViteTarget && mode === 'roadmap'
-          ? {
-              catalog: 'directory' as const,
-              directory: repositoryFile('../../.scratch/v1-release/roadmap-space'),
-            }
-          : undefined;
-  return hostViteConfig(target, memoryCatalog);
-};
+/**
+ * The browser application behind the TypeScript PostgreSQL host, for `pnpm
+ * build` and `pnpm preview`. No development script uses it: they run
+ * {@link rustHostViteConfig} (`development-host.ts`).
+ */
+export const postgresViteConfig = (): UserConfig => ({
+  resolve: { alias: workspaceAliases() },
+  plugins: [
+    react(),
+    tailwindcss(),
+    spaceHttpPlugin({
+      developmentModule: repositoryFile('../../src/http/postgres-http-runtime.ts'),
+      previewModule: repositoryFile('./dist-http/postgres-http-runtime.js'),
+    }),
+  ],
+});
 
 /**
  * The development server a run serves its application through (ADR 0117).

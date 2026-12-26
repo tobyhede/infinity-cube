@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { createServer, type InlineConfig, type ViteDevServer } from 'vite';
 import { rustHostViteConfig } from '../database-vite-config';
+import { runWithCleanup } from '../run-with-cleanup';
 import { E2E_PORT_BASE, NEW_SPACE_PROJECT, workerScopedViteCacheDir } from './projects';
-import { runWithCleanup } from './run-with-cleanup';
 import { startE2eRustHost, TRACKED_FIXTURE, type E2eAggregate } from './rust-host';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));

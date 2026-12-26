@@ -3,11 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import contractJson from '../../src/sqlite/contract.json' with { type: 'json' };
-import {
-  configuredSqlitePath,
-  createSqliteDatabase,
-  requireConfiguredSqlitePath,
-} from '../../src/sqlite/db';
+import { createSqliteDatabase } from '../../src/sqlite/db';
+import { configuredSqlitePath, requireConfiguredSqlitePath } from '../../src/sqlite/path';
 
 const spaceColumns = contractJson.storage.namespaces.__unbound__.entries.table.spaces.columns;
 const spaceFields = contractJson.domain.namespaces.__unbound__.models.Space.fields;

@@ -40,6 +40,9 @@ const endToEnd = (headers: IncomingMessage['headers']): OutgoingHttpHeaders => {
   return kept;
 };
 
+/** A `Host` naming this machine's loopback interface, on any port. */
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/iu;
+
 /** The authority an `Origin` names (`<scheme>://<authority>`), or `undefined` for `null` and the like. */
 const originAuthority = (origin: string): string | undefined => URL.parse(origin)?.host;
 
@@ -49,7 +52,8 @@ const originAuthority = (origin: string): string | undefined => URL.parse(origin
  * another authority than its `Host` (Storage ST-123). So `Host` names the
  * Rust host, and an `Origin` that named the Vite host, the page's own origin,
  * names the Rust host too; any other `Origin` passes unchanged and is still
- * refused there.
+ * refused there. {@link rustHostMiddleware} has already refused a request whose
+ * own `Host` is not a loopback one, which this would otherwise hide.
  */
 const forwardedHeaders = (request: IncomingMessage, rustHost: string): OutgoingHttpHeaders => {
   const headers = endToEnd(request.headers);
@@ -84,6 +88,12 @@ const writeUpstream = (response: ServerResponse, upstream: IncomingMessage): voi
  * application page, and that one is left to Vite, which serves the
  * application from source.
  *
+ * Such a request is refused 421 unless its `Host` is a loopback one: a page
+ * reached through DNS rebinding names its own host, and neither later check
+ * would see that. Vite's runs after a plugin's middleware
+ * (`test/unit/development-host.test.ts` › "refuses a Host that is not a
+ * loopback one before Vite checks it"), and the Rust host is sent its own name.
+ *
  * A Rust host that cannot be reached, or that drops the request before
  * answering it, is handed to `next` as an error, so the request fails rather
  * than hanging. A request the browser abandons is abandoned at the Rust host
@@ -100,6 +110,11 @@ export const rustHostMiddleware = (port: number): RustHostMiddleware => {
     const owned = isApplicationPathname(pathname);
     if (!owned && !isProductPathname(pathname)) {
       next();
+      return;
+    }
+    if (!LOOPBACK_HOST.test(request.headers.host ?? '')) {
+      response.writeHead(421, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+      response.end('This server answers only requests for a loopback address.');
       return;
     }
     let hasAnswered = false;

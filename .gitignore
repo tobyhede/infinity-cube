@@ -92,7 +92,7 @@ test-results/
 packages/*/.scratch/
 
 # Local import scratch space left by earlier prototype increments. `pnpm
-# dev:new` explicitly ignores it and always mints a fresh memory space.
+# dev:new` ignores it and always runs a fresh temporary directory.
 packages/app/.space/
 
 # Derived from `.oxlintrc.json` by `test/unit/typing-fixtures.test.ts` for the

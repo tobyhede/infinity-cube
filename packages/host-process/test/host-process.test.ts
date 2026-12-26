@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -382,5 +383,106 @@ describe('running a process to its exit', () => {
     ).rejects.toThrow(/stand-in host did not exit within 500ms/);
     expect(handed).toBe(true);
     expect(await pid.gone()).toBe(true);
+  });
+});
+
+/**
+ * A caller handed standard error as it is written has shown it already, so a
+ * failure that repeated it would say it twice.
+ */
+describe('a failure of a process whose standard error was handed over', () => {
+  const SAYS = `console.error('said once');`;
+  const STAYS = 'setInterval(() => undefined, 1000);';
+  const ANNOUNCES = `console.log(JSON.stringify({ kind: 'listening', port: 4100 }));`;
+
+  const run = (command: HostProcessCommand, deadlineMs: number) =>
+    runProcessToExit(command, { deadlineMs });
+  const start = (command: HostProcessCommand, startupDeadlineMs: number) =>
+    startHostProcess(command, {
+      ...options,
+      startupDeadlineMs,
+      readStartupMessage,
+      onSpawn: (kill) => kills.push(kill),
+    });
+  const stop = async (command: HostProcessCommand, graceMs: number) => {
+    const started = await start(command, 5_000);
+    if (started.kind !== 'listening') throw new Error('refused');
+    await started.process.stop(graceMs);
+  };
+
+  it.each([
+    ['a run that exits non-zero', run, `${SAYS} process.exitCode = 4;`, 5_000, 'exited 4'],
+    ['a run past its deadline', run, `${SAYS}${STAYS}`, 2_000, 'did not exit within 2000ms'],
+    [
+      'a start that never announces',
+      start,
+      `${SAYS}${STAYS}`,
+      2_000,
+      'did not announce within 2000ms',
+    ],
+    [
+      'a stop that exits non-zero',
+      stop,
+      `process.on('SIGINT', () => process.exit(1));${SAYS}${ANNOUNCES}${STAYS}`,
+      5_000,
+      'exited 1 on SIGINT',
+    ],
+    [
+      'a stop past its grace period',
+      stop,
+      `process.on('SIGINT', () => undefined);${SAYS}${ANNOUNCES}${STAYS}`,
+      500,
+      'did not exit within 500ms of SIGINT, and was killed',
+    ],
+  ])('leaves it out: %s', async (_, drive, script, deadlineMs, failure) => {
+    const { file } = await pidFile();
+    const written: string[] = [];
+    const command = {
+      ...nodeCommand(script, file),
+      onStderr: (text: string) => written.push(text),
+    };
+
+    await expect(drive(command, deadlineMs)).rejects.toMatchObject({
+      message: `stand-in host ${failure}`,
+    });
+    expect(written.join('')).toBe('said once\n');
+  });
+});
+
+describe('a host started in the background of a terminal', () => {
+  it('hands over standard error as it is written', async () => {
+    const { file } = await pidFile();
+    const written: string[] = [];
+    const started = await startHostProcess(
+      {
+        ...nodeCommand(`console.error('starting up');${listens(0)}`, file),
+        onStderr: (text) => written.push(text),
+      },
+      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
+    );
+    if (started.kind !== 'listening') throw new Error('Expected the host to listen');
+
+    await expect.poll(() => written.join('')).toBe('starting up\n');
+    await started.process.stop(5_000);
+  });
+
+  // A terminal sends Ctrl-C to its whole foreground process group. A host in
+  // that group would be signalled twice, by the terminal and by its owner, and
+  // the Rust CLI exits at once on a second signal (Storage ST-63).
+  it.skipIf(process.platform === 'win32').each([
+    ['leads a process group of its own when detached', true],
+    ['shares its owner’s process group otherwise', false],
+  ])('%s', async (_, detached) => {
+    const { file, pid } = await pidFile();
+    const started = await startHostProcess(
+      { ...nodeCommand(listens(0), file), detached },
+      { ...options, readStartupMessage, onSpawn: (kill) => kills.push(kill) },
+    );
+    if (started.kind !== 'listening') throw new Error('Expected the host to listen');
+
+    const child = await pid();
+    const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(child)], { encoding: 'utf8' });
+    expect(Number(group) === child).toBe(detached);
+    await started.process.stop(5_000);
   });
 });

@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SQLITE_ENV_PATH } from '../../src/sqlite/db';
+import { SQLITE_ENV_PATH } from '../../src/sqlite/path';
 import { runCommand } from '../support/infinity-cube-command';
 
 const repositoryRoot = fileURLToPath(new URL('../..', import.meta.url));
 const appRoot = join(repositoryRoot, 'packages/app');
-const moduleUrl = pathToFileURL(join(repositoryRoot, 'src/sqlite/composition.ts')).href;
+const moduleUrl = (path: string): string => pathToFileURL(join(repositoryRoot, path)).href;
+const COMPOSITION = 'src/sqlite/composition.ts';
 const originalPath = process.env['SQLITE_PATH'];
 let temporaryRoot: string | undefined;
 
@@ -30,12 +31,13 @@ describe('SQLite root environment composition', () => {
     await writeFile(envPath, `SQLITE_PATH=${databasePath}\n`);
     await writeFile(databasePath, '');
 
-    for (const composition of [
-      'sqliteMigrationComposition',
-      'sqliteHostComposition',
-      'sqliteCliComposition',
-      'sqliteDevelopmentComposition',
-    ]) {
+    for (const [module, composition, read] of [
+      [COMPOSITION, 'sqliteMigrationComposition', '.path'],
+      [COMPOSITION, 'sqliteHostComposition', '.path'],
+      [COMPOSITION, 'sqliteCliComposition', '.path'],
+      // Apart from the compositions, whose module loads the driver.
+      ['src/sqlite/path.ts', 'sqliteDevelopmentPath', ''],
+    ] as const) {
       const result = await runCommand(
         'node',
         [
@@ -44,7 +46,7 @@ describe('SQLite root environment composition', () => {
           '--disable-warning=DEP0205',
           '--input-type=module',
           '--eval',
-          `import { ${composition} } from '${moduleUrl}'; console.log(${composition}('${envPath}').path)`,
+          `import { ${composition} } from '${moduleUrl(module)}'; console.log(${composition}('${envPath}')${read})`,
         ],
         { cwd: appRoot, timeoutLabel: composition },
       );

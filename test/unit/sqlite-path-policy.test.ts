@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { configuredSqlitePath } from '../../src/sqlite/db';
+import { configuredSqlitePath, sqliteDevelopmentPath } from '../../src/sqlite/path';
 
 const originalPath = process.env['SQLITE_PATH'];
 let temporaryRoot: string | undefined;
@@ -52,6 +53,26 @@ describe('SQLite path policy', () => {
     expect(configuredSqlitePath({ envPath: firstEnv })).toBe(first);
     expect(configuredSqlitePath({ envPath: secondEnv })).toBe(second);
   });
+
+  it.each([
+    ['names a file', true],
+    ['is unset', false],
+    ['is blank', false],
+  ])(
+    "makes the development default's parent only when the default is used: SQLITE_PATH %s",
+    async (state, named) => {
+      delete process.env['SQLITE_PATH'];
+      temporaryRoot = await mkdtemp(join(tmpdir(), 'infinity-cube-sqlite-path-policy-'));
+      const envPath = join(temporaryRoot, '.env');
+      const elsewhere = join(temporaryRoot, 'elsewhere.db');
+      const defaultPath = join(temporaryRoot, 'default/infinity-cube.db');
+      if (state !== 'is unset')
+        await writeFile(envPath, `SQLITE_PATH=${named ? elsewhere : ' '}\n`);
+
+      expect(sqliteDevelopmentPath(envPath, defaultPath)).toBe(named ? elsewhere : defaultPath);
+      expect(existsSync(dirname(defaultPath))).toBe(!named);
+    },
+  );
 
   it('keeps a configured SQLITE_PATH ahead of the environment file', async () => {
     temporaryRoot = await mkdtemp(join(tmpdir(), 'infinity-cube-sqlite-path-policy-'));

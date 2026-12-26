@@ -8,10 +8,10 @@
     "node": ">=26.13.1"
   },
   "scripts": {
-    "dev": "pnpm --filter @project/app dev",
-    "dev:fixture": "pnpm --filter @project/app dev:fixture",
-    "dev:new": "pnpm --filter @project/app dev:new",
-    "dev:roadmap": "pnpm roadmap:space && pnpm --filter @project/app dev:roadmap",
+    "dev": "exec node --disable-warning=DEP0205 --import tsx scripts/dev.ts postgres",
+    "dev:fixture": "exec node --disable-warning=DEP0205 --import tsx scripts/dev.ts fixture",
+    "dev:new": "exec node --disable-warning=DEP0205 --import tsx scripts/dev.ts new",
+    "dev:roadmap": "pnpm roadmap:space && exec node --disable-warning=DEP0205 --import tsx scripts/dev.ts roadmap",
     "ladle": "pnpm --filter @project/app ladle",
     "ladle:build": "pnpm --filter @project/app ladle:build",
     "chrome:cdp": "tsx scripts/launch-chrome-cdp.ts",
@@ -61,7 +61,7 @@
     "e2e:sqlite": "playwright test --config playwright.sqlite.config.ts",
     "test:integration:postgres": "pnpm contract:emit && cargo run -p infinity-cube --locked -q -- migrate --store postgres && vitest run --config vitest.integration.config.ts",
     "test:integration:sqlite": "pnpm contract:emit:sqlite && cargo run -p infinity-cube --locked -q -- migrate --store sqlite && vitest run --config vitest.sqlite.config.ts",
-    "dev:sqlite": "tsx scripts/dev-sqlite.ts",
+    "dev:sqlite": "exec node --disable-warning=DEP0205 --import tsx scripts/dev.ts sqlite",
     "verify:static": "pnpm typecheck:toolchain && pnpm typecheck && pnpm typecheck:packages && pnpm ui:catalog:check && pnpm lint && pnpm lint:anti-slop && pnpm format:check",
     "verify": "pnpm verify:static && pnpm test:coverage && pnpm crap:ts",
     "verify:local": "pnpm verify:static && pnpm test:coverage --maxWorkers=2 --minWorkers=1 && pnpm crap:ts"

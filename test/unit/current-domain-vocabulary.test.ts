@@ -692,8 +692,8 @@ const isAuthoredSource = (file: string): boolean =>
  * plugin through it, and the toolchain check that reads the package list plus its test. Cargo's
  * inheritance keys are forgiven by line instead (`CARGO_INHERITANCE`), and so is
  * the name of Cargo's inherited package table in the Rust toolchain check
- * (`CARGO_PACKAGE_TABLE`). The two
- * target-specific Vite configs delegate to that one shared owner and carry no
+ * (`CARGO_PACKAGE_TABLE`). The
+ * Vite config the build reads delegates to that one shared owner and carries no
  * exemption.
  * Composed from the fragment above for the same reason every retired name in
  * this file is — written out, this file would hold the word it bans, and it
@@ -2545,7 +2545,7 @@ const RETIRED_SPACE_NAME = new RegExp(
 const RETIRED_SPACE_BARE = new RegExp(`\\b${RETIRED_SPACE}s?\\b`);
 
 /**
- * The three identifiers naming a parsed `package.json` or the file that lists
+ * The two identifiers naming a parsed `package.json` or the file that lists
  * the packages, and the two spellings of Tauri's build-time list of the
  * desktop shell's commands (`packages/desktop/src-tauri/build.rs`), and
  * Cargo's environment variable naming a crate's own directory, which the
@@ -2561,7 +2561,6 @@ const RETIRED_SPACE_BARE = new RegExp(`\\b${RETIRED_SPACE}s?\\b`);
  */
 const FOREIGN_SPACE_SPELLINGS: readonly string[] = [
   `Typechecking${RETIRED_SPACE_CAPITAL}`,
-  `app${RETIRED_SPACE_CAPITAL}`,
   `root${RETIRED_SPACE_CAPITAL}`,
   `App${RETIRED_SPACE_CAPITAL}`,
   `app_${RETIRED_SPACE}`,
@@ -2700,12 +2699,11 @@ describe('a Space is named once (ADR 0010)', () => {
       expect(RETIRED_SPACE_NAME.test(line), line).toBe(false);
     }
 
-    // The three foreign identifiers are forgiven by their spelling, and the
+    // The foreign identifiers are forgiven by their spelling, and the
     // arm reads them exactly as it reads a domain compound — which is why they
     // are masked rather than skipped, and why this asserts both ends.
     for (const line of [
       `interface Typechecking${RETIRED_SPACE_CAPITAL} { scripts: { typecheck: string } }`,
-      `import app${RETIRED_SPACE_CAPITAL} from '../../packages/app/package.json';`,
       `const requested = root${RETIRED_SPACE_CAPITAL}.scripts['e2e:fixture'];`,
       `PathBuf::from(concat!(env!("CARGO_${RETIRED_SPACE_UPPER}_DIR"), "/../../conformance/intake"))`,
     ]) {

@@ -37,7 +37,7 @@
     "stories",
     ".ladle/components.tsx",
     "vite.config.ts",
-    "vite.sqlite.config.ts",
+    "development-host.ts",
     "vite.mount.config.ts",
     "mount-headers.ts",
     "vite-space-http-plugin.ts",

@@ -1,6 +1,6 @@
 # The tracked fixture and the example
 
-`fixture/` is the complete `aggregate.json` aggregate `pnpm dev:fixture` loads, and
+`fixture/` is the complete `aggregate.json` aggregate `pnpm dev:fixture` runs a copy of, and
 the one Playwright drives. It is a **test bed**, not the product demo — the
 narrative demo lives in `example/` and is kept as a single Space directory.
 

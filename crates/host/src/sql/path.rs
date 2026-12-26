@@ -1,5 +1,5 @@
 //! The SQLite file a host serves (Storage ST-126): `SQLITE_PATH`, read as
-//! `configuredSqlitePath` in `src/sqlite/db.ts` reads it for a host, with the
+//! `configuredSqlitePath` in `src/sqlite/path.ts` reads it for a host, with the
 //! same refusals in the same words.
 
 use std::path::{Component, Path, PathBuf};

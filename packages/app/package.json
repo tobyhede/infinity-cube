@@ -13,9 +13,6 @@
     "#fixture-assets/*": "./fixture/assets/*"
   },
   "scripts": {
-    "dev": "vite",
-    "dev:fixture": "vite --mode e2e-fixture --port 5175 --strictPort",
-    "dev:roadmap": "vite --mode roadmap --port 5176 --strictPort",
     "http-server:build": "vite build --config http-server-build.config.ts",
     "desktop-sidecar:build": "vite build --config desktop-sidecar-build.config.ts",
     "desktop-shell:build": "vite build --config desktop-shell-build.config.ts",
@@ -25,9 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "ladle": "ladle serve",
     "ladle:build": "ladle build",
-    "test": "vitest run --root ../.. packages/app/test",
-    "dev:new": "vite --mode e2e-empty --port 5174 --strictPort",
-    "dev:sqlite": "vite --config vite.sqlite.config.ts --port 5177 --strictPort"
+    "test": "vitest run --root ../.. packages/app/test"
   },
   "dependencies": {
     "@project/aggregate": "workspace:*",

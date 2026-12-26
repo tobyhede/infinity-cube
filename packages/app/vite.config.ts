@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite';
-import { databaseViteConfig, postgresViteTarget } from './database-vite-config';
+import { postgresViteConfig } from './database-vite-config';
 
-export default defineConfig((environment) => databaseViteConfig(postgresViteTarget, environment));
+export default defineConfig(postgresViteConfig());
