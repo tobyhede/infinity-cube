@@ -1,4 +1,5 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { benchmarkOptions, benchmarkScenario } from './scenarios';
 
@@ -17,6 +18,14 @@ const scenario = benchmarkScenario(scale, density, openParents);
 const writeLines = (path: string, text: string): Promise<void> => writeFile(path, `${text}\n`);
 
 await mkdir(destination, { recursive: true });
+// Import reads every directory holding a `space.json` as a Space, so one this
+// scenario does not have would be read beside its own.
+for (const entry of await readdir(destination, { withFileTypes: true })) {
+  const directory = join(destination, entry.name);
+  if (entry.isDirectory() && existsSync(join(directory, 'space.json'))) {
+    await rm(directory, { recursive: true });
+  }
+}
 await writeLines(
   join(destination, 'aggregate.json'),
   JSON.stringify({ version: 1, metaSpaceId: scenario.aggregate.metaSpaceId }, null, 2),

@@ -146,6 +146,17 @@ mod classify_a_failure {
         recognises_sqlstate_57p03 => database("57P03"),
     );
 
+    // ADR 0177 fixes the list exactly, so a code added to it fails here.
+    #[test]
+    fn asks_again_for_the_listed_sqlstates_and_no_other() {
+        let mut states = super::super::UNREACHABLE_STATES;
+        states.sort_unstable();
+        assert_eq!(
+            states.join(" "),
+            "08000 08001 08003 08004 08006 40001 40P01 53300 55P03 57P01 57P02 57P03"
+        );
+    }
+
     each!("unreachable":
         recognises_the_socket_failure_econnrefused => socket(io::ErrorKind::ConnectionRefused),
         recognises_the_socket_failure_econnreset => socket(io::ErrorKind::ConnectionReset),

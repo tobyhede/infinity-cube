@@ -28,7 +28,8 @@ use crate::repository::RepositoryError;
 pub const AGGREGATE_LOCK_KEY: (i32, i32) = (1_213_812_818, 1);
 
 /// SQLSTATEs that may clear on asking again (ADR 0177), each held by a
-/// `recognises_sqlstate_*` test.
+/// `recognises_sqlstate_*` test, and the set by
+/// `asks_again_for_the_listed_sqlstates_and_no_other`.
 const UNREACHABLE_STATES: [&str; 12] = [
     "08000", "08001", "08003", "08004", "08006", "40001", "40P01", "53300", "55P03", "57P01",
     "57P02", "57P03",

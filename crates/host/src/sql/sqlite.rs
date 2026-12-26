@@ -1,6 +1,6 @@
 //! SQLite's store of statements, over the schema `migrations-sql/sqlite/`
 //! produces when `infinity-cube migrate` applies it (Storage ST-125). A file
-//! the retired TypeScript host wrote is still read (`tests/sqlite_rows.rs`).
+//! the TypeScript host wrote is still read (`tests/sqlite_rows.rs`).
 //!
 //! The file is opened as ST-128 says: the rollback journal in `delete` mode
 //! and `synchronous=FULL`, set on every connection rather than left to the

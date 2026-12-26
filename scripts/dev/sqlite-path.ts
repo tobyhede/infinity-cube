@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 /*
  * Which file `pnpm dev:sqlite` hands to migration and to the Rust host
- * (Storage ST-126). The `infinity-cube` binary reads `SQLITE_PATH` by the same
- * rule for itself; the script reads it first because it alone has a default.
+ * (Storage ST-126). The `infinity-cube` binary checks the path it is handed
+ * again, trimming it and refusing a relative one or a missing parent in the
+ * same words (`crates/host/tests/sqlite.rs` › `given_a_sqlite_path`). The script
+ * reads `SQLITE_PATH` first because it alone has a default.
  */
 
 const repositoryFile = (path: string): string =>

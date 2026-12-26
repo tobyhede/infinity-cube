@@ -1,7 +1,7 @@
 //! Rows read across runtimes on PostgreSQL (Storage ST-125): the script
 //! `conformance/rows/script.json` run on a migrated database, its rows written
 //! as SQL and checked in. This file writes and checks the Rust rows
-//! (`fixtures/rust-postgres-rows.sql`), and replays the rows the retired
+//! (`fixtures/rust-postgres-rows.sql`), and replays the rows the
 //! TypeScript host left (`fixtures/typescript-postgres-rows.sql`). Every test
 //! needs the server `INFINITY_CUBE_POSTGRES_TEST_URL` names, so each is ignored
 //! by default.
@@ -133,7 +133,7 @@ mod given_the_script {
     }
 }
 
-/// Rows the retired TypeScript host wrote running the script, replayed over a freshly
+/// Rows the TypeScript host wrote running the script, replayed over a freshly
 /// migrated database.
 mod given_rows_the_typescript_host_wrote {
     use super::*;

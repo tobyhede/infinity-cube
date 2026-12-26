@@ -1,7 +1,7 @@
 //! Rows read across runtimes (Storage ST-125): the script
 //! `conformance/rows/script.json` run on a migrated SQLite file, its rows
 //! written as SQL and checked in. This file writes and checks the Rust rows
-//! (`fixtures/rust-sqlite-rows.sql`), and replays the rows the retired
+//! (`fixtures/rust-sqlite-rows.sql`), and replays the rows the
 //! TypeScript host left (`fixtures/typescript-sqlite-rows.sql`).
 
 #![allow(
@@ -116,7 +116,7 @@ mod given_the_script {
     }
 }
 
-/// Rows the retired TypeScript host wrote running the script, replayed over a freshly
+/// Rows the TypeScript host wrote running the script, replayed over a freshly
 /// migrated file.
 mod given_rows_the_typescript_host_wrote {
     use super::*;

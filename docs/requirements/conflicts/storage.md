@@ -14,7 +14,7 @@ Closed by rust-host 16 with option (b): the `db:migrate` and `db:migrate:sqlite`
 
 The conflict was which command ST-126's missing-file refusal names once ADR 0174 binds: the scripts kept as thin names for the verb (a), or the scripts deleted and the refusal changed to name the verb (b). ADR 0174's Consequences left either open.
 
-- **Evidence.** `docs/adr/0174-sqlx-is-the-only-migrator-once-postgresql-moves-to-rust.md` (Consequences); `test/integration/sqlite-infinity-cube-cli.test.ts` › "refuses a SQLITE_PATH naming no file and creates nothing there".
+- **Evidence.** `docs/adr/0174-sqlx-is-the-only-migrator-once-postgresql-moves-to-rust.md` (Consequences); `crates/cli/tests/import_export.rs` › `refuses_a_file_that_does_not_exist_and_creates_nothing`.
 
 ### S3. Closed by ruling S3
 
@@ -43,7 +43,7 @@ For the record, the conflict as it stood:
   - (a) Restate the reason as "the product is unreleased and makes no compatibility promise: an author recovers an old directory from git, or reads it with the build that wrote it".
   - (b) Leave the reason as 0056 states it.
 - **Recommendation.** (a). It matches the code and 0117's accepted cost ("git answers for history"). (b) states a premise that no longer holds. Adding an upgrade path for directories would change the rule, which is a new decision, not this conflict.
-- **Evidence.** `docs/adr/0054`, `0056`, `0117`, `0118`, `0132`; AGENTS.md "State" already names the image exception. `test/unit/import-aggregate.test.ts` › "refuses a version 2 space directory rather than migrating it"; `test/unit/run.test.ts` › "serves the directory it was started on".
+- **Evidence.** `docs/adr/0054`, `0056`, `0117`, `0118`, `0132`; AGENTS.md "State" already names the image exception. `crates/host/tests/corpus.rs` › `every_directory_case_gets_its_expected_answer_through_import_directory` (`unsupported-version`); `crates/host/tests/run.rs` › `given_an_edit`.
 
 ### S1. Closed by ruling S1
 

@@ -14,11 +14,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use bytes::Bytes;
 use host::{
-    EntryKind, ExportError, Filesystem, IdSource, MemorySpaceRepository, SpaceRepository,
-    TokioFilesystem, export_aggregate, import_directory,
+    CommitResult, EntryKind, ExportError, Filesystem, IdSource, MemorySpaceRepository, SpaceChange,
+    SpaceCommit, SpaceRepository, StoredAsset, TokioFilesystem, export_aggregate, import_directory,
 };
-use intake::Uuid;
+use intake::{SpaceId, SpaceSnapshot, Uuid};
 
 const META: &str = "00000000-0000-4000-8000-000000000040";
 const RESOURCE: &str =
@@ -264,6 +265,126 @@ mod given_a_directory_it_exported_before {
 
         assert!(renamed.exists());
         assert!(!held.exists());
+    }
+}
+
+/// An Edit to a Resource whose kind no plugin draws, its content naming an
+/// asset of its own and one a Markdown Resource names too (Space and Resources
+/// SR-62).
+mod given_an_edit_to_a_resource_of_a_missing_kind {
+    use super::*;
+
+    const UNPLUGGED: &str = "00000000-0000-4000-8000-0000000000fe";
+    const SHARED: &str = "zMaNMdtRgtFTN35yGmp_0fGrG1rKoahztJYSsNXRNHw";
+    /// Bytes that are not UTF-8, which a text decode on the way would change.
+    const NOT_UTF8: &[u8] = &[0xff, 0xfe, 0x00, 0xc3, 0x28, 0xa0, 0xa1];
+
+    fn resource_file() -> String {
+        format!("{META}/resources/{UNPLUGGED}.json")
+    }
+
+    /// The fixture with the Resource added, Imported and Exported again, and
+    /// the asset it alone names.
+    async fn holding_it() -> (Exported, StoredAsset) {
+        let kind = "vnd.example.diagram";
+        assert!(!intake::is_plugin_kind(kind), "no plugin draws {kind}");
+        let mut exported = Exported::new().await;
+        let own = StoredAsset::admit(Bytes::from_static(NOT_UTF8), "application/pdf").unwrap();
+        exported.write(
+            &resource_file(),
+            &format!(
+                r#"{{"id":"{UNPLUGGED}","title":"Diagram","kind":"{kind}","content":{{"legend":"/assets/{SHARED}","source":"/assets/{}"}}}}"#,
+                own.hash
+            ),
+        );
+        fs::write(exported.at(&format!("assets/{}.pdf", own.hash)), NOT_UTF8).unwrap();
+        exported.store = MemorySpaceRepository::new();
+        import_directory(
+            &exported.store,
+            &TokioFilesystem,
+            &exported.directory(),
+            &NoIds,
+        )
+        .await
+        .unwrap();
+        exported.again().await.unwrap();
+        (exported, own)
+    }
+
+    /// Commit `change` to the Space holding it, then Export.
+    async fn edit(exported: &Exported, change: impl FnOnce(&mut SpaceSnapshot)) {
+        let space_id = SpaceId::parse(META).unwrap();
+        let loaded = exported.store.load_space(space_id).await.unwrap().unwrap();
+        let mut snapshot = loaded.snapshot;
+        change(&mut snapshot);
+        let result = exported
+            .store
+            .commit(SpaceCommit {
+                changes: vec![SpaceChange::Update {
+                    space_id,
+                    snapshot,
+                    expected_revision: loaded.revision,
+                }],
+            })
+            .await
+            .unwrap();
+        assert!(
+            matches!(result, CommitResult::Committed { .. }),
+            "{result:?}"
+        );
+        exported.again().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn changes_only_the_title_when_it_is_renamed() {
+        let (exported, _own) = holding_it().await;
+        let mut expected = files(&exported.directory());
+        let path = PathBuf::from(resource_file());
+        let text = String::from_utf8(expected[&path].clone()).unwrap();
+        assert!(text.contains(r#""title": "Diagram""#), "{text}");
+        expected.insert(
+            path,
+            text.replace(r#""title": "Diagram""#, r#""title": "Flow""#)
+                .into_bytes(),
+        );
+
+        edit(&exported, |snapshot| {
+            for resource in &mut snapshot.resources {
+                if resource.id.to_string() == UNPLUGGED {
+                    resource.title = "Flow".to_owned();
+                }
+            }
+        })
+        .await;
+
+        assert_eq!(files(&exported.directory()), expected);
+    }
+
+    #[tokio::test]
+    async fn removes_its_file_and_the_asset_it_alone_named_when_it_is_deleted() {
+        let (exported, own) = holding_it().await;
+        let mut expected = files(&exported.directory());
+        assert!(expected.remove(Path::new(&resource_file())).is_some());
+        assert!(
+            expected
+                .remove(Path::new(&format!("assets/{}.pdf", own.hash)))
+                .is_some()
+        );
+        assert!(expected.contains_key(Path::new(&format!("assets/{SHARED}.md"))));
+
+        edit(&exported, |snapshot| {
+            snapshot
+                .resources
+                .retain(|resource| resource.id.to_string() != UNPLUGGED);
+        })
+        .await;
+
+        assert_eq!(files(&exported.directory()), expected);
+        assert_eq!(
+            exported.store.load_asset(&own.hash).await.unwrap(),
+            Some(own),
+            "the store keeps an asset nothing names (ADR 0106)"
+        );
     }
 }
 
