@@ -319,6 +319,7 @@ test('the Resource affordance opens rendered Markdown and edits it in place', as
   await editorPaneSave(page, 'A').click();
   await persistedAt(page, openedRevision + 1);
 
+  await expect(resource).toContainText('Authored from the graph');
   await page.reload();
   const reopened = nodeByTitle(page, 'A').first();
   await expect(reopened).toContainText('Authored from the graph');

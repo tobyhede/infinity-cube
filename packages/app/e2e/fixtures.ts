@@ -31,27 +31,6 @@ function isReactFlowComplaint(text: string): boolean {
   return text.includes('[React Flow]') || text.includes('reactflow.dev/error#');
 }
 
-/**
- * WebKit's report that a `ResizeObserver` callback resized something it had
- * already notified in the same frame. It is not an exception: the browser
- * delivers the notification on the next frame and loses nothing. Playwright's
- * WebKit relays it as a page error, so the gate below lets it through.
- */
-const DEFERRED_RESIZE_NOTICE = 'ResizeObserver loop completed with undelivered notifications.';
-
-/**
- * WebKit's report of a load it did not finish, such as a fetch or a Blob read
- * that a reload cancelled: `… due to access control checks.` It is not an
- * exception. The code that asked for the load receives the rejection, and
- * Playwright's WebKit relays the report as a page error.
- */
-const UNFINISHED_LOAD_NOTICE_ENDING = ' due to access control checks.';
-
-/** Whether a page error is one of the reports WebKit makes of no exception. */
-function isWebKitNotice(message: string): boolean {
-  return message === DEFERRED_RESIZE_NOTICE || message.endsWith(UNFINISHED_LOAD_NOTICE_ENDING);
-}
-
 /** The gate is auto-use, so no spec has to opt in; the collected messages are
  *  exposed as the fixture value for the rare test that wants to inspect them. */
 interface E2eFixtures {
@@ -82,7 +61,7 @@ export const test = base.extend<E2eFixtures>({
     }
   },
   reactFlowComplaints: [
-    async ({ page, browserName }, use) => {
+    async ({ page }, use) => {
       const complaints: string[] = [];
 
       page.on('console', (message) => {
@@ -91,7 +70,6 @@ export const test = base.extend<E2eFixtures>({
         if (isReactFlowComplaint(message.text())) complaints.push(`${type}: ${message.text()}`);
       });
       page.on('pageerror', (error) => {
-        if (browserName === 'webkit' && isWebKitNotice(error.message)) return;
         complaints.push(`pageerror: ${error.message}`);
       });
 
