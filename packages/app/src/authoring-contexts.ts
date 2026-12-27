@@ -71,7 +71,7 @@ export type SelectInTarget = (mapId: MapId, graphId: GraphId) => string | null;
  * as is the command module's.
  */
 export interface ContextCoordination {
-  /** Both Spaces have settled: asked before an Edit that crosses them. */
+  /** Both Spaces are saved at one moment: asked before an Edit that crosses them. */
   readonly settled: () => Promise<boolean>;
   /** The target has saved an Edit made in it. */
   readonly targetSaved: () => Promise<boolean>;
@@ -174,7 +174,7 @@ export function embeddedContext({
     complete: (mapId, completion) =>
       target.app.authoring.complete({ kind: 'drawn', mapId, graphId: null }, completion),
     coordination: {
-      settled: async () => (await saved(target.id)) && (await saved(containingSpaceId)),
+      settled: () => saved(target.id, containingSpaceId),
       targetSaved: () => saved(target.id),
       containingSaved: () => saved(containingSpaceId),
       select,
@@ -190,16 +190,21 @@ type NotCompleted = Exclude<EditOutcome, { readonly kind: 'completed' }>;
  * whether the command is still offered, because the wait gives the target
  * time to be exited or the subject to go. `null` is the go-ahead.
  *
+ * A target released during the wait has no session left to be saved, so the
+ * wait answers unsettled; that is a command gone, not a save that failed.
+ *
  * Only a context with coordination asks it, so a context that crosses no
  * Spaces begins its Edit within the press, before anything is awaited: a
  * surface reads the Space the press left synchronously.
  */
 const unsettledBefore = async (
   coordination: ContextCoordination,
+  current: () => boolean,
   live: () => boolean,
   notDone: string,
 ): Promise<NotCompleted | null> => {
   if (!(await coordination.settled())) {
+    if (!current()) return UNAVAILABLE;
     return { kind: 'refused', report: { title: notDone, message: PERSISTENCE_UNSETTLED } };
   }
   return live() ? null : UNAVAILABLE;
@@ -255,7 +260,12 @@ export const coordinatedCreation = async (
 ): Promise<EditOutcome<CompletedContextEdit>> => {
   if (!live()) return UNAVAILABLE;
   if (context.coordination !== null) {
-    const unsettled = await unsettledBefore(context.coordination, live, reports.notCreated);
+    const unsettled = await unsettledBefore(
+      context.coordination,
+      context.current,
+      live,
+      reports.notCreated,
+    );
     if (unsettled !== null) return unsettled;
   }
   const result = complete();
@@ -305,7 +315,12 @@ export const coordinatedDeletion = async (
 ): Promise<EditOutcome<CompletedContextEdit>> => {
   if (!live()) return UNAVAILABLE;
   if (context.coordination !== null) {
-    const unsettled = await unsettledBefore(context.coordination, live, notDeleted);
+    const unsettled = await unsettledBefore(
+      context.coordination,
+      context.current,
+      live,
+      notDeleted,
+    );
     if (unsettled !== null) return unsettled;
   }
   const result = await remove();

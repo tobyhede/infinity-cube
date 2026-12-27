@@ -684,9 +684,9 @@ describe('what each context creates in', () => {
       target: authored,
       spaces: {
         entry: (each) => spaces.entry(each),
-        waitForPersistence: (each) => {
-          if (each === spaceId && ++asked === 2) return Promise.reject(failure);
-          return spaces.waitForPersistence(each);
+        waitForPersistence: (...each) => {
+          if (each.includes(spaceId) && ++asked === 2) return Promise.reject(failure);
+          return spaces.waitForPersistence(...each);
         },
       },
       containingSpaceId: META,
