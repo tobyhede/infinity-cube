@@ -196,7 +196,10 @@ export interface OpenSpaces {
   readonly hold: (spaceId: UUID) => Promise<SpaceHold>;
   /**
    * Wait for queued and in-flight writes before another Space refers to their
-   * result. Several Spaces named in one call are saved at one moment.
+   * result. Several Spaces named in one call are saved at one moment
+   * (`packages/persistence/test/space-resource-lifecycle.test.ts`, "several
+   * Spaces are not reported settled while one saves work it started during the
+   * wait on another").
    */
   readonly waitForPersistence: SpaceSessionRegistry['waitForPersistence'];
   readonly openPath: (pathname: string) => Promise<{
