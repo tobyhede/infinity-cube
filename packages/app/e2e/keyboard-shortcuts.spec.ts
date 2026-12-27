@@ -280,7 +280,17 @@ test(
 test(
   '? shows the presenting keys, and Escape closes the sheet while presenting goes on',
   { tag: '@parity:shortcut-sheet-lists-the-presenting-keys' },
-  async ({ page }) => {
+  async ({ page, browserName }) => {
+    // WebKit keeps Escape for itself while the document is fullscreen: it
+    // leaves fullscreen, which leaves presenting (NV-58), and the page never
+    // sees the key. The sheet's own Escape is tested there with the fullscreen
+    // request refused, which presenting tolerates.
+    if (browserName === 'webkit') {
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () =>
+          Promise.reject(new TypeError('Permissions check failed'));
+      });
+    }
     await page.goto('/');
     const a = nodeByTitle(page, 'A').first();
     await expect(a).toBeVisible();
@@ -317,6 +327,9 @@ test('? shows the sheet from inside Full View, and Escape closes only the sheet'
   await page.keyboard.press('Shift+?');
   const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(sheet.getByRole('region', { name: 'In Full View' })).toBeVisible();
+  // Escape is the sheet's once the sheet holds the caret; until then the key
+  // is pressed in Full View, which keeps it.
+  await expect(sheet.locator(':focus')).toHaveCount(1);
 
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);

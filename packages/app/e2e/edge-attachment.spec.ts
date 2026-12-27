@@ -773,8 +773,19 @@ test('a revealed Edge toolbar leaves nearby handles reachable and withdraws duri
 
 test.describe('drawing an Edge by touch while its toolbar is revealed', () => {
   test.use({ hasTouch: true });
+  // Not checked in WebKit (ADR 0157): Playwright's own touchscreen taps and
+  // nothing else, and the drag below goes through the Chrome DevTools Protocol.
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'A touch drag is sent through the Chrome DevTools Protocol, which only Chromium has.',
+  );
 
-  async function touchConnection(page: Page, source: Locator, check: () => Promise<void>) {
+  async function touchConnection(
+    page: Page,
+    source: Locator,
+    check: () => Promise<void>,
+    finish: 'touchEnd' | 'touchCancel' = 'touchEnd',
+  ) {
     const box = await boxOf(source, 'the source handle');
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const session = await page.context().newCDPSession(page);
@@ -787,11 +798,34 @@ test.describe('drawing an Edge by touch while its toolbar is revealed', () => {
       await expect(page.locator('.react-flow__connection-path')).toBeAttached();
       await check();
     } finally {
-      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.send('Input.dispatchTouchEvent', { type: finish, touchPoints: [] });
       await session.detach();
     }
     await expect(page.locator('.react-flow__connection-path')).toHaveCount(0);
   }
+
+  test('a cancelled touch connection restores document selection', async ({ page }) => {
+    await page.goto('/');
+    await selectCanvas(page, 'Collection 1');
+    await settled(page);
+    const node = nodeByTitle(page, 'B').first();
+    await selectResource(node);
+    const source = authoringHandle(node, 'source', 'right');
+    const selectionAllowed = () =>
+      page.evaluate(() =>
+        document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })),
+      );
+
+    await touchConnection(
+      page,
+      source,
+      async () => {
+        expect(await selectionAllowed()).toBe(false);
+      },
+      'touchCancel',
+    );
+    expect(await selectionAllowed()).toBe(true);
+  });
 
   test('a touch connection returns toolbar focus to its Edge', async ({ page }) => {
     await page.goto('/');

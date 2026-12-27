@@ -250,6 +250,19 @@ install_desktop() {
 	hdiutil detach "$mounted" >/dev/null || fail "could not eject $archive"
 	mounted=""
 	codesign --verify --deep --strict "$new_app" || fail "could not verify InfinityCube's code signature"
+	minimum="$(plutil -extract LSMinimumSystemVersion raw -o - "$new_app/Contents/Info.plist")" ||
+		fail "could not read InfinityCube's minimum macOS version"
+	current="$(sw_vers -productVersion)" || fail "could not read this Mac's system version"
+	if ! awk -v current="$current" -v minimum="$minimum" 'BEGIN {
+		if (current !~ /^[0-9]+([.][0-9]+)*$/ || minimum !~ /^[0-9]+([.][0-9]+)*$/) exit 1
+		current_count = split(current, have, ".")
+		minimum_count = split(minimum, need, ".")
+		for (i = 1; i <= current_count || i <= minimum_count; i++) {
+			if (have[i] + 0 != need[i] + 0) exit (have[i] + 0 < need[i] + 0)
+		}
+	}'; then
+		fail "InfinityCube requires macOS $minimum or newer. This Mac runs macOS $current"
+	fi
 	if [ -L "$destination" ]; then
 		fail "$destination is a symbolic link. Move it aside first"
 	fi

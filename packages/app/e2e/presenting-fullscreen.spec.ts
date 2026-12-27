@@ -6,7 +6,7 @@ import { presentControl, presentedName, settled, stage } from './graph';
 
 // Present takes the whole document fullscreen within the click that starts
 // presenting, and fullscreen and presenting end together. These run against
-// Chromium's own Fullscreen API: Playwright's click is a trusted activation,
+// the browser's Fullscreen API in Chromium and WebKit. Playwright's click is a trusted activation,
 // so the request is granted as it would be for a presenter.
 
 const FIXTURE_ID = uuidSchema.parse('00000000-0000-4000-8000-000000000040');

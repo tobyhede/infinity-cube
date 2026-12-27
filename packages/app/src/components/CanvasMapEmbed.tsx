@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useMapEmbedSlot, type MapEmbedRequest } from '@project/ui';
-import { FOOTER_BORDER } from '../embedded-open-space-resource';
+import { observeEmbeddedMapFooter } from '../embedded-map-footer';
 
 /**
  * The Map embedding as the canvas draws it (ADR 0068, ADR 0142). The Map's
@@ -18,27 +18,7 @@ export function CanvasMapEmbed({ request }: { readonly request: MapEmbedRequest 
     publish?.(request);
   }, [publish, request]);
   useLayoutEffect(() => () => publish?.(null), [publish]);
-  useLayoutEffect(() => {
-    const element = room.current;
-    const resource = element?.closest<HTMLElement>('.canvas-resource') ?? null;
-    if (element === null || resource === null || reportFooter === undefined) return;
-    const report = () => {
-      const resourceBox = resource.getBoundingClientRect();
-      const box = element.getBoundingClientRect();
-      // The canvas is drawn scaled: measure in the Resource's own units.
-      const scale = resource.offsetHeight > 0 ? resourceBox.height / resource.offsetHeight : 1;
-      if (scale <= 0) return;
-      reportFooter((resourceBox.bottom - box.bottom) / scale - FOOTER_BORDER);
-    };
-    report();
-    const observer = new ResizeObserver(report);
-    observer.observe(element);
-    observer.observe(resource);
-    return () => {
-      observer.disconnect();
-      reportFooter(null);
-    };
-  }, [reportFooter]);
+  useLayoutEffect(() => observeEmbeddedMapFooter(room.current, reportFooter), [reportFooter]);
   return (
     <div
       ref={room}

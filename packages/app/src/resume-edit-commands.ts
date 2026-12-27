@@ -28,8 +28,12 @@ export function resumeEditCommands({
         .find((edit) => edit.id === id && edit.resourceId === resourceId);
       if (current === undefined) return;
       const tab = popup?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (tab?.getAttribute('data-edit-id') === id) selectedEditorIn(popup)?.focus();
-      else current.select();
+      // Without scrolling: the editor keeps its own caret and scroll position
+      // while the focus is elsewhere, and WebKit scrolls a focused editor back
+      // to its start.
+      if (tab?.getAttribute('data-edit-id') === id) {
+        selectedEditorIn(popup)?.focus({ preventScroll: true });
+      } else current.select();
       return undefined;
     });
   }

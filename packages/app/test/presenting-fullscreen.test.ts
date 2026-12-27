@@ -7,7 +7,7 @@ import {
 } from '../src/presenting-fullscreen';
 
 /** A stand-in browser whose fullscreen the test grants, refuses and leaves. */
-function standInFullscreen() {
+function standInFullscreen(delayExitEvent = false) {
   let active = false;
   const listeners = new Set<() => void>();
   const pending: ((entered: boolean) => void)[] = [];
@@ -24,7 +24,8 @@ function standInFullscreen() {
     },
     exit: () => {
       exits += 1;
-      if (active) change(false);
+      if (delayExitEvent) active = false;
+      else if (active) change(false);
     },
     active: () => active,
     subscribe: (listener) => {
@@ -42,6 +43,16 @@ function standInFullscreen() {
       pending.shift()?.(true);
     },
     refuse: () => pending.shift()?.(false),
+    /**
+     * The browser grants the oldest request and the reader leaves that
+     * fullscreen before the browser reports it: both changes arrive once the
+     * document is no longer fullscreen, as WebKit sends them.
+     */
+    grantAndLeaveBeforeReported: () => {
+      change(false);
+      change(false);
+      pending.shift()?.(true);
+    },
     /** Fullscreen ends by a route the application did not take, such as the browser's Escape. */
     leaveByBrowser: () => change(false),
     /** Fullscreen begins by a route the application did not take. */
@@ -75,8 +86,8 @@ const RESOURCE = uuidSchema.parse('00000000-0000-4000-8000-000000000001');
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-function connected() {
-  const browser = standInFullscreen();
+function connected(delayExitEvent = false) {
+  const browser = standInFullscreen(delayExitEvent);
   const navigation = standInTraversal();
   const coordinator = presentingFullscreen(browser.fullscreen, navigation.traversal);
   const disconnect = coordinator.connect();
@@ -141,6 +152,30 @@ describe('presentingFullscreen', () => {
     expect(navigation.isPresenting()).toBe(false);
   });
 
+  it('leaves presenting when the fullscreen it requested ends before it is reported', async () => {
+    const { browser, navigation, coordinator } = connected();
+    coordinator.present();
+
+    browser.grantAndLeaveBeforeReported();
+    await settle();
+
+    expect(navigation.isPresenting()).toBe(false);
+    expect(browser.exits()).toBe(0);
+  });
+
+  it('adopts no later fullscreen once the one it requested ended before it was reported', async () => {
+    const { browser, navigation, coordinator } = connected();
+    coordinator.present();
+    browser.grantAndLeaveBeforeReported();
+    await settle();
+    navigation.openFromLink();
+
+    browser.enterByBrowser();
+    browser.leaveByBrowser();
+
+    expect(navigation.isPresenting()).toBe(true);
+  });
+
   it('exits the fullscreen it entered when presenting ends another way', async () => {
     const { browser, navigation, coordinator } = connected();
     coordinator.present();
@@ -151,6 +186,22 @@ describe('presentingFullscreen', () => {
 
     expect(browser.isActive()).toBe(false);
     expect(browser.exits()).toBe(1);
+  });
+
+  it('ignores the previous presentation’s delayed fullscreen exit', () => {
+    const { browser, navigation, coordinator } = connected(true);
+    coordinator.present();
+    browser.grant();
+    navigation.traversal.exitPresenting();
+
+    coordinator.present();
+    expect(browser.requests()).toBe(2);
+    browser.leaveByBrowser();
+    expect(navigation.isPresenting()).toBe(true);
+
+    browser.grant();
+    browser.leaveByBrowser();
+    expect(navigation.isPresenting()).toBe(false);
   });
 
   it('does not end a presentation opened from a link on an unrelated fullscreen change', () => {

@@ -479,7 +479,7 @@ jobs:
     if: ${{ !cancelled() && (github.event.action != 'edited' || (github.base_ref == 'main' && github.event.changes.base.ref.from != '')) && needs.reuse-pr-ci.outputs.should_skip != 'true' && needs.rust-cli.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Three shards, and the number is arithmetic rather than taste. The suite is
+    # Three shards per engine, and the number is arithmetic rather than taste. The suite is
     # CPU-saturated on one runner: 156 tests summing 382s of test time when this
     # was measured, and raising Playwright's workers past cores/2 made it slower
     # on *both* wall clock and total work (98s at 4 workers, 110s at 8), so more
@@ -510,13 +510,29 @@ jobs:
     #
     # `fail-fast: false` because the default cancels the surviving shards the
     # moment one fails, and a cancelled shard uploads no report — losing exactly
-    # the evidence a three-way failure exists to give you. It also keeps this
+    # the evidence a split run exists to give you. It also keeps this
     # job's aggregate result unambiguously `failure` for the `ci` gate below
     # rather than a mixture the gate would have to reason about.
+    #
+    # Each shard runs once per engine. WebKit is a supported engine (ADR 0157),
+    # so its legs are part of this job and of its aggregate result: a red WebKit
+    # leg fails the `ci` gate below exactly as a red Chromium one does. The
+    # engines are separate legs, not six shards of one mixed run, so a failure
+    # names its engine in the check list and each engine's time can be read off
+    # the run. An `include` entry that names only `engine` adds its `projects`
+    # to every leg of that engine. The lists are copies of the project names in
+    # `playwright.config.ts`, which `test/unit/ci-e2e-engines.test.ts` holds
+    # together: a project no leg names would never run here.
     strategy:
       fail-fast: false
       matrix:
+        engine: [chromium, webkit]
         shard: [1, 2, 3]
+        include:
+          - engine: chromium
+            projects: --project=chromium --project=new-space
+          - engine: webkit
+            projects: --project=webkit --project=new-space-webkit
     # The container stays, and that was a decision rather than an oversight.
     # Dropping it would save ~25s of image pull per shard, taking each to ~95s —
     # under a cap that is already ~134s, so it buys zero wall clock, while
@@ -595,7 +611,7 @@ jobs:
         id: pnpm-store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       # The shards share a cache key because their image, store path and
-      # lockfile match. Separate keys would upload the same store three times.
+      # lockfile match. Separate keys would upload the same store six times.
       # The cache service reserves the key before upload, so the other shards
       # can skip saving when the key is taken. Non-container jobs use a
       # different home directory and need their own key.
@@ -617,8 +633,8 @@ jobs:
       # one Vite host per *test* on `E2E_PORT_BASE + workerIndex` under
       # `strictPort`, in front of that test's own Rust host on a free port, and
       # sharding does not change a shard's worker count. Each shard is its own
-      # runner, so nothing is shared across the three anyway.
-      - run: pnpm e2e --shard=${{ matrix.shard }}/3
+      # runner, so nothing is shared across the six legs anyway.
+      - run: pnpm e2e ${{ matrix.projects }} --shard=${{ matrix.shard }}/3
 
       # Each test's Rust host ran a copy of the tracked fixture (or a directory
       # `init` wrote) in a temporary directory, never the fixture itself, and
@@ -637,13 +653,13 @@ jobs:
           test -z "$(git -c safe.directory="$GITHUB_WORKSPACE" status --porcelain -- packages/app/fixture)"
           sh scripts/check-e2e-leftovers.sh
 
-      # Its own artifact name per shard. `upload-artifact` refuses a second
-      # upload under a name already claimed in the same run, and all three
-      # shards can fail together.
+      # Its own artifact name per engine and shard. `upload-artifact` refuses a
+      # second upload under a name already claimed in the same run, and every
+      # leg can fail together.
       - if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: playwright-report-shard-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.engine }}-shard-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
@@ -1000,9 +1016,10 @@ jobs:
     timeout-minutes: 2
     steps:
       # `e2e` is a matrix and still reads as one `needs` result: Actions waits
-      # for every shard and reports the job's aggregate, which is `failure` if
-      # any shard failed. So the loop below needs no new entry and no new
-      # dependency — one red shard fails the gate exactly as one red job did.
+      # for every leg, each engine's shards, and reports the job's aggregate,
+      # which is `failure` if any leg failed. So the loop below needs no new
+      # entry and no new dependency — one red leg, Chromium or WebKit (ADR
+      # 0157), fails the gate exactly as one red job did.
       # `fail-fast: false` on that matrix is what keeps the aggregate a clean
       # `failure` rather than a failure beside two cancellations, which matters
       # because `!cancelled()` above is about *this run* being superseded by

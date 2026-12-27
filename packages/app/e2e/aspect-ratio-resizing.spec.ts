@@ -90,6 +90,7 @@ for (const example of [
         [resource.id]: { x: 100, y: 100, size: { width: example.width, height: example.height } },
       };
     });
+    await page.waitForLoadState('networkidle');
     await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
     const resource = nodeByTitle(page, 'A').first();
     await selectResource(resource);
@@ -115,6 +116,7 @@ for (const example of [
     // Resize Edit has landed before the reload.
     await expect(status).toHaveAttribute('data-revision', String(revision + 1));
     await expect(status).toHaveText('Persisted');
+    await page.waitForLoadState('networkidle');
     await page.reload();
     await expect(nodeByTitle(page, 'A').first()).toHaveCSS('width', `${example.floorWidth}px`);
     await expect(nodeByTitle(page, 'A').first()).toHaveCSS('height', `${example.floorHeight}px`);

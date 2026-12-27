@@ -156,8 +156,12 @@ export function CanvasContinuation({
       return;
     }
     // Only when the completed projection has left focus nowhere. An author who
-    // has already moved to another control keeps it.
-    if (document.activeElement !== document.body) return;
+    // has already moved to another control keeps it. A control disabled while
+    // it held the caret is nowhere: a Delete disables its own button as it
+    // runs, and WebKit leaves the active element on it where Chromium moves it
+    // to `body`.
+    const held = document.activeElement;
+    if (held !== null && held !== document.body && !held.matches(':disabled')) return;
     (element ?? canvasElement())?.focus();
   });
 

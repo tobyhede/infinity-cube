@@ -138,6 +138,8 @@ async function fakeDesktopRelease(root: string): Promise<string> {
     'mkdir',
     'for arg; do case "$arg" in /Applications|/Applications/*) exit 88 ;; esac; done; exec /bin/mkdir "$@"',
   );
+  await executable(tools, 'sw_vers', 'echo "${TEST_MACOS_VERSION:-15.2}"');
+  await executable(tools, 'plutil', 'echo 15.2');
   await executable(tools, 'ditto', 'cp -R "$1" "$2"');
   await executable(tools, 'codesign', 'test -f "$4/fixture"');
   const archive = `InfinityCube-${version}-aarch64-apple-darwin.dmg`;
@@ -216,6 +218,18 @@ async function infoPlist(app: string): Promise<string> {
 }
 
 describe('release/install.sh', () => {
+  it('preserves the existing app on macOS below the incoming bundle minimum', async () => {
+    const root = await temporaryDirectory();
+    const tools = await fakeDesktopRelease(root);
+    const app = await existingDesktopApp(root, desktopIdentifier);
+
+    const result = installDesktop(tools, root, { TEST_MACOS_VERSION: '15.1.9' });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('requires macOS 15.2');
+    expect(existsSync(join(app, 'Contents', 'Info.plist'))).toBe(true);
+  });
+
   it('offers the CLI on Linux when invoked without arguments', async () => {
     const root = await temporaryDirectory();
     const tools = join(root, 'tools');

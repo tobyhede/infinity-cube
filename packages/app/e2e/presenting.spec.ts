@@ -342,6 +342,25 @@ test(
 
     const body = stageBody(page);
     const scrollTop = () => body.evaluate((element) => element.scrollTop);
+    // Where a scroll comes to rest: the position once it has held for ten
+    // frames. WebKit on Linux animates a wheel or key scroll over many frames,
+    // so a position read as soon as it has moved is one the scroll is still
+    // passing through, and the next key is then measured against it.
+    const restedScrollTop = () =>
+      body.evaluate(
+        (element) =>
+          new Promise<number>((resolve) => {
+            let last = element.scrollTop;
+            let held = 0;
+            const frame = () => {
+              held = element.scrollTop === last ? held + 1 : 0;
+              last = element.scrollTop;
+              if (held === 10) resolve(last);
+              else requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+          }),
+      );
     const frameBefore = await boxOf(stageFrame(page), 'the Stage frame');
     expect(
       await body.evaluate((element) => element.scrollHeight > element.clientHeight),
@@ -355,13 +374,13 @@ test(
     );
     await page.mouse.wheel(0, 200);
     await expect.poll(scrollTop).toBeGreaterThan(0);
-    const wheeled = await scrollTop();
+    const wheeled = await restedScrollTop();
 
     // By Page Down, with the scroll region focused.
     await body.focus();
     await page.keyboard.press('PageDown');
     await expect.poll(scrollTop).toBeGreaterThan(wheeled);
-    const paged = await scrollTop();
+    const paged = await restedScrollTop();
     await page.keyboard.press('PageUp');
     await expect.poll(scrollTop).toBeLessThan(paged);
 

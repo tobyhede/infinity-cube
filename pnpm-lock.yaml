@@ -186,6 +186,7 @@ overrides:
 
 patchedDependencies:
   '@ladle/react@5.1.1': 52b979010c81dd2a75b0d82bc972901adac9083ea7f9dfe7f31c4d57c52dede4
+  '@xyflow/react@12.11.2': 3f35f2ddf9a52dce7d43b005c716211bd2093646d2a8c18ceba30ad652ebd707
 
 importers:
 
@@ -362,7 +363,7 @@ importers:
         version: link:../ui
       '@xyflow/react':
         specifier: 12.11.2
-        version: 12.11.2(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 12.11.2(patch_hash=3f35f2ddf9a52dce7d43b005c716211bd2093646d2a8c18ceba30ad652ebd707)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -625,7 +626,7 @@ importers:
         version: link:../ui
       '@xyflow/react':
         specifier: 12.11.2
-        version: 12.11.2(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 12.11.2(patch_hash=3f35f2ddf9a52dce7d43b005c716211bd2093646d2a8c18ceba30ad652ebd707)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -8253,7 +8254,7 @@ snapshots:
       loupe: 3.2.1
       tinyrainbow: 1.2.0
 
-  '@xyflow/react@12.11.2(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@xyflow/react@12.11.2(patch_hash=3f35f2ddf9a52dce7d43b005c716211bd2093646d2a8c18ceba30ad652ebd707)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@xyflow/system': 0.0.79
       classcat: 5.0.5
