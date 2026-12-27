@@ -1086,10 +1086,7 @@ export function createOpenSpaces({
     entry: (spaceId) => observable.getState().composed.find(({ id }) => id === spaceId),
     open,
     hold,
-    waitForPersistence: async (spaceId) => {
-      await registry.waitUntilRetirable(spaceId);
-      return registry.session(spaceId)?.getState().persistence.kind === 'settled';
-    },
+    waitForPersistence: (spaceId) => registry.waitForPersistence(spaceId),
     openPath,
     enter,
     openingFraming: (entry) => openingFramingByEntry.get(entry),

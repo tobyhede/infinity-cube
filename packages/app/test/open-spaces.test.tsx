@@ -863,6 +863,36 @@ describe('Open Spaces', () => {
     expect(openSpaces.entry(OTHER_ID)).toBeUndefined();
   });
 
+  it('waits for persistence through a create that starts as the wait on another idle Space ends', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const { openSpaces } = setup(control, countingIds());
+    await openSpaces.open(META_ID);
+    await openSpaces.open(OTHER_ID);
+
+    // Other is idle, so its wait has nothing to wait for, and Meta's create
+    // claims its turn before the wait's continuation reads the settled state.
+    const release = control.deferNextCommit();
+    let answered: boolean | undefined;
+    const waiting = openSpaces.waitForPersistence(OTHER_ID).then((settled) => {
+      answered = settled;
+    });
+    const creating = openSpaces.spaceResources.create(
+      showingSpace({
+        containingSpaceId: META_ID,
+        mapId: META_MAP_ID,
+        title: 'Child',
+        position: { x: 10, y: 10 },
+      }),
+    );
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+    expect(answered).toBeUndefined();
+
+    release();
+    await creating;
+    await waiting;
+    expect(answered).toBe(true);
+  });
+
   it('mints a composed Space\u2019s Resource identities from the minter it was given', async () => {
     const { openSpaces } = setup(undefined, mintingIds(MINTED_RESOURCE_ID));
     const other = await openSpaces.open(OTHER_ID);

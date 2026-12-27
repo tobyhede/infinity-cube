@@ -923,6 +923,7 @@ describe('Space session registry', () => {
       'release',
       'session',
       'spaceResources',
+      'waitForPersistence',
       'waitUntilRetirable',
     ]);
   });
