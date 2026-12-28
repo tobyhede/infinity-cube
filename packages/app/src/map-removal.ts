@@ -174,12 +174,10 @@ export const removeFromMapAsking =
       if (words === null) return run();
       return {
         ...words,
-        ...(renewed
-          ? {
-              renewed,
-              description: `The Edges affected by this removal changed. ${words.description}`,
-            }
-          : {}),
+        renewed,
+        description: renewed
+          ? `The Edges affected by this removal changed. ${words.description}`
+          : words.description,
         run: async () => {
           const next = await run();
           return next === undefined ? undefined : { kind: 'renew', question: next };

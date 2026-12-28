@@ -184,8 +184,13 @@ export function createDeleteConfirmation({
   // deletion starts within the press, and a synchronous throw still arrives as
   // a rejection.
   const settle = async (run: DeleteQuestion['run']): Promise<DeleteQuestion | undefined> => {
-    const next = await run();
-    return next?.kind === 'renew' ? next.question : undefined;
+    try {
+      const next = await run();
+      return next?.kind === 'renew' ? next.question : undefined;
+    } catch (error) {
+      reportObserverError(error);
+      return undefined;
+    }
   };
 
   return {
@@ -209,12 +214,7 @@ export function createDeleteConfirmation({
         if (disposed || atConfirm !== interactionEpoch) return;
         publish(next === undefined ? NONE : { pending: next, deleting: false });
       };
-      void settle(pending.run)
-        .catch((error: unknown) => {
-          reportObserverError(error);
-          return undefined;
-        })
-        .then(stand);
+      void settle(pending.run).then(stand);
     },
     dispose: () => {
       disposed = true;
