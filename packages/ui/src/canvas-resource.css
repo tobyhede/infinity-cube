@@ -486,8 +486,7 @@
    Its stroke is solid under a dotted or dashed border. The border's opacity
    applies to that stroke alone, so a hidden border still casts the filled
    silhouette. Do not draw it with a `drop-shadow` filter: WebKit leaves the
-   filter's offset behind along the drag path (issue #688). CI does not run
-   WebKit (issue #642), so no test shows that trail. */
+   filter's offset behind along the drag path (issue #688). */
 .canvas-resource__outline-shadow {
   display: none;
   fill: var(--canvas-resource-ink-color);
