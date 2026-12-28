@@ -190,10 +190,10 @@ type NotCompleted = Exclude<EditOutcome, { readonly kind: 'completed' }>;
  * whether the command is still offered, because the wait gives the target
  * time to be exited or the subject to go. `null` is the go-ahead.
  *
- * A target released during the wait has no session left to be saved, so the
- * wait answers unsettled (`packages/persistence/test/space-resource-lifecycle.test.ts`,
- * "several Spaces are not settled when any one failed to save or is unopened");
- * that is a command gone, not a save that failed.
+ * An unsettled wait is refused as a failed save only while the target is still
+ * the open entry the rail was drawn from. A target that is no longer that entry
+ * has lost its command, whatever left the wait unsettled, so the answer is
+ * unavailable.
  *
  * Only a context with coordination asks it, so a context that crosses no
  * Spaces begins its Edit within the press, before anything is awaited: a
