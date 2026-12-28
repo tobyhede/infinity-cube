@@ -34,6 +34,14 @@ const UR = 'U';
 /** Half the 24-unit anchor: React Flow ends an Edge on the handle's outer rim. */
 const RADIUS = 12;
 
+/** A rect on screen, in whole pixels. */
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 const face = (node: Locator): Locator => node.locator('.canvas-resource');
 
 /**
@@ -383,6 +391,125 @@ test(
       });
   },
 );
+
+test('a dragged Shape draws its offset shadow as geometry, and only while dragged', async ({
+  page,
+}) => {
+  const ur = await createUr(page);
+  const shadow = ur.locator('.canvas-resource__outline-shadow');
+
+  for (const [name, resourceShape] of DRAWN_RESOURCE_SHAPES) {
+    await chooseResourceShape(page, ur, name, resourceShape);
+    await page.keyboard.press('Escape');
+    await expect(shadow).toHaveCSS('display', 'none');
+    await dragBy(page, ur, 40, -30, async () => {
+      await expect(face(ur)).toHaveAttribute('data-state', 'dragging');
+      await expect(shadow).toHaveCSS('display', 'inline');
+      await expect(shadow).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 7, 7)');
+      await expect(ur.locator('.canvas-resource__outline')).toHaveCSS('filter', 'none');
+    });
+    await expect(shadow).toHaveCSS('display', 'none');
+  }
+});
+
+/** Wait until the page has painted what it last drew. */
+const painted = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+
+/**
+ * How many pixels of a captured frame's `area` stand out from the canvas, whose
+ * colour is read at the area's top right corner. The dot grid is too faint to
+ * count.
+ */
+const strayPixels = (page: Page, frame: Buffer, area: Area): Promise<number> =>
+  page.evaluate(
+    async ({ base64, area }) => {
+      const image = await createImageBitmap(
+        await (await fetch(`data:image/jpeg;base64,${base64}`)).blob(),
+      );
+      const context = new OffscreenCanvas(area.width, area.height).getContext('2d');
+      if (context === null) throw new Error('No 2D context to read a frame with.');
+      context.drawImage(image, -area.x, -area.y, window.innerWidth, window.innerHeight);
+      const { data } = context.getImageData(0, 0, area.width, area.height);
+      const channel = (pixel: number, offset: number) => data[pixel * 4 + offset] ?? 0;
+      const canvas = area.width - 1;
+      let stray = 0;
+      for (let pixel = 0; pixel < area.width * area.height; pixel += 1) {
+        const apart = [0, 1, 2].reduce(
+          (sum, offset) => sum + Math.abs(channel(pixel, offset) - channel(canvas, offset)),
+          0,
+        );
+        if (apart > 120) stray += 1;
+      }
+      return stray;
+    },
+    { base64: frame.toString('base64'), area },
+  );
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  // The frames are the ones the browser put on screen. `page.screenshot` draws
+  // the page afresh, which clears the trail this looks for (issue #688).
+  test(`a dragged Ur Resource leaves nothing behind it in the ${colorScheme} theme`, async ({
+    page,
+    browserName,
+  }) => {
+    // Four Shapes, each dragged a painted frame at a time.
+    test.slow(browserName === 'webkit', 'WebKit needs more than the default time on a CI runner');
+    await page.emulateMedia({ colorScheme });
+    const ur = await createUr(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    let frame: Buffer | undefined;
+    await page.screencast.start({
+      size: page.viewportSize()!,
+      quality: 100,
+      onFrame: ({ data }) => {
+        frame = data;
+      },
+    });
+
+    for (const [name, resourceShape] of [['Rectangle', 'rectangle'], ...DRAWN_RESOURCE_SHAPES]) {
+      await chooseResourceShape(page, ur, name, resourceShape);
+      await page.keyboard.press('Escape');
+      await settled(page);
+      const from = (await ur.boundingBox())!;
+      const grip = { x: from.x + from.width / 2, y: from.y + 12 };
+      await page.mouse.move(grip.x, grip.y);
+      await page.mouse.down();
+      // Up and across in small steps, each one painted: WebKit left a slice of
+      // the shadow below the Resource at each place it was drawn, so the few
+      // jumps `dragBy` makes leave none to find.
+      for (let step = 1; step <= 25; step += 1) {
+        await page.mouse.move(grip.x + step * 4, grip.y - step * 3);
+        await painted(page);
+      }
+      await expect(face(ur)).toHaveAttribute('data-state', 'dragging');
+      const to = (await ur.boundingBox())!;
+      // What the Resource has left, clear of the shadow it still casts.
+      const x = Math.floor(from.x);
+      const y = Math.ceil(to.y + to.height) + 12;
+      const area = {
+        x,
+        y,
+        width: Math.ceil(to.x + to.width) + 20 - x,
+        height: Math.floor(from.y + from.height) + 10 - y,
+      };
+      // A frame from before the move still shows the Resource in the area.
+      await expect
+        .poll(() => (frame === undefined ? undefined : strayPixels(page, frame, area)), {
+          message: `pixels a dragged ${resourceShape} left behind`,
+        })
+        .toBe(0);
+      await page.mouse.move(grip.x, grip.y);
+      await page.mouse.up();
+    }
+    await page.screencast.stop();
+  });
+}
 
 test(
   'a selected Shape frames its rect with the resize control on its corner, and resizing it Closed keeps it Closed',
