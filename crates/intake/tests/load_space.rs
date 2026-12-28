@@ -77,6 +77,13 @@ mod given_a_snapshot_built_in_memory {
     use super::*;
 
     #[test]
+    fn refuses_nul_in_an_in_memory_title() {
+        let mut input = snapshot();
+        input.document.title.push('\0');
+        assert_eq!(refused(input), vec![invalid_shape("space.json", "title")]);
+    }
+
+    #[test]
     fn loads_one_whose_shape_holds() {
         let loaded = load_space(snapshot()).unwrap();
 

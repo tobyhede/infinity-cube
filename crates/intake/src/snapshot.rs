@@ -11,6 +11,25 @@ use crate::model::{
 use crate::refusal::{Refusal, Refusals, ShapeProblem};
 use crate::schema::{locate_snapshot_issue, space_snapshot};
 
+// Typed snapshots can enter intake without passing through the JSON reader.
+fn nul_field(value: &JsonValue) -> Option<String> {
+    match value {
+        JsonValue::String(s) if s.contains('\0') => Some(String::new()),
+        JsonValue::Object(object) => object.iter().find_map(|(key, child)| {
+            if key.contains('\0') {
+                Some(String::new())
+            } else {
+                nul_field(child).map(|rest| format!(".{key}{rest}"))
+            }
+        }),
+        JsonValue::Array(items) => items
+            .iter()
+            .enumerate()
+            .find_map(|(index, child)| nul_field(child).map(|rest| format!(".{index}{rest}"))),
+        _ => None,
+    }
+}
+
 /// Decode a snapshot `{ id, document, resources: [{ id, document }] }`.
 ///
 /// Its document is held to the strict space document (no `id`, every Map and
@@ -28,6 +47,14 @@ pub fn decode_space_snapshot(
     json: &JsonValue,
     directory: SpaceId,
 ) -> Result<SpaceSnapshot, Refusals> {
+    if let Some(path) = nul_field(json) {
+        let (file, field) = locate_snapshot_issue(json, path.strip_prefix('.'));
+        return Err(Refusals::from_one(Refusal::InvalidShape {
+            file: format!("{directory}/{file}"),
+            field,
+            problem: ShapeProblem::Custom("contains NUL (U+0000)"),
+        }));
+    }
     space_snapshot(json).map_err(|issues| {
         let refusals = issues
             .into_iter()

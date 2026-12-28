@@ -404,15 +404,17 @@ pub mod given_a_commit {
     // Case: answers 400 invalid-request for a lone surrogate escape, as for malformed JSON
     pub async fn answers_400_for_a_lone_surrogate_as_for_malformed_json<A: Adapter>(subject: &A) {
         let loaded = load(subject, META).await;
-        let text = rename_text(&loaded, "LONE").replace("\"LONE\"", r#""\ud800x""#);
-        assert!(text.contains(r"\ud800x"), "the escape is sent: {text}");
-        let response = post_commit(subject, text, "application/json").await;
-        invalid_request(&response);
-        assert_eq!(
-            json_of(&response)["detail"],
-            "Malformed JSON in request body",
-            "refused as malformed"
-        );
+        for escape in [r"\ud800x", r"\u0000x"] {
+            let text = rename_text(&loaded, "LONE").replace("LONE", escape);
+            assert!(text.contains(escape), "the escape is sent: {text}");
+            let response = post_commit(subject, text, "application/json").await;
+            invalid_request(&response);
+            assert_eq!(
+                json_of(&response)["detail"],
+                "Malformed JSON in request body",
+                "refused as malformed"
+            );
+        }
         assert_eq!(
             revision(&load(subject, META).await),
             revision(&loaded),

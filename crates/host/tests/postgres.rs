@@ -401,19 +401,17 @@ mod given_rows_it_writes {
         store.close().await;
     }
 
-    // Intake admits the escape `\u0000`; `jsonb` refuses it (22P05), which
-    // both runtimes answer unclassified (ADR 0177).
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
-    async fn answers_a_title_jsonb_refuses_unclassified() {
+    async fn refuses_nul_in_an_updated_title() {
         let database = Fresh::new().await;
         let store = seeded(database.open()).await;
         let current = loaded(&store, PRESENTATION).await;
         let answer = store.commit(rename(&current, "nul \u{0} here")).await;
-        let Err(RepositoryError::Unclassified(message)) = answer else {
-            panic!("expected an unclassified failure, got {answer:?}");
-        };
-        assert!(message.contains("22P05"), "{message}");
+        assert!(
+            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
+            "{answer:?}"
+        );
         assert_eq!(
             loaded(&store, PRESENTATION).await,
             current,
@@ -1069,12 +1067,9 @@ mod given_a_row_changed_outside_the_decision {
         store.close().await;
     }
 
-    // Not a row another writer left: `jsonb` refusing the created Space's
-    // Resource (`22P05`) fails the commit unclassified, as on the update
-    // path, rather than refusing it as a Resource another Space owns.
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
-    async fn fails_a_created_space_whose_resource_jsonb_refuses_unclassified() {
+    async fn refuses_nul_in_a_created_resource() {
         let database = Fresh::new().await;
         let store = database.open();
         seed(&store, &[&meta(false)]).await;
@@ -1082,10 +1077,10 @@ mod given_a_row_changed_outside_the_decision {
         let answer = store
             .commit(linking_a_created(child(resource(NOTE, "nul \u{0} here"))))
             .await;
-        let Err(RepositoryError::Unclassified(message)) = &answer else {
-            panic!("expected an unclassified failure, got {answer:?}");
-        };
-        assert!(message.contains("22P05"), "{message}");
+        assert!(
+            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
+            "{answer:?}"
+        );
         assert_eq!(
             aggregate(&store).await,
             before,

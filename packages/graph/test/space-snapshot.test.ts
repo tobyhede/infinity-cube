@@ -42,6 +42,15 @@ const snapshot: SpaceSnapshot = {
 };
 
 describe('loadSpaceSnapshot', () => {
+  it('locates NUL in an in-memory Title', () => {
+    expect(
+      loadSpaceSnapshot({ ...snapshot, document: { ...snapshot.document, title: 'a\0b' } }),
+    ).toMatchObject({
+      ok: false,
+      errors: [{ kind: 'invalid-shape', at: { file: 'space.json', field: 'title' } }],
+    });
+  });
+
   it('rejects a stored document that still carries a Space-level graphs array', () => {
     // The same pre-parse check `loadSpace` runs, reached through the other
     // intake — so a stale producer cannot commit one either. A commit validates

@@ -275,6 +275,20 @@ export function loadSpaceSnapshot(input: unknown): LoadSpaceSnapshotResult {
     };
   }
 
+  const path = nulPath(parsed.data);
+  if (path) {
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: 'invalid-shape',
+          message: 'Contains NUL (U+0000)',
+          at: locateSnapshotIssue(input, path),
+        },
+      ],
+    };
+  }
+
   const { id, document, resources: storedResources } = parsed.data;
   const resources: Resource[] = storedResources.map(
     ({ id: resourceId, document: resourceDocument }) => ({ id: resourceId, ...resourceDocument }),
@@ -390,3 +404,15 @@ export const locateSnapshotIssue = (
   if (head === 'document') return located('space.json', fieldOf(path.slice(1)));
   return located('space.json', fieldOf(path));
 };
+
+// A snapshot built in memory can bypass the JSON reader.
+function nulPath(value: unknown): PropertyKey[] | undefined {
+  if (typeof value === 'string') return value.includes('\0') ? [] : undefined;
+  if (typeof value !== 'object' || value === null) return undefined;
+  for (const [key, child] of Object.entries(value)) {
+    if (key.includes('\0')) return [];
+    const path = nulPath(child);
+    if (path) return [Array.isArray(value) ? Number(key) : key, ...path];
+  }
+  return undefined;
+}

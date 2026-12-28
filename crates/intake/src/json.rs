@@ -160,7 +160,7 @@ pub fn decode_text(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
 /// # Errors
 ///
 /// Returns a [`JsonError`] when `text` is not one JSON value surrounded only by
-/// JSON whitespace, when a string, a key or a value, escapes a lone UTF-16
+/// JSON whitespace, when a string, a key or a value, escapes NUL or a lone UTF-16
 /// surrogate (which a Rust string cannot hold, and which the TypeScript intake
 /// refuses too, ADR 0160), or when arrays and objects nest deeper than
 /// [`MAX_DEPTH`] (where `JSON.parse` reads on, a difference ADR 0160 keeps).
@@ -445,6 +445,7 @@ impl Parser<'_> {
     fn unicode_escape(&mut self, out: &mut String) -> Result<(), JsonError> {
         let first = self.hex4()?;
         let code = match first {
+            0 => return Err(self.error("NUL in JSON string")),
             0xD800..=0xDBFF => {
                 if self.bytes.get(self.at..self.at + 2) != Some(b"\\u") {
                     return Err(self.error("lone surrogate"));
