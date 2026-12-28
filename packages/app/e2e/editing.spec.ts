@@ -636,8 +636,10 @@ test('a refused pointer Save keeps the draft and typing focus in the Editor Pane
   const pane = editorPane(page, 'A');
   const source = pane.getByRole('textbox');
   await expect(source).toContainText('entry point');
-  await source.fill('Keep this draft');
-  await source.press('End');
+  // The shortcut selects the document in CodeMirror before the next key is sent.
+  await source.press('ControlOrMeta+a');
+  await page.keyboard.type('Keep this draft');
+  expect(await markdownSource(source)).toBe('Keep this draft');
   await page.route(
     (url) => url.pathname === '/assets',
     (route) => route.fulfill({ status: 500 }),
