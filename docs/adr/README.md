@@ -258,6 +258,7 @@ These are engineering decisions, restated in [Build and tooling](../agents/build
 | [0071](0071-native-typed-array-codecs-set-the-platform-floor.md) | Native Typed Array codecs set the platform floor. |
 | [0157](0157-webkit-joins-chromium-under-the-browser-floor.md) | WebKit is a supported engine, tested in CI beside Chromium, and the desktop application declares a minimum operating system instead of relying on an evergreen browser (refines 0071). |
 | [0200](0200-one-package-holds-the-host-process-protocol-the-test-suites-drive.md) | `@project/host-process` holds the startup message, the free-port helper and the start-and-stop lifecycle that the HTTP conformance suite and the browser suites' Rust hosts both import; a suite extends the message, as conformance adds the launch secret, and keeps no copy. |
+| [0203](0203-desktop-validation-runs-on-current-ci-runners.md) | Browser E2E runs in Chromium and WebKit, and desktop smoke checks use current CI runners. The declared installer floors follow codec availability (refines 0157). |
 
 ## Guidance and records
 
