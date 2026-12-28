@@ -109,6 +109,14 @@ export const DELETE_ACTION_LABELS = {
 
 type RenewDeleteQuestion = { readonly kind: 'renew'; readonly question: DeleteQuestion };
 
+export const renewedDeleteQuestion = (question: DeleteQuestion): DeleteQuestion | undefined =>
+  question.renewed ? question : undefined;
+
+export const renewedDeleteAnswer = (
+  renewal: DeleteQuestion | undefined,
+  findAnswer: () => HTMLElement | null,
+): (() => HTMLElement | null) | undefined => (renewal === undefined ? undefined : findAnswer);
+
 export interface DeleteQuestion extends DeleteQuestionWords {
   /**
    * The deletion Delete runs. It reports its own outcome — a refusal reaches

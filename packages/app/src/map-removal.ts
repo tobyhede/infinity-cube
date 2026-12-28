@@ -142,9 +142,9 @@ export const removeFromMapAsking =
         if (renewed) returnCaret();
         return undefined;
       }
-      const map = current.selectedMap.map;
-      const words = mapRemovalWords(current.space, map, resourceIds);
-      const confirmation = { mapId: askedOf, edgeKeys: removalEdgeKeys(map, resourceIds) };
+      const removedFrom = current.selectedMap.map;
+      const words = mapRemovalWords(current.space, removedFrom, resourceIds);
+      const confirmation = { mapId: askedOf, edgeKeys: removalEdgeKeys(removedFrom, resourceIds) };
       const completion = { kind: 'removed-resource-from-map', resourceIds, confirmation } as const;
       const run = (): DeleteQuestion | undefined | Promise<DeleteQuestion | undefined> => {
         if (surface.view().selectedMap.map.id !== askedOf) {

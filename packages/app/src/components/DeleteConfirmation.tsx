@@ -15,6 +15,8 @@ import {
   DELETE_ACTION_LABELS,
   deleteQuestionTitle,
   reachLabel,
+  renewedDeleteAnswer,
+  renewedDeleteQuestion,
   type DeleteConfirmation as DeleteConfirmationInteraction,
   type DeleteQuestion,
   type DeleteQuestionWords,
@@ -84,7 +86,7 @@ export function DeleteConfirmation({
       : null;
   });
   useEffect(() => {
-    if (renewal !== undefined) findDeleteAnswer()?.focus();
+    renewedDeleteAnswer(renewal, findDeleteAnswer)?.()?.focus();
   }, [renewal]);
   const reaches = reach.length > 0;
   return (
@@ -182,7 +184,7 @@ export function ArmedDeleteConfirmation({
       description={pending.description}
       reach={pending.reach ?? []}
       deleting={deleting}
-      renewal={pending.renewed ? pending : undefined}
+      renewal={renewedDeleteQuestion(pending)}
       focusFallback={pending.focusFallback}
       onConfirm={deleteConfirmation.confirm}
       onDismiss={deleteConfirmation.cancel}
