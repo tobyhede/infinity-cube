@@ -275,6 +275,18 @@ export function removalReach(removedFrom: Map, resourceIds: readonly UUID[]): re
   );
 }
 
+/** Identity of each Edge that Remove from Map would take from its Graph. */
+export function removalEdgeKeys(map: Map, resourceIds: readonly UUID[]): ReadonlySet<string> {
+  const removed = new Set(resourceIds);
+  return new Set(
+    map.graphs.flatMap((graph) =>
+      graph.edges
+        .filter((edge) => incidentTo(edge, removed))
+        .map((edge) => JSON.stringify([graph.id, edge.from, edge.to])),
+    ),
+  );
+}
+
 /** A width and a height together: a Resource's size. */
 type Extent = { readonly width: number; readonly height: number };
 

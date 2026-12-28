@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +16,7 @@ import {
   deleteQuestionTitle,
   reachLabel,
   type DeleteConfirmation as DeleteConfirmationInteraction,
+  type DeleteQuestion,
   type DeleteQuestionWords,
   type FocusFallback,
 } from '../delete-confirmation';
@@ -57,10 +58,12 @@ export function DeleteConfirmation({
   reach = [],
   deleting,
   focusFallback = null,
+  renewal,
   onConfirm,
   onDismiss,
 }: DeleteQuestionWords & {
   readonly deleting: boolean;
+  readonly renewal?: DeleteQuestion | undefined;
   readonly focusFallback?: FocusFallback | null;
   readonly onConfirm: () => void;
   readonly onDismiss: () => void;
@@ -75,6 +78,10 @@ export function DeleteConfirmation({
       ? active
       : null;
   });
+  const descriptionRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (renewal !== undefined) descriptionRef.current?.focus();
+  }, [renewal]);
   const reaches = reach.length > 0;
   return (
     <AlertDialog
@@ -104,7 +111,13 @@ export function DeleteConfirmation({
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteQuestionTitle({ subject, from })}</AlertDialogTitle>
           <AlertDialogDescription className="whitespace-pre-line">
-            {description}
+            {renewal === undefined ? (
+              description
+            ) : (
+              <span ref={descriptionRef} tabIndex={-1}>
+                {description}
+              </span>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {reaches ? (
@@ -175,6 +188,7 @@ export function ArmedDeleteConfirmation({
       description={pending.description}
       reach={pending.reach ?? []}
       deleting={deleting}
+      renewal={pending.renewed ? pending : undefined}
       focusFallback={pending.focusFallback}
       onConfirm={deleteConfirmation.confirm}
       onDismiss={deleteConfirmation.cancel}

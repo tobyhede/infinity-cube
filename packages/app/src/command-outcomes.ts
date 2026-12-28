@@ -383,6 +383,9 @@ const COMMANDS: CommandDefinitions = {
   'resource-remove': {
     ...singleRemoval,
     settle: (result, resourceCount = 1) => {
+      if (result.kind === 'refused' && result.refusal.code === 'map-removal-edges-changed') {
+        return CLEAR;
+      }
       if (
         resourceCount > 1 &&
         result.kind === 'refused' &&
@@ -465,6 +468,11 @@ export interface CommandRun {
     operation: () => Promise<Result>,
     ...options: CommandOptions<Command>
   ): Promise<Result | CommandBroke | CommandDiscarded>;
+  <Command extends CommandName, Result extends CommandResult<Command>>(
+    command: Command,
+    operation: () => Result | Promise<Result>,
+    ...options: CommandOptions<Command>
+  ): Result | CommandBroke | CommandDiscarded | Promise<Result | CommandBroke | CommandDiscarded>;
 }
 
 export interface CommandOutcomes {
@@ -630,6 +638,11 @@ export function createCommandOutcomes({
     operation: () => Promise<Result>,
     ...options: CommandOptions<Command>
   ): Promise<Result | CommandBroke | CommandDiscarded>;
+  function run<Command extends CommandName, Result extends CommandResult<Command>>(
+    command: Command,
+    operation: () => Result | Promise<Result>,
+    ...options: CommandOptions<Command>
+  ): Result | CommandBroke | CommandDiscarded | Promise<Result | CommandBroke | CommandDiscarded>;
   function run<Command extends CommandName, Result extends CommandResult<Command>>(
     command: Command,
     operation: () => Result | Promise<Result>,

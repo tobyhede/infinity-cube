@@ -113,7 +113,10 @@ export interface DeleteQuestion extends DeleteQuestionWords {
    * the author through the channel the command already tells them on — and the
    * confirmation stands until what it answers settles.
    */
-  readonly run: () => void | Promise<void>;
+  readonly renewed?: boolean;
+  readonly run:
+    | (() => void | Promise<void>)
+    | (() => DeleteQuestion | undefined | Promise<DeleteQuestion | undefined>);
   /** The arming surface's focus fallback, or `null` when it names none. */
   readonly focusFallback: FocusFallback | null;
 }
@@ -178,8 +181,9 @@ export function createDeleteConfirmation({
   // An async function runs to its first `await` within the call, so the
   // deletion starts within the press, and a synchronous throw still arrives as
   // a rejection.
-  const settle = async (run: DeleteQuestion['run']): Promise<void> => {
-    await run();
+  const settle = async (run: DeleteQuestion['run']): Promise<DeleteQuestion | undefined> => {
+    const next = await run();
+    return next ?? undefined;
   };
 
   return {
@@ -199,11 +203,16 @@ export function createDeleteConfirmation({
       if (pending === null || deleting) return;
       const atConfirm = interactionEpoch;
       publish({ pending, deleting: true });
-      const stand = (): void => {
+      const stand = (next: DeleteQuestion | undefined): void => {
         if (disposed || atConfirm !== interactionEpoch) return;
-        publish(NONE);
+        publish(next === undefined ? NONE : { pending: next, deleting: false });
       };
-      void settle(pending.run).catch(reportObserverError).then(stand);
+      void settle(pending.run)
+        .catch((error: unknown) => {
+          reportObserverError(error);
+          return undefined;
+        })
+        .then(stand);
     },
     dispose: () => {
       disposed = true;

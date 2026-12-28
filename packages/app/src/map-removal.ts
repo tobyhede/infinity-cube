@@ -1,10 +1,16 @@
 import type { PluginGate } from './plugin-host/plugin-gate';
 import { shortTitle, type Map as SpaceMap, type ResourceId } from '@project/core';
-import { graphColorsByGraphId, removalReach, type Space } from '@project/graph';
+import { graphColorsByGraphId, removalEdgeKeys, removalReach, type Space } from '@project/graph';
 import { graphAppearance } from '@project/ui';
 import { canvasElement } from './canvas-element';
 import type { CommandOutcomes } from './command-outcomes';
-import type { DeleteConfirmation, DeleteQuestionWords, FocusFallback } from './delete-confirmation';
+import type {
+  DeleteConfirmation,
+  DeleteQuestion,
+  DeleteQuestionWords,
+  FocusFallback,
+} from './delete-confirmation';
+import type { SettledResult } from './space-authoring';
 import type { MapSurface } from './map-surface';
 import { caretToCanvasOnceUndrawn, placedOnShownMap } from './removal-caret';
 
@@ -111,17 +117,8 @@ export const removeFromMapAsking =
     nodeIdOf = ownId,
   }: MapRemovalDependencies): RemoveFromMap =>
   (resourceIds, focusFallback = canvasElement) => {
-    const { space, selectedMap } = surface.view();
+    const { selectedMap } = surface.view();
     const askedOf = selectedMap.map.id;
-    const remove = (): boolean => {
-      if (surface.view().selectedMap.map.id !== askedOf) return false;
-      const outcome = commandOutcomes.run(
-        'resource-remove',
-        () => surface.authoring.complete({ kind: 'removed-resource-from-map', resourceIds }),
-        resourceIds.length,
-      );
-      return outcome.kind === 'completed';
-    };
     const returnCaret = (): void => {
       caretToCanvasOnceUndrawn(
         canvasElement(),
@@ -137,23 +134,62 @@ export const removeFromMapAsking =
       );
       return;
     }
-    const words = mapRemovalWords(space, selectedMap.map, resourceIds);
-    if (words === null) {
-      if (remove()) returnCaret();
-      return;
-    }
-    deleteConfirmation.arm({
-      ...words,
-      run: () => {
-        remove();
-        // Refused or not: the question can return the caret to a node already
-        // off the Map but still drawn, which drops it on `body` as it goes
-        // (`map-removal.test.tsx`, `returns the caret to the canvas when a
-        // refused answer finds the Resource gone but still drawn`).
-        returnCaret();
-      },
-      focusFallback,
-    });
+    const attempt = (
+      renewed: boolean,
+    ): DeleteQuestion | undefined | Promise<DeleteQuestion | undefined> => {
+      const current = surface.view();
+      if (current.selectedMap.map.id !== askedOf) {
+        if (renewed) returnCaret();
+        return undefined;
+      }
+      const map = current.selectedMap.map;
+      const words = mapRemovalWords(current.space, map, resourceIds);
+      const confirmation = { mapId: askedOf, edgeKeys: removalEdgeKeys(map, resourceIds) };
+      const completion = { kind: 'removed-resource-from-map', resourceIds, confirmation } as const;
+      const run = (): DeleteQuestion | undefined | Promise<DeleteQuestion | undefined> => {
+        if (surface.view().selectedMap.map.id !== askedOf) {
+          returnCaret();
+          return undefined;
+        }
+        const outcome = commandOutcomes.run(
+          'resource-remove',
+          () => {
+            const settled = Promise.withResolvers<SettledResult>();
+            const result = surface.authoring.complete(completion, settled.resolve);
+            return result.kind === 'queued' ? settled.promise : result;
+          },
+          resourceIds.length,
+        );
+        const finish = (
+          result: Awaited<typeof outcome>,
+        ): DeleteQuestion | undefined | Promise<DeleteQuestion | undefined> => {
+          if (result.kind === 'refused' && result.refusal.code === 'map-removal-edges-changed') {
+            return attempt(true);
+          }
+          if (result.kind === 'completed' || words !== null || renewed) returnCaret();
+          return undefined;
+        };
+        return outcome instanceof Promise ? outcome.then(finish) : finish(outcome);
+      };
+      if (words === null) return run();
+      return {
+        ...words,
+        ...(renewed
+          ? {
+              renewed,
+              description: `The Edges affected by this removal changed. ${words.description}`,
+            }
+          : {}),
+        run,
+        focusFallback,
+      };
+    };
+    const arm = (question: DeleteQuestion | undefined): void => {
+      if (question !== undefined) deleteConfirmation.arm(question);
+    };
+    const question = attempt(false);
+    if (question instanceof Promise) void question.then(arm);
+    else arm(question);
   };
 
 export type MapRemoval = ReturnType<typeof bindMapRemoval>;

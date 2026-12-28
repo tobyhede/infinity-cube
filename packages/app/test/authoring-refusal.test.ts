@@ -35,6 +35,7 @@ const EVERY_REFUSAL = {
     targetId: TARGET_ID,
   },
   'resource-already-in-map': { code: 'resource-already-in-map' },
+  'map-removal-edges-changed': { code: 'map-removal-edges-changed' },
   'resource-not-in-map': { code: 'resource-not-in-map' },
   'map-content-invalid': { code: 'map-content-invalid' },
   'exclusive-work-running': { code: 'exclusive-work-running' },
