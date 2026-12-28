@@ -294,18 +294,17 @@ describe('answering what Remove from Map asked', () => {
       });
       const beforeConfirmation = spaceSession.getState().working;
       confirm();
-      const changed = await within(dialog).findByText(
-        /^The Edges affected by this removal changed/,
-      );
-      expect(changed).toHaveFocus();
+      await within(dialog).findByText(/^The Edges affected by this removal changed/);
+      expect(within(dialog).getByRole('button', { name: 'Remove from Map' })).toHaveFocus();
       expect(spaceSession.getState().working).toBe(beforeConfirmation);
       const graphs = within(dialog).getByRole('region', { name: 'Graphs that lose Edges' });
       if (graphId === UNTOUCHED) expect(within(graphs).getByText('Untouched')).toBeVisible();
       if (cancel) {
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        fireEvent.keyDown(dialog, { key: 'Escape' });
         await waitFor(() => expect(opener).toHaveFocus());
         expect(spaceSession.getState().working).toBe(beforeConfirmation);
       } else {
+        // jsdom does not synthesize the native button activation from Enter.
         confirm();
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
         expect(spaceSession.getState().working.document.maps?.[0]?.positions).not.toHaveProperty(A);

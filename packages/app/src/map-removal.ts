@@ -180,7 +180,10 @@ export const removeFromMapAsking =
               description: `The Edges affected by this removal changed. ${words.description}`,
             }
           : {}),
-        run,
+        run: async () => {
+          const next = await run();
+          return next === undefined ? undefined : { kind: 'renew', question: next };
+        },
         focusFallback,
       };
     };

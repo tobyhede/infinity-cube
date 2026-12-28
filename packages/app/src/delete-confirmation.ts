@@ -107,6 +107,8 @@ export const DELETE_ACTION_LABELS = {
   removals: 'Remove from Map',
 } as const satisfies Record<DeleteSubjectKind, string>;
 
+type RenewDeleteQuestion = { readonly kind: 'renew'; readonly question: DeleteQuestion };
+
 export interface DeleteQuestion extends DeleteQuestionWords {
   /**
    * The deletion Delete runs. It reports its own outcome — a refusal reaches
@@ -116,7 +118,7 @@ export interface DeleteQuestion extends DeleteQuestionWords {
   readonly renewed?: boolean;
   readonly run:
     | (() => void | Promise<void>)
-    | (() => DeleteQuestion | undefined | Promise<DeleteQuestion | undefined>);
+    | (() => RenewDeleteQuestion | undefined | Promise<RenewDeleteQuestion | undefined>);
   /** The arming surface's focus fallback, or `null` when it names none. */
   readonly focusFallback: FocusFallback | null;
 }
@@ -183,7 +185,7 @@ export function createDeleteConfirmation({
   // a rejection.
   const settle = async (run: DeleteQuestion['run']): Promise<DeleteQuestion | undefined> => {
     const next = await run();
-    return next ?? undefined;
+    return next?.kind === 'renew' ? next.question : undefined;
   };
 
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +51,11 @@ import {
  * return rule stands. `ResourcesPopover.test.tsx` holds both halves for the
  * Resources list.
  */
+const findDeleteAnswer = () =>
+  document.querySelector<HTMLElement>(
+    '[data-slot=alert-dialog-content] [data-slot=alert-dialog-action]',
+  );
+
 export function DeleteConfirmation({
   subject,
   from,
@@ -78,9 +83,8 @@ export function DeleteConfirmation({
       ? active
       : null;
   });
-  const descriptionRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (renewal !== undefined) descriptionRef.current?.focus();
+    if (renewal !== undefined) findDeleteAnswer()?.focus();
   }, [renewal]);
   const reaches = reach.length > 0;
   return (
@@ -101,23 +105,13 @@ export function DeleteConfirmation({
         // Found by its slot rather than a ref: the action is a function
         // component, which React 18 hands no ref, and the dialog is modal, so
         // its action is the only one in the document.
-        initialFocus={() =>
-          document.querySelector<HTMLElement>(
-            '[data-slot=alert-dialog-content] [data-slot=alert-dialog-action]',
-          ) ?? true
-        }
+        initialFocus={() => findDeleteAnswer() ?? true}
         finalFocus={() => returnFocusTo(opener?.isConnected ? opener : (focusFallback?.() ?? null))}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteQuestionTitle({ subject, from })}</AlertDialogTitle>
-          <AlertDialogDescription className="whitespace-pre-line">
-            {renewal === undefined ? (
-              description
-            ) : (
-              <span ref={descriptionRef} tabIndex={-1}>
-                {description}
-              </span>
-            )}
+          <AlertDialogDescription className="whitespace-pre-line" aria-live="polite">
+            {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {reaches ? (
