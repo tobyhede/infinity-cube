@@ -456,7 +456,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
   // the page afresh, which clears the trail this looks for (issue #688).
   test(`a dragged Ur Resource leaves nothing behind it in the ${colorScheme} theme`, async ({
     page,
+    browserName,
   }) => {
+    // Four Shapes, each dragged a painted frame at a time.
+    test.slow(browserName === 'webkit', 'WebKit needs more than the default time on a CI runner');
     await page.emulateMedia({ colorScheme });
     const ur = await createUr(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
