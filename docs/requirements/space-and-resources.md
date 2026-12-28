@@ -27,7 +27,7 @@ Conflicts, open and closed, are listed in [conflicts/space-and-resources.md](con
 | Space `title` | no | `Space N` (SR-41) | Create Space Resource, Rename Space | `space-title-required`, `title-malformed` |
 | Space Resources (the set) | may be empty | — | creation, Delete from Space | — |
 | Resource `id` | no | — | every creation | `duplicate-resource-id` |
-| Resource `title` | no | `Resource N` (SR-37) | every creation, Edit Resource | `resource-title-required` |
+| Resource `title` | no | `Resource N` (SR-37) | every creation, Edit Resource | `resource-title-required`, `title-malformed` |
 | Resource `kind` | no | none | creation only | `resource-kind-immutable`; intake: absent or malformed kind (a missing kind is carried, SR-62) |
 | Resource `content` | no | the plugin's starting content | the plugin's own content commits | the plugin's schema (`resource-content-invalid` from an Edit); a missing kind's is any object, unread |
 | Markdown `url` | no | the asset of zero bytes | Save of a Markdown edit | the plugin's schema |
