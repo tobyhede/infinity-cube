@@ -549,9 +549,10 @@ describe('what each context creates in', () => {
       spaces: {
         entry: (each) => spaces.entry(each),
         // The first wait is before the Edit; the second is after the Map is made.
-        waitForPersistence: (each) => {
-          if (each === META && ++asked === 2) return Promise.reject(new Error('the save broke'));
-          return spaces.waitForPersistence(each);
+        waitForPersistence: (...each) => {
+          if (each.includes(META) && ++asked === 2)
+            return Promise.reject(new Error('the save broke'));
+          return spaces.waitForPersistence(...each);
         },
       },
       containingSpaceId: META,

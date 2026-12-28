@@ -2640,6 +2640,75 @@ describe('Space Resource coordination paths', () => {
     await registry.waitUntilRetirable(META_ID);
   });
 
+  it('barrier: several Spaces are not reported settled while one saves work it started during the wait on another', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [
+          { snapshot: metaSnapshot, revision: 3n, exportedRevision: null },
+          { snapshot: targetSnapshot, revision: 5n, exportedRevision: null },
+        ],
+        control,
+      ),
+    );
+    const meta = registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+    const target = registry.open({
+      snapshot: targetSnapshot,
+      revision: 5n,
+      exportedRevision: null,
+    });
+    const rename = (session: typeof meta, title: string) => {
+      const { working } = session.getState();
+      session.submit({ ...working, document: { ...working.document, title } });
+    };
+
+    const releaseMeta = control.deferNextCommit();
+    rename(meta, 'Saving as the wait starts');
+    let answered: boolean | undefined;
+    const waiting = registry.waitForPersistence(TARGET_ID, META_ID).then((settled) => {
+      answered = settled;
+    });
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+
+    // The target was idle when the wait reached it, and saves only now.
+    const releaseTarget = control.deferNextCommit();
+    rename(target, 'Saving during the wait');
+    await vi.waitFor(() => expect(control.requests).toHaveLength(2));
+    releaseMeta();
+    await vi.waitFor(() => expect(meta.getState().persistence.kind).toBe('settled'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(answered).toBeUndefined();
+
+    releaseTarget();
+    await waiting;
+    expect(answered).toBe(true);
+  });
+
+  it('barrier: several Spaces are not settled when any one failed to save or is unopened', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    control.queueResult({ kind: 'retryable-failure', code: 'network' });
+    const registry = createSpaceSessionRegistry(
+      new MemorySpaceBackend(
+        META_ID,
+        [
+          { snapshot: metaSnapshot, revision: 3n, exportedRevision: null },
+          { snapshot: targetSnapshot, revision: 5n, exportedRevision: null },
+        ],
+        control,
+      ),
+    );
+    const meta = registry.open({ snapshot: metaSnapshot, revision: 3n, exportedRevision: null });
+    registry.open({ snapshot: targetSnapshot, revision: 5n, exportedRevision: null });
+
+    await expect(registry.waitForPersistence(TARGET_ID, META_ID)).resolves.toBe(true);
+    await expect(registry.waitForPersistence(META_ID, TARGET_RESOURCE_ID)).resolves.toBe(false);
+
+    const { working } = meta.getState();
+    meta.submit({ ...working, document: { ...working.document, title: 'Refused by the network' } });
+    await expect(registry.waitForPersistence(TARGET_ID, META_ID)).resolves.toBe(false);
+  });
+
   it('barrier: an unopened Space is retirable and released at once', async () => {
     const registry = createSpaceSessionRegistry(
       new MemorySpaceBackend(META_ID, [

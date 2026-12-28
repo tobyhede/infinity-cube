@@ -18,6 +18,8 @@ import {
 import { NavigationUnavailableError } from '../src/browser-location';
 import { useDrawnEmbeddings } from './drawn-embeddings';
 import { createOpenSpaces } from '../src/open-spaces';
+import { embeddedContext } from '../src/authoring-contexts';
+import { embeddedGraphAuthoringCommands } from '../src/graph-authoring-commands';
 import { OpenSpacesApplication } from '../src/components/OpenSpacesApplication';
 import { unavailable } from './command-dock';
 import { recordingHistory } from './browser-history';
@@ -891,6 +893,88 @@ describe('Open Spaces', () => {
     await creating;
     await waiting;
     expect(answered).toBe(true);
+  });
+
+  it('does not report both Spaces settled while the target saves an Edit made during the containing wait', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const { openSpaces } = setup(control);
+    const meta = await openSpaces.open(META_ID);
+    const other = await openSpaces.open(OTHER_ID);
+    const { coordination } = embeddedContext({
+      target: other,
+      spaces: openSpaces,
+      containingSpaceId: META_ID,
+      select: () => null,
+    });
+    if (coordination === null) throw new Error('An embedded context coordinates');
+
+    const releaseMeta = control.deferNextCommit();
+    meta.session.submit(edit(meta.session.getState().working));
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+
+    let answered: boolean | undefined;
+    const waiting = coordination.settled().then((settled) => {
+      answered = settled;
+    });
+    // The idle target has answered by now, so the wait is on the containing Space.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(answered).toBeUndefined();
+
+    const releaseOther = control.deferNextCommit();
+    other.session.submit(edit(other.session.getState().working));
+    await vi.waitFor(() => expect(control.requests).toHaveLength(2));
+    releaseMeta();
+    await vi.waitFor(() => expect(meta.session.getState().persistence.kind).toBe('settled'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(other.session.getState().persistence.kind).toBe('pending');
+    const answeredWhilePending = answered;
+
+    releaseOther();
+    await waiting;
+    expect(answeredWhilePending).toBeUndefined();
+    expect(answered).toBe(true);
+  });
+
+  it('creates no Graph when the target fails to save an Edit made during the containing wait', async () => {
+    const control = new MemorySpaceBackendTestControl();
+    const { openSpaces } = setup(control, countingIds());
+    const meta = await openSpaces.open(META_ID);
+    const other = await openSpaces.open(OTHER_ID);
+    const graphs = () =>
+      other.session.getState().working.document.maps?.find(({ id }) => id === MAP_ID)?.graphs;
+    const before = graphs()?.length;
+    const select = vi.fn(() => null);
+    const commands = embeddedGraphAuthoringCommands({
+      target: other,
+      spaces: openSpaces,
+      containingSpaceId: META_ID,
+      select,
+      available: () => true,
+    });
+
+    const releaseMeta = control.deferNextCommit();
+    meta.session.submit(edit(meta.session.getState().working));
+    await vi.waitFor(() => expect(control.requests).toHaveLength(1));
+    const creating = commands.map(MAP_ID).create.invoke();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const releaseOther = control.deferNextCommit();
+    other.session.submit(edit(other.session.getState().working));
+    await vi.waitFor(() => expect(control.requests).toHaveLength(2));
+    releaseMeta();
+    await vi.waitFor(() => expect(meta.session.getState().persistence.kind).toBe('settled'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    control.throwNext(new Error('offline'));
+    releaseOther();
+
+    const outcome = await creating;
+    expect({ outcome, graphs: graphs()?.length, selected: select.mock.calls.length }).toMatchObject(
+      {
+        outcome: { kind: 'refused', report: { title: 'Graph not created' } },
+        graphs: before,
+        selected: 0,
+      },
+    );
   });
 
   it('mints a composed Space\u2019s Resource identities from the minter it was given', async () => {
