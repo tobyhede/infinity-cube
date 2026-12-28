@@ -2,7 +2,7 @@
 
 Status: accepted
 Date: 2026-12-28
-Refines: 0160, 0177
+Related: 0160, 0177
 
 ## Decision
 

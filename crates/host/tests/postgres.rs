@@ -1074,9 +1074,9 @@ mod given_a_row_changed_outside_the_decision {
         let store = database.open();
         seed(&store, &[&meta(false)]).await;
         let before = aggregate(&store).await;
-        let answer = store
-            .commit(linking_a_created(child(resource(NOTE, "nul \u{0} here"))))
-            .await;
+        let mut created = child(resource(NOTE, "Note"));
+        created.resources[0].title.push('\0');
+        let answer = store.commit(linking_a_created(created)).await;
         assert!(
             matches!(answer, Ok(CommitResult::AggregateRefused(_))),
             "{answer:?}"
