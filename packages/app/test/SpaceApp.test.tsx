@@ -1566,6 +1566,44 @@ describe('Space app Resources list', () => {
   });
 
   /**
+   * SR-68, shown as UI-50 says. Both hosts refuse a commit holding a lone
+   * surrogate, so Space Authoring refuses the title, and the name's editor
+   * keeps the draft and focus with the reason describing it.
+   */
+  it.each([
+    { testId: 'space-title', editor: 'Space name' },
+    { testId: 'selected-canvas', editor: 'Map name' },
+    { testId: 'active-graph', editor: 'Graph name' },
+  ] as const)(
+    'keeps a $editor holding a lone surrogate open with its reason, and commits nothing',
+    async ({ testId, editor }) => {
+      const base = snapshot('Space', 'Resource', 10, 20);
+      const stored = { snapshot: base, revision: 0n, exportedRevision: null };
+      const { spaceSession: session, spaceResources } = openTestSpace(
+        new MemorySpaceBackend(SPACE_ID, [stored]),
+        stored,
+      );
+      const app = composeApp({ spaceSession: session });
+      mountSpace({ id: runtime(base).id, session, app, spaceResources }, (view) => render(view));
+      const before = session.getState().working;
+
+      await beginRename(testId);
+      const field = await screen.findByRole('textbox', { name: editor });
+      fireEvent.change(field, { target: { value: 'Plan \ud83d' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+
+      const held = screen.getByRole('textbox', { name: editor });
+      expect(held).toHaveValue('Plan \ud83d');
+      expect(held).toHaveFocus();
+      expect(held).toHaveAccessibleDescription(
+        'This title holds a character that cannot be saved. Remove it and try again.',
+      );
+      expect(session.getState().working).toBe(before);
+      expect(session.getState().persistence.kind).toBe('settled');
+    },
+  );
+
+  /**
    * A refused Dock New Map is reported as "Map not created" by command
    * outcomes, and the caret stays where it was: the Dock continues in a name
    * only after a completed creation.

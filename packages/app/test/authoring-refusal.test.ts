@@ -24,6 +24,7 @@ const EVERY_REFUSAL = {
   'reference-target-immutable': { code: 'reference-target-immutable' },
   'space-resource-target-immutable': { code: 'space-resource-target-immutable' },
   'resource-title-required': { code: 'resource-title-required' },
+  'title-malformed': { code: 'title-malformed' },
   'map-title-required': { code: 'map-title-required' },
   'space-reference-creation-unsupported': { code: 'space-reference-creation-unsupported' },
   'resource-content-invalid': { code: 'resource-content-invalid' },

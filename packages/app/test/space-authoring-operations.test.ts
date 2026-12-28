@@ -2879,3 +2879,143 @@ describe('context commands on an embedded Map', () => {
     expect(navigation.getState()).toEqual(initialNavigation);
   });
 });
+
+/**
+ * SR-68. Both hosts refuse a commit holding a lone UTF-16 surrogate (ST-77),
+ * so the Edit that writes a title refuses it first, under one code.
+ */
+describe('A title holding a lone surrogate', () => {
+  /** A high surrogate with no low one after it. */
+  const LONE_HIGH = 'Plan \ud83d';
+  /** A low surrogate with no high one before it. */
+  const LONE_LOW = '\ude00 Plan';
+  /** The pair that spells U+1F600, which is one character. */
+  const PAIRED = 'Plan \ud83d\ude00';
+  const MALFORMED = { kind: 'refused', refusal: { code: 'title-malformed' } };
+
+  it('is refused as a Resource Title, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const titled = (title: string) =>
+      authoring.complete(CANVAS, {
+        kind: 'edited-resource',
+        resourceId: RESOURCE_A,
+        document: { title, kind: 'markdown', content: { url: textAsset('A') } },
+      });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toEqual({ kind: 'completed' });
+    expect(session.getState().working.resources[0]?.document.title).toBe('Plan \u{1f600}');
+  });
+
+  it('is refused as a Space title, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const titled = (title: string) => authoring.complete(CANVAS, { kind: 'renamed-space', title });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toEqual({ kind: 'completed' });
+    expect(session.getState().working.document.title).toBe('Plan \u{1f600}');
+  });
+
+  it('is refused as a Map title, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const titled = (title: string) =>
+      authoring.complete(CANVAS, { kind: 'renamed-map', mapId: MAP_ID, title });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toEqual({ kind: 'completed' });
+    expect(mapOf(session.getState().working, MAP_ID)?.title).toBe('Plan \u{1f600}');
+  });
+
+  it('is refused as a Graph title, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const titled = (title: string) =>
+      authoring.complete(CANVAS, { kind: 'renamed-graph', graphId: GRAPH_ID, title });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toEqual({ kind: 'completed' });
+    expect(graphsOf(session.getState().working)[0]?.title).toBe('Plan \u{1f600}');
+  });
+
+  it('is refused as an Edge Title, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const edge = { from: RESOURCE_A, to: RESOURCE_B };
+    const titled = (title: string) =>
+      authoring.complete(CANVAS, { kind: 'titled-edge', graphId: GRAPH_ID, edge, title });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toEqual({ kind: 'completed' });
+    expect(graphsOf(session.getState().working)[0]?.edges).toEqual([
+      { ...edge, title: 'Plan \u{1f600}' },
+    ]);
+  });
+
+  it('is refused as the Title of a created Resource, and a pair is stored', () => {
+    const { authoring, session } = openPositioned();
+    const before = session.getState().working;
+    const titled = (title: string) =>
+      authoring.complete(CANVAS, {
+        kind: 'created-resources',
+        items: [{ kind: 'markdown', title, content: { url: textAsset('New') } }],
+        anchor: CENTRE,
+        placement: 'avoidingOverlap',
+      });
+
+    expect(titled(LONE_HIGH)).toEqual(MALFORMED);
+    expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(session.getState().working).toBe(before);
+    expect(titled(PAIRED)).toMatchObject({ kind: 'completed' });
+    expect(session.getState().working.resources.at(-1)?.document.title).toBe('Plan \u{1f600}');
+  });
+
+  /** The check reads only the title being written, so ordinary titles are untouched by it. */
+  it('leaves a session holding no such title to complete and save every title Edit', async () => {
+    const { authoring, session } = openPositioned();
+    const edge = { from: RESOURCE_A, to: RESOURCE_B };
+
+    expect(
+      authoring.complete(CANVAS, {
+        kind: 'edited-resource',
+        resourceId: RESOURCE_A,
+        document: { title: 'Résumé', kind: 'markdown', content: { url: textAsset('A') } },
+      }),
+    ).toEqual({ kind: 'completed' });
+    expect(authoring.complete(CANVAS, { kind: 'renamed-space', title: '計画' })).toEqual({
+      kind: 'completed',
+    });
+    expect(
+      authoring.complete(CANVAS, { kind: 'renamed-map', mapId: MAP_ID, title: 'Workshop' }),
+    ).toEqual({ kind: 'completed' });
+    expect(
+      authoring.complete(CANVAS, { kind: 'renamed-graph', graphId: GRAPH_ID, title: 'Deep dive' }),
+    ).toEqual({ kind: 'completed' });
+    expect(
+      authoring.complete(CANVAS, { kind: 'titled-edge', graphId: GRAPH_ID, edge, title: 'then' }),
+    ).toEqual({ kind: 'completed' });
+
+    const { working } = session.getState();
+    expect(working.resources[0]?.document.title).toBe('Résumé');
+    expect(working.document.title).toBe('計画');
+    expect(mapOf(working, MAP_ID)?.title).toBe('Workshop');
+    expect(graphsOf(working)[0]?.title).toBe('Deep dive');
+    expect(graphsOf(working)[0]?.edges).toEqual([{ ...edge, title: 'then' }]);
+    await vi.waitFor(() => expect(session.getState().persistence.kind).toBe('settled'));
+    // Saved, not only accepted: the store acknowledged a revision past the loaded one.
+    expect(session.getState().acknowledgedRevision).toBeGreaterThan(0n);
+    expect(session.getState().working).toBe(working);
+  });
+});
