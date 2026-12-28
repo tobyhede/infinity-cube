@@ -3795,12 +3795,17 @@ test(
     await expect(group.getByRole('button').nth(1)).toHaveAccessibleName('Hide Title A → B');
     await expect(group.getByRole('button').nth(2)).toHaveAccessibleName('Delete Edge A → B');
 
-    // This short Edge's toolbar stays centred horizontally and moves above the
-    // midpoint to clear the nearby connection handles.
-    const middle = await pointOnEdge(edgeNamed(page, AB), 0.5);
-    const box = await boxOf(toolbar, 'the Edge toolbar');
-    expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
-    expect(box.y + box.height).toBeLessThan(middle.y);
+    // Compare both positions again if the viewport or toolbar is still moving.
+    // This short Edge's toolbar clears the connection handles above the midpoint.
+    const edge = edgeNamed(page, AB);
+    await expect(async () => {
+      const [middle, box] = await Promise.all([
+        pointOnEdge(edge, 0.5),
+        boxOf(toolbar, 'the Edge toolbar'),
+      ]);
+      expect(Math.abs(box.x + box.width / 2 - middle.x)).toBeLessThan(8);
+      expect(box.y + box.height).toBeLessThan(middle.y);
+    }).toPass({ timeout: 5_000 });
 
     // **Gated on the Active Graph, not on selection alone.** Activating another
     // Graph is not an Edit and moves no Edge, but an Edge outside the Active
