@@ -82,7 +82,7 @@ for (const example of [
   test(`proportional Resize of ${example.width} by ${example.height} stops at both floors`, async ({
     page,
   }) => {
-    await page.goto('/');
+    // Seed through the HTTP fixture before the browser can start reading this Space.
     const seeded = await seedPositionedMap(page, 'Proportions', (snapshot) => {
       const resource = snapshot.resources.find((candidate) => candidate.document.title === 'A');
       if (resource === undefined) throw new Error('Fixture Resource A is missing');
@@ -90,7 +90,6 @@ for (const example of [
         [resource.id]: { x: 100, y: 100, size: { width: example.width, height: example.height } },
       };
     });
-    await page.waitForLoadState('networkidle');
     await page.goto(`/spaces/${encodeCompactUuid(seeded.snapshot.id)}`);
     const resource = nodeByTitle(page, 'A').first();
     await selectResource(resource);
@@ -99,7 +98,8 @@ for (const example of [
     });
     const status = page.getByTestId('persistence-status');
     await expect(status).toHaveText('Persisted');
-    const revision = Number(await status.getAttribute('data-revision'));
+    await expect(status).toHaveAttribute('data-revision', seeded.revision);
+    const revision = Number(seeded.revision);
     const handle = await boxOf(
       resource.locator('.react-flow__resize-control.handle.bottom.right'),
       'resize control',
