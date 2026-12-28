@@ -3,6 +3,7 @@
 Status: accepted
 Date: 2026-11-18
 Refines: 0071
+Refined by: 0203
 Related: 0052, 0069, 0155
 
 ADR 0071 sets the browser floor at any current evergreen browser that natively implements the `Uint8Array` base64 and hexadecimal codecs. In practice the repository tests Chromium only (`pnpm e2e`, `pnpm e2e:ladle`). ADR 0155 ships the desktop application with Tauri, which draws in the operating system's own engine: WebView2 (Chromium) on Windows, WKWebView on macOS and WebKitGTK on Linux. The WebKit versions follow the installed operating system or distribution, not an evergreen update channel.
