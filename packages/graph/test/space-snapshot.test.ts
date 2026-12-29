@@ -57,8 +57,9 @@ describe('loadSpaceSnapshot', () => {
   });
 
   it('continues past a cycle in an extra field when scanning raw input', () => {
-    const extra: Record<string, unknown> = {};
-    extra['self'] = extra;
+    type Cycle = { self?: Cycle };
+    const extra: Cycle = {};
+    extra.self = extra;
     expect(loadSpaceSnapshot({ ...snapshot, extra, later: 'a\0b' })).toMatchObject({
       ok: false,
       errors: [{ kind: 'invalid-shape', at: { file: 'space.json', field: 'later' } }],
