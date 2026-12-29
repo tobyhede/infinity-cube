@@ -445,6 +445,24 @@ describe('a creation with a new Space', () => {
     expect(notice(opened)).toBeNull();
   });
 
+  it('refuses a new Space titled with a lone surrogate, and creates nothing', async () => {
+    const opened = openDerivationSpace();
+    const { host, reportBreak } = hosted(opened);
+    const before = opened.session.getState().working.resources;
+
+    await host.run(
+      offered('space', askFor([{ title: 'Harbour \uD800', newSpace: true, contentFor: showing }])),
+      gesture(),
+    );
+
+    expect(notice(opened)).toEqual({
+      title: 'Space Resource not created',
+      message: 'This title holds a character that cannot be saved. Remove it and try again.',
+    });
+    expect(opened.session.getState().working.resources).toBe(before);
+    expect(reportBreak).not.toHaveBeenCalled();
+  });
+
   it('ignores a second one while the first is in flight, and still creates another kind', async () => {
     const opened = openDerivationSpace();
     const { host, creating, flights } = hosted(opened);
@@ -518,6 +536,29 @@ describe('a creation from a list of Spaces', () => {
       .working.resources.filter(({ document }) => document.kind === 'space');
     expect(linked).toHaveLength(2);
     expect(linked.map(({ document }) => document.title)).toEqual(['Space 1', 'Space 1']);
+  });
+
+  it('refuses a link titled with a lone surrogate, and links nothing', async () => {
+    const opened = openDerivationSpace();
+    const { host, reportBreak } = hosted(opened);
+    await host.run(offered('space', askFor([{ newSpace: true, contentFor: showing }])), gesture());
+    const before = opened.session.getState().working.resources;
+    const made = before.find(({ document }) => document.kind === 'space');
+    if (made === undefined || !isOfKind(made.document, 'space'))
+      throw new Error('No Space was made.');
+    const space = { spaceId: made.document.content.spaceId, title: 'Space 1' };
+    const settle = vi.fn();
+
+    await host.run(
+      offered('space', askFor([{ title: 'Harbour \uD800', contentFor: showing }]), 'spaces'),
+      gesture({ offered: space, settle }),
+    );
+
+    expect(settle).toHaveBeenCalledWith(
+      'This title holds a character that cannot be saved. Remove it and try again.',
+    );
+    expect(opened.session.getState().working.resources).toBe(before);
+    expect(reportBreak).not.toHaveBeenCalled();
   });
 });
 

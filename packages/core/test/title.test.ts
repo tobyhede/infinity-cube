@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ZodIssue, ZodType, ZodTypeDef } from 'zod';
 import {
   RESOURCE_TITLE_REQUIRED,
+  TITLE_MALFORMED,
   graphSchema,
+  isWellFormedTitle,
   normalizeTitle,
   positionedMapSchema,
   resourceDocumentSchema,
@@ -266,5 +268,25 @@ describe('Space, Map and Graph titles are untouched', () => {
 
   it('still accepts the whitespace-only title a Resource no longer may have', () => {
     expect(graphSchema.safeParse({ id: GRAPH_ID, title: '  ', edges: [] }).success).toBe(true);
+  });
+});
+
+describe('isWellFormedTitle', () => {
+  it('refuses a lone high or low surrogate wherever it sits', () => {
+    expect(isWellFormedTitle('\ud83d')).toBe(false);
+    expect(isWellFormedTitle('\ude00')).toBe(false);
+    expect(isWellFormedTitle('Plan \ud83d draft')).toBe(false);
+    // A pair written the wrong way round is two lone surrogates.
+    expect(isWellFormedTitle('\ude00\ud83d')).toBe(false);
+  });
+
+  it('accepts a pair that spells one character, and text with no surrogate', () => {
+    expect(isWellFormedTitle('Plan \ud83d\ude00')).toBe(true);
+    expect(isWellFormedTitle('Plan\nSecond line')).toBe(true);
+    expect(isWellFormedTitle('')).toBe(true);
+  });
+
+  it('names the refusal under one stable code', () => {
+    expect(TITLE_MALFORMED).toBe('title-malformed');
   });
 });

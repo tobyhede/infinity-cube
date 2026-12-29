@@ -690,6 +690,30 @@ describe('the Edge toolbar', () => {
     expect(field).toBeInTheDocument();
   });
 
+  /** SR-68, shown as UI-50 says: the field keeps the draft and the caret. */
+  it('keeps a Title holding a lone surrogate open with its reason, and commits nothing', async () => {
+    const { adapter, session } = await mountCanvas();
+    const before = session.getState().working;
+    act(() => adapter.getState().selectEdge(SUBJECT));
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Edge A → B' }));
+    const field = screen.getByRole('textbox', { name: 'Edge Title' });
+
+    fireEvent.change(field, { target: { value: 'depends \ud83d' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This title holds a character that cannot be saved. Remove it and try again.',
+    );
+    const held = screen.getByRole('textbox', { name: 'Edge Title' });
+    expect(held).toHaveValue('depends \ud83d');
+    expect(held).toHaveFocus();
+    expect(held).toHaveAccessibleDescription(
+      'This title holds a character that cannot be saved. Remove it and try again.',
+    );
+    expect(session.getState().working).toBe(before);
+    expect(session.getState().persistence.kind).toBe('settled');
+  });
+
   it('moves focus from the Edge into its toolbar on Enter, and back on Escape', async () => {
     await mountCanvas();
     const edge = edgeElement(EDGES[0]!.id);

@@ -22,7 +22,9 @@ import {
   resourceDocumentSchema,
   graphHeadShape,
   isOneLineEdgeTitle,
+  isWellFormedTitle,
   RESOURCE_TITLE_REQUIRED,
+  TITLE_MALFORMED,
   normalizeTitle,
   type SpaceSnapshot,
   type UUID,
@@ -345,6 +347,11 @@ export type AuthoringRefusal =
   // The one code here the domain owns rather than this module: `@project/core`
   // raises it from the Resource schema, so both ends spell it from one constant.
   | { readonly code: typeof RESOURCE_TITLE_REQUIRED }
+  /**
+   * A title holding a lone UTF-16 surrogate or NUL (SR-68).
+   * One code for a Resource, Space, Map, Graph or Edge title.
+   */
+  | { readonly code: typeof TITLE_MALFORMED }
   | { readonly code: 'map-title-required' }
   /** A created Resource naming a Space, which only the coordinated lifecycle makes (ADR 0074). */
   | { readonly code: 'space-reference-creation-unsupported' }
@@ -704,6 +711,9 @@ const edgeTitleOutcome = (stored: GraphEdge, completion: EdgeTitleCompletion): E
   // Before the trim, so a line break at either end is refused, not trimmed.
   if (!isOneLineEdgeTitle(completion.title)) {
     return { kind: 'refused', refusal: { code: EDGE_TITLE_ONE_LINE } };
+  }
+  if (!isWellFormedTitle(completion.title)) {
+    return { kind: 'refused', refusal: { code: TITLE_MALFORMED } };
   }
   const title = trimmedNonBlankTitle(completion.title);
   // Clearing drops `titleHidden` too: the schema refuses it without a Title.
@@ -1104,6 +1114,7 @@ export function createSpaceAuthoring({
     }
     if (completion.kind === 'renamed-space') {
       const snapshot = session.getState().working;
+      if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
       // Trimmed for the reason a Map's and a Graph's titles are: the schema
       // counts characters, so a title of spaces satisfies it and would store a
       // Space with no readable name.
@@ -1280,6 +1291,7 @@ export function createSpaceAuthoring({
       // by throwing, and an author's mistake may not throw. Every caller of
       // this operation is covered by one rule instead of each remembering it,
       // and that one rule is the schema's own (ADR 0083).
+      if (!isWellFormedTitle(proposed.title)) return refuse({ code: TITLE_MALFORMED });
       const title = namedResourceTitle(proposed.title);
       if (title === null) return refuse({ code: RESOURCE_TITLE_REQUIRED });
       const document: ResourceDocument = { ...proposed, title };
@@ -1320,6 +1332,7 @@ export function createSpaceAuthoring({
         // a rename is: creation and renaming write one field, so the same
         // typed bytes reach the same stored document whichever wrote them
         // (ADR 0083).
+        if (!isWellFormedTitle(item.title ?? '')) return refuse({ code: TITLE_MALFORMED });
         const title = namedResourceTitle(item.title ?? '') ?? nextResourceTitle(snapshot);
         const parsed = resourceDocumentSchema.safeParse({
           title,
@@ -1471,6 +1484,7 @@ export function createSpaceAuthoring({
       // gesture aimed at something no longer drawing — an author's state, not a
       // defect.
       if (completion.mapId !== mapId) return refuse({ code: 'map-not-found' });
+      if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
       const title = trimmedNonBlankTitle(completion.title);
       if (title === null) return refuse({ code: 'map-title-required' });
       if (title === mapTitle) return UNCHANGED;
@@ -1523,6 +1537,7 @@ export function createSpaceAuthoring({
       const replacing = (next: Graph): readonly Graph[] =>
         ownedGraphs.map((existing, index) => (index === graphIndex ? next : existing));
       if (completion.kind === 'renamed-graph') {
+        if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
         // Trimmed, for the reason a Resource title is: `z.string().min(1)` counts
         // characters, so blank is the empty case wearing different bytes.
         const title = trimmedNonBlankTitle(completion.title);

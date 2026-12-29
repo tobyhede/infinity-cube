@@ -37,7 +37,7 @@ For the record:
 
 ### C4. What does a browser session do with a Title holding a lone surrogate?
 
-Opened 19 November 2026, in the refresh to `17aab57`. **Closed by the maintainer's ruling of 21 November 2026: option (b).** Every title an author writes that holds a lone surrogate is refused where it is written, before anything is committed. SR-68 states it; **not built**, tracked in `.scratch/title-well-formed/issues/01-refuse-a-title-holding-a-lone-surrogate.md`. The ruling adds a rule no ADR states: ADR 0160 decides what the hosts refuse and says nothing of where the browser checks a title first, and ADR 0042, which keeps a refused draft local, says nothing of what makes a title well formed. It is recorded in the requirement rather than as an ADR because it fails the first test in `docs/agents/workflow.md` (When to write an ADR): a check before commit is easy to reverse.
+Opened 19 November 2026, in the refresh to `17aab57`. **Closed by the maintainer's ruling of 21 November 2026: option (b).** Every title an author writes that holds a lone surrogate is refused where it is written, before anything is committed. SR-68 states it; **built** as the refusal `title-malformed` (#636). The ruling adds a rule no ADR states: ADR 0160 decides what the hosts refuse and says nothing of where the browser checks a title first, and ADR 0042, which keeps a refused draft local, says nothing of what makes a title well formed. It is recorded in the requirement rather than as an ADR because it fails the first test in `docs/agents/workflow.md` (When to write an ADR): a check before commit is easy to reverse.
 
 For the record:
 

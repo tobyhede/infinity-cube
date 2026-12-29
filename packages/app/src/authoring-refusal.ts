@@ -104,6 +104,8 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
       return `“${refusal.kind}” is not available in this build, and a Space nothing else refers to may depend on this Resource, so it cannot be deleted.`;
     case 'resource-title-required':
       return 'A Resource title is required.';
+    case 'title-malformed':
+      return 'This title holds a character that cannot be saved. Remove it and try again.';
     case 'map-title-required':
       return 'A Map title is required.';
     case 'space-reference-creation-unsupported':

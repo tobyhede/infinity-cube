@@ -42,6 +42,27 @@ export interface TitleLine {
  */
 export const RESOURCE_TITLE_REQUIRED = 'resource-title-required';
 
+/**
+ * The stable identity of a title that holds a lone UTF-16 surrogate or NUL (SR-68).
+ *
+ * One code for every title an author writes: a Resource's Title, a Space, Map
+ * or Graph title, and an Edge Title. The fault is the same in each, and so is
+ * what the author does about it.
+ */
+export const TITLE_MALFORMED = 'title-malformed';
+
+/**
+ * Whether a title an author wrote can be stored: it holds no lone UTF-16
+ * surrogate or NUL. A surrogate pair that spells one character is well formed.
+ *
+ * Both hosts refuse a commit whose JSON holds a lone surrogate (ADR 0160), so
+ * the Edit that writes a title asks this first and refuses
+ * {@link TITLE_MALFORMED}. Trimming and normalizing remove neither, so
+ * the answer is the same for the draft and for the title it becomes.
+ */
+export const isWellFormedTitle = (title: string): boolean =>
+  title.isWellFormed() && !title.includes('\u0000');
+
 /** Which rung of the ladder the line at `index` takes. */
 const roleAt = (index: number): TitleLineRole =>
   index === 0 ? 'title' : index === 1 ? 'subtitle' : 'caption';
