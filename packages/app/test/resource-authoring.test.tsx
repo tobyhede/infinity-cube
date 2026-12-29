@@ -263,27 +263,33 @@ describe('authoring a Resource title on the graph', () => {
   });
 
   /** SR-68, shown as UI-50 says: the field keeps the draft and the caret. */
-  it('keeps a title holding a lone surrogate open with its reason, and commits nothing', async () => {
-    const session = mount();
-    const before = session.getState().working;
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
-    const input = screen.getByRole('textbox', { name: 'Resource title' });
+  it.each([
+    { invalid: 'lone surrogate', draft: 'Plan \ud83d' },
+    { invalid: 'NUL', draft: 'Plan\u0000draft' },
+  ])(
+    'keeps a title holding $invalid open with its reason, and commits nothing',
+    async ({ draft }) => {
+      const session = mount();
+      const before = session.getState().working;
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit Title A' }));
+      const input = screen.getByRole('textbox', { name: 'Resource title' });
 
-    fireEvent.change(input, { target: { value: 'Plan \ud83d' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.change(input, { target: { value: draft } });
+      fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'This title holds a character that cannot be saved. Remove it and try again.',
-    );
-    const held = screen.getByRole('textbox', { name: 'Resource title' });
-    expect(held).toHaveValue('Plan \ud83d');
-    expect(held).toHaveFocus();
-    expect(held).toHaveAccessibleDescription(
-      'This title holds a character that cannot be saved. Remove it and try again.',
-    );
-    expect(session.getState().working).toBe(before);
-    expect(session.getState().persistence.kind).toBe('settled');
-  });
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This title holds a character that cannot be saved. Remove it and try again.',
+      );
+      const held = screen.getByRole('textbox', { name: 'Resource title' });
+      expect(held).toHaveValue(draft);
+      expect(held).toHaveFocus();
+      expect(held).toHaveAccessibleDescription(
+        'This title holds a character that cannot be saved. Remove it and try again.',
+      );
+      expect(session.getState().working).toBe(before);
+      expect(session.getState().persistence.kind).toBe('settled');
+    },
+  );
 
   /**
    * A refused title draft has nowhere to go but the editor still holding it.

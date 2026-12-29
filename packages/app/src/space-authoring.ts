@@ -343,8 +343,8 @@ export type AuthoringRefusal =
   // raises it from the Resource schema, so both ends spell it from one constant.
   | { readonly code: typeof RESOURCE_TITLE_REQUIRED }
   /**
-   * A title holding a lone UTF-16 surrogate, which both hosts refuse in a
-   * commit (SR-68). One code for a Resource, Space, Map, Graph or Edge title.
+   * A title holding a lone UTF-16 surrogate or NUL (SR-68).
+   * One code for a Resource, Space, Map, Graph or Edge title.
    */
   | { readonly code: typeof TITLE_MALFORMED }
   | { readonly code: 'map-title-required' }

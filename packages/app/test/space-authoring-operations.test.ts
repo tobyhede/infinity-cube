@@ -2882,13 +2882,14 @@ describe('context commands on an embedded Map', () => {
 
 /**
  * SR-68. Both hosts refuse a commit holding a lone UTF-16 surrogate (ST-77),
- * so the Edit that writes a title refuses it first, under one code.
+ * and #822 also refuses NUL. The Edit that writes a title refuses both under one code.
  */
-describe('A title holding a lone surrogate', () => {
+describe('A title holding a lone surrogate or NUL', () => {
   /** A high surrogate with no low one after it. */
   const LONE_HIGH = 'Plan \ud83d';
   /** A low surrogate with no high one before it. */
   const LONE_LOW = '\ude00 Plan';
+  const WITH_NUL = 'Plan\u0000draft';
   /** The pair that spells U+1F600, which is one character. */
   const PAIRED = 'Plan \ud83d\ude00';
   const MALFORMED = { kind: 'refused', refusal: { code: 'title-malformed' } };
@@ -2905,6 +2906,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toEqual({ kind: 'completed' });
     expect(session.getState().working.resources[0]?.document.title).toBe('Plan \u{1f600}');
@@ -2917,6 +2919,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toEqual({ kind: 'completed' });
     expect(session.getState().working.document.title).toBe('Plan \u{1f600}');
@@ -2930,6 +2933,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toEqual({ kind: 'completed' });
     expect(mapOf(session.getState().working, MAP_ID)?.title).toBe('Plan \u{1f600}');
@@ -2943,6 +2947,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toEqual({ kind: 'completed' });
     expect(graphsOf(session.getState().working)[0]?.title).toBe('Plan \u{1f600}');
@@ -2957,6 +2962,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toEqual({ kind: 'completed' });
     expect(graphsOf(session.getState().working)[0]?.edges).toEqual([
@@ -2977,6 +2983,7 @@ describe('A title holding a lone surrogate', () => {
 
     expect(titled(LONE_HIGH)).toEqual(MALFORMED);
     expect(titled(LONE_LOW)).toEqual(MALFORMED);
+    expect(titled(WITH_NUL)).toEqual(MALFORMED);
     expect(session.getState().working).toBe(before);
     expect(titled(PAIRED)).toMatchObject({ kind: 'completed' });
     expect(session.getState().working.resources.at(-1)?.document.title).toBe('Plan \u{1f600}');
