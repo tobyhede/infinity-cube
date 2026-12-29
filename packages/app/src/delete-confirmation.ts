@@ -118,12 +118,14 @@ export const renewedDeleteAnswer = (
 ): (() => HTMLElement | null) | undefined => (renewal === undefined ? undefined : findAnswer);
 
 export interface DeleteQuestion extends DeleteQuestionWords {
+  /** Whether this question replaces one whose Edge reach changed. */
+  readonly renewed?: boolean;
   /**
    * The deletion Delete runs. It reports its own outcome — a refusal reaches
    * the author through the channel the command already tells them on — and the
-   * confirmation stands until what it answers settles.
+   * confirmation stands until what it answers settles. A returned renewal
+   * replaces the standing question.
    */
-  readonly renewed?: boolean;
   readonly run:
     | (() => void | Promise<void>)
     | (() => RenewDeleteQuestion | undefined | Promise<RenewDeleteQuestion | undefined>);
@@ -222,7 +224,7 @@ export function createDeleteConfirmation({
         if (disposed || atConfirm !== interactionEpoch) return;
         publish(next === undefined ? NONE : { pending: next, deleting: false });
       };
-      void settle(pending.run).then(stand);
+      void settle(pending.run).then(stand).catch(reportObserverError);
     },
     dispose: () => {
       disposed = true;

@@ -1,6 +1,7 @@
 import type { PluginGate } from './plugin-host/plugin-gate';
 import { shortTitle, type Map as SpaceMap, type ResourceId } from '@project/core';
 import { graphColorsByGraphId, removalEdgeKeys, removalReach, type Space } from '@project/graph';
+import type { ObserverErrorReporter } from '@project/persistence';
 import { graphAppearance } from '@project/ui';
 import { canvasElement } from './canvas-element';
 import type { CommandOutcomes } from './command-outcomes';
@@ -94,6 +95,7 @@ export interface MapRemovalDependencies {
   /** The Occurrence the removal acts on: its Map, read at asking, and where its Edit lands. */
   readonly surface: Pick<MapSurface, 'view' | 'authoring'>;
   readonly commandOutcomes: CommandOutcomes;
+  readonly reportObserverError?: ObserverErrorReporter;
   /** The one question every destructive command asks through. */
   readonly deleteConfirmation: Pick<DeleteConfirmation, 'arm'>;
   /** The node id for this Resource in this Occurrence; its id on the Canvas Map. */
@@ -115,6 +117,7 @@ export const removeFromMapAsking =
     commandOutcomes,
     deleteConfirmation,
     nodeIdOf = ownId,
+    reportObserverError = (error) => console.error('Map removal observer failed', error),
   }: MapRemovalDependencies): RemoveFromMap =>
   (resourceIds, focusFallback = canvasElement) => {
     const { selectedMap } = surface.view();
@@ -189,7 +192,8 @@ export const removeFromMapAsking =
       if (question !== undefined) deleteConfirmation.arm(question);
     };
     const question = attempt(false);
-    if (question instanceof Promise) void question.then(arm);
+    // A command without a question returns immediately even if its Edit was queued.
+    if (question instanceof Promise) void question.then(arm).catch(reportObserverError);
     else arm(question);
   };
 

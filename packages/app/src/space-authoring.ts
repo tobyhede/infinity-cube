@@ -359,6 +359,7 @@ export type AuthoringRefusal =
   | { readonly code: 'reference-target-not-targetable'; readonly targetId: ResourceId }
   | { readonly code: 'resource-already-in-map' }
   | { readonly code: 'resource-not-in-map' }
+  | { readonly code: 'map-removal-map-changed' }
   | { readonly code: 'map-removal-edges-changed' }
   /** Map content the Resource's plugin's schema refuses. */
   | { readonly code: 'map-content-invalid' }
@@ -1347,7 +1348,7 @@ export function createSpaceAuthoring({
     } else if (completion.kind === 'removed-resource-from-map') {
       const { confirmation, resourceIds } = completion;
       if (confirmation !== undefined && confirmation.mapId !== mapId) {
-        return refuse({ code: 'map-not-found' });
+        return refuse({ code: 'map-removal-map-changed' });
       }
       const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, resourceIds);
       if (outcome.kind !== 'completed') return notCompleted(outcome);

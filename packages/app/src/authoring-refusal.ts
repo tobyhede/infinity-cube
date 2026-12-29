@@ -118,6 +118,8 @@ export const describeAuthoringRefusal = (refusal: PresentedAuthoringRefusal): st
       return 'That Resource cannot be a Target: referencing is a single hop.';
     case 'resource-already-in-map':
       return 'This Resource is already in this Map.';
+    case 'map-removal-map-changed':
+      return 'The drawing now shows a different Map. Nothing was removed.';
     case 'map-removal-edges-changed':
       return 'The Edges affected by this removal changed.';
     case 'resource-not-in-map':
