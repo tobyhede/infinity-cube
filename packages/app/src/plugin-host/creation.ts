@@ -1,5 +1,7 @@
 import {
+  isWellFormedTitle,
   resourceDocumentSchema,
+  TITLE_MALFORMED,
   uuidSchema,
   type JsonValue,
   type MapId,
@@ -418,6 +420,10 @@ export function createCreationHost(deps: CreationHostDependencies): CreationHost
     kind: string,
     place: CreationPlace,
   ): Promise<Performed> => {
+    // The coordinated lifecycle does not ask this of the title, so the creation does.
+    if (!isWellFormedTitle(plan.title ?? '')) {
+      return { answer: { refused: describeAuthoringRefusal({ code: TITLE_MALFORMED }) } };
+    }
     try {
       const containingSpaceId: UUID = currentSpace().id;
       const resolved = resolveMap(currentSpace(), mapOf(place));

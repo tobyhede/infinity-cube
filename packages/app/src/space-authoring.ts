@@ -1107,10 +1107,10 @@ export function createSpaceAuthoring({
     }
     if (completion.kind === 'renamed-space') {
       const snapshot = session.getState().working;
+      if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
       // Trimmed for the reason a Map's and a Graph's titles are: the schema
       // counts characters, so a title of spaces satisfies it and would store a
       // Space with no readable name.
-      if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
       const title = trimmedNonBlankTitle(completion.title);
       if (title === null) return refuse({ code: 'space-title-required' });
       if (title === snapshot.document.title) return UNCHANGED;
@@ -1521,9 +1521,9 @@ export function createSpaceAuthoring({
       const replacing = (next: Graph): readonly Graph[] =>
         ownedGraphs.map((existing, index) => (index === graphIndex ? next : existing));
       if (completion.kind === 'renamed-graph') {
+        if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
         // Trimmed, for the reason a Resource title is: `z.string().min(1)` counts
         // characters, so blank is the empty case wearing different bytes.
-        if (!isWellFormedTitle(completion.title)) return refuse({ code: TITLE_MALFORMED });
         const title = trimmedNonBlankTitle(completion.title);
         if (title === null) {
           return refuse({ code: 'graph-title-required' });
