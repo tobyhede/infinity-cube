@@ -253,6 +253,20 @@ export function loadSpace(input: unknown, resourceFiles: readonly ResourceFile[]
 
 /** Validate and index a fully identified persistence aggregate. */
 export function loadSpaceSnapshot(input: unknown): LoadSpaceSnapshotResult {
+  const path = nulPath(input);
+  if (path) {
+    return {
+      ok: false,
+      errors: [
+        {
+          kind: 'invalid-shape',
+          message: 'Contains NUL (U+0000)',
+          at: locateSnapshotIssue(input, path),
+        },
+      ],
+    };
+  }
+
   // SAFETY: the `typeof`/`null` check just narrowed `input` to a non-null
   // object, and every object may or may not carry a `document` key — reading
   // it through this optional-property shape stays `unknown` either way, ahead
@@ -272,20 +286,6 @@ export function loadSpaceSnapshot(input: unknown): LoadSpaceSnapshotResult {
         message: `${issue.path.join('.') || '(root)'}: ${issue.message}`,
         at: locateSnapshotIssue(input, issue.path),
       })),
-    };
-  }
-
-  const path = nulPath(parsed.data);
-  if (path) {
-    return {
-      ok: false,
-      errors: [
-        {
-          kind: 'invalid-shape',
-          message: 'Contains NUL (U+0000)',
-          at: locateSnapshotIssue(input, path),
-        },
-      ],
     };
   }
 
@@ -406,12 +406,14 @@ export const locateSnapshotIssue = (
 };
 
 // A snapshot built in memory can bypass the JSON reader.
-function nulPath(value: unknown): PropertyKey[] | undefined {
+function nulPath(value: unknown, seen = new WeakSet<object>()): PropertyKey[] | undefined {
   if (typeof value === 'string') return value.includes('\0') ? [] : undefined;
   if (typeof value !== 'object' || value === null) return undefined;
+  if (seen.has(value)) return undefined;
+  seen.add(value);
   for (const [key, child] of Object.entries(value)) {
     if (key.includes('\0')) return [];
-    const path = nulPath(child);
+    const path = nulPath(child, seen);
     if (path) return [Array.isArray(value) ? Number(key) : key, ...path];
   }
   return undefined;

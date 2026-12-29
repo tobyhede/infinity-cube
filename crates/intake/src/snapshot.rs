@@ -12,7 +12,9 @@ use crate::model::{
 use crate::refusal::{Refusal, Refusals, ShapeProblem};
 use crate::schema::{locate_snapshot_issue, space_snapshot};
 
-// Typed snapshots can enter intake without passing through the JSON reader.
+// The JSON reader already refuses NUL. For snapshots built in memory,
+// load_space calls checked_shape, which passes the value directly to
+// decode_space_snapshot without going through the reader.
 fn nul_field(value: &JsonValue) -> Option<String> {
     match value {
         JsonValue::String(s) if s.contains('\0') => Some(String::new()),

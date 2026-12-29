@@ -42,6 +42,29 @@ const snapshot: SpaceSnapshot = {
 };
 
 describe('loadSpaceSnapshot', () => {
+  it('refuses NUL in a key the snapshot schema would strip', () => {
+    expect(loadSpaceSnapshot({ ...snapshot, extra: { 'a\0b': 1 } })).toMatchObject({
+      ok: false,
+      errors: [{ kind: 'invalid-shape', at: { file: 'space.json', field: 'extra' } }],
+    });
+  });
+
+  it('reports NUL alone before document and schema faults', () => {
+    expect(loadSpaceSnapshot({ document: { graphs: [], title: 'a\0b' } })).toMatchObject({
+      ok: false,
+      errors: [{ kind: 'invalid-shape', at: { file: 'space.json', field: 'title' } }],
+    });
+  });
+
+  it('continues past a cycle in an extra field when scanning raw input', () => {
+    const extra: Record<string, unknown> = {};
+    extra['self'] = extra;
+    expect(loadSpaceSnapshot({ ...snapshot, extra, later: 'a\0b' })).toMatchObject({
+      ok: false,
+      errors: [{ kind: 'invalid-shape', at: { file: 'space.json', field: 'later' } }],
+    });
+  });
+
   it('locates NUL in an in-memory Title', () => {
     expect(
       loadSpaceSnapshot({ ...snapshot, document: { ...snapshot.document, title: 'a\0b' } }),
