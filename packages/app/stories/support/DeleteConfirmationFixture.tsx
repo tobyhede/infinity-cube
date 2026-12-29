@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Resource } from '@project/core';
 import { deletionReach, graphColorsByGraphId } from '@project/graph';
+import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { Button } from '@project/ui';
 import { ArmedDeleteConfirmation } from '#components/DeleteConfirmation';
+import { composeApp } from '#src/compose-app';
 import {
   createDeleteConfirmation,
   type DeleteConfirmation,
@@ -86,6 +88,47 @@ export function DeleteConfirmationFixture({ kind }: { readonly kind: DeleteQuest
         {command}
       </Button>
       <ArmedDeleteConfirmation deleteConfirmation={deleteConfirmation} />
+    </div>
+  );
+}
+
+const removalMapId = collectionOne.id;
+const short = collectionOne.graphs.find((graph) => graph.title === 'Short');
+if (short === undefined) throw new Error('Collection 1 owns no Short Graph');
+const shortGraphId = short.id;
+
+export function RenewedRemovalFixture() {
+  const [{ app, session }] = useState(() => {
+    const stored = { snapshot: commandDockSnapshot, revision: 0n, exportedRevision: null };
+    const session = openSpaceSession(MemorySpaceBackend.asMeta(stored), stored);
+    return { app: composeApp({ spaceSession: session }), session };
+  });
+  const resource = resourceTitled('Strategy overview');
+  const origin = resourceTitled('Opening');
+  const { working } = useSyncExternalStore(session.subscribe, session.getState);
+  const map = working.document.maps?.find((map) => map.id === removalMapId);
+  const placed = map?.positions[resource.id] !== undefined;
+  useEffect(() => () => app.dispose(), [app]);
+
+  return (
+    <div className="p-6">
+      <Button
+        variant="destructive"
+        disabled={!placed}
+        onClick={() => {
+          app.removeFromMap(resource.id);
+          app.surface.authoring.complete({
+            kind: 'connected-resources',
+            graphId: shortGraphId,
+            from: origin.id,
+            to: resource.id,
+          });
+        }}
+      >
+        Remove Strategy overview from Map
+      </Button>
+      <p>{placed ? 'Strategy overview is on the Map' : 'Strategy overview was removed'}</p>
+      <ArmedDeleteConfirmation deleteConfirmation={app.deleteConfirmation} />
     </div>
   );
 }

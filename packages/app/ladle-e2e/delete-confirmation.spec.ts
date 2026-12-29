@@ -118,3 +118,40 @@ test('a reach taller than the viewport scrolls inside the question, which keeps 
   await expect.poll(() => reach.evaluate((region) => region.scrollTop)).toBeGreaterThan(0);
   await expect(reach.getByRole('list', { name: 'Collection 2' })).toBeInViewport();
 });
+
+test(
+  'a renewed removal answers to Enter and returns focus on Escape',
+  { tag: '@parity:delete-confirmation-renews-removal' },
+  async ({ page }) => {
+    const opener = page.getByRole('button', { name: 'Remove Strategy overview from Map' });
+    const question = page.getByRole('alertdialog', {
+      name: 'Remove “Strategy overview” from “Collection 1”?',
+    });
+    const answer = question.getByRole('button', { name: 'Remove from Map' });
+    const reach = question.getByRole('region', { name: 'Graphs that lose Edges' });
+    const renew = async () => {
+      await page.goto(story('renewed-removal'));
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      await expect(answer).toBeFocused();
+      await expect(reach.getByText('Short', { exact: true })).toHaveCount(0);
+      await page.keyboard.press('Enter');
+      await expect(question).toHaveAccessibleDescription(
+        /^The Edges affected by this removal changed/,
+      );
+      await expect(reach.getByText('Short', { exact: true })).toBeVisible();
+      await expect(answer).toBeFocused();
+    };
+
+    await renew();
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(page.getByText('Strategy overview is on the Map')).toBeVisible();
+
+    await renew();
+    await page.keyboard.press('Enter');
+    await expect(question).toHaveCount(0);
+    await expect(page.getByText('Strategy overview was removed')).toBeVisible();
+  },
+);

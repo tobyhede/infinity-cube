@@ -925,6 +925,15 @@ export const parityClaims: readonly ParityClaim[] = [
       'Delete from Space on a Space Resource says that the last reference to a Space deletes that Space with it, along with every Space below it that nothing else references.',
   },
   {
+    id: 'delete-confirmation-renews-removal',
+    storyFile: 'components/delete-confirmation.stories.tsx',
+    storyExport: 'RenewedRemoval',
+    claim:
+      'When an Edit adds an Edge outside the reach of a standing Remove from Map question, the updated question explains the change and focuses Remove from Map. Enter confirms, and Escape keeps the Resource and returns focus to the command.',
+    applicationEvidence:
+      'The modal blocks canvas edits while it is open. The story and app/test/map-removal.test.tsx use the production authoring controller to apply an Edge Edit between asking and answering.',
+  },
+  {
     id: 'open-space-resource-draws-its-selected-map',
     storyFile: 'surfaces/space-resource-embedded-map.stories.tsx',
     storyExport: 'SelectedMap',

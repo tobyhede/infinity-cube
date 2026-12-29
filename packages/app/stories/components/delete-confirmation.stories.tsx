@@ -1,5 +1,8 @@
 import type { Story } from '@ladle/react';
-import { DeleteConfirmationFixture } from '../support/DeleteConfirmationFixture';
+import {
+  DeleteConfirmationFixture,
+  RenewedRemovalFixture,
+} from '../support/DeleteConfirmationFixture';
 import '../support/inventory.css';
 
 export default { title: 'Components/Delete Confirmation' };
@@ -18,3 +21,5 @@ export const Resource: Story = () => <DeleteConfirmationFixture kind="resource" 
 
 /** Delete from Space for a Space Resource, whose deletion can reach the Space it references. */
 export const SpaceResource: Story = () => <DeleteConfirmationFixture kind="spaceResource" />;
+
+export const RenewedRemoval: Story = () => <RenewedRemovalFixture />;
