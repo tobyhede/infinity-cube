@@ -774,7 +774,7 @@ test('the Command Dock stays reachable as a stacked source editor resizes', asyn
 
 /**
  * Closing the Space Resource would unmount the drawing that holds the draft, so
- * its Close waits for the edit (ADR 0203).
+ * its Close waits for the edit (ADR 0205).
  */
 test('an unavailable rail command keeps its place and says so', async ({ page }) => {
   await open(page);

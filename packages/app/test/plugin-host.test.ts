@@ -1185,7 +1185,7 @@ describe('a plugin surface’s commits on the canvas', () => {
     expect(other.commitTitle).toBeUndefined();
     const second = Symbol('second');
     expect(other.claimSourceEdit?.(second)).toBeDefined();
-    // The first edit is parked: offered Open and Close (ADR 0203), no other
+    // The first edit is parked: offered Open and Close (ADR 0205), no other
     // commit, and a way back.
     const parked = pluginSurfaceOperations('markdown', RESOURCE, FACTS, host);
     expect(parked.commitContent).toBeUndefined();

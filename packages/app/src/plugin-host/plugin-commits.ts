@@ -277,7 +277,7 @@ export function pluginSurfaceOperations(
     (claimedElsewhere(host.claims, resourceId) && !nestsUnderDeepest(host.claims, embeddedIn))
   ) {
     // Open and Close preserve every draft, this Resource's parked one
-    // included (ADR 0199, ADR 0203); `commitMap` is withheld above where not.
+    // included (ADR 0199, ADR 0205); `commitMap` is withheld above where not.
     return host.gate.editingSource()
       ? {
           ...drawn,

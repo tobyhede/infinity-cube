@@ -27,7 +27,7 @@ import { cn } from './lib/utils';
  * `disabled:opacity-50` alone would reach no command on the Command Dock or on a
  * Resource's rail. An unavailable command would then draw at full ink and take
  * the hover fill, reading as operable while doing nothing. This applies to
- * Close on a Space Resource whose Map draws a running source edit (ADR 0203).
+ * Close on a Space Resource whose Map draws a running source edit (ADR 0205).
  * The base recipe gives the same opacity as the native property. This rule
  * withdraws the hover feedback while the command is unavailable.
  */

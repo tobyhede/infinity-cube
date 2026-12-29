@@ -448,7 +448,7 @@ test(
     await source.fill('A draft kept while focus is away');
 
     await expect(edit).toBeEnabled();
-    // Close and Open run beside the edit and keep its draft (ADR 0203).
+    // Close and Open run beside the edit and keep its draft (ADR 0205).
     await rail.getByRole('button', { name: 'Close Resource A' }).click();
     await rail.getByRole('button', { name: 'Open Resource A' }).click();
     await expect(rail.getByRole('button', { name: 'Close Resource A' })).toBeEnabled();
@@ -880,7 +880,7 @@ for (const open of [true, false]) {
     const source = page.getByRole('textbox', { name: 'Markdown source of Note' });
     const drawnOpen = resource.locator('.canvas-resource__plugin [data-open="true"]');
     const persistence = page.getByTestId('persistence-status');
-    // The Open and Close control stays in place and available throughout (ADR 0203).
+    // The Open and Close control stays in place and available throughout (ADR 0205).
     const openOrClose = async () =>
       (await controls(resource)).getByRole('button', {
         name: `${open ? 'Close' : 'Open'} Resource Note`,

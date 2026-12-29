@@ -75,7 +75,7 @@ export interface SourceEditSurface<C, M> {
   readonly remember: (url: AssetRef, text: string) => void;
   /** Say a refusal of the edit, or clear what was said. */
   readonly say: (refusal: string | null) => void;
-  /** Say a refusal of Open or Close, or clear what was said: the canvas's, not the edit's (ADR 0203). */
+  /** Say a refusal of Open or Close, or clear what was said: the canvas's, not the edit's (ADR 0205). */
   readonly sayOpen: (refusal: string | null) => void;
 }
 

@@ -131,7 +131,7 @@ describe('the Mermaid plugin’s view', () => {
     }
   });
 
-  it('edits from Closed, Saves, and is left Closed until Opened on the saved diagram (ADR 0203)', async () => {
+  it('edits from Closed, Saves, and is left Closed until Opened on the saved diagram (ADR 0205)', async () => {
     const stored: string[] = [];
     const rendered = renderPlugin(mermaidPluginView.View, {
       content,
@@ -163,7 +163,7 @@ describe('the Mermaid plugin’s view', () => {
     expect(rendered.commits.claims.released).toBe(1);
   });
 
-  it('is left Closed by a Save that changed nothing, begun from Closed (ADR 0203)', async () => {
+  it('is left Closed by a Save that changed nothing, begun from Closed (ADR 0205)', async () => {
     const rendered = renderPlugin(mermaidPluginView.View, {
       content,
       map: closed,

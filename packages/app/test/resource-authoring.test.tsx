@@ -841,7 +841,7 @@ describe('editing source in the Editor Pane', () => {
     const tab = within(pane).getByRole('tab', { name: 'A' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete');
-    // The Resource is drawn as the Map stores it: Closed, offering Open (ADR 0203).
+    // The Resource is drawn as the Map stores it: Closed, offering Open (ADR 0205).
     const article = screen.getByRole('article', { name: 'A' });
     expect(article).not.toContainElement(source);
     expect(screen.getByRole('button', { name: 'Open Resource A' })).not.toHaveAttribute(
@@ -1228,7 +1228,7 @@ describe('several source edits in the Editor Pane (ADR 0193)', () => {
     await editAThenB();
     await selectResource('A');
     const resume = screen.getByRole('button', { name: 'Edit Resource A' });
-    // Opening the parked Resource draws its saved text and leaves its draft parked (ADR 0203).
+    // Opening the parked Resource draws its saved text and leaves its draft parked (ADR 0205).
     fireEvent.click(screen.getByRole('button', { name: 'Open Resource A' }));
     expect(await screen.findByRole('button', { name: 'Close Resource A' })).toBeVisible();
     expect(

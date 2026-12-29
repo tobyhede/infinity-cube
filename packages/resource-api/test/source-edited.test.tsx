@@ -795,7 +795,7 @@ describe('a source-edited view and its host’s editor outlet', () => {
     ).toBeEnabled();
   });
 
-  it('Closes and Opens mid-edit, drawing the saved text and keeping the draft and the Claim (ADR 0203)', async () => {
+  it('Closes and Opens mid-edit, drawing the saved text and keeping the draft and the Claim (ADR 0205)', async () => {
     const rendered = renderPlugin(plainView.View, {
       content,
       map: open,
@@ -822,7 +822,7 @@ describe('a source-edited view and its host’s editor outlet', () => {
     expect(document.querySelector('[data-open]')).toHaveAttribute('data-open', 'false');
   });
 
-  it('says a Close refused mid-edit on the Resource, not in the outlet (ADR 0203)', async () => {
+  it('says a Close refused mid-edit on the Resource, not in the outlet (ADR 0205)', async () => {
     renderPlugin(plainView.View, {
       content,
       map: open,
@@ -982,7 +982,7 @@ describe('editing a Closed source-edited view', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('says why Edit is refused in place of an earlier refused Open (ADR 0203)', async () => {
+  it('says why Edit is refused in place of an earlier refused Open (ADR 0205)', async () => {
     renderPlugin(plainView.View, {
       content,
       map: closed,

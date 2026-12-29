@@ -348,7 +348,7 @@ describe('saving a source edit', () => {
   });
 });
 
-describe('Open and Close beside a running edit (ADR 0203)', () => {
+describe('Open and Close beside a running edit (ADR 0205)', () => {
   it('commits over the latest Map content, leaving the edit and its Claim as they are', async () => {
     const { edit, mapped, released, hand } = surface();
     edit.begin('Old');

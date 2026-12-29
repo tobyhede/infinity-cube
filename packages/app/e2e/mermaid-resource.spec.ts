@@ -21,7 +21,7 @@ import { SEEDED_MAP_ID, seedPositionedMap } from './seed';
 
 /**
  * Save the source being edited in `resource` on Mod-Enter, which leaves it
- * Open or Closed as it was (ADR 0203): Open unless `closed`, as a new one is.
+ * Open or Closed as it was (ADR 0205): Open unless `closed`, as a new one is.
  */
 async function save(resource: Locator, title: string, closed = false): Promise<void> {
   const page = resource.page();

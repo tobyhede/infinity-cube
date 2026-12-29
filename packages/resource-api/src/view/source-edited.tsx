@@ -517,14 +517,14 @@ function sourceEditedView<
           : [];
       // Save and Cancel go to the host's editor outlet, which draws them with
       // the editor (ADR 0193). Open and Close stay the canvas's, an edit
-      // running or none (ADR 0203).
+      // running or none (ADR 0205).
       if (mapCommit === undefined) return offerEdit;
       return [...offerEdit, { ...openClose(!open), run: () => edit.setOpen(!open) }];
     }, [runs, resumeEdit, name, edit, mapCommit, mayEdit, mayEditClosed, beginEdit, open]);
 
     const drawnOpen = open;
     // The host draws a running edit's refusal with its editor; a refused Open
-    // or Close is always the Resource's own (ADR 0203).
+    // or Close is always the Resource's own (ADR 0205).
     const canvasRefusal = openRefusal ?? (runs ? null : refusal);
     const maySave = contentCommit !== undefined && store !== undefined && holdsClaim;
 
