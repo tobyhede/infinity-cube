@@ -106,8 +106,8 @@ export function RenewedRemovalFixture() {
   const resource = resourceTitled('Strategy overview');
   const origin = resourceTitled('Opening');
   const { working } = useSyncExternalStore(session.subscribe, session.getState);
-  const map = working.document.maps?.find((map) => map.id === removalMapId);
-  const placed = map?.positions[resource.id] !== undefined;
+  const removalMap = working.document.maps?.find((m) => m.id === removalMapId);
+  const placed = removalMap?.positions[resource.id] !== undefined;
   useEffect(() => () => app.dispose(), [app]);
 
   return (
