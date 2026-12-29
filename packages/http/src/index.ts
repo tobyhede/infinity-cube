@@ -249,16 +249,15 @@ const requireBoundedCommitBody = createMiddleware(async (context, next) => {
 });
 
 /**
- * The detail Hono's json validator answers a body that is not JSON with, and
- * the one this application answers a body escaping a lone UTF-16 surrogate
- * with, which is not JSON a commit may carry (ADR 0160).
+ * Use Hono's malformed JSON detail for a commit body that escapes a lone
+ * UTF-16 surrogate (ADR 0160) or NUL (ADR 0204).
  */
 const MALFORMED_JSON = 'Malformed JSON in request body';
 
 /**
- * Refuse a commit body `parseJsonText` refuses, before Hono's json validator
- * reads it: text that is not JSON gets the answer the validator would give, and
- * a lone surrogate escape, which `JSON.parse` would read, gets that answer too.
+ * Check the commit body before Hono's JSON validator reads it. Its
+ * `JSON.parse` accepts lone surrogate and NUL escapes that `parseJsonText`
+ * refuses (ADRs 0160 and 0204).
  * The validator parses the text again, from the copy Hono keeps.
  */
 const refuseIllFormedCommitJson = createMiddleware(async (context, next) => {

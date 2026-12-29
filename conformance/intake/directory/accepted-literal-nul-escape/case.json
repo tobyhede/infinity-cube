@@ -1,0 +1,6 @@
+{
+  "description": "An escaped backslash followed by u0000 is ordinary text (ADR 0204).",
+  "expect": {
+    "outcome": "accepted"
+  }
+}

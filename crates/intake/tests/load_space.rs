@@ -11,7 +11,7 @@
 
 use intake::json::{self, JsonValue};
 use intake::{
-    Edge, RefusalKind, ResourceId, Size, SpaceId, SpaceSnapshot, decode_space_snapshot,
+    Edge, Kind, RefusalKind, ResourceId, Size, SpaceId, SpaceSnapshot, decode_space_snapshot,
     load_aggregate, load_space,
 };
 
@@ -75,6 +75,53 @@ fn first_map(snapshot: &mut SpaceSnapshot) -> &mut intake::Map {
 
 mod given_a_snapshot_built_in_memory {
     use super::*;
+
+    #[test]
+    fn refuses_nul_in_an_in_memory_title() {
+        let mut input = snapshot();
+        input.document.title.push('\0');
+        assert_eq!(refused(input), vec![invalid_shape("space.json", "title")]);
+    }
+
+    #[test]
+    fn refuses_nul_in_a_resource_title_at_its_resource_file() {
+        let mut snapshot = snapshot();
+        let reference = ResourceId::parse(REFERENCE).unwrap();
+        for resource in &mut snapshot.resources {
+            if resource.id == reference {
+                resource.title.push('\0');
+            }
+        }
+
+        assert_eq!(
+            refused(snapshot),
+            vec![invalid_shape(
+                &format!("resources/{REFERENCE}.json"),
+                "title"
+            )]
+        );
+    }
+
+    #[test]
+    fn refuses_nul_in_a_content_key_at_the_object_holding_it() {
+        let mut snapshot = snapshot();
+        let reference = ResourceId::parse(REFERENCE).unwrap();
+        for resource in &mut snapshot.resources {
+            if resource.id == reference {
+                resource.kind = Kind::parse("vnd.example.note").unwrap();
+                resource.content =
+                    JsonValue::Object([("a\0b".to_owned(), JsonValue::Null)].into_iter().collect());
+            }
+        }
+
+        assert_eq!(
+            refused(snapshot),
+            vec![invalid_shape(
+                &format!("resources/{REFERENCE}.json"),
+                "content"
+            )]
+        );
+    }
 
     #[test]
     fn loads_one_whose_shape_holds() {

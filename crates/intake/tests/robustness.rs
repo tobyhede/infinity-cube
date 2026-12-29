@@ -15,7 +15,11 @@ use proptest::prelude::*;
 
 const META: &str = "10000000-0000-4000-8000-000000000001";
 
-/// Any JSON value `serde_json` can write: finite numbers, any strings, nested
+fn portable_string() -> impl Strategy<Value = String> {
+    any::<String>().prop_filter("no NUL (ADR 0204)", |s| !s.contains('\0'))
+}
+
+/// Any JSON value `serde_json` can write: finite numbers, strings without NUL, nested
 /// a few levels deep.
 fn any_json() -> impl Strategy<Value = serde_json::Value> {
     let leaf = prop_oneof![
@@ -25,12 +29,12 @@ fn any_json() -> impl Strategy<Value = serde_json::Value> {
         any::<f64>()
             .prop_filter("JSON holds finite numbers", |n| n.is_finite())
             .prop_map(serde_json::Value::from),
-        any::<String>().prop_map(serde_json::Value::String),
+        portable_string().prop_map(serde_json::Value::String),
     ];
     leaf.prop_recursive(4, 64, 8, |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..8).prop_map(serde_json::Value::Array),
-            prop::collection::btree_map(any::<String>(), inner, 0..8)
+            prop::collection::btree_map(portable_string(), inner, 0..8)
                 .prop_map(|map| serde_json::Value::Object(map.into_iter().collect())),
         ]
     })

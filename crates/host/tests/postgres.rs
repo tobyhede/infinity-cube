@@ -247,7 +247,12 @@ repository_cases!(
 );
 
 mod given_rows_it_writes {
+    use super::given_a_row_changed_outside_the_decision::{
+        NOTE, aggregate, child, linking_a_created,
+    };
+    use super::outside_writer::{CHILD, meta};
     use super::*;
+    use repository_contract::{resource, seed};
 
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
@@ -401,23 +406,49 @@ mod given_rows_it_writes {
         store.close().await;
     }
 
-    // Intake admits the escape `\u0000`; `jsonb` refuses it (22P05), which
-    // both runtimes answer unclassified (ADR 0177).
+    fn assert_title_refusal(answer: CommitResult, file: &str) {
+        let CommitResult::AggregateRefused(refused) = answer else {
+            panic!("expected an aggregate refusal, got {answer:?}");
+        };
+        let [refusal] = refused.refusals.as_slice() else {
+            panic!("expected one refusal, got {refused:?}");
+        };
+        assert_eq!(refusal.kind(), intake::RefusalKind::InvalidShape);
+        assert_eq!(refusal.file(), file);
+        assert_eq!(refusal.field().as_deref(), Some("title"));
+    }
+
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
-    async fn answers_a_title_jsonb_refuses_unclassified() {
+    async fn refuses_nul_in_an_updated_title() {
         let database = Fresh::new().await;
         let store = seeded(database.open()).await;
         let current = loaded(&store, PRESENTATION).await;
         let answer = store.commit(rename(&current, "nul \u{0} here")).await;
-        let Err(RepositoryError::Unclassified(message)) = answer else {
-            panic!("expected an unclassified failure, got {answer:?}");
-        };
-        assert!(message.contains("22P05"), "{message}");
+        assert_title_refusal(answer.unwrap(), &format!("{PRESENTATION}/space.json"));
         assert_eq!(
             loaded(&store, PRESENTATION).await,
             current,
             "nothing written"
+        );
+        store.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn refuses_nul_in_a_created_resource() {
+        let database = Fresh::new().await;
+        let store = database.open();
+        seed(&store, &[&meta(false)]).await;
+        let before = aggregate(&store).await;
+        let mut created = child(resource(NOTE, "Note"));
+        created.resources[0].title.push('\0');
+        let answer = store.commit(linking_a_created(created)).await;
+        assert_title_refusal(answer.unwrap(), &format!("{CHILD}/resources/{NOTE}.json"));
+        assert_eq!(
+            aggregate(&store).await,
+            before,
+            "nothing the commit wrote is kept"
         );
         store.close().await;
     }
@@ -1006,10 +1037,10 @@ mod given_a_row_changed_outside_the_decision {
         target_space, update as update_at,
     };
 
-    const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
+    pub(super) const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
 
     /// The child, holding the one Resource `note` describes.
-    fn child(note: serde_json::Value) -> SpaceSnapshot {
+    pub(super) fn child(note: serde_json::Value) -> SpaceSnapshot {
         snapshot(
             CHILD,
             &space_json(CHILD, target_document("Child"), vec![note]),
@@ -1017,7 +1048,7 @@ mod given_a_row_changed_outside_the_decision {
     }
 
     /// Meta, updated at revision 0 to link the child, which is created.
-    fn linking_a_created(child: SpaceSnapshot) -> SpaceCommit {
+    pub(super) fn linking_a_created(child: SpaceSnapshot) -> SpaceCommit {
         commit_of(vec![
             update_at(&meta(true), 0),
             SpaceChange::Create {
@@ -1027,7 +1058,7 @@ mod given_a_row_changed_outside_the_decision {
         ])
     }
 
-    async fn aggregate(store: &PostgresSpaceRepository) -> AggregateLoad {
+    pub(super) async fn aggregate(store: &PostgresSpaceRepository) -> AggregateLoad {
         store.load_aggregate().await.unwrap()
     }
 
@@ -1061,31 +1092,6 @@ mod given_a_row_changed_outside_the_decision {
             }),
             "the created Space's Resource is not written over the row already there"
         );
-        assert_eq!(
-            aggregate(&store).await,
-            before,
-            "nothing the commit wrote is kept"
-        );
-        store.close().await;
-    }
-
-    // Not a row another writer left: `jsonb` refusing the created Space's
-    // Resource (`22P05`) fails the commit unclassified, as on the update
-    // path, rather than refusing it as a Resource another Space owns.
-    #[tokio::test]
-    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
-    async fn fails_a_created_space_whose_resource_jsonb_refuses_unclassified() {
-        let database = Fresh::new().await;
-        let store = database.open();
-        seed(&store, &[&meta(false)]).await;
-        let before = aggregate(&store).await;
-        let answer = store
-            .commit(linking_a_created(child(resource(NOTE, "nul \u{0} here"))))
-            .await;
-        let Err(RepositoryError::Unclassified(message)) = &answer else {
-            panic!("expected an unclassified failure, got {answer:?}");
-        };
-        assert!(message.contains("22P05"), "{message}");
         assert_eq!(
             aggregate(&store).await,
             before,

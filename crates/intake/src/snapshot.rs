@@ -1,6 +1,7 @@
 //! A stored Space snapshot decoded from JSON, as the HTTP application decodes
 //! one a commit carries (`decodeSnapshot`): its shape only, each fault an
-//! `invalid-shape` refusal located in the Space directory of the change.
+//! `invalid-shape` refusal located in the Space directory of the change. A NUL
+//! is refused alone, ahead of other faults.
 
 use crate::ids::SpaceId;
 use crate::json::{JsonObject, JsonValue};
@@ -10,6 +11,27 @@ use crate::model::{
 };
 use crate::refusal::{Refusal, Refusals, ShapeProblem};
 use crate::schema::{locate_snapshot_issue, space_snapshot};
+
+// The JSON reader already refuses NUL. For snapshots built in memory,
+// load_space calls checked_shape, which passes the value directly to
+// decode_space_snapshot without going through the reader.
+fn nul_field(value: &JsonValue) -> Option<String> {
+    match value {
+        JsonValue::String(s) if s.contains('\0') => Some(String::new()),
+        JsonValue::Object(object) => object.iter().find_map(|(key, child)| {
+            if key.contains('\0') {
+                Some(String::new())
+            } else {
+                nul_field(child).map(|rest| format!(".{key}{rest}"))
+            }
+        }),
+        JsonValue::Array(items) => items
+            .iter()
+            .enumerate()
+            .find_map(|(index, child)| nul_field(child).map(|rest| format!(".{index}{rest}"))),
+        _ => None,
+    }
+}
 
 /// Decode a snapshot `{ id, document, resources: [{ id, document }] }`.
 ///
@@ -24,10 +46,21 @@ use crate::schema::{locate_snapshot_issue, space_snapshot};
 /// directory of `directory`, the Space the change names: `space.json` for the
 /// snapshot's `id` and `document`, and `resources/<id>.json` for a Resource,
 /// named by its position, `resources/[<index>].json`, where its id is not a string.
+///
+/// A NUL (U+0000) in any string or key is checked first and refused alone: one
+/// refusal, for the first found, and no other fault is reported.
 pub fn decode_space_snapshot(
     json: &JsonValue,
     directory: SpaceId,
 ) -> Result<SpaceSnapshot, Refusals> {
+    if let Some(path) = nul_field(json) {
+        let (file, field) = locate_snapshot_issue(json, path.strip_prefix('.'));
+        return Err(Refusals::from_one(Refusal::InvalidShape {
+            file: format!("{directory}/{file}"),
+            field,
+            problem: ShapeProblem::Custom("contains NUL (U+0000)"),
+        }));
+    }
     space_snapshot(json).map_err(|issues| {
         let refusals = issues
             .into_iter()

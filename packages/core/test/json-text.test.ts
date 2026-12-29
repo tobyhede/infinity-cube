@@ -5,6 +5,16 @@ import { parseJsonText } from '../src/json-text';
 const escape = (hex: string): string => `\\u${hex}`;
 
 describe('parseJsonText (ADR 0160)', () => {
+  it('refuses NUL even in a value hidden by a repeated key', () => {
+    expect(() => parseJsonText(String.raw`{"x":"\u0000","x":1}`)).toThrow(SyntaxError);
+    expect(() => parseJsonText(String.raw`[{"\u0000":1}]`)).toThrow(SyntaxError);
+    expect(parseJsonText(String.raw`"\\u0000"`)).toBe(String.raw`\u0000`);
+  });
+
+  it('refuses an escaped NUL after an escaped backslash', () => {
+    expect(() => parseJsonText(String.raw`"\\\u0000"`)).toThrow(SyntaxError);
+  });
+
   it('parses JSON text as JSON.parse does', () => {
     expect(parseJsonText('{"a":[1,"b",null,true],"c":{"d":2}}')).toEqual({
       a: [1, 'b', null, true],

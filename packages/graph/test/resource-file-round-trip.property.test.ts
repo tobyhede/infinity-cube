@@ -29,7 +29,7 @@ const titleArb = fc
     { minLength: 1, maxLength: 4 },
   )
   .map((lines) => normalizeTitle(lines.join('\n')))
-  .filter((title) => title.length > 0);
+  .filter((title) => title.length > 0 && !title.includes('\0'));
 
 const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
