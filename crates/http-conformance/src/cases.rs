@@ -399,10 +399,12 @@ pub mod given_a_commit {
         );
     }
 
-    /// ADR 0160: a lone surrogate escape is refused as malformed JSON and
-    /// nothing is stored.
-    // Case: answers 400 invalid-request for a lone surrogate escape, as for malformed JSON
-    pub async fn answers_400_for_a_lone_surrogate_as_for_malformed_json<A: Adapter>(subject: &A) {
+    /// ADRs 0160 and 0204: a NUL or lone surrogate escape is refused as
+    /// malformed JSON and nothing is stored.
+    // Case: answers 400 invalid-request for a NUL or lone surrogate escape, as for malformed JSON
+    pub async fn answers_400_for_a_nul_or_lone_surrogate_as_for_malformed_json<A: Adapter>(
+        subject: &A,
+    ) {
         let loaded = load(subject, META).await;
         for escape in [r"\ud800x", r"\u0000x"] {
             let text = rename_text(&loaded, "LONE").replace("LONE", escape);

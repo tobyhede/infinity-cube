@@ -1,6 +1,7 @@
 //! A stored Space snapshot decoded from JSON, as the HTTP application decodes
 //! one a commit carries (`decodeSnapshot`): its shape only, each fault an
-//! `invalid-shape` refusal located in the Space directory of the change.
+//! `invalid-shape` refusal located in the Space directory of the change. A NUL
+//! is refused alone, ahead of other faults.
 
 use crate::ids::SpaceId;
 use crate::json::{JsonObject, JsonValue};
@@ -43,6 +44,9 @@ fn nul_field(value: &JsonValue) -> Option<String> {
 /// directory of `directory`, the Space the change names: `space.json` for the
 /// snapshot's `id` and `document`, and `resources/<id>.json` for a Resource,
 /// named by its position, `resources/[<index>].json`, where its id is not a string.
+///
+/// A NUL (U+0000) in any string or key is checked first and refused alone: one
+/// refusal, for the first found, and no other fault is reported.
 pub fn decode_space_snapshot(
     json: &JsonValue,
     directory: SpaceId,

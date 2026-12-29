@@ -51,6 +51,27 @@ describe('loadSpaceSnapshot', () => {
     });
   });
 
+  it.each([
+    {
+      where: 'a Resource Title',
+      document: { title: 'a\0b', kind: 'markdown', content: { url: textRef('Body B') } },
+      field: 'title',
+    },
+    {
+      where: 'a key in Resource content',
+      document: { title: 'B', kind: 'vnd.example.note', content: { 'a\0b': 1 } },
+      field: 'content',
+    },
+  ])('locates NUL in $where at its Resource file', ({ document, field }) => {
+    const resources = snapshot.resources.map((resource) =>
+      resource.id === RESOURCE_B ? { ...resource, document } : resource,
+    );
+    expect(loadSpaceSnapshot({ ...snapshot, resources })).toMatchObject({
+      ok: false,
+      errors: [{ kind: 'invalid-shape', at: { file: `resources/${RESOURCE_B}.json`, field } }],
+    });
+  });
+
   it('rejects a stored document that still carries a Space-level graphs array', () => {
     // The same pre-parse check `loadSpace` runs, reached through the other
     // intake — so a stale producer cannot commit one either. A commit validates

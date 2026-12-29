@@ -247,7 +247,12 @@ repository_cases!(
 );
 
 mod given_rows_it_writes {
+    use super::given_a_row_changed_outside_the_decision::{
+        NOTE, aggregate, child, linking_a_created,
+    };
+    use super::outside_writer::meta;
     use super::*;
+    use repository_contract::{resource, seed};
 
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
@@ -416,6 +421,28 @@ mod given_rows_it_writes {
             loaded(&store, PRESENTATION).await,
             current,
             "nothing written"
+        );
+        store.close().await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
+    async fn refuses_nul_in_a_created_resource() {
+        let database = Fresh::new().await;
+        let store = database.open();
+        seed(&store, &[&meta(false)]).await;
+        let before = aggregate(&store).await;
+        let mut created = child(resource(NOTE, "Note"));
+        created.resources[0].title.push('\0');
+        let answer = store.commit(linking_a_created(created)).await;
+        assert!(
+            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
+            "{answer:?}"
+        );
+        assert_eq!(
+            aggregate(&store).await,
+            before,
+            "nothing the commit wrote is kept"
         );
         store.close().await;
     }
@@ -1004,10 +1031,10 @@ mod given_a_row_changed_outside_the_decision {
         target_space, update as update_at,
     };
 
-    const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
+    pub(super) const NOTE: &str = "c0000000-0000-4000-8000-0000000002e2";
 
     /// The child, holding the one Resource `note` describes.
-    fn child(note: serde_json::Value) -> SpaceSnapshot {
+    pub(super) fn child(note: serde_json::Value) -> SpaceSnapshot {
         snapshot(
             CHILD,
             &space_json(CHILD, target_document("Child"), vec![note]),
@@ -1015,7 +1042,7 @@ mod given_a_row_changed_outside_the_decision {
     }
 
     /// Meta, updated at revision 0 to link the child, which is created.
-    fn linking_a_created(child: SpaceSnapshot) -> SpaceCommit {
+    pub(super) fn linking_a_created(child: SpaceSnapshot) -> SpaceCommit {
         commit_of(vec![
             update_at(&meta(true), 0),
             SpaceChange::Create {
@@ -1025,7 +1052,7 @@ mod given_a_row_changed_outside_the_decision {
         ])
     }
 
-    async fn aggregate(store: &PostgresSpaceRepository) -> AggregateLoad {
+    pub(super) async fn aggregate(store: &PostgresSpaceRepository) -> AggregateLoad {
         store.load_aggregate().await.unwrap()
     }
 
@@ -1058,28 +1085,6 @@ mod given_a_row_changed_outside_the_decision {
                 message: format!("Resource {NOTE} already belongs to another space")
             }),
             "the created Space's Resource is not written over the row already there"
-        );
-        assert_eq!(
-            aggregate(&store).await,
-            before,
-            "nothing the commit wrote is kept"
-        );
-        store.close().await;
-    }
-
-    #[tokio::test]
-    #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
-    async fn refuses_nul_in_a_created_resource() {
-        let database = Fresh::new().await;
-        let store = database.open();
-        seed(&store, &[&meta(false)]).await;
-        let before = aggregate(&store).await;
-        let mut created = child(resource(NOTE, "Note"));
-        created.resources[0].title.push('\0');
-        let answer = store.commit(linking_a_created(created)).await;
-        assert!(
-            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
-            "{answer:?}"
         );
         assert_eq!(
             aggregate(&store).await,

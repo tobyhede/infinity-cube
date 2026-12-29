@@ -373,8 +373,8 @@ export const describeWireConformance = (options: WireConformanceOptions): void =
         await expectProblem(await postCommit(host(), '{'), 'invalid-request');
       });
 
-      // ADR 0160: a string no UTF-8 file or store can hold is not JSON either.
-      it('answers 400 invalid-request for a lone surrogate escape, as for malformed JSON', async () => {
+      // ADRs 0160 and 0204: a string that escapes NUL or a lone surrogate is not JSON either.
+      it('answers 400 invalid-request for a NUL or lone surrogate escape, as for malformed JSON', async () => {
         const loaded = await loadSpace(host(), META);
         for (const escape of ['\\ud800x', '\\u0000x']) {
           const text = renameCommitText(loaded, 'LONE').replace('LONE', escape);
