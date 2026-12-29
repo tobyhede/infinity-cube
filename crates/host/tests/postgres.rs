@@ -250,7 +250,7 @@ mod given_rows_it_writes {
     use super::given_a_row_changed_outside_the_decision::{
         NOTE, aggregate, child, linking_a_created,
     };
-    use super::outside_writer::meta;
+    use super::outside_writer::{CHILD, meta};
     use super::*;
     use repository_contract::{resource, seed};
 
@@ -406,6 +406,18 @@ mod given_rows_it_writes {
         store.close().await;
     }
 
+    fn assert_title_refusal(answer: CommitResult, file: &str) {
+        let CommitResult::AggregateRefused(refused) = answer else {
+            panic!("expected an aggregate refusal, got {answer:?}");
+        };
+        let [refusal] = refused.refusals.as_slice() else {
+            panic!("expected one refusal, got {refused:?}");
+        };
+        assert_eq!(refusal.kind(), intake::RefusalKind::InvalidShape);
+        assert_eq!(refusal.file(), file);
+        assert_eq!(refusal.field().as_deref(), Some("title"));
+    }
+
     #[tokio::test]
     #[ignore = "needs PostgreSQL: INFINITY_CUBE_POSTGRES_TEST_URL"]
     async fn refuses_nul_in_an_updated_title() {
@@ -413,10 +425,7 @@ mod given_rows_it_writes {
         let store = seeded(database.open()).await;
         let current = loaded(&store, PRESENTATION).await;
         let answer = store.commit(rename(&current, "nul \u{0} here")).await;
-        assert!(
-            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
-            "{answer:?}"
-        );
+        assert_title_refusal(answer.unwrap(), &format!("{PRESENTATION}/space.json"));
         assert_eq!(
             loaded(&store, PRESENTATION).await,
             current,
@@ -435,10 +444,7 @@ mod given_rows_it_writes {
         let mut created = child(resource(NOTE, "Note"));
         created.resources[0].title.push('\0');
         let answer = store.commit(linking_a_created(created)).await;
-        assert!(
-            matches!(answer, Ok(CommitResult::AggregateRefused(_))),
-            "{answer:?}"
-        );
+        assert_title_refusal(answer.unwrap(), &format!("{CHILD}/resources/{NOTE}.json"));
         assert_eq!(
             aggregate(&store).await,
             before,

@@ -11,6 +11,10 @@ describe('parseJsonText (ADR 0160)', () => {
     expect(parseJsonText(String.raw`"\\u0000"`)).toBe(String.raw`\u0000`);
   });
 
+  it('refuses an escaped NUL after an escaped backslash', () => {
+    expect(() => parseJsonText(String.raw`"\\\u0000"`)).toThrow(SyntaxError);
+  });
+
   it('parses JSON text as JSON.parse does', () => {
     expect(parseJsonText('{"a":[1,"b",null,true],"c":{"d":2}}')).toEqual({
       a: [1, 'b', null, true],

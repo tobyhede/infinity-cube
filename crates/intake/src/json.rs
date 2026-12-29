@@ -547,6 +547,11 @@ mod tests {
         }
 
         #[test]
+        fn refuses_an_escaped_nul_in_a_key() {
+            assert!(parse(r#"{"a":{"b\u0000c":1}}"#).is_err());
+        }
+
+        #[test]
         fn refuses_a_lone_surrogate_and_a_raw_control_character() {
             assert!(
                 parse(r#""\ud800""#).is_err(),
