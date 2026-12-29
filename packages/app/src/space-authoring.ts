@@ -33,6 +33,7 @@ import {
   newGraph,
   Placement,
   refusedUnrootedSpaceIds,
+  removalEdgeKeys,
   SnapshotEdit,
   type PlacementMode,
   type SnapshotEditOutcome,
@@ -216,7 +217,11 @@ export type AuthoringCompletion =
       readonly anchor: MapPosition;
     }
   /** Remove from Map: membership, position and incident Edges, in this Map only. */
-  | { readonly kind: 'removed-resource-from-map'; readonly resourceIds: readonly ResourceId[] }
+  | {
+      readonly kind: 'removed-resource-from-map';
+      readonly resourceIds: readonly ResourceId[];
+      readonly confirmation?: { readonly mapId: MapId; readonly edgeKeys: ReadonlySet<string> };
+    }
   /** Delete Resource from Space: the same removal, cascaded through every Map. */
   | { readonly kind: 'deleted-resource'; readonly resourceId: ResourceId }
   | { readonly kind: 'renamed-map'; readonly mapId: UUID; readonly title: string }
@@ -354,6 +359,8 @@ export type AuthoringRefusal =
   | { readonly code: 'reference-target-not-targetable'; readonly targetId: ResourceId }
   | { readonly code: 'resource-already-in-map' }
   | { readonly code: 'resource-not-in-map' }
+  | { readonly code: 'map-removal-map-changed' }
+  | { readonly code: 'map-removal-edges-changed' }
   /** Map content the Resource's plugin's schema refuses. */
   | { readonly code: 'map-content-invalid' }
   /** Exclusive work runs, and this Edit is not its own (ADR 0142). */
@@ -1339,8 +1346,17 @@ export function createSpaceAuthoring({
       if (outcome.kind !== 'completed') return notCompleted(outcome);
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'removed-resource-from-map') {
-      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, completion.resourceIds);
+      const { confirmation, resourceIds } = completion;
+      if (confirmation !== undefined && confirmation.mapId !== mapId) {
+        return refuse({ code: 'map-removal-map-changed' });
+      }
+      const outcome = SnapshotEdit.removeFromMap(snapshot, mapId, resourceIds);
       if (outcome.kind !== 'completed') return notCompleted(outcome);
+      if (confirmation !== undefined) {
+        for (const key of removalEdgeKeys(resolved.map, resourceIds)) {
+          if (!confirmation.edgeKeys.has(key)) return refuse({ code: 'map-removal-edges-changed' });
+        }
+      }
       snapshot = outcome.snapshot;
     } else if (completion.kind === 'deleted-resource') {
       const deleted = space.lookup.resource(completion.resourceId);

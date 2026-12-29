@@ -263,6 +263,7 @@ export function mapSurfaceComposition(
       commandOutcomes: app.commandOutcomes,
       deleteConfirmation: app.deleteConfirmation,
       gate: app.pluginGate,
+      reportObserverError: app.reportObserverError,
       nodeIdOf,
     }),
     continuation: surface.continuation,

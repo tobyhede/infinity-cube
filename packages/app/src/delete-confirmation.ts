@@ -107,13 +107,28 @@ export const DELETE_ACTION_LABELS = {
   removals: 'Remove from Map',
 } as const satisfies Record<DeleteSubjectKind, string>;
 
+type RenewDeleteQuestion = { readonly kind: 'renew'; readonly question: DeleteQuestion };
+
+export const renewedDeleteQuestion = (question: DeleteQuestion): DeleteQuestion | undefined =>
+  question.renewed ? question : undefined;
+
+export const renewedDeleteAnswer = (
+  renewal: DeleteQuestion | undefined,
+  findAnswer: () => HTMLElement | null,
+): (() => HTMLElement | null) | undefined => (renewal === undefined ? undefined : findAnswer);
+
 export interface DeleteQuestion extends DeleteQuestionWords {
+  /** Whether this question replaces one whose Edge reach changed. */
+  readonly renewed?: boolean;
   /**
    * The deletion Delete runs. It reports its own outcome — a refusal reaches
    * the author through the channel the command already tells them on — and the
-   * confirmation stands until what it answers settles.
+   * confirmation stands until what it answers settles. A returned renewal
+   * replaces the standing question.
    */
-  readonly run: () => void | Promise<void>;
+  readonly run:
+    | (() => void | Promise<void>)
+    | (() => RenewDeleteQuestion | undefined | Promise<RenewDeleteQuestion | undefined>);
   /** The arming surface's focus fallback, or `null` when it names none. */
   readonly focusFallback: FocusFallback | null;
 }
@@ -178,8 +193,14 @@ export function createDeleteConfirmation({
   // An async function runs to its first `await` within the call, so the
   // deletion starts within the press, and a synchronous throw still arrives as
   // a rejection.
-  const settle = async (run: DeleteQuestion['run']): Promise<void> => {
-    await run();
+  const settle = async (run: DeleteQuestion['run']): Promise<DeleteQuestion | undefined> => {
+    try {
+      const next = await run();
+      return next?.kind === 'renew' ? next.question : undefined;
+    } catch (error) {
+      reportObserverError(error);
+      return undefined;
+    }
   };
 
   return {
@@ -199,11 +220,11 @@ export function createDeleteConfirmation({
       if (pending === null || deleting) return;
       const atConfirm = interactionEpoch;
       publish({ pending, deleting: true });
-      const stand = (): void => {
+      const stand = (next: DeleteQuestion | undefined): void => {
         if (disposed || atConfirm !== interactionEpoch) return;
-        publish(NONE);
+        publish(next === undefined ? NONE : { pending: next, deleting: false });
       };
-      void settle(pending.run).catch(reportObserverError).then(stand);
+      void settle(pending.run).then(stand).catch(reportObserverError);
     },
     dispose: () => {
       disposed = true;

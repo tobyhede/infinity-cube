@@ -322,6 +322,7 @@ export function composeApp(dependencies: ComposeAppDependencies): ComposedApp {
       commandOutcomes,
       deleteConfirmation,
       gate: pluginGate,
+      reportObserverError: compositionReporter,
     }),
     continuation,
     edgeAuthoring,

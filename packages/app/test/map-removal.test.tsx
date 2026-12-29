@@ -1,11 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { EMPTY_ASSET_REF, spaceSnapshotSchema, uuidSchema } from '@project/core';
 import { loadSpaceSnapshot, type Space } from '@project/graph';
 import { MemorySpaceBackend, openSpaceSession } from '@project/persistence';
 import { node } from './render-adapter-fixtures';
 import { composeApp } from '../src/compose-app';
-import { DeleteConfirmation } from '../src/components/DeleteConfirmation';
+import { ArmedDeleteConfirmation, DeleteConfirmation } from '../src/components/DeleteConfirmation';
 import { deleteQuestionTitle } from '../src/delete-confirmation';
 import {
   createMapSurface,
@@ -238,6 +238,176 @@ describe('answering what Remove from Map asked', () => {
     },
   );
 
+  it.each([
+    { occurrence: 'canvas', graphId: UNTOUCHED, replace: false, cancel: false },
+    { occurrence: 'canvas', graphId: STORY, replace: false, cancel: false },
+    { occurrence: 'canvas', graphId: STORY, replace: true, cancel: true },
+    { occurrence: 'drawn Map', graphId: STORY, replace: true, cancel: true },
+    { occurrence: 'drawn Map', graphId: UNTOUCHED, replace: false, cancel: false },
+  ])(
+    'asks again in the $occurrence when an unconfirmed Edge would be lost (replace=$replace, cancel=$cancel)',
+    async ({ occurrence, graphId, replace, cancel }) => {
+      const { app, spaceSession } = removalSession();
+      const target =
+        occurrence === 'canvas'
+          ? app
+          : mapSurfaceComposition(
+              app,
+              createMapSurface(app, () => ({
+                kind: 'drawn',
+                mapId: MAP_ID,
+                graphId: STORY,
+                policy: 'authoring',
+                occurrence,
+              })),
+              (resourceId) => resourceId,
+            );
+      render(
+        <>
+          <button onClick={() => target.removeFromMap(A)}>Resource actions</button>
+          <ArmedDeleteConfirmation deleteConfirmation={app.deleteConfirmation} />
+        </>,
+      );
+      const opener = screen.getByRole('button', { name: 'Resource actions' });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = screen.getByRole('alertdialog');
+      const confirm = () =>
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Remove from Map' }));
+      act(() => {
+        if (replace) {
+          expect(
+            app.surface.authoring.complete({
+              kind: 'deleted-edge',
+              graphId: STORY,
+              edge: { from: A, to: B },
+            }).kind,
+          ).toBe('completed');
+        }
+        expect(
+          app.surface.authoring.complete({
+            kind: 'connected-resources',
+            graphId,
+            from: A,
+            to: C,
+          }).kind,
+        ).toBe('completed');
+      });
+      const beforeConfirmation = spaceSession.getState().working;
+      confirm();
+      await within(dialog).findByText(/^The Edges affected by this removal changed/);
+      expect(within(dialog).getByRole('button', { name: 'Remove from Map' })).toHaveFocus();
+      expect(spaceSession.getState().working).toBe(beforeConfirmation);
+      const graphs = within(dialog).getByRole('region', { name: 'Graphs that lose Edges' });
+      if (graphId === UNTOUCHED) expect(within(graphs).getByText('Untouched')).toBeVisible();
+      if (cancel) {
+        fireEvent.keyDown(dialog, { key: 'Escape' });
+        await waitFor(() => expect(opener).toHaveFocus());
+        expect(spaceSession.getState().working).toBe(beforeConfirmation);
+      } else {
+        // jsdom does not synthesize the native button activation from Enter.
+        confirm();
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        expect(spaceSession.getState().working.document.maps?.[0]?.positions).not.toHaveProperty(A);
+      }
+    },
+  );
+
+  it.each([A, LONE])('asks about an Edge added ahead of a queued removal of %s', async (id) => {
+    const { app, spaceSession } = removalSession();
+    if (id === A) app.removeFromMap(id);
+    const unsubscribe = app.authoring.subscribe(() => {
+      unsubscribe();
+      expect(
+        app.surface.authoring.complete({
+          kind: 'connected-resources',
+          graphId: STORY,
+          from: id,
+          to: C,
+        }).kind,
+      ).toBe('queued');
+      if (id === A) app.deleteConfirmation.confirm();
+      else app.removeFromMap(id);
+    });
+    expect(
+      app.surface.authoring.complete({
+        kind: 'titled-edge',
+        graphId: STORY,
+        edge: { from: A, to: B },
+        title: 'A changed title',
+      }).kind,
+    ).toBe('completed');
+    await waitFor(() =>
+      expect(app.deleteConfirmation.getState().pending?.description).toContain(
+        'The Edges affected by this removal changed.',
+      ),
+    );
+    expect(spaceSession.getState().working.document.maps?.[0]?.positions).toHaveProperty(id);
+    app.deleteConfirmation.confirm();
+    await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+    expect(spaceSession.getState().working.document.maps?.[0]?.positions).not.toHaveProperty(id);
+  });
+
+  it('drops a renewal when its drawing changes Map before asking again', async () => {
+    const { app, spaceSession } = removalSession();
+    const drawn = (mapId: typeof MAP_ID): DrawnSurfaceContext => ({
+      kind: 'drawn',
+      mapId,
+      graphId: null,
+      policy: 'authoring',
+      occurrence: SPACE_ID,
+    });
+    const surface = createMapSurface(app, () => drawn(MAP_ID));
+    mapSurfaceComposition(app, surface, (id) => id).removeFromMap(A);
+    const unsubscribe = app.authoring.subscribe(() => {
+      unsubscribe();
+      expect(
+        app.surface.authoring.complete({
+          kind: 'connected-resources',
+          graphId: STORY,
+          from: A,
+          to: C,
+        }).kind,
+      ).toBe('queued');
+      app.deleteConfirmation.confirm();
+    });
+    expect(
+      app.surface.authoring.complete({
+        kind: 'titled-edge',
+        graphId: STORY,
+        edge: { from: A, to: B },
+        title: 'A changed title',
+      }).kind,
+    ).toBe('completed');
+    const before = spaceSession.getState().working;
+    surface.update(drawn(OTHER_MAP_ID));
+    await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+    expect(spaceSession.getState().working).toBe(before);
+  });
+
+  it('honors the original answer when the affected Edges shrink and a surviving Edge is retitled', async () => {
+    const { app, spaceSession } = removalSession();
+    app.removeFromMap(A);
+    expect(
+      app.surface.authoring.complete({
+        kind: 'deleted-edge',
+        graphId: DETOUR,
+        edge: { from: B, to: A },
+      }).kind,
+    ).toBe('completed');
+    expect(
+      app.surface.authoring.complete({
+        kind: 'titled-edge',
+        graphId: STORY,
+        edge: { from: A, to: B },
+        title: 'A changed title',
+      }).kind,
+    ).toBe('completed');
+    app.deleteConfirmation.confirm();
+    await waitFor(() => expect(app.deleteConfirmation.getState().pending).toBeNull());
+    expect(spaceSession.getState().working.document.maps?.[0]?.positions).not.toHaveProperty(A);
+  });
+
   it('removes none of the selection when an open source edit protects one of them', () => {
     const { app, spaceSession } = removalSession();
     const before = spaceSession.getState().working;
@@ -399,6 +569,19 @@ describe('answering what Remove from Map asked', () => {
    * Map follows its Space Resource, so the drawing can show another Map by the
    * time the question is answered; the answer still removes from the Map named.
    */
+  it('refuses a removal derived against a different Map from its confirmation', () => {
+    const { spaceSession, app } = removalSession();
+    const before = spaceSession.getState().working;
+    expect(
+      app.surface.authoring.complete({
+        kind: 'removed-resource-from-map',
+        resourceIds: [A],
+        confirmation: { mapId: OTHER_MAP_ID, edgeKeys: new Set() },
+      }),
+    ).toMatchObject({ kind: 'refused', refusal: { code: 'map-removal-map-changed' } });
+    expect(spaceSession.getState().working).toBe(before);
+  });
+
   it('removes nothing from a Map the question never named', async () => {
     const { spaceSession, app } = removalSession();
     const drawn = (mapId: typeof MAP_ID): DrawnSurfaceContext => ({

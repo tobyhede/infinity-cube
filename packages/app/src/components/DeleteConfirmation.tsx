@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +15,10 @@ import {
   DELETE_ACTION_LABELS,
   deleteQuestionTitle,
   reachLabel,
+  renewedDeleteAnswer,
+  renewedDeleteQuestion,
   type DeleteConfirmation as DeleteConfirmationInteraction,
+  type DeleteQuestion,
   type DeleteQuestionWords,
   type FocusFallback,
 } from '../delete-confirmation';
@@ -50,6 +53,11 @@ import {
  * return rule stands. `ResourcesPopover.test.tsx` holds both halves for the
  * Resources list.
  */
+const findDeleteAnswer = () =>
+  document.querySelector<HTMLElement>(
+    '[data-slot=alert-dialog-content] [data-slot=alert-dialog-action]',
+  );
+
 export function DeleteConfirmation({
   subject,
   from,
@@ -57,10 +65,12 @@ export function DeleteConfirmation({
   reach = [],
   deleting,
   focusFallback = null,
+  renewal,
   onConfirm,
   onDismiss,
 }: DeleteQuestionWords & {
   readonly deleting: boolean;
+  readonly renewal?: DeleteQuestion | undefined;
   readonly focusFallback?: FocusFallback | null;
   readonly onConfirm: () => void;
   readonly onDismiss: () => void;
@@ -75,6 +85,9 @@ export function DeleteConfirmation({
       ? active
       : null;
   });
+  useEffect(() => {
+    renewedDeleteAnswer(renewal, findDeleteAnswer)?.()?.focus();
+  }, [renewal]);
   const reaches = reach.length > 0;
   return (
     <AlertDialog
@@ -94,16 +107,12 @@ export function DeleteConfirmation({
         // Found by its slot rather than a ref: the action is a function
         // component, which React 18 hands no ref, and the dialog is modal, so
         // its action is the only one in the document.
-        initialFocus={() =>
-          document.querySelector<HTMLElement>(
-            '[data-slot=alert-dialog-content] [data-slot=alert-dialog-action]',
-          ) ?? true
-        }
+        initialFocus={() => findDeleteAnswer() ?? true}
         finalFocus={() => returnFocusTo(opener?.isConnected ? opener : (focusFallback?.() ?? null))}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteQuestionTitle({ subject, from })}</AlertDialogTitle>
-          <AlertDialogDescription className="whitespace-pre-line">
+          <AlertDialogDescription className="whitespace-pre-line" aria-live="polite">
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -175,6 +184,7 @@ export function ArmedDeleteConfirmation({
       description={pending.description}
       reach={pending.reach ?? []}
       deleting={deleting}
+      renewal={renewedDeleteQuestion(pending)}
       focusFallback={pending.focusFallback}
       onConfirm={deleteConfirmation.confirm}
       onDismiss={deleteConfirmation.cancel}
