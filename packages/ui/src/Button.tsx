@@ -26,11 +26,10 @@ import { cn } from './lib/utils';
  * property (`components/toolbar.tsx`) — which `:disabled` does not match, so
  * `disabled:opacity-50` alone would reach no command on the Command Dock or on a
  * Resource's rail. An unavailable command would then draw at full ink and take
- * the hover fill, reading as operable while doing nothing: Close during a
- * Markdown edit is exactly that control (ADR 0064 keeps its slot and makes it
- * unavailable). The quieting is the same opacity the property gets, in the base
- * recipe below; what belongs here is withdrawing the *feedback*, so an
- * unavailable control does not light up under a pointer that cannot use it.
+ * the hover fill, reading as operable while doing nothing. This applies to
+ * Close on a Space Resource whose Map draws a running source edit (ADR 0205).
+ * The base recipe gives the same opacity as the native property. This rule
+ * withdraws the hover feedback while the command is unavailable.
  */
 const quietFeedback =
   'hover:border-border hover:bg-secondary hover:text-secondary-foreground aria-expanded:bg-secondary aria-expanded:text-secondary-foreground disabled:opacity-50 aria-disabled:hover:border-transparent aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground';
