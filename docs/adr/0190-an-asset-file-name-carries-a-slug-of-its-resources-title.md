@@ -2,17 +2,16 @@
 
 Status: accepted
 Date: 2026-12-04
-Refines: 0118, 0142, 0188
-Related: 0119, 0155, 0156, 0158
+Refines: 0118, 0142
+Related: 0119, 0155, 0156, 0158, 0188, 0201
 
 ADR 0142 made every file a Resource uses an asset, named `assets/<hash>.<ext>` by the SHA-256 of its bytes. A Markdown Resource's text is now a file such as `assets/Xk3_q…9aQ.md`. In an exported directory, a file browser or a git diff, nothing says which Resource a file belongs to: to find the text of the Resource titled `Meeting notes`, a person opens its Resource file, reads the URL and looks for the hash. ADR 0142 rejected readable asset names because an asset overwritten under one name changes nothing an Edit compares, so a revision would not protect it. That reason holds against a name that replaces the hash. It does not hold against a name that keeps the hash and adds to it.
 
 ## The decision
 
 - **An asset's file name is `<slug>.<hash>.<ext>`.** For example `assets/meeting-notes.Xk3_q…9aQ.md`. The hash and the extension are as ST-34 has them. The URL stays `/assets/<hash>`, Resource content and Map content are unchanged, and the asset store is unchanged. Only the file name in an Aggregate directory changes.
-- **The slug is the Title of the Resource that refers to the asset, made URL-friendly by ADR 0188's rule.** The Title is first converted to Unicode Normalization Form C (NFC). Then: lower case, Unicode letters and digits kept, apostrophes dropped, and each run of other characters between two kept characters replaced by one `-`. A slug therefore never holds a `.`, and neither does a hash, so the parts of a name are found by splitting on `.`.
+- **The slug is the Title of the Resource that refers to the asset, made URL-friendly by the rule New Space applies to a folder name** (ADR 0188, with the marks, lower-casing and Unicode Normalization Form C (NFC) of ADR 0201; `new_space_folder.rs` › `folder_name`). A slug therefore never holds a `.`, and neither does a hash, so the parts of a name are found by splitting on `.`.
 - **A slug is at most 64 bytes of UTF-8.** A longer one is cut at its last `-` within 64 bytes, or, when it has none, at its last whole character within 64 bytes, and never ends in `-`. File systems allow about 255 bytes per name, the hash and extension take about 50, and a limit in characters would let a slug in a script of 3-byte characters pass 255.
-- **The NFC conversion is part of ADR 0188's rule, so New Space folder names get it too.** An accented letter can be stored as one character or as a letter followed by a separate mark. The rule keeps letters and digits and a separate mark is neither, so without the conversion `Café Crème` gives `café-crème` from one form and `cafe-cre-me` from the other. The Title is stored as typed, and folders already created keep their names.
 - **Some assets keep the name `<hash>.<ext>`.** Each test of a slug is of the slug after the cap:
   - the slug is empty, because the Title has no letter or digit;
   - the Resources that refer to the asset do not all give the same slug;
@@ -31,7 +30,7 @@ ADR 0142 made every file a Resource uses an asset, named `assets/<hash>.<ext>` b
 
 - **A person can find a Resource's file by name.** File browsers sort by name, so slug first groups a directory by Title. Hash first would sort it at random.
 - **The name still proves the bytes.** The hash stays in the name and Import still checks it, so an asset overwritten under its name is still refused. ADR 0142's reason for rejecting readable names is met.
-- **One naming rule.** ADR 0188 already turns a Title into a path segment, with shared test cases (`new_space_folder/folder_names.json`) for its Rust and TypeScript sides. A second rule would drift from it.
+- **One naming rule.** New Space already turns a Title into a path segment, with shared test cases (`new_space_folder/folder_names.json`) for its Rust and TypeScript sides. A second rule would drift from it.
 - **Building the writer once.** Writing the names in both runtimes would add code to a TypeScript Export that is being retired, and a shared test suite to keep the two alike until then.
 
 ## Rejected
@@ -50,9 +49,9 @@ ADR 0142 made every file a Resource uses an asset, named `assets/<hash>.<ext>` b
 
 ## Consequences
 
-- Storage ST-31 and ST-34 name both forms and the slug rule, and ST-34 no longer says Export keeps the whole name of a file already there. ST-49 no longer refuses two files of one hash that share an extension. ST-131 and UI-111 take the NFC conversion. The next requirements refresh restates them.
+- Storage ST-31 and ST-34 name both forms and the slug rule, and ST-34 no longer says Export keeps the whole name of a file already there. ST-49 no longer refuses two files of one hash that share an extension. The next requirements refresh restates them.
 - Storage ST-42, ST-49, ST-56 and ST-60 say what InfinityCube owns in `assets/` as the files named by a hash. Each now covers `<slug>.<hash>.<ext>` too, and the next refresh restates them. An author's file such as `notes.<hash>.md`, left alone until now, is owned: Import refuses it when the hash is not that of its bytes, or when it stands beside another file of that hash with a different extension. Export renames or removes it, so a copy such as `backup.<hash>.md` kept beside the original is removed by the next write.
-- **Not built.** Neither intake reads slugged names, Export does not write them, and New Space does not yet convert a name to NFC.
+- **Not built.** Neither intake reads slugged names, and Export does not write them.
 - **Readers must ship before writers.** No marker in the format tells a reader which names to expect. A reader built before this decision ignores a file in `assets/` whose name does not begin with a hash, rather than refusing it. It would load a directory with slugged names and draw every asset as missing.
 - A Title change now renames a file in the same write as the Resource file, in the desktop app and in `infinity-cube run`. A git diff shows a rename with no content change.
 - Each Save of a text still writes a new hash, so in git each Save is still a delete and an add. A slug helps a person find a file, not follow its history.
