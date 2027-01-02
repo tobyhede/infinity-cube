@@ -414,8 +414,7 @@
       "sha256": "da8ad2524637db46f7eea9b0318d2d6e5ae638f68e97af23bbb573b5044539eb"
     },
     "docs/adr/0163-a-closing-talk-waits-ten-seconds-then-asks.md": {
-      "sha256": "a61941b26a7b12ece30bb1ded945dd107f24831d426e9e8001a9a9a5267ef9ca",
-      "na": "proposed, binds nothing"
+      "sha256": "a61941b26a7b12ece30bb1ded945dd107f24831d426e9e8001a9a9a5267ef9ca"
     },
     "docs/adr/0164-talk-is-retired-and-a-person-is-shown-a-space.md": {
       "sha256": "690c93a0645e94ebd185307e46a032d339476b839f71e0cb72f1cc826f465905",
