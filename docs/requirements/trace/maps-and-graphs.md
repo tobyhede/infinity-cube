@@ -481,3 +481,44 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | [Maintainer ruling on #757](https://github.com/tobyhede/infinity-cube/issues/757#issuecomment-7721576969) | → MG-19. One press removes the selected Resources in one Edit. If any selected Resource has left the Map, the refusal writes nothing (ED-15), preserving intervening Edits. |
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The snapshot moved from `343a66c` to `a4741d2` and to every ADR accepted there through 0205. Since ADR 0175 the lock records coverage, so this refresh worked from the pending list of `python3 scripts/adr_snapshot.py check`. Each pending accepted ADR was read for rules this doc owns.
+
+| Source | Disposition |
+|---|---|
+| 0107 | reviewed, no rule here: storing and serving SVG; owned by Space and Resources (SR-63) and Storage (ST-76), and RD-4 for how it is drawn |
+| 0138 | reviewed, no rule here: a shortcut is a key bound to a named command; owned by UI |
+| 0163 | reviewed, no rule here: proposed at the last refresh and accepted on 23 December 2026; a close waits ten seconds for the last write, then asks; owned by Storage (ST-122) |
+| 0176 | reviewed, no rule here: four answers the Rust SQLite repository keeps; owned by Storage (ST-7, ST-20, ST-127) |
+| 0177 and 0183 | reviewed, no rule here: the Rust PostgreSQL store's locks, isolation levels, failures and connection settings; owned by Storage |
+| 0178 Opening changes no size and moves nobody, and sends no size hint | → MG-26, MG-27, and MG-88’s tombstone |
+| 0178 the Edit size and the displacement while an editor is drawn | not restated: retired by 0192. A stored `editSize` is kept → MG-86 |
+| 0179 and 0185 | reviewed, no rule here: the Rust, Node and pnpm pins; owned by Storage and the contributor docs |
+| 0180 a Map entry key and an Edge’s ends are not refused for their letter case; one in upper case names no Resource | → MG-4 for the key. The rule for a Resource’s own id sent → SR, ST |
+| 0181 | reviewed, no rule here: a Space window on a SQLite file or a PostgreSQL database; owned by Storage (ST-121, ST-122, ST-131) and UI |
+| 0186 and 0187 | reviewed, no rule here: what the desktop installer replaces, and which build it selects; owned by Storage |
+| 0188 and 0189 | reviewed, no rule here: a new Space's folder name, and what Recent and quit record; owned by Storage (ST-131) and UI (UI-111) |
+| 0190 | reviewed, no rule here: an asset's file name carries a slug; a reference in Map content counts, but Map content is unchanged; owned by Storage (ST-31, ST-34) |
+| 0191 a plugin declares the Map content a new Resource stores, and Mermaid’s is Open | → MG-91 (new) |
+| 0191 the diagram is scaled to fit | sent → RD-90 |
+| 0191 Save commits Open | not restated: withdrawn by 0205 |
+| 0192 a source edit changes nothing on the Map, and no Edit writes an Edit size | → MG-26, MG-86 (already there) |
+| 0193 | reviewed, no rule here: several source edits, one Claim; owned by Editing (ED-84) and UI (UI-114) |
+| 0194 and 0200 | reviewed, no rule here: the directory MCP server's contract, and the test suites' host-process package; owned by Storage |
+| 0195 | reviewed, no rule here: a Reference returns to its Target’s open source edit; owned by UI (UI-55) and Editing (ED-84) |
+| 0196 | reviewed, no rule here: a plugin marks the Claim it takes for a source edit; owned by Editing (ED-83) |
+| 0197 a Map entry may carry a complete border, and the first choice stores all four settings | → MG-89, MG-90 (new), the data model, the operations index and the `defaultMap` table; MG-5, MG-16, MG-19, MG-21, MG-23 and MG-86 name the border with the rest of the entry |
+| 0197 how the border and the selection ring are drawn | sent → RD-88, RD-89 |
+| 0198 | reviewed, no rule here: the Editor Pane shares room with the Map and the stored Map is unchanged; owned by UI (UI-113) and Rendering (RD-65, RD-87) |
+| 0199 a removal that would take the drawing of an open source edit is refused, a mixed selection as a whole | → MG-19 (amended: the code was in the operations index with no rule). What stays available during an edit sent → ED, UI |
+| 0202 the Rust host is the only server; TypeScript keeps what a page runs | → MG-75, which names where the single-Space route initializes in each. The rest owned by Storage |
+| 0203 | reviewed, no rule here: which systems validate the desktop application; owned by UI (UI-110) |
+| 0204 | reviewed, no rule here: intake refuses NUL in JSON strings; owned by Storage. MG-8 and MG-64 now name NUL as SR-68 does |
+| 0205 no source edit Opens or Closes a Resource, for any kind, and an Open or Close made beside one stands | → MG-27, MG-26 |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | reviewed, no rule here: each gained only `Refined by` links. Rules that restate 0142 and 0158 changed through 0197, 0191 and 0205 above |
+| Issue #635: a GitHub tracking link for Reorder Graphs | → MG-39 links #632 beside its local ticket. MG-71 unchanged |
+| Code since `343a66c`: renamed tests | MG-21 and MG-26 name the tests as they are now |
+| 0182 a plugin chooses the size it suggests for its editor | not restated: superseded by 0192 |
+| 0184 and 0201 (proposed) | dropped: proposed (drafting rule 3) |
