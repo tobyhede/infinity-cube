@@ -54,7 +54,7 @@ Follow [Set up mise shims](../../AGENTS.md#set-up-mise-shims) before running Nod
 
 ## Rust toolchain
 
-Rust is pinned in two places that name one release: the channel in `rust-toolchain.toml`, exact, which rustup, cargo and every CI job that builds Rust read; and `rust-version` under `[workspace.package]` in the root `Cargo.toml`, as `major.minor`, which every crate inherits. ADR 0179, proposed and so not yet binding, would set the rule: the pin is the latest stable release when it is set or bumped, read from Rust's stable channel manifest and never from the `rustc` a machine has installed, and it may lag stable by one minor release. `pnpm toolchain:rust:check` checks the two agree, and `test/unit/check-rust-toolchain.test.ts` runs that check in `verify`. `pnpm toolchain:rust:stale` fetches the manifest and fails at two or more minor releases behind; `.github/workflows/rust-toolchain.yml` runs it weekly and on demand, outside `CI passed`.
+Rust is pinned in two places that name one release: the channel in `rust-toolchain.toml`, exact, which rustup, cargo and every CI job that builds Rust read; and `rust-version` under `[workspace.package]` in the root `Cargo.toml`, as `major.minor`, which every crate inherits. ADR 0179 sets the rule: the pin is the latest stable release when it is set or bumped, read from Rust's stable channel manifest and never from the `rustc` a machine has installed, and it may lag stable by one minor release. `pnpm toolchain:rust:check` checks the two agree, and `test/unit/check-rust-toolchain.test.ts` runs that check in `verify`. `pnpm toolchain:rust:stale` fetches the manifest and fails at two or more minor releases behind; `.github/workflows/rust-toolchain.yml` runs it weekly and on demand, outside `CI passed`.
 
 To bump:
 

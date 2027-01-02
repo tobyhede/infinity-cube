@@ -99,7 +99,7 @@ _Avoid_: heading, label, caption, description, subtitle as separate fields.
 The first Title Line, followed by “…” when more lines follow, used when a sentence quotes a Title, including questions, notices and Edge labels. Controls, list rows and chrome use the first line alone.
 
 **Resource border**:
-The line around a Resource. Its width, style and opacity describe how it is drawn when visible.
+The line around a Resource. A Map entry may store its own, and its width, style and opacity describe how it is drawn when visible. The selection ring is separate.
 
 **Resource kind**:
 A name that selects a Resource plugin. The plugin defines the Resource's content and behaviour. The six bundled kinds are Markdown, Space, Image, Ur, Reference, and Mermaid. See [Space and Resources](docs/requirements/space-and-resources.md#kinds).
@@ -229,7 +229,7 @@ A command that moves the canvas's view: centring on a point, fitting a set of Re
 A Map with no Resources that owns one empty Graph, which is its Active Graph: what a Space's first working read and Add Map create.
 
 **Placement**:
-The mapping of Resources to their positions, sizes and Map content within a Map. A Resource absent from this mapping is absent from that Map.
+The mapping of Resources to their positions, sizes, borders and Map content within a Map. A Resource absent from this mapping is absent from that Map.
 _Avoid_: arrangement, layer.
 
 **Rect**:

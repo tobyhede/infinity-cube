@@ -21,7 +21,7 @@ These rulings do not bind on their own. ADRs bind (ADR 0145): a ruling that chan
 4. **Mounted talks keep their edits across reload in browser storage (0132):** kept, not built. Today edits are lost on reload (0131).
 5. **Undo:** kept, not built. It reverses one whole Edit, and acts on the selected occurrence's Space (0112). Until it is built, an Edit is reversed only by another Edit.
 6. **Kept as not built:** kinds declare media types (0120); Default Content and CLI hard reset (0077); manual Graph reordering; keyboard access to a Resource's toolbar (0102); Auto-arrange. **Moved to open questions:** Edges between Spaces (0068, deferred by 0111).
-7. **SVG images (0107, proposed):** left out.
+7. **SVG images (0107, proposed):** left out. *Lapsed:* ADR 0107 has since been accepted, and the refresh of 2 January 2027 restates it (SR-63, ST-76, RD-4).
 8. ~~**ADR 0115 is replaced.** The requirements docs are the binding record; the ADRs are archived as history. A behaviour change updates its doc in the same commit.~~ **Reversed by the maintainer on 15 November 2026.** ADRs stay binding and append-only, in `docs/adr/` and `docs/adr/superseded/`, and the requirements docs are a snapshot that restates them at a recorded commit (ADR 0145, which supersedes ADR 0115). A requirement that disagrees with an accepted ADR is a defect in the requirement, and an ADR accepted after a doc's snapshot marker binds where they differ until the doc is updated.
 
 ## Checkpoint 2 rulings (3 November 2026)

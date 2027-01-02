@@ -403,3 +403,33 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Navigation, Address, Location, Product URL, Presentation, Open Space, Composed Space); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule (a Presentation's identity and start time: NV-57 and NV-73). Where two docs defined a term differently, the entry states both docs' meaning |
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The work list is the pending accepted ADRs that `python3 scripts/adr_snapshot.py check` named at `a4741d2`. Each was read for rules this doc owns. ADRs 0184 and 0201 are proposed and left out (drafting rule 3). ADR 0182 is superseded by 0192, so no rule restates it.
+
+| Source | Disposition |
+|---|---|
+| 0138's note of 14 November 2026: `?` is retired, and the shortcuts sheet opens from `Ctrl+/` (`⌘/` on macOS) | → NV-65 (**bug: code differs** for that key), pointing to UI-104. The rest of 0138 → UI-7, UI-9, UI-102 to UI-104, UI-115 |
+| 0178 | reviewed, no rule here: Opening keeps a Resource's size → MG-26; the Edit size is retired by 0192 |
+| 0192, 0193 leaving the Map is held while any source edit is open | → NV-92, already restated |
+| 0195, 0196, 0205 | reviewed, no rule here: a Reference's way back to an edit, the mark on a Claim, and Open and Close beside an edit → ED-83 to ED-86 |
+| 0199 leaving the Space, presenting, entering Full View and choosing another Map stay unavailable | → NV-92 (amended), NV-51 (amended). Full View → UI-105 |
+| 0202 `infinity-cube` is the one server | → NV-80 (amended: the host resolves product URLs by its own port of the page's table, held equal by the HTTP conformance cases). The rest → ST |
+| 0107 | reviewed, no rule here: storing and serving SVG; an Image Resource admits one in SR-63, and ST-76 serves it |
+| 0163 | reviewed, no rule here: the question a closing window asks is ST-122 |
+| 0176 | reviewed, no rule here: answers of the Rust SQLite repository → ST |
+| 0177, 0183 | reviewed, no rule here: the Rust PostgreSQL store's locks and unlocked writes → ST |
+| 0179, 0185, 0200 | reviewed, no rule here: the Rust toolchain pin, the Node and pnpm pins, and the test suites' host package; engineering process |
+| 0180 | reviewed, no rule here: lower-case Resource ids → SR-69 |
+| 0181 | reviewed, no rule here: the desktop application's SQLite and PostgreSQL windows → ST, UI-111 |
+| 0186, 0187, 0203 | reviewed, no rule here: the macOS installer, the builds it follows and desktop validation → ST, UI-110 |
+| 0188, 0189 | reviewed, no rule here: a new Space's folder name, and Recent → ST-131, UI-111 |
+| 0190 | reviewed, no rule here: asset file names in an exported Aggregate → ST-34 |
+| 0191 | reviewed, no rule here: a Mermaid diagram scaled to fit, and a new one stored Open → RD-90, MG-91, SR-67 |
+| 0194 | reviewed, no rule here: the directory MCP server → ST |
+| 0197 | reviewed, no rule here: a Map entry's border → MG-89, RD, UI-13 |
+| 0198 | reviewed, no rule here: the Editor Pane's place beside the Map → UI-113, UI-118, RD |
+| 0204 | reviewed, no rule here: intake refuses NUL → ST-22, ST-77; a title holding one → SR-68 |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | each gained only `Refined by` links; no decision of theirs changed. The refinements that reach this doc are in the rows above |
+| Test titles that no longer exist | replaced in NV-9 |

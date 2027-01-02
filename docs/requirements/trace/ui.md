@@ -522,3 +522,48 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | #642: whether the Ladle story suite also runs in WebKit, which ADR 0157 leaves to this change | → UI-110. It does not: nothing ships a story, and the application suite is what runs in WebKit. The Mount proof and the database restart proofs stay in Chromium for the same reason. |
 | #642: the minimum macOS and WebKitGTK, which ADR 0157 leaves to testing | → UI-110: macOS 15.2 and WebKitGTK 2.46.1 (**built** for the declaration in the bundle and the `.deb`; the `.rpm`'s minimum and the suite on those systems **not built**). The platform-floor rule in `docs/agents/build-tooling.md` restates them. |
 | #642: the distributions the Linux bundle targets, which no ADR decides | → UI-110: Debian 12 and 13, Ubuntu 22.04 and 24.04, for the `.deb`. None chosen for the `.rpm`. |
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The work list is the pending accepted ADRs that `python3 scripts/adr_snapshot.py check` named at `a4741d2`. Each was read in full for rules this doc owns. ADRs 0184 and 0201 are proposed and left out (drafting rule 3). ADR 0182 is superseded by 0192.
+
+| Source | Disposition |
+|---|---|
+| 0107 | reviewed, no rule here: storing SVG and serving every stored image sandboxed; storing and serving → ST, an Image Resource's picture → SR |
+| 0138 a shortcut is a key bound to a named command; one dispatcher; a Canvas command's aim, Maps, availability and one run path | → UI-7, UI-9, UI-102, UI-103, now sourced to the ADR. This replaces the "ADR 0138 (proposed)" dispositions in §7 |
+| 0138's note of 14 November 2026: `?` is retired, and the sheet opens from the Command Dock and `Ctrl+/` (`⌘/` on macOS) | → UI-104 (**bug: code differs**), UI-8 (the one exception to its modifier rule), UI-10, UI-106, Bugs |
+| 0138 the keymap as data, a reader's overrides in that browser, the WCAG 2.1.4 switch, the keys that cannot be changed | → UI-115 (**not built**) |
+| 0138 Enter and Shift+Enter commands | dropped: its own note says to read them against 0142, which leaves Enter bound to nothing on the canvas (UI-10) |
+| 0176 | reviewed, no rule here: answers of the Rust SQLite repository → ST |
+| 0177 | reviewed, no rule here: the Rust PostgreSQL store's locks → ST |
+| 0178 Edit begins from Closed without Opening; content that cannot be read begins no edit | → UI-53, UI-54 (rewritten; **bug: code differs** became **built**) |
+| 0178 the Edit size, the in-place editor, Open and Close unavailable while editing | dropped: retired by 0192 and 0205. Opening keeps a size → MG and RD |
+| 0179 | reviewed, no rule here: the Rust toolchain pin; engineering process → `docs/agents/build-tooling.md` |
+| 0180 | reviewed, no rule here: lower-case Resource ids → ST, SR |
+| 0181 opening a SQLite file and connecting to a PostgreSQL database, each offered where a folder is | → UI-111, UI-8 (the menu items carry no accelerator). The windows, origins and passwords → ST-121, ST-122, ST-131 |
+| 0183 | reviewed, no rule here: PostgreSQL's unlocked writes → ST |
+| 0185 | reviewed, no rule here: mise pins Node and pnpm; engineering process → `docs/agents/build-tooling.md` |
+| 0186, 0187 | reviewed, no rule here: the macOS installer and the builds it follows → ST-130 |
+| 0188 the folder name shown as the name is typed; the name rules; the refusals on Name | → UI-111, where main restated it. The folder name itself → ST-131 |
+| 0189 a Recent entry that cannot open stays, says why and offers Try again and Remove; Remove takes effect once saved; a creation is not offered from Recent | → UI-111 (amended: Try again for a folder or file that is gone; **bug: code differs**, it offers Remove alone) |
+| 0190 | reviewed, no rule here: asset file names in an exported Aggregate → ST |
+| 0191 a Mermaid diagram scaled to fit; a new Mermaid Resource stored Open | reviewed, no rule here: drawing → RD; creation → SR and MG. Its Open after Save is withdrawn by 0205 → UI-56 |
+| 0192 a source edit drawn in the Editor Pane; leaving the Map held and Full View withdrawn; the pane's place owned by the browser | → UI-31, UI-55, UI-60, UI-105, UI-113, UI-118. The camera → RD; the hold → NV-92. Its one edit, no layout space and Escape as Cancel are replaced by 0193 and 0198 |
+| 0193 tabs, one selected; Save on the selected edit; each tab closes its own; a changed draft asks; Escape discards nothing | → UI-55 to UI-59, UI-64, UI-109, UI-114. Drafts, parking and the Claim → ED-84. Its withdrawal of the canvas is replaced by 0199 → UI-31 |
+| 0194 | reviewed, no rule here: the directory MCP server → ST |
+| 0195 an Open Reference Resource's Edit returns to its Target's open source edit | → UI-19, UI-28, UI-55, UI-116 |
+| 0196 a plugin marks the Claim it takes for a source edit; while one is open only another marked Claim is granted | → UI-31 (a command that takes a Claim of its own waits). The mark → ED |
+| 0197 the Border menu: what it offers, when it applies, what hiding keeps | → UI-13, where main restated it. What is stored → MG; drawing and the selection ring → RD |
+| 0198 the Editor Pane shares room with the Map; side, sizes and stacking; the Dock scrolls and keeps its 24px targets | → UI-113 (amended), UI-118 (new). The starting share and the reveal margin: presentation (drafting rule 6) or RD |
+| 0199 independent Map authoring beside open source edits | → UI-31 (rewritten: the old rule made adding a Resource and all other authoring unavailable), UI-13 (the sentence withholding Border is removed) |
+| 0199 protection for every open source edit, its reason and a mixed selection refused whole | → UI-116 (new), UI-25 and UI-109 for the drawn Map |
+| 0199 a temporary interaction owns the keyboard | → UI-117 (new) |
+| 0200 | reviewed, no rule here: the host-process package for the test suites; engineering process |
+| 0202 `infinity-cube` is the one command and the one server | reviewed, no rule here: no UI rule names `pnpm cube` and no sentence in `packages/*/src` shows it → ST |
+| 0203 the suite in Chromium and WebKit, a desktop smoke test on current release runners, the floors kept | → UI-110 (amended: the run on the oldest systems is no longer asked for, and the macOS smoke test is **built**) |
+| 0204 | reviewed, no rule here: intake refuses NUL → ST. A Title holding NUL kept open with its reason → UI-50, already on main |
+| 0205 Open and Close stay available during an edit and a Save; Save never Opens; the two refusals stay apart; a Map authored in place withdraws the canvas around it | → UI-31, UI-54 to UI-56, UI-59, UI-109 |
+| 0163 (proposed until 23 December 2026, now accepted) the question a closing window asks after ten seconds, its answers, default and Escape | reviewed, no rule here: ST-122 owns the whole question; this doc's "Not here" table now points to it |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | each gained only `Refined by` links; no decision of theirs changed. The refinements that reach this doc are in the rows above: 0178 and 0192 on 0064, 0195 on 0070 and 0114, 0203 on 0157, 0181, 0188 and 0189 on 0171 |
+| Issues [#630](https://github.com/tobyhede/infinity-cube/issues/630) and [#792](https://github.com/tobyhede/infinity-cube/issues/792), [#639](https://github.com/tobyhede/infinity-cube/issues/639) | tracking links added to UI-18, and to UI-43 and UI-95, beside the local citations |
+| Test titles that no longer exist | replaced in UI-10, UI-31 and UI-67 with the tests that now hold the rule |

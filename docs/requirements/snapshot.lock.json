@@ -127,7 +127,7 @@
       "sha256": "007c14253b9bc067be615e07796ca3d8a73333fa1f2d40a1e9b2c0c6533c704c"
     },
     "docs/adr/0064-opening-a-card-expands-it-in-place.md": {
-      "sha256": "48b1530118879cb0dcae44966417dba5eeea0f1c998f5e30a92e47b6d13e0999"
+      "sha256": "6dcc17c46988bb31bc20c384c530f4a8ee269e46f2f4fab92d8c76738a11a13c"
     },
     "docs/adr/0065-a-card-title-edits-on-one-activation.md": {
       "sha256": "c5bb30ccf975c881c15aa8d3b09f422162812d23cf532e988aa858489cb1b071"
@@ -142,7 +142,7 @@
       "sha256": "02188b373813947bfd8364e847c05028897e0c6ea929116c5f57400935a44786"
     },
     "docs/adr/0070-an-open-alias-shows-immutable-target-content-read-only.md": {
-      "sha256": "58736d7394e4ebbb4219ac83455c5601dbacef047736f9e61eeb7764bf794f93"
+      "sha256": "0202d485b283345d1cc807f6780b92a3554e9f3eb028de72004348421a83d1d0"
     },
     "docs/adr/0071-native-typed-array-codecs-set-the-platform-floor.md": {
       "sha256": "926e8d2866ef20f824bdaacda63682dfaa2951fbc348677f80a92d8ca101bce3"
@@ -178,7 +178,7 @@
       "sha256": "c296929b7f2b75f5baa34bb52d7be43b63476907139507bdb49347a71620e43c"
     },
     "docs/adr/0084-displacement-is-applied-by-the-edit-that-causes-it.md": {
-      "sha256": "a4ec4e21a2c6e5a59fc3ad6fd91e5f440070e102ef707add19a4f117b21f5c18"
+      "sha256": "3c77b9c7000d543eaecc337c72cb762f12bdcc03a3b162b5cabce834d41d5592"
     },
     "docs/adr/0085-thing-and-diagram-are-the-first-public-names-for-card-and-layout.md": {
       "sha256": "6ae74f75fed6c4634576da88e1bff370e8ab3c2063b58eb36d7ebd911194b58b",
@@ -213,7 +213,7 @@
       "sha256": "10de2977ae2e001dff2c715e098c2287f76eea39997df879baca7779c55d4a83"
     },
     "docs/adr/0095-sql-databases-share-one-space-repository.md": {
-      "sha256": "864e6c80b84ff0bb64033d2b8838b3fc51ae2431f67c6f0b8dba640a0a6cd051"
+      "sha256": "b0dc150fd42a73a0583d53251bdff12fafb3bd976941255abe872dcce9167116"
     },
     "docs/adr/0096-the-aggregate-lifecycle-decision-stays-inside-each-repository.md": {
       "sha256": "d179bf58d47a939919211606d456baf2b061efd12437dda05dfdff6d9646972f"
@@ -248,6 +248,9 @@
     "docs/adr/0106-an-image-resource-owns-a-url-not-bytes.md": {
       "sha256": "05947984edea55409871dabc625cddeef2e2d0cbbe87eb2f1c454b7534a5bab5"
     },
+    "docs/adr/0107-the-host-stores-svg-and-serves-every-image-sandboxed.md": {
+      "sha256": "52dfbe4aac30eb657a75f8eb3b682e922b3c29c75fdd04509c04d6dda54a0ff8"
+    },
     "docs/adr/0108-graph-identity-is-unique-within-the-space.md": {
       "sha256": "0548c88cb607efdcb72d81ed6dc625406e38c015bbc7efcc7800b9b265a76512"
     },
@@ -267,7 +270,7 @@
       "sha256": "2aa81134acd8dc47df59716ec0135917a982d02604c32abfd66fad87bf52da08"
     },
     "docs/adr/0114-a-reference-resource-takes-its-targets-geometry-and-withholds-only-content-actions.md": {
-      "sha256": "4f78a8386b78bca41730a7306b1010e867517f90977d35b2d5201927ea1183fd"
+      "sha256": "351653b842b5384e4f7ecf4005f0e3ed6a84a1ce8c738e23795e1c6ae732cc51"
     },
     "docs/adr/0116-only-an-edit-on-the-canvas-moves-where-a-space-opens.md": {
       "sha256": "21d9e6c3c552673af80fb81ebd6c54617a06454bb7934fc6207e196683154115"
@@ -276,7 +279,7 @@
       "sha256": "66daa4a4a5c7cbfb8cb163376f404adb7eb6f42673501bae899a7c3c54dd81ca"
     },
     "docs/adr/0118-an-aggregate-directory-carries-stored-image-bytes.md": {
-      "sha256": "88dcfb27c30adb27c6e0cd6fffe0479832a1c138fb124607f4c8fdee198649c2"
+      "sha256": "d91dbd3b6e15cfd48b71ee3f7537ac3c5f31a05e1cc3af842f1023f2695e7c2f"
     },
     "docs/adr/0119-export-writes-in-place-and-git-answers-for-a-partial-write.md": {
       "sha256": "3476142be0dfeb5bdb1517be2b06081c2210b418ab964b0f4122ac441cb540ab"
@@ -288,13 +291,13 @@
       "sha256": "c94b7c5035e3b8f2c2205e893a8d8faa0ab754b6f8780fc76727b4a5cfec0e56"
     },
     "docs/adr/0122-a-resources-size-is-independent-of-open.md": {
-      "sha256": "07c37cd915ee26fbda355e1bae7abd13abaca5f560bd4e98af20129e6284fefa"
+      "sha256": "b0d00321efec0e6dd18a451e020aebf1201b9cd669e6239dd1a7e6266a8f37ec"
     },
     "docs/adr/0123-presenting-draws-on-its-own-stage-not-on-the-canvas.md": {
       "sha256": "730e53f226128a93ba211c3211cea12dcf6ce56e2bdaa651fe7ec52c6f42db97"
     },
     "docs/adr/0124-one-hyper-cli.md": {
-      "sha256": "42b4e36938ab03f1993854403faf5fd25afff117640756206793f8216523840b"
+      "sha256": "6e9bee327e8fd14ac0ae6389811ffa78eb1643eeaecfec130764e8f99dd4570c"
     },
     "docs/adr/0125-the-resource-has-no-front.md": {
       "sha256": "fccc21fb3e25a9587cdab352b00ec547632079d15bdb39002234d4fbce064134",
@@ -333,8 +336,11 @@
     "docs/adr/0136-an-aggregate-directory-is-rooted-at-aggregate-json.md": {
       "sha256": "d3061f211d3aa2f470bec3b8505ffd43b70f8d2409957db10c7fb1c214865e00"
     },
+    "docs/adr/0138-a-shortcut-is-a-key-bound-to-a-named-command.md": {
+      "sha256": "92ea323565b3ff03fe97d155fe202a4f449a171ca9d71990178d40365a35d8a2"
+    },
     "docs/adr/0139-a-selected-resource-is-ringed-in-its-own-border-colour.md": {
-      "sha256": "4d80d0c6cd7966034f3c6318ccc5a18b91137d548c22a31ffb3c144eb9524681"
+      "sha256": "84cda7e015b5cf3523d4efa7c9f450069e15dc08a68b40205f2223d3162ef81c"
     },
     "docs/adr/0140-a-presented-space-resource-draws-its-map.md": {
       "sha256": "4b0bd63b0986e54fb08911583b596c55e7ec9c8e10921c5cec65ec82d04293e5"
@@ -344,7 +350,7 @@
       "na": "proposed, binds nothing"
     },
     "docs/adr/0142-a-resource-plugin-owns-everything-inside-its-rect.md": {
-      "sha256": "684f82c0aea33cf74edc1311c47f7dcac7f641bb8205f359192414ea48379173"
+      "sha256": "96255921cbcbe7d07b2edcbb7fb12fb4c014a0cc4e5879f3b26345320bba4045"
     },
     "docs/adr/0143-lanes-are-laid-out-from-the-centre-out.md": {
       "sha256": "3cd42da3c2edaeb59bacf72bac8b2de36d0faae4205654fdfe33da4c6101a061"
@@ -366,7 +372,7 @@
       "sha256": "1d19c6dea0be461b736f7ffb994f6063f9c9a733040e09a3751d703c8b0a228b"
     },
     "docs/adr/0149-open-content-is-clipped-on-the-canvas.md": {
-      "sha256": "5cfabc48a977309c81827e097a02677ad4f9d3c3149ca181b070736041142aba"
+      "sha256": "f02e02d825b3affff73b381c4babe610e3992357ccce4fd0ed3683d4d3750701"
     },
     "docs/adr/0150-an-image-s-natural-size-is-not-measured.md": {
       "sha256": "56cb10fd78479099c04705be9ebb804c5b69ba386a36719160cb9deabfeab37c"
@@ -384,31 +390,31 @@
       "sha256": "1e1d70c8aaa04109c694e7a6f1ba1973a7918b50161cd79ce3de847c5f4d285c"
     },
     "docs/adr/0155-a-rust-host-replaces-every-server-side-host-and-tauri-is-the-desktop-shell.md": {
-      "sha256": "813afe4c330401dac1de1e163df974523df6f303e107d1dd053cf9914a628242"
+      "sha256": "1fce81300202ba66a373fde7dab686c4c7256f13d49efbc6d347ae615f1d3f61"
     },
     "docs/adr/0156-each-runtime-has-one-intake-held-to-one-conformance-suite.md": {
-      "sha256": "a50a3c79ea5733f14f83e5451d840c9add85110b4ca8429b2736c4a3648ba669"
+      "sha256": "46a78b56488941d648ab70a5312c6a6b46da7b276af0c3b924e1a2ac95ac3cdb"
     },
     "docs/adr/0157-webkit-joins-chromium-under-the-browser-floor.md": {
-      "sha256": "d16e6c78460cb2c97342ffd6fd6febbfd6abc9a6fb7fe2c858c87b77f5ba3b46"
+      "sha256": "786c96b1739a4a661afa9707ce0c509dcee6e73200de2d119539920fb137b543"
     },
     "docs/adr/0158-a-mermaid-resource-draws-its-diagram-with-mermaid-inside-its-plugin.md": {
-      "sha256": "e9a579242f8ebb78f33e87305768632cdbc5a868a32423c4ca3b7d5943e88906"
+      "sha256": "8d18aa911665c70372101c7d375cdc9bfdf992cd3b6846ed4cd201549e9a30c4"
     },
     "docs/adr/0159-the-two-intakes-report-one-refusal-for-one-input-order-and-repeated-ids.md": {
       "sha256": "a051f27889f74a8523ce5abb4ab99a7c2ba35fcef92a08ac4b075a363fac14a9"
     },
     "docs/adr/0160-json-text-holds-no-lone-surrogate-in-either-runtime.md": {
-      "sha256": "fced2f0cc1689b40da663427340931efe4c0dd62cb8bc3380bbf7890b360d3aa"
+      "sha256": "a2f51f4f63190e1fa50d62dfec7cd20c741004a253f1a88297544e2b38df1c06"
     },
     "docs/adr/0161-both-hosts-refuse-a-cross-site-change.md": {
       "sha256": "c83344dd78d150ec34e4c0740fd1a8b3624ef0037c05049338cdbd2f578c08ab"
     },
     "docs/adr/0162-every-host-locks-the-directory-it-runs.md": {
-      "sha256": "bb5bcb520757cd50fd8933258e01d1fb7e1a503b67a380d26fea65abbdcf4485"
+      "sha256": "da8ad2524637db46f7eea9b0318d2d6e5ae638f68e97af23bbb573b5044539eb"
     },
     "docs/adr/0163-a-closing-talk-waits-ten-seconds-then-asks.md": {
-      "sha256": "f466b2b455218dd12994283c083a38f7ec791208d6a3b1d03bd01986d4f2cf6f",
+      "sha256": "a61941b26a7b12ece30bb1ded945dd107f24831d426e9e8001a9a9a5267ef9ca",
       "na": "proposed, binds nothing"
     },
     "docs/adr/0164-talk-is-retired-and-a-person-is-shown-a-space.md": {
@@ -428,10 +434,10 @@
       "sha256": "343ed0fd43ae062828228b57311261f1e6f67f20ec425d340fd53d1c405dbc97"
     },
     "docs/adr/0169-a-preview-build-is-a-normal-github-release-and-the-updater-reads-the-latest.md": {
-      "sha256": "0e53edf9300ce544bffc546cfa01a05a28cdcb9b2af9a43039f70393d8d3b802"
+      "sha256": "48af682cb9fe365cf1dbd261f590933b94a7d0e91def7ebb369476835b4b2cb1"
     },
     "docs/adr/0171-the-desktop-application-opens-to-a-start-window-and-reopens-recent-spaces.md": {
-      "sha256": "51959e202ce30a7e9cc1a22ae14f58eff5df1a6ddc44c4092aef9a08b8a23f8a"
+      "sha256": "912b7b5f92299ef4ad449205f13b70533b584a8297c5d48dc03f84eb92404643"
     },
     "docs/adr/0172-the-desktop-shells-own-pages-are-a-second-build-of-the-browser-application.md": {
       "sha256": "e1486264db6933deb9f62319b6d48bbc8545c5d49a8661c9c74343d731a6a376"
@@ -440,11 +446,95 @@
       "sha256": "ae57b723f012da4a6c85c4069576b896d4ff867a9774d3eefd017ddbcc6ddf02"
     },
     "docs/adr/0174-sqlx-is-the-only-migrator-once-postgresql-moves-to-rust.md": {
-      "sha256": "f02c516bd53d8b8e99d17aa6d46eb32862165296d4e31bd2f45b20d0adcc69c2"
+      "sha256": "47f12bd8b58ad363275c91093d1f67a9448e81f3a78cb1f2d2226daaa581a8d9"
     },
     "docs/adr/0175-a-lock-file-records-which-adrs-the-requirements-restate.md": {
       "sha256": "4f92c83d8cc5c8651a2f46e726bb3f7eacb2304a138e3d680807c59620f9b40c",
       "na": "process: how the requirements are kept, owned by docs/agents/workflow.md"
+    },
+    "docs/adr/0176-the-rust-sqlite-repository-keeps-four-answers-the-typescript-one-does-not-give.md": {
+      "sha256": "f970e433ddce24183878cb63d1ea575bc42ecc1b9c97e174cb49c28e4a043fdd"
+    },
+    "docs/adr/0177-the-rust-postgresql-store-mirrors-the-typescript-lock-protocol.md": {
+      "sha256": "7843df8c101642a79a3310cdb563c38fd0d123fcadff4d34f74e03e674c2986f"
+    },
+    "docs/adr/0178-opening-keeps-a-resources-size-and-an-in-place-editor-draws-at-an-edit-size-the-map-stores.md": {
+      "sha256": "fde3e972c972c97c07727aeee0556a304320dff544d6d4f93a507f0dd3954058"
+    },
+    "docs/adr/0179-the-rust-toolchain-pin-follows-current-stable.md": {
+      "sha256": "e363047cc617f90bf40b35a081e77a5b8393be0e72e21499b7526983daed4097",
+      "na": "engineering rule owned by docs/agents/build-tooling.md"
+    },
+    "docs/adr/0180-a-resource-id-is-written-in-lower-case.md": {
+      "sha256": "8db30b56aa9ac5035ffeacfaf4a7a88fa7904358695d18724865a885168065c2"
+    },
+    "docs/adr/0181-the-desktop-application-opens-a-space-window-on-a-sqlite-file-or-a-postgresql-database.md": {
+      "sha256": "2942ae1abaeedcf83573c6da142a3d44f82108ca431b565c86fb182e5ca667b3"
+    },
+    "docs/adr/0183-the-rust-postgresql-stores-unlocked-writes-run-read-committed.md": {
+      "sha256": "5a800d93c1ed35774367aa278be214ff8ab0c3c20e1b527476a0d2a32b00d739"
+    },
+    "docs/adr/0185-mise-pins-node-and-pnpm.md": {
+      "sha256": "7ee63970e443643939a36d6feb3c8871325696400afddb39bdc18f2b902c0322",
+      "na": "engineering rule owned by docs/agents/build-tooling.md"
+    },
+    "docs/adr/0186-the-macos-installer-replaces-only-the-selected-copy.md": {
+      "sha256": "7cd380029a4e61ffe0a33e0ca8560ddad747da1a5e7485999486e632c8d4c548"
+    },
+    "docs/adr/0187-the-desktop-installer-follows-successful-builds-from-main.md": {
+      "sha256": "5566aae469c32dd8affe6aac49389236eb8ecc5c1f579d1069d92be38258c6e9"
+    },
+    "docs/adr/0188-a-new-spaces-folder-is-its-name-made-url-friendly.md": {
+      "sha256": "7c05f0b6316099342fea897591836001c9a84ef8ee97b3209124b5b86d383320"
+    },
+    "docs/adr/0189-recent-records-explicit-opens-and-quit-records-open-spaces.md": {
+      "sha256": "11bd15b6a344463062c72d877f1337a22b47cb4e736d12ad6cc1ffc29b5802f9"
+    },
+    "docs/adr/0190-an-asset-file-name-carries-a-slug-of-its-resources-title.md": {
+      "sha256": "3674b98fee4ebd00d695c9563c6f674237bbbbfad042de24e7ef7a8a905a8948"
+    },
+    "docs/adr/0191-a-mermaid-resource-shows-its-whole-diagram.md": {
+      "sha256": "0d84694a94433eecbd94d43c938e11483bf39709f08e75fc4d67f696df25eed5"
+    },
+    "docs/adr/0192-a-source-edit-is-drawn-in-the-editor-drawer-not-in-its-resource.md": {
+      "sha256": "042d3f32b602efe744b6dfb393b0e891405455bf2607e9d7bbd4c04c8a86af99"
+    },
+    "docs/adr/0193-the-editor-drawer-holds-several-source-edits-and-one-claim.md": {
+      "sha256": "73fa7f91e6b06c6438f493665633fb79da922bb461c9acdd7f9a062bf6db6217"
+    },
+    "docs/adr/0194-the-directory-mcp-server-is-one-contract-in-both-runtimes-and-its-words-name-no-command.md": {
+      "sha256": "ec338ebc3b5e581fce114e3f4e0b6e82312a73f1a0bea8f379805b363a50aaf0"
+    },
+    "docs/adr/0195-an-open-reference-can-return-to-its-targets-existing-source-edit.md": {
+      "sha256": "1fbbbd8b3389c497281a6be8a3f952d2a1c0a544fe22c2a5493722668eb0f024"
+    },
+    "docs/adr/0196-a-plugin-marks-the-claim-it-takes-for-a-source-edit.md": {
+      "sha256": "960f0a95d3cda4707495d3da59771578b4a8fb5e3d941c00012340a7e8d4f19f"
+    },
+    "docs/adr/0197-a-map-entry-keeps-the-resources-border.md": {
+      "sha256": "21deb9a5943ab50fd02eb46eee024be92c55e2a29b2e157d9f9463d1be6856d0"
+    },
+    "docs/adr/0198-the-editor-pane-shares-space-with-the-map.md": {
+      "sha256": "eb6cdc669f5a19001f0cdcc0be655128fa687366aee9fdb9da2658c48642a593"
+    },
+    "docs/adr/0199-open-source-edits-allow-independent-map-authoring.md": {
+      "sha256": "2c9b8564e56b7dd506e2ab10c093fdc909a74fc66a349d2c6b30e789a0db2449"
+    },
+    "docs/adr/0200-one-package-holds-the-host-process-protocol-the-test-suites-drive.md": {
+      "sha256": "0d9f7fa8144c1bcffe15d979b39446a0e959f948e64cd63a32daaf82449ba9cd",
+      "na": "engineering rule owned by docs/agents/architecture.md"
+    },
+    "docs/adr/0202-infinity-cube-is-the-one-command-and-the-one-server.md": {
+      "sha256": "946fa9b5a223d1ec30eaab08a38e311a6f56a3b7538f9a6ca92d5fbae8c1be2e"
+    },
+    "docs/adr/0203-desktop-validation-runs-on-current-ci-runners.md": {
+      "sha256": "521dc00c833424d12ef08d3f6b09489812836e199b03134ab3da25b23eefb409"
+    },
+    "docs/adr/0204-intake-refuses-nul-in-json-strings.md": {
+      "sha256": "44ef59ed8516a6b686690b10e5e94710415857d2f55dfb4c5f626880993bd7c6"
+    },
+    "docs/adr/0205-an-edit-in-the-editor-pane-is-independent-of-the-canvas.md": {
+      "sha256": "1f742b30a7ec8079619c635ed7a1a0abe87bb4c83c7da28247173e3c71485ac1"
     }
   },
   "superseded": {}

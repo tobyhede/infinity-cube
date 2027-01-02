@@ -438,3 +438,36 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Aggregate intake, Target, Target Space, Space Resource Selection, Plugin list, Missing kind, Content kind, Occurrence, Resource N, Space N; Plugin, kind and Framing point to Resource plugin, Resource kind and Space Resource Framing); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule. Where two docs defined a term differently, the entry states both docs' meaning |
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The work list is the pending accepted ADRs that `python3 scripts/adr_snapshot.py check` named at `a4741d2`. Each was read for rules this doc owns. ADRs 0184 and 0201 are proposed and left out (drafting rule 3). ADR 0182 is superseded by 0192, so no rule restates it.
+
+| Source | Disposition |
+|---|---|
+| 0107 the host stores SVG as a fifth picture format, as sent, with no refusal of its own | → SR-63 (**not built** for SVG). Serving → ST-76. Its paragraph on natural size is overtaken by 0150 (SR-26). This replaces the "proposed" exclusion in DECISIONS.md ruling 7 |
+| 0178 | reviewed, no rule here: Opening keeps a Resource's size → MG-26; the Edit size is retired by 0192 |
+| 0180 a Resource id is written in lower case, and intake refuses one that is not | → SR-69 (new), the data model |
+| 0191 a new Mermaid Resource is stored Open through its plugin's `created` | → SR-67, SR-36 (amended), pointing to MG-91. The diagram's scale → RD-90. Opening on Save is withdrawn by 0205 |
+| 0192 a source-edited plugin hands its editor to the host, which draws it in the Editor Pane | → SR-18 (amended); the edit itself → ED-83 |
+| 0193, 0205 | reviewed, no rule here: parked edits, and Open and Close beside an edit → ED-84 to ED-86. SR-67's Save opens nothing |
+| 0195 an Open Reference offers Edit while its Target has an open source edit | → SR-33 (amended: the rule said it offers no content action) |
+| 0196 the mark on a source edit's Claim | → SR-18 names it; the rule is ED-83 |
+| 0197 a Map entry keeps the Resource's border | → SR-18 (the host owns it); the rule is MG-89 |
+| 0199 Delete from Space is refused for a Resource an open source edit needs | → SR-58 and the Operations index (amended); the rule is ED-85 |
+| 0204 intake refuses NUL in JSON strings | → SR-68 cites it; intake's refusal is ST-22 and ST-77 |
+| 0138 | reviewed, no rule here: the keymap, its dispatcher and the shortcuts sheet are UI-104 and UI-115 |
+| 0163 | reviewed, no rule here: the question a closing window asks is ST-122 |
+| 0176 | reviewed, no rule here: answers of the Rust SQLite repository → ST |
+| 0177, 0183 | reviewed, no rule here: the Rust PostgreSQL store's locks and unlocked writes → ST |
+| 0179, 0185, 0200 | reviewed, no rule here: the Rust toolchain pin, the Node and pnpm pins, and the test suites' host package; engineering process |
+| 0181 | reviewed, no rule here: the desktop application's SQLite and PostgreSQL windows → ST, UI-111 |
+| 0186, 0187, 0203 | reviewed, no rule here: the macOS installer, the builds it follows and desktop validation → ST, UI-110 |
+| 0188, 0189 | reviewed, no rule here: a new Space's folder name, and Recent → ST-131, UI-111 |
+| 0190 | reviewed, no rule here: asset file names in an exported Aggregate → ST-34 |
+| 0194 | reviewed, no rule here: the directory MCP server → ST |
+| 0198 | reviewed, no rule here: the Editor Pane's place beside the Map → UI-113, UI-118, RD |
+| 0202 | reviewed, no rule here: the one command and the one server → ST |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | each gained only `Refined by` links; no decision of theirs changed. The refinements that reach this doc are in the rows above |
+| Issues [#634](https://github.com/tobyhede/infinity-cube/issues/634) (open) and [#636](https://github.com/tobyhede/infinity-cube/issues/636) (closed), [#633](https://github.com/tobyhede/infinity-cube/issues/633) (open) | tracking links added to SR-35, SR-68 and SR-63. SR-68 was already **built**, which agrees with #636 |
+| Test titles | SR-67 no longer cites a Mermaid test that is gone; four titles that held an ADR link now read as the tests do |

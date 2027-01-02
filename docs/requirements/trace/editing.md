@@ -439,3 +439,37 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 ## Selecting the next edit after exclusive work (13 December 2026)
 
 PR #740 settles which source edit is selected when the selected one ends while exclusive work runs (ED-84). [ADR 0193](../../adr/0193-the-editor-drawer-holds-several-source-edits-and-one-claim.md) selects the edit beside an ended one and refuses to replace the Claim chain while exclusive work (ADR 0126) runs. It does not say what happens when both apply, so ED-84 records that detail: the choice waits until the work ends, then is made by the same rule from the edits still open. Without it, no edit was selected after the work, though drafts were still open. `app/test/plugin-host.test.ts` holds it, in the tests ED-84 names for exclusive work. No ADR changes.
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The work list is the pending accepted ADRs that `python3 scripts/adr_snapshot.py check` named at `a4741d2`. Each was read for rules this doc owns. ADRs 0184 and 0201 are proposed and left out (drafting rule 3). ADR 0182 is superseded by 0192, so no rule restates it.
+
+| Source | Disposition |
+|---|---|
+| 0178 an in-place editor at an Edit size; Open and Close unavailable while editing | dropped: retired by 0192 and 0205. Opening keeps a Resource's size → MG-26; a source edit writes no Map content → ED-86 |
+| 0192 a source edit is drawn in the Editor Pane; leaving the Map held; no Edit size | → ED-83, already restated; its one-edit limit is replaced by 0193, and its sentence that no plugin opts in by 0196 |
+| 0193 several source edits, one selected, the rest parked; the Claim chain moves | → ED-84, already restated. Its withdrawal of all other authoring is replaced by 0199 → ED-37 |
+| 0193, 0199 protection for every open source edit, selected or parked | → ED-85 (new) |
+| 0195 an Open Reference returns to its Target's open source edit, and owns no part of it | → ED-84 (amended), ED-85; what the Reference offers → SR-33 |
+| 0196 a plugin marks the Claim it takes for a source edit; while one is open only a marked Claim is granted | → ED-33, ED-83 (amended) |
+| 0199 independent Map authoring beside open source edits; a temporary interaction owns the keyboard; those Edits stand when a draft is discarded | → ED-37 (rewritten: the old rule made starting any other authoring unavailable), ED-83. Controls → UI-31, UI-116, UI-117 |
+| 0205 Open and Close, and the edit's Save, are independent; a Map authored in place withdraws Open and Close from the canvas around it | → ED-86 (new; **bug: code differs** for the last part once a source edit is open inside that Map) |
+| 0107 | reviewed, no rule here: storing and serving SVG; an Image Resource admits one in SR-63, and ST-76 serves it |
+| 0138 | reviewed, no rule here: the keymap, its dispatcher and the shortcuts sheet are UI-104 and UI-115 |
+| 0163 | reviewed, no rule here: the question a closing window asks is ST-122 |
+| 0176 | reviewed, no rule here: answers of the Rust SQLite repository → ST |
+| 0177, 0183 | reviewed, no rule here: the Rust PostgreSQL store's locks and unlocked writes → ST |
+| 0179, 0185, 0200 | reviewed, no rule here: the Rust toolchain pin, the Node and pnpm pins, and the test suites' host package; engineering process |
+| 0180 | reviewed, no rule here: lower-case Resource ids → SR-69 |
+| 0181 | reviewed, no rule here: the desktop application's SQLite and PostgreSQL windows → ST, UI-111 |
+| 0186, 0187, 0203 | reviewed, no rule here: the macOS installer, the builds it follows and desktop validation → ST, UI-110 |
+| 0188, 0189 | reviewed, no rule here: a new Space's folder name, and Recent → ST-131, UI-111 |
+| 0190 | reviewed, no rule here: asset file names in an exported Aggregate → ST-34 |
+| 0191 | reviewed, no rule here: a Mermaid diagram scaled to fit, and a new one stored Open → RD-90, MG-91, SR-67 |
+| 0194 | reviewed, no rule here: the directory MCP server → ST |
+| 0197 | reviewed, no rule here: a Map entry's border → MG-89, RD, UI-13 |
+| 0198 | reviewed, no rule here: the Editor Pane's place beside the Map → UI-113, UI-118, RD |
+| 0202 | reviewed, no rule here: the one command and the one server → ST |
+| 0204 | reviewed, no rule here: intake refuses NUL → ST-22, ST-77; a title holding one → SR-68 |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | each gained only `Refined by` links; no decision of theirs changed. The refinements that reach this doc are in the rows above |
+| Test titles that no longer exist | replaced in ED-80, ED-83 and ED-84 with the tests that now hold the rule |

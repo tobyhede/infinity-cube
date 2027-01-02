@@ -489,3 +489,46 @@ An independent rerun of the snapshot refresh rechecked this topic against main `
 | Source | Disposition |
 |---|---|
 | This doc's "Terms not yet in `CONTEXT.md`" working definitions | moved to `CONTEXT.md` as glossary entries (Canvas, Anchor, Handle, Rect, Host, Outline, Camera command; Plugin points to Resource plugin, Drawn Map to its existing entry); the doc's Terms line now points to them, and `check-glossary.py` holds every term it names to an entry. Some definitions were shortened as they moved; each clause left out is stated by a rule (a Camera command's React Flow calls: the code note under Terms). Where two docs defined a term differently, the entry states both docs' meaning |
+
+## Refresh to `a4741d2` (2 January 2027)
+
+The snapshot moved from `343a66c` to `a4741d2` and to every ADR accepted there through 0205. Since ADR 0175 the lock records coverage, so this refresh worked from the pending list of `python3 scripts/adr_snapshot.py check`. Each pending accepted ADR was read for rules this doc owns.
+
+| Source | Disposition |
+|---|---|
+| 0107 a picture is drawn through `<img>`, where an SVG runs no script and fetches nothing | → RD-4. Storing and serving SVG → SR-63 and ST-76 |
+| 0138 | reviewed, no rule here: a shortcut is a key bound to a named command; owned by UI |
+| 0163 | reviewed, no rule here: proposed at the last refresh and accepted on 23 December 2026; a close waits ten seconds for the last write, then asks; owned by Storage (ST-122) |
+| 0176 | reviewed, no rule here: four answers the Rust SQLite repository keeps; owned by Storage (ST-7, ST-20, ST-127) |
+| 0177 and 0183 | reviewed, no rule here: the Rust PostgreSQL store's locks, isolation levels, failures and connection settings; owned by Storage |
+| 0178 Opening changes no size and moves no Resource | → RD-3 (already there) |
+| 0178 the Edit size, the size hint as its default, the cap at the visible canvas, the keep-in-view pan and the displacement while an editor is drawn | not restated: retired by 0192. A stored Edit size is not drawn → RD-87 |
+| 0179 and 0185 | reviewed, no rule here: the Rust, Node and pnpm pins; owned by Storage and the contributor docs |
+| 0180 | reviewed, no rule here: a Resource id is written in lower case; owned by Space and Resources and Storage |
+| 0181 | reviewed, no rule here: a Space window on a SQLite file or a PostgreSQL database; owned by Storage (ST-121, ST-122, ST-131) and UI |
+| 0186 and 0187 | reviewed, no rule here: what the desktop installer replaces, and which build it selects; owned by Storage |
+| 0188 and 0189 | reviewed, no rule here: a new Space's folder name, and what Recent and quit record; owned by Storage (ST-131) and UI (UI-111) |
+| 0190 | reviewed, no rule here: an asset's file name carries a slug; a reference in Map content counts, but Map content is unchanged; owned by Storage (ST-31, ST-34) |
+| 0191 a Mermaid diagram is scaled to fit its room on every Resize, in a Reference too, and to the width where the room has no height | → RD-90 (new). RD-5 names it as the exception to clipping, and its Markdown clause gains the test that holds it |
+| 0191 a new Mermaid Resource is created Open | sent → MG-91 |
+| 0191 Save leaves a Mermaid Resource Open | not restated: withdrawn by 0205 |
+| 0192 a source edit is drawn outside the Resource, which stays as the Map stores it; the Edit size is retired | → RD-87, RD-57 |
+| 0192 the Editor Drawer floats over the canvas and takes no layout space | not restated: replaced by 0198 |
+| 0193 a parked edit leaves its Resource drawn as the Map stores it | → RD-87. Tabs, the Claim and Escape sent → ED, UI |
+| 0194 and 0200 | reviewed, no rule here: the directory MCP server's contract, and the test suites' host-process package; owned by Storage |
+| 0195 an Open Reference Resource can return to its Target’s open source edit | → RD-11 points to UI-55, which owns the command |
+| 0196 | reviewed, no rule here: a plugin marks the Claim it takes for a source edit, and the mark asks for no drawing; owned by Editing (ED-83) |
+| 0197 an authored border is drawn as stored through every state, the defaults drawn with none, and no choice moves the geometry | → RD-88 (new), RD-82. What the entry stores → MG-89, MG-90 |
+| 0197 selection draws a solid ring at full opacity outside the Shape, apart from the resize frame, replacing 0139’s repeat of the border | → RD-89 (new), RD-18, RD-82. The ring’s thickness → removed (drafting rule 6) |
+| 0198 the reveal: 24px beside the Editor Pane or above a stacked one, clear of the Command Dock, and no pan when the pane takes the whole width | → RD-87 (amended: the stacked margin was missing) |
+| 0198 dragging the divider leaves the camera alone, and closing the pane keeps it | → RD-65, RD-87 (amended) |
+| 0198 the split, its sizes and side, and the Dock in the Map’s share | sent → UI (UI-113) |
+| 0199 | reviewed, no rule here: independent Map authoring beside open source edits; what is drawn is unchanged; owned by Editing and UI, and MG-19 for Remove from Map |
+| 0202 | reviewed, no rule here: `infinity-cube` is the one command and the one server; owned by Storage |
+| 0203 | reviewed, no rule here: which systems validate the desktop application; owned by UI (UI-110) |
+| 0204 | reviewed, no rule here: intake refuses NUL in JSON strings; owned by Storage |
+| 0205 an Open Resource draws its saved content and never the draft, and Opens or Closes as the author sets it during the edit | → RD-87 (source added). Save never Opens → MG-27 |
+| 0064, 0070, 0084, 0095, 0114, 0118, 0122, 0124, 0139, 0142, 0149, 0155, 0156, 0157, 0158, 0160, 0162, 0169, 0171 and 0174, amended status blocks | reviewed, no rule here: each gained only `Refined by` links. Rules that restate 0139, 0149 and 0158 changed through 0197, 0191 and 0205 above |
+| Code since `343a66c`: renamed tests | RD-82, RD-87 name the tests as they are now; RD-24 and RD-25 name theirs without a link inside the title |
+| 0182 a plugin chooses the size it suggests for its editor | not restated: superseded by 0192 |
+| 0184 and 0201 (proposed) | dropped: proposed (drafting rule 3) |
